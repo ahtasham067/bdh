@@ -18,8 +18,8 @@ export const STORE_CONTACT = {
   phoneHref: 'tel:+923000000000',
   whatsappUrl: 'https://wa.me/923000000000',
   directionsUrl: `https://www.google.com/maps/dir/?api=1&destination=${PIN.lat},${PIN.lng}`,
-  // TODO(BDH): the Google review link (Google Business Profile → Ask for reviews).
-  reviewUrl: MAPS_SEARCH,
+  /** The Google review link (Google Business Profile → Ask for reviews): the footer's "Rate us on Google". */
+  reviewUrl: 'https://g.page/r/CUFxwfNsrocQEAE/review',
   /** The shop's Google Maps listing, for the structured data's sameAs. */
   mapsUrl: MAPS_SEARCH,
   // TODO(BDH): the shop's address.
