@@ -10,6 +10,10 @@ const F9 =
   'a missing size or color, or too little stock is refused with a message per item, and an empty cart is refused). Items ' +
   'record their size, color and pack and the product image, and revenue is the price charged less the size’s cost.';
 
+const APPROVED =
+  'Added after the port: staff’s manual (phone) orders are placed as Approved, not Pending (the customer agreed on the phone), ' +
+  'so the orders recorded after the first manual order show that one as approved.';
+
 const legacyImage =
   'https://backend-2kr4.onrender.com/rails/active_storage/blobs/redirect/' +
   'eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0000000000000000000000000000000000000000/blue-ball-pen.jpg';
@@ -121,20 +125,24 @@ export const orders: Suite = {
       'AD16',
       'New email with an existing phone fails (D-12)',
       post('/api/orders', manualOrder({ name: 'Clash', email: 'clash@example.com', phone: '03001234567', address: 'Somewhere' }), 'admin'),
-      { db: ['orders', 'users'] },
+      { db: ['orders', 'users'], candidate: { expectedDiff: APPROVED } },
     ),
     scenario(
       'create.manualEmptyEmail',
       'AD16',
       'Empty email with a new phone fails',
       post('/api/orders', manualOrder({ name: 'No Email', email: '', phone: '03459998888', address: 'Somewhere' }), 'admin'),
-      { db: ['orders', 'users'] },
+      { db: ['orders', 'users'], candidate: { expectedDiff: APPROVED } },
     ),
     scenario('create.manualNoAddress', 'AD16', 'Manual order needs an address', post('/api/orders', manualOrder(undefined), 'admin')),
 
-    scenario('update.status', 'AD15', 'Status update', put('/api/orders/1', { status: 'delivered' }, 'admin'), { db: ['orders'] }),
+    scenario('update.status', 'AD15', 'Status update', put('/api/orders/1', { status: 'delivered' }, 'admin'), {
+      db: ['orders'],
+      candidate: { expectedDiff: APPROVED },
+    }),
     scenario('update.otherFields', 'AD15', 'Only permitted top-level fields change', put('/api/orders/2', { status: 'pending', total: 500, deliverySlot: 'x' }, 'admin'), {
       db: ['orders'],
+      candidate: { expectedDiff: APPROVED },
     }),
     scenario('update.invalidTotal', 'AD15', 'Invalid total', put('/api/orders/3', { total: 0 }, 'admin')),
     scenario('update.blankStatus', 'AD15', 'Blank status', put('/api/orders/3', { status: '' }, 'admin')),
@@ -150,14 +158,14 @@ export const orders: Suite = {
       'O2',
       'Address without email: Rails keeps the order and drops the address',
       post('/api/orders', checkout({ shippingAddress: { ...address, email: '' } }), 'ali'),
-      { db: ['orders', 'shipping_addresses'] },
+      { db: ['orders', 'shipping_addresses'], candidate: { expectedDiff: APPROVED } },
     ),
     scenario(
       'create.manualByPhone',
       'AD16',
       'Manual order without email matches by phone',
       post('/api/orders', manualOrder({ name: 'Sara', phone: '03007654321', address: 'Flat 5, Gulberg, Lahore' }), 'admin'),
-      { db: ['orders', 'users', 'shipping_addresses'] },
+      { db: ['orders', 'users', 'shipping_addresses'], candidate: { expectedDiff: APPROVED } },
     ),
     // D-14: revenue rows are written after the order is saved; a product sold below cost fails that
     // step, so the customer gets an error although the order (and the earlier rows) were saved.

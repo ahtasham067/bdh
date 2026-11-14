@@ -56,7 +56,7 @@ Ports: Next on 3000, the Resend mock on 4010, the Cloudinary mock on 4011 (overr
 | missing | a recording is absent on one side |
 | skipped | intentionally not replayed (`candidate.skip`, e.g. the broken `/api/v1/products/search` that was never ported, and the routes removed for security: the legacy `/api/admin/products*` and the cookie login `/api/auth/login`) |
 
-The expected result is **182 match, 119 expected, 0 diff, 0 missing, 16 skipped**. A new scenario has
+The expected result is **176 match, 125 expected, 0 diff, 0 missing, 16 skipped**. A new scenario has
 no golden recording, so it shows up as `missing`; cover new behaviour with Jest or Playwright instead.
 
 ## End-to-end tests (Playwright)
