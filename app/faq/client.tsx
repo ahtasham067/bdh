@@ -16,8 +16,8 @@ function Entry({ entry }: { entry: FaqEntry }) {
   const { link } = entry;
   return (
     <li>
-      <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-card border border-line bg-surface p-5 sm:p-6">
-        <h2 id={headingId} className="font-display text-[18px] font-semibold leading-[1.3] text-ink sm:text-[19px]">
+      <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-card bg-surface shadow-(--shadow-card) p-5 sm:p-6">
+        <h2 id={headingId} className="font-display text-[18px] font-black leading-[1.3] text-ink sm:text-[19px]">
           {entry.question}
         </h2>
         <p className="text-[16px] font-medium leading-[1.55] text-ink">{entry.answer}</p>

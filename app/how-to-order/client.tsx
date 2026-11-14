@@ -5,9 +5,11 @@ import { inkButton, inkLink } from '@/components/ink/button';
 import { ArrowRightIcon, CartIcon, CheckIcon, PinIcon, SearchIcon } from '@/components/ink/icons';
 import { Notice } from '@/components/ink/notice';
 import { PageHead, sectionHeading } from '@/components/ink/page-head';
+import { tileFills } from '@/components/ink/section-styles';
 import { StoreShell } from '@/components/ink/store-shell';
 import { orderTutorialVideoId, youtubeEmbedUrl } from '@/lib/order-tutorial';
 import { STORE_CONTACT } from '@/lib/store-contact';
+import { cn } from '@/lib/utils';
 import { BRAND } from '@/lib/brand';
 
 const STEPS = [
@@ -48,7 +50,7 @@ export default function HowToOrderPage() {
       <div className="ink-container flex flex-col gap-12 pb-20 pt-10">
         <section aria-label="Tutorial video" className="mx-auto w-full max-w-[960px]">
           {videoId ? (
-            <div className="overflow-hidden rounded-card border border-line bg-tint-stone">
+            <div className="overflow-hidden rounded-card bg-tint-stone shadow-(--shadow-card)">
               <iframe
                 src={youtubeEmbedUrl(videoId)}
                 title={`How to place an order at ${BRAND.name}`}
@@ -78,14 +80,14 @@ export default function HowToOrderPage() {
 
         <section className="mx-auto flex w-full max-w-[960px] flex-col gap-6">
           <h2 className={sectionHeading}>Ordering in four steps</h2>
-          <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <ol className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2', tileFills)}>
             {STEPS.map(({ title, text, Icon }) => (
-              <li key={title} className="flex gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tint-brand text-brand-strong">
+              <li key={title} className="flex gap-4 rounded-card bg-surface shadow-(--shadow-card) p-5 sm:p-6">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-[16px] bg-surface text-ink">
                   <Icon size={22} />
                 </span>
                 <div className="flex flex-col gap-1.5">
-                  <h3 className="font-display text-[17px] font-semibold leading-[1.25] text-ink">{title}</h3>
+                  <h3 className="font-display text-[17px] font-black leading-[1.25] text-ink">{title}</h3>
                   <p className="text-[15px] leading-[1.55] text-ink-soft">{text}</p>
                 </div>
               </li>

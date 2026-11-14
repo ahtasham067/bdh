@@ -108,7 +108,7 @@ export default function ContactPage({ faq }: { faq: FaqEntry[] }) {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-8">
           <section className="flex flex-col gap-6">
             <h2 className={sectionHeading}>Send us a message</h2>
-            <form onSubmit={handleSubmit} className="flex flex-col gap-5 rounded-card border border-line bg-surface p-6 sm:p-7">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-5 rounded-card bg-surface shadow-(--shadow-card) p-6 sm:p-7">
               <Field label="Name *" htmlFor="name">
                 <Input id="name" name="name" type="text" autoComplete="name" value={formData.name} onChange={handleChange} placeholder="Your name" required />
               </Field>
@@ -159,7 +159,7 @@ export default function ContactPage({ faq }: { faq: FaqEntry[] }) {
 
           <section className="flex flex-col gap-6">
             <h2 className={sectionHeading}>Find us on the map</h2>
-            <div className="flex grow flex-col overflow-hidden rounded-card border border-line bg-surface">
+            <div className="flex grow flex-col overflow-hidden rounded-card bg-surface shadow-(--shadow-card)">
               <iframe
                 title={`${BRAND.name} map`}
                 src={`https://www.google.com/maps?q=${STORE_PIN.lat},${STORE_PIN.lng}&z=16&output=embed`}
@@ -186,8 +186,8 @@ export default function ContactPage({ faq }: { faq: FaqEntry[] }) {
           <h2 className={sectionHeading}>Frequently asked questions</h2>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {faq.map((entry) => (
-              <div key={entry.id} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-6 sm:p-7">
-                <h3 className="font-display text-[17px] font-semibold leading-[1.2]">{entry.question}</h3>
+              <div key={entry.id} className="flex flex-col gap-3 rounded-card bg-surface shadow-(--shadow-card) p-6 sm:p-7">
+                <h3 className="font-display text-[17px] font-black leading-[1.2]">{entry.question}</h3>
                 <p className="text-[16px] leading-[1.6] text-ink-soft">{faqText(entry)}</p>
               </div>
             ))}

@@ -3,9 +3,11 @@
 import { inkButton } from '@/components/ink/button';
 import { CashIcon, ClipboardIcon, ClockIcon, CloseIcon, PhoneIcon, TagIcon, WhatsAppIcon } from '@/components/ink/icons';
 import { PageHead, sectionHeading } from '@/components/ink/page-head';
+import { tileFills } from '@/components/ink/section-styles';
 import { StoreShell } from '@/components/ink/store-shell';
 import { RETURN_WINDOW_DAYS } from '@/lib/return-policy';
 import { STORE_CONTACT } from '@/lib/store-contact';
+import { cn } from '@/lib/utils';
 
 // The shop owner's terms, as confirmed: nothing here beyond them.
 const RULES = [
@@ -54,14 +56,14 @@ export default function ReturnPolicyPage() {
       <div className="ink-container pb-20 pt-10">
         <section className="mx-auto flex w-full max-w-[960px] flex-col gap-6">
           <h2 className={sectionHeading}>Returning an item</h2>
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <ul className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2', tileFills)}>
             {RULES.map(({ title, text, Icon }) => (
-              <li key={title} className="flex gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tint-brand text-brand-strong">
+              <li key={title} className="flex gap-4 rounded-card bg-surface shadow-(--shadow-card) p-5 sm:p-6">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-[16px] bg-surface text-ink">
                   <Icon size={22} />
                 </span>
                 <div className="flex flex-col gap-1.5">
-                  <h3 className="font-display text-[17px] font-semibold leading-[1.25] text-ink">{title}</h3>
+                  <h3 className="font-display text-[17px] font-black leading-[1.25] text-ink">{title}</h3>
                   <p className="text-[15px] leading-[1.55] text-ink-soft">{text}</p>
                 </div>
               </li>

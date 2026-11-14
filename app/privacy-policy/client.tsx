@@ -40,7 +40,7 @@ export default function PrivacyPolicyPage() {
       />
 
       <div className="ink-container pb-20 pt-10">
-        <article className="mx-auto flex w-full max-w-[760px] flex-col gap-10">
+        <article className="mx-auto flex w-full max-w-[860px] flex-col gap-10 rounded-panel bg-surface px-5 py-8 shadow-(--shadow-card) sm:px-10 sm:py-10">
           <p className="text-[14px] text-ink-muted">Last updated: {PRIVACY_POLICY_UPDATED}</p>
 
           <Section title="Who we are">
