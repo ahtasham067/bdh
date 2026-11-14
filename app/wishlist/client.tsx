@@ -40,8 +40,8 @@ interface Loaded {
 /** A saved product the shop no longer lists (deleted or hidden): its saved name and photo, and Remove. */
 function GoneRow({ entry, index, onRemove }: { entry: WishlistEntry; index: number; onRemove: () => void }) {
   return (
-    <article className="flex gap-3 rounded-[10px] border border-line bg-surface p-3 sm:gap-5">
-      <ProductImage name={entry.name} image={entry.image} index={index} iconSize={40} className="size-24 shrink-0 rounded-[8px] opacity-60 sm:size-32" />
+    <article className="flex gap-3 rounded-[22px] bg-surface p-3 shadow-(--shadow-card) sm:gap-5">
+      <ProductImage name={entry.name} image={entry.image} index={index} iconSize={40} className="size-24 shrink-0 rounded-[16px] opacity-60 sm:size-32" />
       <div className="flex min-w-0 grow flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
         <div className="flex min-w-0 grow flex-col gap-1">
           <h3 className="line-clamp-2 text-[15px] font-semibold leading-[1.35] text-ink-soft sm:text-[16px]">{entry.name}</h3>
@@ -147,11 +147,11 @@ export default function WishlistPage() {
         )}
 
         {entries.length === 0 ? (
-          <div className="mx-auto flex max-w-[480px] flex-col items-center gap-4 py-10 text-center">
-            <span className="flex size-16 items-center justify-center rounded-control bg-tint-rose text-tint-rose-ink">
+          <div className="mx-auto flex max-w-[520px] flex-col items-center gap-4 rounded-panel bg-surface px-6 py-10 text-center shadow-(--shadow-card)">
+            <span className="flex size-16 items-center justify-center rounded-[20px] bg-pastel-pink text-ink">
               <HeartIcon size={30} />
             </span>
-            <h2 className="font-display text-[24px] font-semibold">Your wishlist is empty</h2>
+            <h2 className="font-display text-[24px] font-black">Your wishlist is empty</h2>
             <p className="text-[17px] text-ink-soft">Tap the heart on any product to save it for later.</p>
             <Link href="/products" className={inkButton({ tone: 'solid', size: 'lg', className: 'mt-2' })}>
               Browse products
@@ -179,7 +179,7 @@ export default function WishlistPage() {
                   ) : asked ? (
                     <GoneRow entry={entry} index={index} onRemove={() => remove(entry.productId)} />
                   ) : (
-                    <div aria-hidden="true" className="h-[122px] animate-pulse rounded-[10px] border border-line bg-surface sm:h-[154px]" />
+                    <div aria-hidden="true" className="h-[122px] animate-pulse rounded-[22px] bg-surface sm:h-[154px]" />
                   )}
                 </li>
               );

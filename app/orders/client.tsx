@@ -98,11 +98,11 @@ export default function OrdersPage() {
             </button>
           </Notice>
         ) : orders.length === 0 ? (
-          <div className="mx-auto flex max-w-[480px] flex-col items-center gap-4 py-10 text-center">
-            <span className="flex size-16 items-center justify-center rounded-control bg-tint-amber text-tint-amber-ink">
+          <div className="mx-auto flex max-w-[520px] flex-col items-center gap-4 rounded-panel bg-surface px-6 py-10 text-center shadow-(--shadow-card)">
+            <span className="flex size-16 items-center justify-center rounded-[20px] bg-pastel-butter text-pastel-navy">
               <Package size={30} strokeWidth={1.6} aria-hidden="true" />
             </span>
-            <h2 className="font-display text-[24px] font-semibold">No orders yet</h2>
+            <h2 className="font-display text-[24px] font-black">No orders yet</h2>
             <p className="text-[17px] text-ink-soft">Start shopping to place your first order</p>
             <Link href="/products" className={inkButton({ tone: 'solid', size: 'lg', className: 'mt-2' })}>
               Browse products
@@ -113,11 +113,11 @@ export default function OrdersPage() {
             {orders.map((order) => (
               <li
                 key={order.id}
-                className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6 md:flex-row md:items-center md:justify-between"
+                className="flex flex-col gap-5 rounded-card bg-surface shadow-(--shadow-card) p-5 sm:p-6 md:flex-row md:items-center md:justify-between"
               >
                 <div className="flex min-w-0 flex-col gap-2">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h2 className="font-display text-[18px] font-semibold">Order #{String(order.id).substring(0, 8)}</h2>
+                    <h2 className="font-display text-[18px] font-black">Order #{String(order.id).substring(0, 8)}</h2>
                     <OrderStatusPill status={order.status} />
                     <InkPill tone="stone">COD</InkPill>
                   </div>
@@ -137,7 +137,7 @@ export default function OrdersPage() {
                 </div>
 
                 <div className="flex items-center justify-between gap-5 md:flex-col md:items-end">
-                  <p className="font-display text-[22px] font-bold">{formatCurrency(order.total)}</p>
+                  <p className="font-display text-[22px] font-black">{formatCurrency(order.total)}</p>
                   <Link href={`/order-confirmation/${order.id}`} className={inkButton({ tone: 'outline', size: 'md' })}>
                     View details
                     <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
