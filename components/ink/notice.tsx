@@ -49,7 +49,7 @@ export function Notice({
   }, []);
 
   return (
-    <div ref={ref} role={role} className={cn('flex items-start gap-3 rounded-[8px] border px-4 py-3 text-[15px] leading-[1.5] text-ink', box, className)}>
+    <div ref={ref} role={role} className={cn('flex items-start gap-3 rounded-[8px] border px-4 py-3 pastel:rounded-[16px] text-[15px] leading-[1.5] text-ink', box, className)}>
       <Icon size={20} strokeWidth={2} aria-hidden="true" className={cn('mt-px shrink-0', icon)} />
       <div className="flex min-w-0 flex-col gap-0.5">
         {title && <p className="font-bold">{title}</p>}

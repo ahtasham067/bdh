@@ -97,11 +97,12 @@ export default function CartPage() {
 
       <div className="ink-container pb-20 pt-10">
         {cart.length === 0 ? (
-          <div className="mx-auto flex max-w-[480px] flex-col items-center gap-4 py-10 text-center">
-            <span className="flex size-16 items-center justify-center rounded-control bg-tint-blue text-tint-blue-ink">
+          // A white panel with a butter icon square, like the home page's tiles.
+          <div className="mx-auto flex max-w-[520px] flex-col items-center gap-4 rounded-panel bg-surface px-6 py-10 text-center shadow-(--shadow-card)">
+            <span className="flex size-16 items-center justify-center rounded-[20px] bg-pastel-butter text-pastel-navy">
               <CartIcon size={30} />
             </span>
-            <h2 className="font-display text-[24px] font-semibold">Your cart is empty</h2>
+            <h2 className="font-display text-[24px] font-black">Your cart is empty</h2>
             <p className="text-[17px] text-ink-soft">Start shopping to add items to your cart</p>
             <Link href="/products" className={inkButton({ tone: 'solid', size: 'lg', className: 'mt-2' })}>
               Continue shopping
@@ -140,7 +141,7 @@ export default function CartPage() {
                   return (
                     <li
                       key={lineKey(item)}
-                      className={`flex flex-col gap-3 rounded-card border bg-surface p-4 sm:p-5 ${problems.length > 0 ? 'border-tint-rose-line' : 'border-line'}`}
+                      className={`flex flex-col gap-3 rounded-card border-2 bg-surface p-4 shadow-(--shadow-card) sm:p-5 ${problems.length > 0 ? 'border-tint-rose-line' : 'border-transparent'}`}
                     >
                       <div className="flex gap-4">
                         <ProductImage
@@ -148,13 +149,13 @@ export default function CartPage() {
                           image={item.image}
                           index={index}
                           iconSize={36}
-                          className="size-20 shrink-0 rounded-[8px] sm:size-24"
+                          className="size-20 shrink-0 rounded-[16px] sm:size-24"
                         />
 
                         <div className="flex min-w-0 grow flex-col gap-1">
                           <Link
                             href={`/products/${item.product_id}`}
-                            className="font-display text-[16px] font-semibold leading-[1.2] text-ink no-underline transition-colors hover:text-brand-strong"
+                            className="font-display text-[16px] font-extrabold leading-[1.2] text-ink no-underline transition-colors hover:text-brand-strong"
                           >
                             {item.name}
                           </Link>
@@ -184,7 +185,7 @@ export default function CartPage() {
                       {/* The quantity and the line total: a row of their own (under the details from 640px), so
                           neither is squeezed beside the name on a narrow phone. */}
                       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:pl-28">
-                        <div className="flex h-11 w-fit items-center overflow-hidden rounded-[8px] border-[1.5px] border-line-strong bg-surface">
+                        <div className="flex h-11 w-fit items-center overflow-hidden rounded-full border-[1.5px] border-line-strong bg-surface">
                           <button
                             type="button"
                             aria-label={`One less ${title}`}
@@ -213,7 +214,7 @@ export default function CartPage() {
                             +
                           </button>
                         </div>
-                        <p className="font-display text-[17px] font-semibold">{formatCurrency(price * item.quantity)}</p>
+                        <p className="font-display text-[17px] font-black">{formatCurrency(price * item.quantity)}</p>
                       </div>
                       {available !== null && available > 0 && item.quantity >= available && problems.length === 0 && (
                         <p className="text-[14px] text-ink-muted sm:pl-28">
@@ -232,8 +233,8 @@ export default function CartPage() {
               </ul>
             </div>
 
-            <aside className="flex h-fit flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-28">
-              <h2 className="font-display text-[18px] font-semibold">Order summary</h2>
+            <aside className="flex h-fit flex-col gap-5 rounded-card bg-surface shadow-(--shadow-card) p-5 sm:p-6 lg:sticky lg:top-28">
+              <h2 className="font-display text-[18px] font-black">Order summary</h2>
               <dl className="flex flex-col gap-3 text-[16px]">
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink-soft">Subtotal</dt>
@@ -247,7 +248,7 @@ export default function CartPage() {
                 </div>
                 <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                   <dt className="font-bold">Total</dt>
-                  <dd className="font-display text-[22px] font-bold">
+                  <dd className="font-display text-[22px] font-black">
                     {formatCurrency(subtotal + (deliveryCharges ?? 0))}
                     {deliveryCharges === null && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
                   </dd>
@@ -255,7 +256,7 @@ export default function CartPage() {
               </dl>
 
               {quote && threshold > 0 && subtotal < threshold && (
-                <p className="rounded-[8px] bg-tint-green px-3 py-2 text-[14px] text-ink">
+                <p className="rounded-[14px] bg-tint-green px-3 py-2 text-[14px] text-ink">
                   Add {formatCurrency(threshold - subtotal)} more for free delivery.
                 </p>
               )}

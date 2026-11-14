@@ -25,7 +25,7 @@ import type { LocationMapProps } from './location-map';
 
 const LocationMap = dynamic<LocationMapProps>(() => import('./location-map'), {
   ssr: false,
-  loading: () => <div className="flex h-full min-h-[300px] items-center justify-center rounded-[8px] border border-line bg-paper text-[14px] text-ink-muted sm:min-h-[360px]">Loading map…</div>,
+  loading: () => <div className="flex h-full min-h-[300px] items-center justify-center rounded-[8px] border border-line bg-paper text-[14px] text-ink-muted sm:min-h-[360px] pastel:rounded-[18px]">Loading map…</div>,
 });
 
 export interface LocationPickerProps {

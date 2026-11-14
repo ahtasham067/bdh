@@ -564,8 +564,8 @@ export default function CheckoutPage() {
             </button>
           </form>
 
-          <aside className="flex h-fit flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-28">
-            <h2 className="font-display text-[18px] font-semibold">Order summary</h2>
+          <aside className="flex h-fit flex-col gap-5 rounded-card bg-surface shadow-(--shadow-card) p-5 sm:p-6 lg:sticky lg:top-28">
+            <h2 className="font-display text-[18px] font-black">Order summary</h2>
             <ul className="flex max-h-64 flex-col gap-3 overflow-y-auto text-[15px]">
               {cart.map((item, index) => {
                 const quoted = quote?.lines[index];
@@ -608,14 +608,14 @@ export default function CheckoutPage() {
               </div>
               <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                 <dt className="font-bold">Total</dt>
-                <dd className="font-display text-[22px] font-bold">
+                <dd className="font-display text-[22px] font-black">
                   {formatCurrency(total)}
                   {deliveryCharges === null && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
                 </dd>
               </div>
             </dl>
             {quote && threshold > 0 && subtotal < threshold && (
-              <p className="rounded-[8px] bg-tint-green px-3 py-2 text-[14px] text-ink">
+              <p className="rounded-[14px] bg-tint-green px-3 py-2 text-[14px] text-ink">
                 Add {formatCurrency(threshold - subtotal)} more for free delivery.
               </p>
             )}

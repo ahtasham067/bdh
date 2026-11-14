@@ -37,7 +37,7 @@ export function NativeSelect({ className, wrapperClassName, ...props }: Componen
     <div className={cn('relative', wrapperClassName)}>
       <select
         className={cn(
-          'h-11 w-full appearance-none rounded-[8px] border-[1.5px] border-line-strong bg-surface pl-3.5 pr-10 text-[16px] text-ink outline-none sm:text-[15px] transition-colors focus-visible:border-brand-strong focus-visible:ring-2 focus-visible:ring-brand-strong/25 disabled:opacity-50',
+          'h-11 w-full appearance-none rounded-[8px] pastel:rounded-[14px] border-[1.5px] border-line-strong bg-surface pl-3.5 pr-10 text-[16px] text-ink outline-none sm:text-[15px] transition-colors focus-visible:border-brand-strong focus-visible:ring-2 focus-visible:ring-brand-strong/25 disabled:opacity-50',
           className,
         )}
         {...props}
@@ -58,7 +58,7 @@ export function PasswordInput({ className, ...props }: Omit<ComponentProps<typeo
         onClick={() => setVisible((shown) => !shown)}
         aria-label="Show password"
         aria-pressed={visible}
-        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-[8px] text-ink-muted transition-colors outline-brand-strong hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-[8px] pastel:rounded-r-[14px] text-ink-muted transition-colors outline-brand-strong hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
         {visible ? <EyeOff size={18} strokeWidth={2} /> : <Eye size={18} strokeWidth={2} />}
       </button>

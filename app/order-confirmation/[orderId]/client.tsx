@@ -151,7 +151,7 @@ export default function OrderConfirmationPage() {
     return (
       <StoreShell>
         <div className="ink-container flex min-h-[40vh] flex-col items-center justify-center gap-5 py-16 text-center">
-          <h1 className="font-display text-[26px] font-semibold">Order not found</h1>
+          <h1 className="font-display text-[26px] font-black">Order not found</h1>
           <Link href="/products" className={inkButton({ tone: 'solid', size: 'lg' })}>
             Back to shopping
           </Link>
@@ -164,13 +164,14 @@ export default function OrderConfirmationPage() {
     <>
       <style>{printStyles}</style>
       <StoreShell mainClassName="print:bg-surface">
-        <section className="border-b border-line bg-surface">
-          <div className="ink-container">
-            <div className="flex flex-col items-start gap-3 py-8 lg:py-10">
-              <span className="flex size-14 items-center justify-center rounded-full bg-tint-green text-tint-green-ink">
+        {/* A pink banner on the page's blue, like the page heads (components/ink/page-head.tsx). */}
+        <section>
+          <div className="ink-container pt-4 lg:pt-[30px]">
+            <div className="flex flex-col items-start gap-3 rounded-panel bg-pastel-pink px-5 py-8 shadow-(--shadow-card) sm:px-8 lg:py-10 xl:rounded-[30px] xl:px-12 print:bg-transparent print:px-0 print:shadow-none">
+              <span className="flex size-14 items-center justify-center rounded-full bg-surface text-tint-green-ink">
                 <CheckIcon size={28} />
               </span>
-              <h1 className="font-display text-[28px] font-semibold leading-[1.1] sm:text-[32px]">Order confirmed!</h1>
+              <h1 className="font-display text-[28px] font-black leading-[1.1] tracking-[-0.02em] sm:text-[36px]">Order confirmed!</h1>
               <p className="text-[17px] text-ink-soft">Thank you for your order</p>
               <div className="flex flex-wrap items-center gap-3 text-[16px] text-ink-soft">
                 <span>
@@ -200,7 +201,7 @@ export default function OrderConfirmationPage() {
                           <p className="text-[16px] font-bold">{item.name}</p>
                           <p className="text-[14px] text-ink-muted">Quantity: {item.quantity}</p>
                         </div>
-                        <p className="shrink-0 font-display text-[17px] font-bold">{formatCurrency(item.price * item.quantity)}</p>
+                        <p className="shrink-0 font-display text-[17px] font-black">{formatCurrency(item.price * item.quantity)}</p>
                       </li>
                     ))}
                   </ul>
@@ -252,8 +253,8 @@ export default function OrderConfirmationPage() {
               )}
             </div>
 
-            <aside className="flex h-fit flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-28">
-              <h2 className="font-display text-[18px] font-semibold">Order summary</h2>
+            <aside className="flex h-fit flex-col gap-5 rounded-card bg-surface shadow-(--shadow-card) p-5 sm:p-6 lg:sticky lg:top-28">
+              <h2 className="font-display text-[18px] font-black">Order summary</h2>
               <dl className="flex flex-col gap-3 text-[16px]">
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink-soft">Subtotal</dt>
@@ -265,16 +266,16 @@ export default function OrderConfirmationPage() {
                 </div>
                 <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                   <dt className="font-bold">Total</dt>
-                  <dd className="font-display text-[22px] font-bold">{formatCurrency(order.total)}</dd>
+                  <dd className="font-display text-[22px] font-black">{formatCurrency(order.total)}</dd>
                 </div>
               </dl>
               <dl className="flex flex-col gap-3 text-[15px]">
-                <div className="flex flex-col gap-0.5 rounded-[8px] bg-tint-blue px-4 py-3">
+                <div className="flex flex-col gap-0.5 rounded-[14px] bg-tint-blue px-4 py-3">
                   <dt className="font-bold">Payment method</dt>
                   <dd className="text-ink-soft">{order.paymentMethod}</dd>
                 </div>
                 {order.deliverySlot && (
-                  <div className="flex flex-col gap-0.5 rounded-[8px] bg-tint-violet px-4 py-3">
+                  <div className="flex flex-col gap-0.5 rounded-[14px] bg-tint-violet px-4 py-3">
                     <dt className="font-bold">Delivery time slot</dt>
                     <dd className="text-ink-soft">{formatDeliverySlot(order.deliverySlot)}</dd>
                   </div>
@@ -296,8 +297,8 @@ export default function OrderConfirmationPage() {
             </Link>
           </div>
 
-          <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-6">
-            <h2 className="font-display text-[18px] font-semibold">What happens next?</h2>
+          <div className="flex flex-col gap-3 rounded-card bg-surface shadow-(--shadow-card) p-6">
+            <h2 className="font-display text-[18px] font-black">What happens next?</h2>
             <ul className="flex flex-col gap-2.5 text-[16px] text-ink-soft">
               {[
                 order.guest ? "Keep this page's link: it is how you can see your order again" : 'You will receive a confirmation email shortly',
@@ -306,7 +307,7 @@ export default function OrderConfirmationPage() {
                 `Pay via ${order.paymentMethod} when your order arrives`,
               ].map((step) => (
                 <li key={step} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex size-[22px] shrink-0 items-center justify-center rounded-[5px] bg-brand text-on-brand">
+                  <span className="mt-0.5 flex size-[22px] shrink-0 items-center justify-center rounded-full bg-pastel-butter text-pastel-navy">
                     <CheckIcon size={14} />
                   </span>
                   {step}

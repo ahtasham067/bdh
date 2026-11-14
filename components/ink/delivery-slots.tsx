@@ -42,7 +42,7 @@ export function DeliverySlotPicker({
               type="button"
               onClick={() => onChange(slot.id)}
               aria-pressed={value === slot.id}
-              className="group flex flex-col items-start gap-1 rounded-[8px] border-[1.5px] border-line-strong bg-surface px-4 py-3 text-left text-ink transition-colors outline-brand-strong hover:bg-paper-hover focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand aria-pressed:hover:bg-brand-hover"
+              className="group flex flex-col items-start gap-1 rounded-[8px] border-[1.5px] pastel:rounded-[18px] border-line-strong bg-surface px-4 py-3 text-left text-ink transition-colors outline-brand-strong hover:bg-paper-hover focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand aria-pressed:hover:bg-brand-hover"
             >
               <span className="text-[17px] font-bold">{slot.label}</span>
               <span className="text-[14px] text-ink-muted group-aria-pressed:text-on-brand-muted">{slot.sub}</span>
@@ -53,12 +53,12 @@ export function DeliverySlotPicker({
       </div>
       {loading && <p className="text-[15px] text-ink-muted">Loading delivery times...</p>}
       {!loading && slots.length === 0 && (
-        <p className="rounded-[8px] border border-line bg-paper px-3 py-2 text-[15px] text-ink-soft">
+        <p className="rounded-[8px] border border-line bg-paper px-3 py-2 pastel:rounded-[14px] text-[15px] text-ink-soft">
           No delivery times are open right now. Please check again later, or call or WhatsApp us to order.
         </p>
       )}
       {!value && showRequired && (
-        <p role="alert" className="rounded-[8px] border border-tint-rose-line bg-tint-rose px-3 py-2 text-[15px] text-ink">
+        <p role="alert" className="rounded-[8px] pastel:rounded-[14px] border border-tint-rose-line bg-tint-rose px-3 py-2 text-[15px] text-ink">
           {requiredMessage}
         </p>
       )}

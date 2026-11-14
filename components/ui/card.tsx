@@ -7,8 +7,9 @@ function Card({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="card"
       className={cn(
-        // Emerald & Mint card (DESIGN.md §7): white, 1px line, radius 12, no shadow.
-        'flex flex-col gap-5 rounded-[12px] border border-line bg-surface py-5 text-ink shadow-none sm:py-6',
+        // Emerald & Mint card (DESIGN.md §7): white, 1px line, radius 12, no shadow. On the pastel
+        // skin (the storefront): radius 24, no line, the soft shadow.
+        'flex flex-col gap-5 rounded-[12px] border border-line bg-surface py-5 text-ink shadow-none sm:py-6 pastel:rounded-[24px] pastel:border-transparent pastel:shadow-(--shadow-card)',
         className,
       )}
       {...props}
@@ -33,7 +34,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-title"
-      className={cn('font-display text-[18px] leading-[1.25] font-semibold', className)}
+      className={cn('font-display text-[18px] leading-[1.25] font-semibold pastel:font-black', className)}
       {...props}
     />
   )

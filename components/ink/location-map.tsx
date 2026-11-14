@@ -141,7 +141,7 @@ export default function LocationMap({ start, pin, onPinChange, shop, label, pinL
         aria-label={label}
         data-location-map
         data-expanded={expanded || undefined}
-        className="z-0 h-full w-full overflow-hidden rounded-[8px] border border-line"
+        className="z-0 h-full w-full overflow-hidden rounded-[8px] border border-line pastel:rounded-[18px]"
       />
     </div>
   );
