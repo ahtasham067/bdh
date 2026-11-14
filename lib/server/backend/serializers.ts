@@ -70,6 +70,9 @@ export interface ProductRow {
   brand_id: number | null;
   brand_name?: string | null;
   brand_slug?: string | null;
+  /** Discounts as a percentage off (added after the port); null: none. */
+  discount_percent: number | null;
+  pack_discount_percent: number | null;
   sell_single: boolean;
   sell_pack: boolean;
   pack_size: number | null;
@@ -107,6 +110,8 @@ export interface SizeRow {
   pack_discounted_price?: Decimal;
   pack_effective_price?: Decimal;
   pack_has_discount?: boolean;
+  discount_percent?: Decimal;
+  pack_discount_percent?: Decimal;
 }
 
 /**
@@ -166,6 +171,15 @@ export function productSizeJson(size: SizeRow, defaultSizeId: number | null, wit
     inStock: !tracked || (size.sell_single !== false && size.stock > 0) || (size.sell_pack === true && size.stock >= (size.pack_size ?? 1)),
     isDefault: defaultSizeId === size.id,
     ...sellingJson(size),
+    ...(withCost && percentJson(size)),
+  };
+}
+
+/** The admin's percentages off (the form edits them), only when set (added after the port). */
+function percentJson(row: { discount_percent?: Decimal; pack_discount_percent?: Decimal }) {
+  return {
+    ...(row.discount_percent != null && { discountPercent: Number(row.discount_percent) }),
+    ...(row.pack_discount_percent != null && { packDiscountPercent: Number(row.pack_discount_percent) }),
   };
 }
 
@@ -201,6 +215,7 @@ export function productJson(row: ProductRow, sizes?: SizeRow[], withCost = false
     json.colorDisclaimer = row.color_disclaimer === true;
   }
   Object.assign(json, sellingJson(row));
+  if (withCost) Object.assign(json, percentJson(row));
   // The brand, only on products that have one (added after the port).
   if (row.brand_id && row.brand_name && row.brand_slug) json.brand = { id: row.brand_id, name: row.brand_name, slug: row.brand_slug };
   // The admin's marker for prices that move often: never sent to customers, and only when it is on.

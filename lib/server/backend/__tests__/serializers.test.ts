@@ -56,6 +56,8 @@ const product: ProductRow = {
   brand_id: null,
   brand_name: null,
   brand_slug: null,
+  discount_percent: null,
+  pack_discount_percent: null,
 };
 
 const size: SizeRow = {

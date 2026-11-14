@@ -1,4 +1,5 @@
 import 'server-only';
+import { parsePercent, percentOffPrice } from '@/lib/discount';
 import { COST_DECIMALS } from '@/lib/decimal-places';
 import { normalizeLineBreaks } from '@/lib/description';
 import { parameterize } from '@/lib/server/rails-compat/parameterize';
@@ -47,10 +48,13 @@ export const COLUMNS = [
   { key: 'single', header: 'Single Piece', width: 12 },
   { key: 'single_price', header: 'Single Price', width: 12 },
   { key: 'single_discount', header: 'Single Discounted Price', width: 22 },
+  // A discount as a percentage off (added after the port); optional on import (older files lack it).
+  { key: 'single_discount_pct', header: 'Single Discount %', width: 16 },
   { key: 'pack', header: 'Pack', width: 8 },
   { key: 'pack_size', header: 'Pieces Per Pack', width: 15 },
   { key: 'pack_price', header: 'Pack Price', width: 11 },
   { key: 'pack_discount', header: 'Pack Discounted Price', width: 21 },
+  { key: 'pack_discount_pct', header: 'Pack Discount %', width: 15 },
 ] as const;
 
 export type ColumnKey = (typeof COLUMNS)[number]['key'];
@@ -72,6 +76,7 @@ export const INSTRUCTIONS = [
   'Brand: the name of a brand from Catalog → Brands (capital letters don\'t matter). An empty cell keeps the product\'s brand; to remove a brand, use the product form.',
   'Rate Changes Frequently: Yes puts the product in the Frequently Changing Rates List (downloaded on the Import / Export page), to update its prices quickly. It never changes a price by itself.',
   'A discounted price must be lower than its price; leave it empty (or 0) for no discount.',
+  'Single Discount % and Pack Discount %: a discount as a percentage off (e.g. 10 or 12.5). The discounted price is then worked out from it, in whole rupees, and follows the price when it changes. Leave it empty to use the discounted price column instead (or no discount).',
   'Colors: a name and a hex code each, separated by semicolons, e.g. "Red #D32F2F; Blue #1565C0".',
   'Pictures: the Picture column shows each product\'s picture (for viewing only) and Image URL holds its link. A product has one picture.',
   'To replace a picture, put the link to the new one in Image URL (a JPG, PNG, GIF or WebP picture on the web, starting with https://) and set Image Changed to Yes. With Image Changed No or empty, the picture stays as it is, whatever Image URL says. A new product row takes the picture in Image URL when Image Changed is Yes.',
@@ -165,10 +170,12 @@ function selling(row: ProductRow | SizeRow): SheetRow {
     single: yesNo(row.sell_single !== false),
     single_price: amount(row.selling_price),
     single_discount: row.has_discount ? amount(row.discounted_price) : null,
+    single_discount_pct: row.discount_percent != null ? Number(row.discount_percent) : null,
     pack: yesNo(Boolean(row.sell_pack)),
     pack_size: row.pack_size ?? null,
     pack_price: amount(row.pack_price),
     pack_discount: row.pack_has_discount ? amount(row.pack_discounted_price) : null,
+    pack_discount_pct: row.pack_discount_percent != null ? Number(row.pack_discount_percent) : null,
   };
 }
 
@@ -212,6 +219,9 @@ export interface ProductAttrs {
   pack_size: number | null;
   pack_price: number | null;
   pack_discounted_price: number | null;
+  /** Only when the file has the percentage columns (added after the port); null clears them. */
+  discount_percent?: number | null;
+  pack_discount_percent?: number | null;
 }
 
 export interface SizeAttrs {
@@ -228,6 +238,9 @@ export interface SizeAttrs {
   pack_size: number | null;
   pack_price: number | null;
   pack_discounted_price: number | null;
+  /** Only when the file has the percentage columns (added after the port); null clears them. */
+  discount_percent?: number | null;
+  pack_discount_percent?: number | null;
 }
 
 export interface ProductChange {
@@ -322,7 +335,10 @@ interface ParsedRow {
   /** The size, its empty cells filled from the stored size it matches. */
   size: { id: number | null; name: string; code: string; sku: string | null; active: boolean; isDefault: boolean; match: SizeRow | undefined; cost: number | null } | null;
   /** Stock and selling, empty cells filled from the stored variant (except the discounts). */
-  selling: Pick<SizeAttrs, 'stock' | 'sell_single' | 'selling_price' | 'discounted_price' | 'sell_pack' | 'pack_size' | 'pack_price' | 'pack_discounted_price'>;
+  selling: Pick<
+    SizeAttrs,
+    'stock' | 'sell_single' | 'selling_price' | 'discounted_price' | 'sell_pack' | 'pack_size' | 'pack_price' | 'pack_discounted_price' | 'discount_percent' | 'pack_discount_percent'
+  >;
 }
 
 /** A row's size among the product's stored sizes: by Size ID, else by SKU, else by name. */
@@ -458,6 +474,9 @@ export function planImport(rows: { number: number; values: SheetRow }[], context
       pack_size: own ? own.pack_size : (amount(stored?.pack_size) ?? null),
       pack_price: own ? own.pack_price : (amount(stored?.pack_price) ?? null),
       pack_discounted_price: own ? own.pack_discounted_price : (amount(stored?.pack_discounted_price) ?? null),
+      // The percentages, when the file has their columns.
+      ...(own && 'discount_percent' in own && { discount_percent: own.discount_percent }),
+      ...(own && 'pack_discount_percent' in own && { pack_discount_percent: own.pack_discount_percent }),
     };
     if (!attrs.selling_price) attrs.selling_price = amount(stored?.selling_price) ?? attrs.pack_price;
     const brandId = column('brand_id');
@@ -607,6 +626,9 @@ function parseRow(
     pack_size: kept(number('pack_size', 'Pieces Per Pack', { whole: true }), amount(variant?.pack_size), null),
     pack_price: kept(number('pack_price', 'Pack Price', { min: 0 }), amount(variant?.pack_price), null),
     pack_discounted_price: number('pack_discount', 'Pack Discounted Price', { min: 0 }),
+    // Percentages off, only from a file that has their columns (an empty cell: none).
+    ...('single_discount_pct' in row.values && { discount_percent: parsePercent(value('single_discount_pct')) }),
+    ...('pack_discount_pct' in row.values && { pack_discount_percent: parsePercent(value('pack_discount_pct')) }),
   };
   for (const problem of sellingErrors(selling)) problems.push(problem.charAt(0).toUpperCase() + problem.slice(1) + '.');
 
@@ -643,9 +665,9 @@ function parseRow(
     selling: {
       ...selling,
       stock,
-      // A discount of 0 (or none) is no discount.
-      discounted_price: selling.discounted_price ? selling.discounted_price : null,
-      pack_discounted_price: selling.pack_discounted_price ? selling.pack_discounted_price : null,
+      // A discount of 0 (or none) is no discount; a percentage gives its own discounted price.
+      discounted_price: discountedNumber(selling.selling_price, selling.discounted_price, selling.discount_percent),
+      pack_discounted_price: discountedNumber(selling.pack_price, selling.pack_discounted_price, selling.pack_discount_percent),
     },
   };
 }
@@ -715,6 +737,8 @@ function sameProduct(stored: ProductRow, storedSizes: SizeRow[], change: Product
   const attrs = change.attrs;
   const productSame =
     same(stored.name, attrs.name) && same(stored.category_id, attrs.category_id) &&
+    (attrs.discount_percent === undefined || same(stored.discount_percent, attrs.discount_percent)) &&
+    (attrs.pack_discount_percent === undefined || same(stored.pack_discount_percent, attrs.pack_discount_percent)) &&
     (attrs.brand_id === undefined || same(stored.brand_id, attrs.brand_id)) &&
     same(normalizeLineBreaks(stored.description ?? ''), attrs.description === null ? '' : normalizeLineBreaks(attrs.description)) &&
     same(stored.status, attrs.status) && same(stored.featured, attrs.featured) &&
@@ -730,6 +754,8 @@ function sameProduct(stored: ProductRow, storedSizes: SizeRow[], change: Product
     const next = size.attrs;
     return (
       same(current.size_name, next.size_name) && same(current.size_code, next.size_code) && same(current.sku, next.sku) &&
+      (next.discount_percent === undefined || same(current.discount_percent ?? null, next.discount_percent)) &&
+      (next.pack_discount_percent === undefined || same(current.pack_discount_percent ?? null, next.pack_discount_percent)) &&
       same(current.status, next.status) && same(current.stock, next.stock) && same(current.selling_price, next.selling_price) &&
       same(realDiscount(current.discounted_price, current.selling_price), next.discounted_price) && same(current.purchasing_price, next.purchasing_price) &&
       same(current.sell_single, next.sell_single) && same(current.sell_pack, next.sell_pack) && same(current.pack_size, next.pack_size) &&
@@ -737,6 +763,12 @@ function sameProduct(stored: ProductRow, storedSizes: SizeRow[], change: Product
       (!size.is_default || stored.default_size_id === current.id)
     );
   });
+}
+
+/** A row's discounted price: from its percentage when it has one (whole rupees), else the cell's (0: none). */
+function discountedNumber(price: number | null, discounted: number | null, percent: number | null | undefined): number | null {
+  if (percent !== null && percent !== undefined && price !== null && price > 0) return percentOffPrice(price, percent);
+  return discounted ? discounted : null;
 }
 
 /** A stored discount as the export shows it: only when it really lowers the price (0 or more is none). */

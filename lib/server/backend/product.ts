@@ -6,7 +6,8 @@ import { check, db } from './data';
 import { validateImage, type AttachmentChange } from './images';
 import type { Params, ParamValue } from './http';
 import { castBoolean, castDecimal, castInteger, castString, Errors, MESSAGES, numericValue } from './model';
-import { discountOrNull } from './size-config';
+import { parsePercent, percentProblem } from '@/lib/discount';
+import { discountedFor, discountOrNull } from './size-config';
 
 // The Product model as the Rails app defined it: attribute casting, validations in declaration
 // order, and the slug callback. Plus the options added after the port (colors, single piece / pack
@@ -48,13 +49,16 @@ export interface ProductAttributes {
   rate_changes_frequently: boolean | null;
   /** The product's brand (added after the port); null: none. */
   brand_id: number | null;
+  /** A discount as a percentage off (added after the port): the discounted price then follows it. */
+  discount_percent: number | null;
+  pack_discount_percent: number | null;
 }
 
 export const PRODUCT_ATTRIBUTES: ReadonlyArray<keyof ProductAttributes> = [
   'category_id', 'name', 'description', 'stock', 'featured', 'selling_price', 'purchasing_price', 'discounted_price',
   'base_price', 'track_stock_quantity', 'has_sizes', 'default_size_id', 'slug',
   'colors', 'sell_single', 'sell_pack', 'pack_size', 'pack_price', 'pack_discounted_price', 'status', 'color_disclaimer',
-  'rate_changes_frequently', 'brand_id',
+  'rate_changes_frequently', 'brand_id', 'discount_percent', 'pack_discount_percent',
 ];
 
 /** Column defaults of a new product (schema.rb). */
@@ -82,6 +86,8 @@ export const NEW_PRODUCT: ProductAttributes = {
   color_disclaimer: false,
   rate_changes_frequently: false,
   brand_id: null,
+  discount_percent: null,
+  pack_discount_percent: null,
 };
 
 /**
@@ -92,7 +98,7 @@ export const PRODUCT_PARAMS = [
   'name', 'selling_price', 'discounted_price', 'purchasing_price', 'description', 'stock', 'featured', 'category_id',
   'track_stock_quantity', 'image_file', 'has_sizes', 'base_price',
   'colors', 'sell_single', 'sell_pack', 'pack_size', 'pack_price', 'pack_discounted_price', 'status', 'sizes', 'color_disclaimer',
-  'rate_changes_frequently', 'brand_id',
+  'rate_changes_frequently', 'brand_id', 'discount_percent', 'pack_discount_percent',
 ] as const;
 
 type Assignable = Exclude<(typeof PRODUCT_PARAMS)[number], 'image_file' | 'sizes'>;
@@ -119,6 +125,8 @@ const CASTS: Record<Assignable, (value: ParamValue | undefined) => unknown> = {
   color_disclaimer: castBoolean,
   rate_changes_frequently: castBoolean,
   brand_id: castInteger,
+  discount_percent: (value) => parsePercent(value),
+  pack_discount_percent: (value) => parsePercent(value),
 };
 
 export const PRODUCT_STATUSES = ['published', 'draft'] as const;
@@ -165,6 +173,17 @@ export function assignProduct(current: ProductAttributes, permitted: Params): Pr
   if ('discounted_price' in raw) attributes.discounted_price = discountOrNull(attributes.discounted_price === null ? null : String(attributes.discounted_price));
   if ('pack_discounted_price' in raw) {
     attributes.pack_discounted_price = discountOrNull(attributes.pack_discounted_price === null ? null : String(attributes.pack_discounted_price));
+  }
+  // A percentage off sets the discounted price (whole rupees); the database keeps it in step after.
+  const percentOf = (value: number | null) => (value !== null && Number.isFinite(value) ? value : null);
+  // The worked-out price replaces what was sent for it (the form sends it empty), for the checks too.
+  if (percentOf(attributes.discount_percent) !== null) {
+    attributes.discounted_price = discountedFor(attributes.selling_price, attributes.discounted_price === null ? null : String(attributes.discounted_price), attributes.discount_percent);
+    if ('discounted_price' in raw) raw.discounted_price = attributes.discounted_price;
+  }
+  if (percentOf(attributes.pack_discount_percent) !== null) {
+    attributes.pack_discounted_price = discountedFor(attributes.pack_price, attributes.pack_discounted_price === null ? null : String(attributes.pack_discounted_price), attributes.pack_discount_percent);
+    if ('pack_discounted_price' in raw) raw.pack_discounted_price = attributes.pack_discounted_price;
   }
   // A product sold only in packs, sent without a single piece price, is listed at its pack price
   // (the column is required).
@@ -253,8 +272,18 @@ export function productOptionErrors(draft: ProductDraft, errors = new Errors()):
 
   if (!PRODUCT_STATUSES.includes(draft.attributes.status as (typeof PRODUCT_STATUSES)[number])) errors.add('status', MESSAGES.inclusion);
   if (sell_single !== true && sell_pack !== true) errors.add('base', 'Choose at least one way to sell this product: single pieces or packs');
+  // A percentage off (added after the port): above 0, below 100, enough to lower the price.
+  const { discount_percent, pack_discount_percent } = draft.attributes;
+  if ('discount_percent' in draft.raw || 'selling_price' in draft.raw) {
+    const problem = percentProblem(discount_percent, selling_price === null ? null : Number(selling_price));
+    if (problem) errors.add('discount_percent', problem);
+  }
+  if (sell_pack === true && ('pack_discount_percent' in draft.raw || 'pack_price' in draft.raw)) {
+    const problem = percentProblem(pack_discount_percent, pack_price === null ? null : Number(pack_price));
+    if (problem) errors.add('pack_discount_percent', problem);
+  }
   // A discount must lower the price; checked when either is being set, so older data can still be edited.
-  if (discounted_price !== null && ('discounted_price' in draft.raw || 'selling_price' in draft.raw)) {
+  if (discount_percent === null && discounted_price !== null && ('discounted_price' in draft.raw || 'selling_price' in draft.raw)) {
     const discount = Number(discounted_price);
     if (Number.isFinite(discount) && discount < 0) errors.add('discounted_price', MESSAGES.greaterThanOrEqualTo(0));
     else if (selling_price !== null && Number.isFinite(discount) && !(discount < Number(selling_price))) {
@@ -270,7 +299,7 @@ export function productOptionErrors(draft: ProductDraft, errors = new Errors()):
     }
     errors.presence('pack_price', pack_price);
     if (pack_price !== null) errors.numericality('pack_price', beforeCast(draft, 'pack_price'), { greaterThan: 0, scale: 2 });
-    if (pack_discounted_price !== null && ('pack_discounted_price' in draft.raw || 'pack_price' in draft.raw)) {
+    if (pack_discount_percent === null && pack_discounted_price !== null && ('pack_discounted_price' in draft.raw || 'pack_price' in draft.raw)) {
       const discount = Number(pack_discounted_price);
       if (Number.isFinite(discount) && discount < 0) errors.add('pack_discounted_price', MESSAGES.greaterThanOrEqualTo(0));
       else if (pack_price !== null && Number.isFinite(discount) && !(discount < Number(pack_price))) {
@@ -297,7 +326,7 @@ export function changedAttributes(current: ProductAttributes, next: ProductAttri
     const after = next[key];
     const decimal =
       key === 'selling_price' || key === 'purchasing_price' || key === 'discounted_price' || key === 'base_price' || key === 'pack_price' ||
-      key === 'pack_discounted_price';
+      key === 'pack_discounted_price' || key === 'discount_percent' || key === 'pack_discount_percent';
     const same = decimal
       ? decimalValue(before as string | number | null) === decimalValue(after as string | number | null)
       : key === 'colors'
@@ -310,5 +339,10 @@ export function changedAttributes(current: ProductAttributes, next: ProductAttri
 
 /** The current attributes of a stored product row. */
 export function productAttributes(row: ProductAttributes): ProductAttributes {
-  return Object.fromEntries(PRODUCT_ATTRIBUTES.map((key) => [key, row[key] ?? null])) as unknown as ProductAttributes;
+  const attributes = Object.fromEntries(PRODUCT_ATTRIBUTES.map((key) => [key, row[key] ?? null])) as unknown as ProductAttributes;
+  // numeric columns may come back as text: the percentages are numbers here.
+  for (const key of ['discount_percent', 'pack_discount_percent'] as const) {
+    if (attributes[key] !== null) attributes[key] = Number(attributes[key]);
+  }
+  return attributes;
 }

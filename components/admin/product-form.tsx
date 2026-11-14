@@ -14,6 +14,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { CategoryCombobox, type PickerWords } from '@/components/admin/category-picker';
@@ -24,11 +25,13 @@ import { useBrands } from '@/hooks/use-brands';
 import { authFetch } from '@/lib/client/auth-session';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 import {
+  effectiveDiscount,
   newSize,
   productFormFields,
   productFormProblems,
   sizeLabel,
   stockAndPricesSummary,
+  type DiscountMode,
   type ProductFormState,
   type SellingDraft,
   type SizeDraft,
@@ -73,6 +76,68 @@ function PriceInput({ id, value, onChange, placeholder }: { id: string; value: s
   return <Input id={id} inputMode="decimal" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />;
 }
 
+/**
+ * A discount (added after the port): a discounted price, or a percentage off whose price is shown
+ * below it (the server works it out the same way, in whole rupees).
+ */
+function DiscountField({
+  id,
+  label,
+  hint: note,
+  price,
+  mode,
+  discount,
+  percent,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint?: string;
+  price: string;
+  mode: DiscountMode;
+  discount: string;
+  percent: string;
+  onChange: (patch: { mode?: DiscountMode; discount?: string; percent?: string }) => void;
+}) {
+  const symbol = getCurrencySymbol();
+  const result = mode === 'percent' ? effectiveDiscount(price, '', 'percent', percent) : '';
+  const toggle = (active: boolean) =>
+    cn(
+      'h-9 px-3 text-[14px] font-bold transition-colors outline-brand-strong focus-visible:outline-2 focus-visible:-outline-offset-2',
+      active ? 'bg-brand text-on-brand' : 'bg-surface text-ink-soft hover:bg-paper-hover',
+    );
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label htmlFor={id}>{mode === 'percent' ? `${label} (% off)` : `${label} (${symbol})`}</Label>
+        <div role="group" aria-label={`${label} as`} className="flex overflow-hidden rounded-[8px] border-[1.5px] border-line-strong">
+          <button type="button" aria-pressed={mode === 'price'} onClick={() => onChange({ mode: 'price' })} className={toggle(mode === 'price')}>
+            Price
+          </button>
+          <button type="button" aria-pressed={mode === 'percent'} onClick={() => onChange({ mode: 'percent' })} className={toggle(mode === 'percent')}>
+            % off
+          </button>
+        </div>
+      </div>
+      {mode === 'price' ? (
+        <PriceInput id={id} value={discount} onChange={(value) => onChange({ discount: value })} placeholder="No discount" />
+      ) : (
+        <div className="relative">
+          <Input id={id} inputMode="decimal" value={percent} onChange={(event) => onChange({ percent: event.target.value })} placeholder="e.g. 10" className="pr-10" />
+          <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 font-bold text-ink-muted">
+            %
+          </span>
+        </div>
+      )}
+      {mode === 'percent' && result ? (
+        <p className={hint}>Customers pay {formatCurrency(Number(result))}.</p>
+      ) : (
+        note && <p className={hint}>{note}</p>
+      )}
+    </div>
+  );
+}
+
 /** One way of selling (single pieces, or packs): a switch-like checkbox, and its fields when on. */
 function SellingPanel({ label, checked, onCheckedChange, children }: { label: string; checked: boolean; onCheckedChange: (checked: boolean) => void; children: ReactNode }) {
   return (
@@ -107,7 +172,8 @@ function StockAndSelling({
   // Without sizes the fields keep their short ids (#stock, #product-price…).
   const fieldId = (name: string) => (idPrefix === 'product' ? (name === 'stock' || name === 'cost' ? name : `product-${name}`) : `${idPrefix}-${name}`);
   const packPieces = Number(value.packSize);
-  const packEach = Number(value.packDiscount) > 0 ? Number(value.packDiscount) : Number(value.packPrice);
+  const packDiscounted = Number(effectiveDiscount(value.packPrice, value.packDiscount, value.packDiscountMode, value.packDiscountPercent));
+  const packEach = packDiscounted > 0 ? packDiscounted : Number(value.packPrice);
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -131,13 +197,18 @@ function StockAndSelling({
               <PriceInput id={fieldId('price')} value={value.price} onChange={(price) => onChange({ price })} placeholder="Per piece" />
             </Field>
           )}
-          <Field
-            label={`Discounted price (${symbol})`}
-            htmlFor={fieldId('discount')}
+          <DiscountField
+            id={fieldId('discount')}
+            label="Discount"
             hint={priceInRow ? `Optional. ${value.price.trim() ? `Price ${formatCurrency(Number(value.price.replace(/,/g, '')))}, set` : 'The price is set'} in step 2.` : 'Optional'}
-          >
-            <PriceInput id={fieldId('discount')} value={value.discount} onChange={(discount) => onChange({ discount })} placeholder="No discount" />
-          </Field>
+            price={value.price}
+            mode={value.discountMode}
+            discount={value.discount}
+            percent={value.discountPercent}
+            onChange={({ mode, discount, percent }) =>
+              onChange({ ...(mode && { discountMode: mode }), ...(discount !== undefined && { discount }), ...(percent !== undefined && { discountPercent: percent }) })
+            }
+          />
         </div>
       </SellingPanel>
       <SellingPanel label="Sell packs" checked={value.sellPack} onCheckedChange={(sellPack) => onChange({ sellPack })}>
@@ -148,9 +219,22 @@ function StockAndSelling({
           <Field label={`Pack price (${symbol})`} htmlFor={fieldId('pack-price')}>
             <PriceInput id={fieldId('pack-price')} value={value.packPrice} onChange={(packPrice) => onChange({ packPrice })} placeholder="Whole pack" />
           </Field>
-          <Field label={`Pack discounted price (${symbol})`} htmlFor={fieldId('pack-discount')} hint="Optional">
-            <PriceInput id={fieldId('pack-discount')} value={value.packDiscount} onChange={(packDiscount) => onChange({ packDiscount })} placeholder="No discount" />
-          </Field>
+          <DiscountField
+            id={fieldId('pack-discount')}
+            label="Pack discount"
+            hint="Optional"
+            price={value.packPrice}
+            mode={value.packDiscountMode}
+            discount={value.packDiscount}
+            percent={value.packDiscountPercent}
+            onChange={({ mode, discount, percent }) =>
+              onChange({
+                ...(mode && { packDiscountMode: mode }),
+                ...(discount !== undefined && { packDiscount: discount }),
+                ...(percent !== undefined && { packDiscountPercent: percent }),
+              })
+            }
+          />
         </div>
         {packPieces >= 2 && packEach > 0 && <p className={hint}>{formatCurrency(packEach / packPieces)} per piece in a pack.</p>}
       </SellingPanel>

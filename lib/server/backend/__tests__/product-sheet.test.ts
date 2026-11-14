@@ -472,3 +472,36 @@ describe('the Brand column (added after the port)', () => {
     ]);
   });
 });
+
+describe('percentage discounts in the workbook (added after the port)', () => {
+  test('exported with the price they give; an unedited file imports as unchanged', () => {
+    const tenOff = product({ discount_percent: 10, discounted_price: 45, has_discount: true });
+    const [row] = exportRows([tenOff], new Map());
+    expect(row).toMatchObject({ single_price: 50, single_discount: 45, single_discount_pct: 10 });
+    const result = planImport(readTable(asTable([row])).rows, { ...context(), products: new Map([[1, tenOff]]) });
+    expect(result).toMatchObject({ errors: [], changes: [], unchanged: 1 });
+  });
+
+  test('a percentage sets the discounted price from the price; an empty one leaves the discounted price column', () => {
+    const [row] = exportRows([pen], new Map());
+    const percent = plan([{ ...row, single_price: 60, single_discount_pct: '25' }]);
+    expect(percent.errors).toEqual([]);
+    expect(percent.changes[0].attrs).toMatchObject({ selling_price: 60, discounted_price: 45, discount_percent: 25 });
+    const flat = plan([{ ...row, single_discount: 40, single_discount_pct: null }]);
+    expect(flat.changes[0].attrs).toMatchObject({ discounted_price: 40, discount_percent: null });
+  });
+
+  test('a file without the percentage columns keeps the stored percentages', () => {
+    const columns = COLUMNS.filter((column) => column.key !== 'single_discount_pct' && column.key !== 'pack_discount_pct');
+    const [row] = exportRows([pen], new Map());
+    const table = [columns.map((column) => column.header), columns.map((column) => (column.key === 'single_price' ? 70 : (row[column.key] ?? null)))];
+    const result = planImport(readTable(table).rows, context());
+    expect(result.errors).toEqual([]);
+    expect(result.changes[0].attrs).not.toHaveProperty('discount_percent');
+  });
+
+  test('a bad percentage is refused', () => {
+    const [row] = exportRows([pen], new Map());
+    expect(plan([{ ...row, single_discount_pct: '120' }]).errors).toEqual([{ row: 2, message: 'The single piece % off must be more than 0 and less than 100.' }]);
+  });
+});

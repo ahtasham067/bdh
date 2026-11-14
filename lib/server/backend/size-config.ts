@@ -1,5 +1,6 @@
 import 'server-only';
 import { COST_DECIMALS, tooManyCostDecimals } from '@/lib/decimal-places';
+import { parsePercent, percentOffPrice, percentProblem } from '@/lib/discount';
 import type { ParamValue } from './http';
 import { castBoolean, castDecimal, castInteger, numericValue } from './model';
 
@@ -24,6 +25,9 @@ export interface SizeInput {
   pack_size: number | null;
   pack_price: string | null;
   pack_discounted_price: string | null;
+  /** A discount as a percentage instead of a discounted price (added after the port); null: none. */
+  discount_percent: number | null;
+  pack_discount_percent: number | null;
   /** The values as sent, for the number checks. */
   raw: Record<string, unknown>;
 }
@@ -72,6 +76,8 @@ export function castSizes(value: ParamValue | undefined): SizeInput[] | null {
       pack_size: castInteger(scalar('pack_size')),
       pack_price: castDecimal(scalar('pack_price')),
       pack_discounted_price: discountOrNull(castDecimal(scalar('pack_discounted_price'))),
+      discount_percent: parsePercent(scalar('discount_percent')),
+      pack_discount_percent: parsePercent(scalar('pack_discount_percent')),
       raw,
     });
   }
@@ -103,6 +109,9 @@ export function sellingErrors(config: {
   pack_size: unknown;
   pack_price: unknown;
   pack_discounted_price: unknown;
+  /** A percentage off instead of the discounted price (it then follows the price). */
+  discount_percent?: number | null;
+  pack_discount_percent?: number | null;
 }): string[] {
   const errors: string[] = [];
   if (config.sell_single !== true && config.sell_pack !== true) errors.push('choose at least one way to sell it: single pieces or packs');
@@ -112,7 +121,11 @@ export function sellingErrors(config: {
   if (config.sell_single === true) {
     if (single === undefined) errors.push('enter the single piece price');
     else if (!(single > 0)) errors.push('the single piece price must be more than 0');
-    if (singleDiscount !== undefined && singleDiscount !== 0) {
+    const percent = config.discount_percent ?? null;
+    if (percent !== null) {
+      const problem = percentProblem(percent, single !== undefined && single > 0 ? single : null);
+      if (problem) errors.push(`the single piece % off ${problem}`);
+    } else if (singleDiscount !== undefined && singleDiscount !== 0) {
       if (!(singleDiscount > 0)) errors.push('the single piece discounted price must be more than 0 (or empty for no discount)');
       else if (single !== undefined && single > 0 && !(singleDiscount < single)) {
         errors.push('the single piece discounted price must be less than the single piece price');
@@ -126,7 +139,11 @@ export function sellingErrors(config: {
     const packDiscount = price(config.pack_discounted_price);
     if (pack === undefined) errors.push('enter the pack price');
     else if (!(pack > 0)) errors.push('the pack price must be more than 0');
-    if (packDiscount !== undefined && packDiscount !== 0) {
+    const packPercent = config.pack_discount_percent ?? null;
+    if (packPercent !== null) {
+      const problem = percentProblem(packPercent, pack !== undefined && pack > 0 ? pack : null);
+      if (problem) errors.push(`the pack % off ${problem}`);
+    } else if (packDiscount !== undefined && packDiscount !== 0) {
       if (!(packDiscount > 0)) errors.push('the pack discounted price must be more than 0 (or empty for no discount)');
       else if (pack !== undefined && pack > 0 && !(packDiscount < pack)) errors.push('the pack discounted price must be less than the pack price');
     }
@@ -189,11 +206,22 @@ export function defaultSize(sizes: SizeInput[]): SizeInput | undefined {
   return sizes.find((size) => size.is_default) ?? sizes.find((size) => size.status === 'active') ?? sizes[0];
 }
 
-/** The payload of sync_product_sizes. */
+/** A discounted price: from the percentage when there is one (whole rupees), else as given. */
+export function discountedFor(price: string | number | null, discounted: string | null, percent: number | null): string | null {
+  if (percent === null || price === null || !(Number(price) > 0)) return discounted;
+  return String(percentOffPrice(Number(price), percent));
+}
+
+/** The payload of sync_product_sizes: a percentage's discounted price worked out, the percentages always sent (null clears them). */
 export function syncPayload(sizes: SizeInput[]) {
   const chosen = defaultSize(sizes);
   return sizes.map((original) => {
     const { raw: _raw, ...size } = original;
-    return { ...size, is_default: original === chosen };
+    return {
+      ...size,
+      discounted_price: discountedFor(size.selling_price, size.discounted_price, size.discount_percent),
+      pack_discounted_price: discountedFor(size.pack_price, size.pack_discounted_price, size.pack_discount_percent),
+      is_default: original === chosen,
+    };
   });
 }

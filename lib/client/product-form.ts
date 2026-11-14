@@ -5,6 +5,7 @@
 
 import { formatCurrency } from '@/lib/currency';
 import { COST_DECIMALS, tooManyCostDecimals } from '@/lib/decimal-places';
+import { parsePercent, percentOffPrice, percentProblem } from '@/lib/discount';
 
 type Decimal = number | string | null | undefined;
 
@@ -13,11 +14,18 @@ export interface SellingDraft {
   sellSingle: boolean;
   price: string;
   discount: string;
+  /** The single piece discount as a discounted price (flat) or a percentage off (added after the port). */
+  discountMode: DiscountMode;
+  discountPercent: string;
   sellPack: boolean;
   packSize: string;
   packPrice: string;
   packDiscount: string;
+  packDiscountMode: DiscountMode;
+  packDiscountPercent: string;
 }
+
+export type DiscountMode = 'price' | 'percent';
 
 export interface SizeDraft extends SellingDraft {
   /** A stable key for the list (sizes can be reordered before they have ids). */
@@ -59,7 +67,19 @@ export interface ProductFormState {
   sizes: SizeDraft[];
 }
 
-export const EMPTY_SELLING: SellingDraft = { sellSingle: true, price: '', discount: '', sellPack: false, packSize: '', packPrice: '', packDiscount: '' };
+export const EMPTY_SELLING: SellingDraft = {
+  sellSingle: true,
+  price: '',
+  discount: '',
+  discountMode: 'price',
+  discountPercent: '',
+  sellPack: false,
+  packSize: '',
+  packPrice: '',
+  packDiscount: '',
+  packDiscountMode: 'price',
+  packDiscountPercent: '',
+};
 
 let keys = 0;
 const nextKey = () => `size-${Date.now().toString(36)}-${(keys += 1)}`;
@@ -105,6 +125,9 @@ interface SellingJson {
   packPrice?: Decimal;
   packSellingPrice?: Decimal;
   packHasDiscount?: boolean;
+  /** Sent to admins only, and only when the discount is a percentage. */
+  discountPercent?: number;
+  packDiscountPercent?: number;
 }
 
 /** Selling as the API sends it; a discount is loaded only when it really is one. */
@@ -113,10 +136,14 @@ function sellingFrom(json: SellingJson): SellingDraft {
     sellSingle: json.sellSingle !== false,
     price: text(json.sellingPrice),
     discount: json.hasDiscount ? text(json.discountedPrice) : '',
+    discountMode: json.discountPercent ? 'percent' : 'price',
+    discountPercent: json.discountPercent ? String(json.discountPercent) : '',
     sellPack: json.sellPack === true,
     packSize: json.packSize ? String(json.packSize) : '',
     packPrice: text(json.packSellingPrice ?? json.packPrice),
     packDiscount: json.packHasDiscount ? text(json.packPrice) : '',
+    packDiscountMode: json.packDiscountPercent ? 'percent' : 'price',
+    packDiscountPercent: json.packDiscountPercent ? String(json.packDiscountPercent) : '',
   };
 }
 
@@ -196,7 +223,10 @@ export function sellingProblems(selling: SellingDraft): string[] {
   if (selling.sellSingle) {
     if (isBlank(selling.price)) problems.push('enter the single piece price');
     else if (!(amount(selling.price) > 0)) problems.push('the single piece price must be more than 0');
-    if (!isBlank(selling.discount) && amount(selling.discount) !== 0) {
+    if (selling.discountMode === 'percent') {
+      const problem = percentProblem(parsePercent(selling.discountPercent), amount(selling.price) > 0 ? amount(selling.price) : null);
+      if (problem) problems.push(`the single piece % off ${problem}`);
+    } else if (!isBlank(selling.discount) && amount(selling.discount) !== 0) {
       if (!(amount(selling.discount) > 0)) problems.push('the single piece discounted price must be more than 0 (or empty for no discount)');
       else if (amount(selling.price) > 0 && !(amount(selling.discount) < amount(selling.price))) {
         problems.push('the single piece discounted price must be less than the single piece price');
@@ -208,7 +238,10 @@ export function sellingProblems(selling: SellingDraft): string[] {
     else if (!(Number.isInteger(amount(selling.packSize)) && amount(selling.packSize) >= 2)) problems.push('a pack must hold a whole number of at least 2 pieces');
     if (isBlank(selling.packPrice)) problems.push('enter the pack price');
     else if (!(amount(selling.packPrice) > 0)) problems.push('the pack price must be more than 0');
-    if (!isBlank(selling.packDiscount) && amount(selling.packDiscount) !== 0) {
+    if (selling.packDiscountMode === 'percent') {
+      const problem = percentProblem(parsePercent(selling.packDiscountPercent), amount(selling.packPrice) > 0 ? amount(selling.packPrice) : null);
+      if (problem) problems.push(`the pack % off ${problem}`);
+    } else if (!isBlank(selling.packDiscount) && amount(selling.packDiscount) !== 0) {
       if (!(amount(selling.packDiscount) > 0)) problems.push('the pack discounted price must be more than 0 (or empty for no discount)');
       else if (amount(selling.packPrice) > 0 && !(amount(selling.packDiscount) < amount(selling.packPrice))) {
         problems.push('the pack discounted price must be less than the pack price');
@@ -247,9 +280,23 @@ export function stockAndPricesSummary(draft: SellingDraft & { stock: string }, t
     !isBlank(discount) && amount(discount) > 0 ? `${money(discount)} (was ${money(price)})` : money(price);
   const parts: string[] = [];
   if (trackStock && !isBlank(draft.stock)) parts.push(`${draft.stock.trim()} ${amount(draft.stock) === 1 ? 'piece' : 'pieces'}`);
-  if (draft.sellSingle && !isBlank(draft.price)) parts.push(`single ${priced(draft.price, draft.discount)}`);
-  if (draft.sellPack && !isBlank(draft.packSize) && !isBlank(draft.packPrice)) parts.push(`pack of ${draft.packSize.trim()} ${priced(draft.packPrice, draft.packDiscount)}`);
+  if (draft.sellSingle && !isBlank(draft.price)) parts.push(`single ${priced(draft.price, effectiveDiscount(draft.price, draft.discount, draft.discountMode, draft.discountPercent))}`);
+  if (draft.sellPack && !isBlank(draft.packSize) && !isBlank(draft.packPrice)) {
+    parts.push(`pack of ${draft.packSize.trim()} ${priced(draft.packPrice, effectiveDiscount(draft.packPrice, draft.packDiscount, draft.packDiscountMode, draft.packDiscountPercent))}`);
+  }
   return parts.length > 0 ? parts.join(' · ') : 'Not set up yet';
+}
+
+/**
+ * The discounted price a discount gives, as text: the typed one, or the price less the percentage
+ * (whole rupees, as the server works it out); '' for none or while the numbers are incomplete.
+ */
+export function effectiveDiscount(price: string, discount: string, mode: DiscountMode, percentText: string): string {
+  if (mode === 'price') return discount;
+  const percent = parsePercent(percentText);
+  const base = amount(price);
+  if (percent === null || percentProblem(percent, base > 0 ? base : null) || !(base > 0)) return '';
+  return String(percentOffPrice(base, percent));
 }
 
 /** Every problem with the form, as sentences; the keys of the sizes that have one. */
@@ -303,11 +350,14 @@ export function sizesPayload(sizes: SizeDraft[]) {
     purchasing_price: number(size.cost),
     sell_single: size.sellSingle,
     selling_price: number(size.price),
-    discounted_price: number(size.discount),
+    // A percentage off is sent as such (the server works out the price); a flat discount as its price.
+    discounted_price: size.discountMode === 'percent' ? '' : number(size.discount),
+    discount_percent: size.discountMode === 'percent' ? number(size.discountPercent) : '',
     sell_pack: size.sellPack,
     pack_size: number(size.packSize),
     pack_price: number(size.packPrice),
-    pack_discounted_price: number(size.packDiscount),
+    pack_discounted_price: size.packDiscountMode === 'percent' ? '' : number(size.packDiscount),
+    pack_discount_percent: size.packDiscountMode === 'percent' ? number(size.packDiscountPercent) : '',
   }));
 }
 
@@ -349,11 +399,13 @@ export function productFormFields(form: ProductFormState): [string, string][] {
     ['product[purchasing_price]', number(form.cost) || '0'],
     ['product[sell_single]', String(selling.sellSingle)],
     ['product[selling_price]', number(selling.price)],
-    ['product[discounted_price]', number(selling.discount)],
+    ['product[discounted_price]', selling.discountMode === 'percent' ? '' : number(selling.discount)],
+    ['product[discount_percent]', selling.discountMode === 'percent' ? number(selling.discountPercent) : ''],
     ['product[sell_pack]', String(selling.sellPack)],
     ['product[pack_size]', number(selling.packSize)],
     ['product[pack_price]', number(selling.packPrice)],
-    ['product[pack_discounted_price]', number(selling.packDiscount)],
+    ['product[pack_discounted_price]', selling.packDiscountMode === 'percent' ? '' : number(selling.packDiscount)],
+    ['product[pack_discount_percent]', selling.packDiscountMode === 'percent' ? number(selling.packDiscountPercent) : ''],
     // No sizes (any it had are removed).
     ['product[sizes]', '[]'],
   );

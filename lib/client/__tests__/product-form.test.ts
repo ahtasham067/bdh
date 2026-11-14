@@ -1,4 +1,6 @@
 import {
+  effectiveDiscount,
+  EMPTY_SELLING,
   emptyProductForm,
   formFromProduct,
   newSize,
@@ -6,7 +8,6 @@ import {
   productFormProblems,
   sellingProblems,
   stockAndPricesSummary,
-  EMPTY_SELLING,
   type ProductFormState,
 } from '../product-form';
 
@@ -32,7 +33,7 @@ test('loads a product without sizes, with a discount only when it is one', () =>
     '1',
   );
   expect(form).toMatchObject({ name: 'Pencil', status: 'draft', hasSizes: false, stock: '15', cost: '12' });
-  expect(form.selling).toEqual({ sellSingle: true, price: '20', discount: '', sellPack: true, packSize: '10', packPrice: '180', packDiscount: '170' });
+  expect(form.selling).toEqual({ ...EMPTY_SELLING, sellSingle: true, price: '20', discount: '', sellPack: true, packSize: '10', packPrice: '180', packDiscount: '170' });
 });
 
 test('loads sizes with their own units, and marks the first as default when none is', () => {
@@ -91,7 +92,7 @@ test('sends a product without sizes with its own selling, and no sizes', () => {
     name: ' Pencil ',
     stock: '15',
     cost: '',
-    selling: { sellSingle: true, price: '20', discount: '', sellPack: true, packSize: '10', packPrice: '1,800', packDiscount: '0' },
+    selling: { ...EMPTY_SELLING, sellSingle: true, price: '20', discount: '', sellPack: true, packSize: '10', packPrice: '1,800', packDiscount: '0' },
   };
   expect(fields(form)).toEqual({
     'product[name]': 'Pencil',
@@ -109,12 +110,34 @@ test('sends a product without sizes with its own selling, and no sizes', () => {
     'product[sell_single]': 'true',
     'product[selling_price]': '20',
     'product[discounted_price]': '',
+    'product[discount_percent]': '',
     'product[sell_pack]': 'true',
     'product[pack_size]': '10',
     'product[pack_price]': '1800',
     'product[pack_discounted_price]': '0',
+    'product[pack_discount_percent]': '',
     'product[sizes]': '[]',
   });
+});
+
+test('a percentage off: sent instead of a discounted price, checked, loaded back, and shown as the price it gives', () => {
+  const selling = { ...EMPTY_SELLING, price: '200', discountMode: 'percent' as const, discountPercent: '15', sellPack: true, packSize: '12', packPrice: '1800', packDiscountMode: 'percent' as const, packDiscountPercent: '12.5' };
+  const form: ProductFormState = { ...emptyProductForm('3'), name: 'Pencil box', stock: '50', selling };
+  const sent = fields(form);
+  expect(sent['product[discount_percent]']).toBe('15');
+  expect(sent['product[discounted_price]']).toBe('');
+  expect(sent['product[pack_discount_percent]']).toBe('12.5');
+  expect(sent['product[pack_discounted_price]']).toBe('');
+  expect(productFormProblems(form).messages).toEqual([]);
+  expect(effectiveDiscount('200', '', 'percent', '15')).toBe('170');
+  expect(effectiveDiscount('200', '150', 'price', '')).toBe('150');
+  expect(stockAndPricesSummary({ ...selling, stock: '50' }, true)).toBe('50 pieces · single ₨170 (was ₨200) · pack of 12 ₨1,575 (was ₨1,800)');
+
+  expect(productFormProblems({ ...form, selling: { ...selling, discountPercent: '100' } }).messages).toEqual(['The single piece % off must be more than 0 and less than 100.']);
+  expect(productFormProblems({ ...form, selling: { ...selling, packDiscountPercent: '12.345' } }).messages).toEqual(['The pack % off can have at most 2 decimal places.']);
+
+  const loaded = formFromProduct({ name: 'Pencil box', sellingPrice: '200.0', discountPercent: 15, sellPack: true, packSize: 12, packPrice: '1575.0', packSellingPrice: '1800.0', packHasDiscount: true, packDiscountPercent: 12.5 }, '3');
+  expect(loaded.selling).toMatchObject({ discountMode: 'percent', discountPercent: '15', packDiscountMode: 'percent', packDiscountPercent: '12.5' });
 });
 
 test('the color disclaimer is loaded and sent, and only a product with colors shows it', () => {
