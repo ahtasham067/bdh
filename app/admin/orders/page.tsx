@@ -248,9 +248,10 @@ export default function AdminOrdersPage() {
         </Notice>
       )}
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={startDate || endDate ? 'Sales in these dates' : 'Sales'}>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label={startDate || endDate ? 'Sales in these dates' : 'Sales'}>
         {[
           { label: 'Pending', value: revenue('pending'), tone: 'text-tint-amber-ink' },
+          { label: 'Approved', value: revenue('approved'), tone: 'text-tint-violet-ink' },
           { label: 'On the way', value: revenue('on-the-way'), tone: 'text-tint-blue-ink' },
           { label: 'Delivered', value: revenue('delivered'), tone: 'text-tint-green-ink' },
           { label: startDate || endDate ? 'Total (these dates)' : 'Total', value: revenue(), tone: 'text-ink' },

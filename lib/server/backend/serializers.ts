@@ -366,6 +366,10 @@ export interface OrderDetailRow {
     color: string | null;
     original_price: Decimal;
     sku: string | null;
+    /** A manual order's extra discount on the line (added after the port; null on the rest). */
+    extra_discount_type?: string | null;
+    extra_discount_value?: Decimal;
+    extra_discount_amount?: Decimal;
   }>;
   shipping_addresses: OrderRow['shipping_addresses'];
 }
@@ -374,7 +378,8 @@ export const ORDER_DETAIL_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, created_at, updated_at, ' +
   'delivery_latitude, delivery_longitude, delivery_distance_km, instructions, ' +
   'users(name, email, phone_number, address, created_at), ' +
-  'order_items(id, product_id, product_size_id, name, price, image, quantity, pack_size, size_name, color, original_price, sku), ' +
+  'order_items(id, product_id, product_size_id, name, price, image, quantity, pack_size, size_name, color, original_price, sku, ' +
+  'extra_discount_type, extra_discount_value, extra_discount_amount), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
 
 /** The catalog's current state of an ordered product (order items have no foreign key to products). */
@@ -423,6 +428,10 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
         sku: item.sku,
         image: item.image || product?.image_file_url || product?.image || null,
         product: { exists: Boolean(product), archived: Boolean(product?.deleted_at), slug: product?.slug ?? null },
+        // Staff's extra discount on a manual order's line: how it was given and the rupees it took off each unit.
+        ...(item.extra_discount_type && {
+          extraDiscount: { type: item.extra_discount_type, value: amount(item.extra_discount_value ?? null), amount: amount(item.extra_discount_amount ?? null) },
+        }),
       };
     });
   const recorded = items.filter((item) => item.originalPrice !== null);

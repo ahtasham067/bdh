@@ -26,6 +26,7 @@ import {
   type OrderedProductRow,
   type OrderRow,
 } from '../serializers';
+import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
 import { validateGuestContact } from '@/lib/guest-checkout';
 import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
 import { parseOrderInstructions } from '@/lib/order-instructions';
@@ -267,13 +268,42 @@ function deliveryColumns(quote: DeliveryQuote): Record<string, string> {
 }
 
 /** create_order's items, from the quoted lines. */
-function orderItems(lines: Awaited<ReturnType<typeof quoteItems>>['lines']) {
-  return lines.map((line) => ({
+type LineDiscount = (ExtraDiscount & { amount: number }) | null;
+
+const STAFF_ONLY_DISCOUNT = 'An extra discount can only be given on a manual order by staff.';
+
+/** Whether any item carries an extra discount (whatever its value). */
+function asksExtraDiscount(items: unknown): boolean {
+  return Array.isArray(items) && items.some((entry) => entry !== null && typeof entry === 'object' && parseExtraDiscount((entry as Record<string, unknown>).extraDiscount).discount !== null);
+}
+
+/** Each manual order line's extra discount, checked against its catalog price; the problems by line title. */
+function extraDiscounts(items: unknown, lines: Awaited<ReturnType<typeof quoteItems>>['lines']): { discounts: LineDiscount[]; problems: string[] } {
+  const entries = Array.isArray(items) ? items : [];
+  const problems: string[] = [];
+  const discounts = lines.map((line, index): LineDiscount => {
+    const entry = entries[index];
+    const { discount, error } = parseExtraDiscount(entry !== null && typeof entry === 'object' ? (entry as Record<string, unknown>).extraDiscount : undefined);
+    const problem = error ?? (discount ? extraDiscountProblem(discount, line.unitPrice) : null);
+    if (problem) problems.push(`${line.title}: ${problem}.`);
+    return discount && !problem ? { ...discount, amount: extraDiscountAmount(line.unitPrice, discount) } : null;
+  });
+  return { discounts, problems };
+}
+
+function orderItems(lines: Awaited<ReturnType<typeof quoteItems>>['lines'], discounts: LineDiscount[] = []) {
+  return lines.map((line, index) => ({
     product_id: line.productId,
     product_size_id: line.sizeId,
     size_name: line.sizeName,
     name: line.title,
-    price: line.unitPrice.toFixed(2),
+    // What is charged: the catalog price less any extra discount (a manual order's).
+    price: (line.unitPrice - (discounts[index]?.amount ?? 0)).toFixed(2),
+    ...(discounts[index] && {
+      extra_discount_type: discounts[index]!.type,
+      extra_discount_value: discounts[index]!.value.toFixed(2),
+      extra_discount_amount: discounts[index]!.amount.toFixed(2),
+    }),
     image: line.image,
     quantity: line.quantity,
     pack_size: line.packSize,
@@ -313,6 +343,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const refusal = closedToday(schedule, moment) ?? unavailableSlot(slot, schedule, moment);
   if (refusal) return refusedOrder(refusal);
 
+  if (asksExtraDiscount(params.items)) return invalidOrder([STAFF_ONLY_DISCOUNT]);
   const inputs: QuoteItemInput[] = Array.isArray(params.items) ? params.items.map(itemInput) : [];
   if (inputs.length === 0) return invalidOrder(['Your cart is empty. Please add a product before placing the order.']);
   const quote = await quoteItems(inputs);
@@ -414,23 +445,32 @@ export async function create(ctx: ActionContext): Promise<Response> {
     for (const entry of params.items) inputs.push(itemInput(entry));
   }
   if (inputs.length === 0) return invalidOrder(['Your cart is empty. Please add a product before placing the order.']);
+  // An extra discount on a line is for staff's manual orders only (added after the port).
+  if (!manual && asksExtraDiscount(params.items)) return invalidOrder([STAFF_ONLY_DISCOUNT]);
   const quote = await quoteItems(inputs);
   if (!quote.ok) return invalidOrder(quote.lines.flatMap((line) => line.problems));
+  const extras = manual ? extraDiscounts(params.items, quote.lines) : { discounts: [], problems: [] };
+  if (extras.problems.length > 0) return invalidOrder(extras.problems);
+  // The items' total once the extra discounts are off (the quote's own when there are none).
+  const itemsTotal = extras.discounts.some(Boolean)
+    ? Math.round(quote.lines.reduce((sum, line, index) => sum + (line.unitPrice - (extras.discounts[index]?.amount ?? 0)) * line.quantity, 0) * 100) / 100
+    : quote.subtotal;
   const settings = await deliverySettings();
   // The minimum order is for online orders; staff entering a phone order may go below it.
   const short = manual ? null : belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = await orderDelivery(params, quote.subtotal, settings);
+  const delivery = await orderDelivery(params, itemsTotal, settings);
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   const deliveryCharges = delivery.quote.charge ?? 0;
   const money = (value: number) => value.toFixed(2);
   const order: OrderAttributes = {
-    status: 'pending',
+    // Staff take phone orders already agreed with the customer: Approved (added after the port).
+    status: manual ? 'approved' : 'pending',
     payment_method: castString(params.paymentMethod),
     delivery_slot: castString(params.deliverySlot),
-    subtotal: money(quote.subtotal),
+    subtotal: money(itemsTotal),
     delivery_charges: money(deliveryCharges),
-    total: money(quote.subtotal + deliveryCharges),
+    total: money(itemsTotal + deliveryCharges),
   };
   const raw = { subtotal: order.subtotal, delivery_charges: order.delivery_charges, total: order.total };
 
@@ -460,7 +500,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
     await db().rpc('create_order', {
       p_user_id: user!.id,
       p_order: { ...order, ...deliveryColumns(delivery.quote), instructions },
-      p_items: orderItems(quote.lines),
+      p_items: orderItems(quote.lines, extras.discounts),
       p_address: address,
     }),
   ) as { order_id?: number; stock_errors?: unknown[] };

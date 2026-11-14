@@ -5,6 +5,8 @@ import { responseErrorMessage, UserFacingError } from '@/lib/client/errors';
 
 export const ORDER_STATUSES = [
   { value: 'pending', label: 'Pending' },
+  // Confirmed by the customer on WhatsApp, or a manual order staff took (added after the port).
+  { value: 'approved', label: 'Approved' },
   { value: 'on-the-way', label: 'On the way' },
   { value: 'delivered', label: 'Delivered' },
 ] as const;

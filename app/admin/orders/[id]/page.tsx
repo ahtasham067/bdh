@@ -45,6 +45,8 @@ interface OrderItem {
   packSize: number | null;
   quantity: number;
   pieces: number;
+  /** Staff's extra discount on a manual order's line: rupees off each unit, or a percentage, and the rupees it took. */
+  extraDiscount?: { type: 'flat' | 'percent'; value: number; amount: number };
   unitPrice: number;
   originalPrice: number | null;
   lineTotal: number;
@@ -198,6 +200,12 @@ function ItemRow({ item, index }: { item: OrderItem; index: number }) {
             </span>
           )}
         </p>
+        {item.extraDiscount && (
+          <p className="text-[14px] font-bold text-brand-strong">
+            Extra discount: {item.extraDiscount.type === 'percent' ? `${item.extraDiscount.value}%` : formatCurrency(item.extraDiscount.value)} ({formatCurrency(item.extraDiscount.amount)} off
+            each {unit})
+          </p>
+        )}
       </div>
     </li>
   );

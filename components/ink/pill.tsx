@@ -35,6 +35,7 @@ export function InkPill({ tone = 'stone', children, className }: { tone?: PillTo
 
 const ORDER_STATUS: Record<string, { tone: PillTone; label: string }> = {
   pending: { tone: 'amber', label: 'Pending' },
+  approved: { tone: 'violet', label: 'Approved' },
   'on-the-way': { tone: 'blue', label: 'On the way' },
   on_the_way: { tone: 'blue', label: 'On the way' },
   delivered: { tone: 'green', label: 'Delivered' },

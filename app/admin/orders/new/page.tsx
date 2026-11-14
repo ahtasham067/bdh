@@ -10,7 +10,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
 import { inkButton } from '@/components/ink/button';
 import { DeliverySlotPicker } from '@/components/ink/delivery-slots';
-import { Field } from '@/components/ink/form';
+import { Field, NativeSelect } from '@/components/ink/form';
 import { SearchIcon } from '@/components/ink/icons';
 import { Notice } from '@/components/ink/notice';
 import { LocationPicker } from '@/components/ink/location-picker';
@@ -23,6 +23,7 @@ import { useCartQuote } from '@/hooks/use-cart-quote';
 import { useOrdering } from '@/hooks/use-ordering';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { formatCurrency } from '@/lib/currency';
+import { extraDiscountProblem, parseExtraDiscount, priceAfterExtraDiscount, type ExtraDiscountType } from '@/lib/extra-discount';
 import { minimumOrderShortfall } from '@/lib/minimum-order';
 import { parseOrderInstructions } from '@/lib/order-instructions';
 import { closedMessage } from '@/lib/delivery-slots';
@@ -57,6 +58,8 @@ export default function AdminManualOrderPage() {
   const router = useRouter();
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
+  // Each line's extra discount (staff only, on top of the product's own), by line key; empty: none.
+  const [extras, setExtras] = useState<Record<string, { type: ExtraDiscountType; value: string }>>({});
   const [choosing, setChoosing] = useState<Product | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
@@ -162,6 +165,11 @@ export default function AdminManualOrderPage() {
       setError(note.error);
       return;
     }
+    const discountProblems = priced.filter((entry) => entry.problem).map((entry) => `${lineTitle(entry.line)}: ${entry.problem}.`);
+    if (discountProblems.length > 0) {
+      setError(discountProblems.join(' '));
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -170,8 +178,8 @@ export default function AdminManualOrderPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           adminCreated: true,
-          // The server prices every item and checks the stock again.
-          items: cart.map(orderItem),
+          // The server prices every item and checks the stock again; it applies the extra discounts itself.
+          items: priced.map(({ line, discount }) => ({ ...orderItem(line), ...(discount && { extraDiscount: discount }) })),
           shippingAddress: {
             name: formData.name,
             email: formData.email || `${formData.phone}@phoneorder.local`,
@@ -198,6 +206,7 @@ export default function AdminManualOrderPage() {
       const orderId = typeof data?.orderId === 'string' || typeof data?.orderId === 'number' ? String(data.orderId) : null;
       setSuccess(orderId ? `Order #${orderId} created. Opening its details...` : 'Order created successfully!');
       setCart([]);
+      setExtras({});
       setFormData({ name: '', email: '', phone: '', address: '' });
       setInstructions('');
       setDeliverySlot('');
@@ -210,7 +219,17 @@ export default function AdminManualOrderPage() {
     }
   };
 
-  const subtotal = quote?.subtotal ?? cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  // Each line at its price now (the server's quote), with its extra discount read and checked.
+  const priced = cart.map((line, index) => {
+    const unit = quote?.lines[index]?.unitPrice ?? Number(line.price);
+    const draft = extras[lineKey(line)];
+    const { discount, error } = parseExtraDiscount(draft);
+    const problem = error ?? (discount ? extraDiscountProblem(discount, unit) : null);
+    const valid = discount && !problem ? discount : null;
+    return { line, unit, discount: valid, problem, after: priceAfterExtraDiscount(unit, valid) };
+  });
+  const extraOff = priced.reduce((sum, entry) => sum + (entry.unit - entry.after) * entry.line.quantity, 0);
+  const subtotal = (quote?.subtotal ?? cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0)) - extraOff;
   const deliveryCharges = quote?.deliveryCharges;
 
   if (loading) {
@@ -386,6 +405,10 @@ export default function AdminManualOrderPage() {
                   const price = quoted?.unitPrice ?? Number(line.price);
                   const title = lineTitle(line);
                   const available = quoted?.available ?? null;
+                  const key = lineKey(line);
+                  const extra = extras[key] ?? { type: 'flat' as const, value: '' };
+                  const entry = priced[index];
+                  const setExtra = (patch: Partial<typeof extra>) => setExtras((current) => ({ ...current, [key]: { ...extra, ...patch } }));
                   return (
                     <li key={lineKey(line)} className="flex flex-col gap-3 rounded-[8px] border border-line p-3">
                       <div className="flex items-start justify-between gap-3">
@@ -419,6 +442,30 @@ export default function AdminManualOrderPage() {
                         canIncrease={available === null || line.quantity < available}
                         className="w-fit"
                       />
+                      {/* Staff only: an extra discount on this line, in rupees off each unit or a percentage. */}
+                      <Field label="Extra discount (optional)" htmlFor={`extra-${index}`}>
+                        <div className="flex gap-2">
+                          <NativeSelect
+                            aria-label={`Extra discount on ${title} as`}
+                            value={extra.type}
+                            onChange={(event) => setExtra({ type: event.target.value === 'percent' ? 'percent' : 'flat' })}
+                            wrapperClassName="w-[110px] shrink-0"
+                          >
+                            <option value="flat">₨ off</option>
+                            <option value="percent">% off</option>
+                          </NativeSelect>
+                          <Input id={`extra-${index}`} inputMode="decimal" value={extra.value} onChange={(event) => setExtra({ value: event.target.value })} placeholder="None" />
+                        </div>
+                      </Field>
+                      {entry?.problem ? (
+                        <p className="text-[14px] font-bold text-sale">{entry.problem.charAt(0).toUpperCase() + entry.problem.slice(1)}.</p>
+                      ) : (
+                        entry?.discount && (
+                          <p className="text-[14px] font-bold text-brand-strong">
+                            {formatCurrency(entry.after)} each after the extra discount ({formatCurrency(entry.unit - entry.after)} off)
+                          </p>
+                        )
+                      )}
                       {quoted && quoted.problems.length > 0 && <p className="text-[14px] font-bold text-sale">{quoted.problems.join(' ')}</p>}
                     </li>
                   );
@@ -426,6 +473,12 @@ export default function AdminManualOrderPage() {
               </ul>
 
               <dl className="flex flex-col gap-3 border-t border-line pt-4 text-[16px]">
+                {extraOff > 0 && (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-ink-soft">Extra discounts</dt>
+                    <dd className="font-bold text-brand-strong">−{formatCurrency(extraOff)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink-soft">Subtotal</dt>
                   <dd className="font-bold">{formatCurrency(subtotal)}</dd>
