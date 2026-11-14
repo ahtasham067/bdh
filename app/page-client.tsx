@@ -9,7 +9,6 @@ import { StoreShell } from '@/components/ink/store-shell';
 import { ViewToggle } from '@/components/ink/view-toggle';
 import { FeaturedRail } from '@/components/home/featured-rail';
 import { HomeHero } from '@/components/home/hero';
-import { OnlineOnlyBanner } from '@/components/home/online-only-banner';
 import { cardFills, sectionTitle } from '@/components/ink/section-styles';
 import { TrustRow } from '@/components/home/trust-row';
 import { VisitUs } from '@/components/home/visit-us';
@@ -138,7 +137,6 @@ export default function Home({ initial, featured = [], initialCategories, initia
 
   return (
     <StoreShell categories={categories.map((category) => category.name)}>
-      <OnlineOnlyBanner />
       <HomeHero
         categories={categories}
         categoriesStatus={categoriesStatus}

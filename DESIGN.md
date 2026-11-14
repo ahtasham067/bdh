@@ -198,7 +198,6 @@ so every page and every portal (dialogs, menus) gets them. Sizes are written as 
 
 | Home section | Layout |
 |---|---|
-| Online only strip | One slim `tint-brand` strip, 12 → 18 from the top, above the hero grid |
 | Hero grid | `258px 1fr 256px` at ≥ 1280 (category list, banner, promos), `258px 1fr` from 1024, stacked below (banner first, then the categories as tiles); gap 12 → 16; 12 → 18 from the top |
 | Trust row | One white strip, 4 cells from 1024 (2×2 below), 1px `line` dividers |
 | Featured products | A panel with a rail: 5 cards across from 1024, a sideways-scrolling row of 160px (200px from 640) cards below |
@@ -303,14 +302,6 @@ to its page, and "Shop all products" at the right (from 768). Scrolls sideways o
 left out below 360px (`markClassName`), where the row has room for the wordmark only. Tones: `brand` and `deep` (a white tile with a
 `brand-strong` N, white wordmark), on the header and footer; `light` (a `brand` tile with a white
 N, an 18px `ink` wordmark, so it fits the sidebar), in the admin.
-
-### Online only strip
-`p[data-online-only]` (`components/home/online-only-banner.tsx`), on the home page only, above the hero:
-a `tint-brand` strip with a 1px `tint-brand-line` border, radius 12, padding 10/16, centered 14px text
-(15 from 1024). An 18px `brand-strong` cart glyph and a bold `brand-strong` "Online Only", a 16px
-`line-strong` rule, then "Shop Your Favorite Products Online!" in `ink-soft`. One line from 640;
-below, two centered lines without the rule. It slides 8px down and fades in once as the page loads
-(`motion-safe`, so not with reduced motion); nothing moves after that.
 
 ### Home hero
 The home page's sections sit on the page's blue, without panels; their H2s are 22px, 30 from 1024,

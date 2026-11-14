@@ -134,20 +134,3 @@ test('the banner says how returns work and links to the return policy', async ({
   await page.getByRole('navigation', { name: 'Help' }).getByRole('link', { name: 'Return policy' }).click();
   await expect(page).toHaveURL('/return-policy');
 });
-
-test('above the hero, a slim strip says the shop sells online (home page only)', async ({ page }) => {
-  for (const width of [320, 390, 1280]) {
-    await homeWith(page, 11, width);
-    const strip = page.locator('[data-online-only]');
-    await expect(strip).toBeVisible();
-    await expect(strip).toHaveText('Online Only Shop Your Favorite Products Online!');
-    const [box, card] = [(await strip.boundingBox())!, (await banner(page).boundingBox())!];
-    expect(box.y + box.height, `${width}px`).toBeLessThan(card.y);
-    // Slim: one line from 640, two short ones on phones.
-    expect(box.height, `${width}px`).toBeLessThanOrEqual(width < 640 ? 64 : 44);
-    expect(await strip.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  }
-  await page.goto('/products');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.locator('[data-online-only]')).toHaveCount(0);
-});
