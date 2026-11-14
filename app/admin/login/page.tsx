@@ -58,7 +58,8 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper">
+    // data-admin-skin: the buttons in the storefront's palette (app/theme-admin.css).
+    <div data-admin-skin="" className="flex min-h-screen flex-col bg-paper">
       <FormCard
         mark={
           <span className="mb-2 flex items-center gap-3">

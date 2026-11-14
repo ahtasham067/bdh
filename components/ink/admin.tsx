@@ -242,7 +242,8 @@ export function AdminShell({
   const waiting = superAdminOnly && admin === null;
 
   return (
-    <SidebarProvider className="bg-paper" style={{ '--sidebar-width': '16.5rem' } as React.CSSProperties}>
+    // data-admin-skin: the buttons in the storefront's palette (app/theme-admin.css).
+    <SidebarProvider data-admin-skin="" className="bg-paper" style={{ '--sidebar-width': '16.5rem' } as React.CSSProperties}>
       <AdminSidebar admin={admin} />
       <SidebarInset className="min-w-0 bg-paper">
         <MobileBar />

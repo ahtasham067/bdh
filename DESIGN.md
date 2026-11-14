@@ -558,7 +558,12 @@ sideways); Poppins 18/600 title, 15px `ink-soft` description; the close button i
 icon button. Destructive confirmations use the `destructive` button. Sheets use the same backdrop.
 
 ### Admin (derived)
-Always light.
+Always light. Its buttons and button-like accents wear the storefront's palette
+(`app/theme-admin.css`, on `AdminShell` and the admin login through `data-admin-skin`): `brand` and
+`cta` navy `#1E2A78` with white text (hover `#2A378F`), so solid buttons, pressed pills, the current
+menu item and number discs are navy; `brand-strong` cobalt `#2D41A8` (links, outline buttons, focus);
+`highlight` butter with navy text; `tint-brand` pink-soft. Everything else (layout, surfaces, text,
+lines, status tints) stays Emerald & Mint.
 - **Shell** (`AdminShell`, `components/ink/admin.tsx`): a 264px `surface` sidebar from 768: the
   `light` logo (subtitle "Admin panel", linking to the dashboard), the menu in groups (12/700
   uppercase `ink-muted` labels; 44px items, 15/700 `ink-soft` with a 19px icon, `paper-hover` on
