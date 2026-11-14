@@ -52,6 +52,11 @@ async function includeSizes(ctx: ActionContext): Promise<'active' | 'all' | null
   return null;
 }
 
+/** A value for a PostgREST `or` filter, in double quotes so commas and parentheses in it stay text. */
+function postgrestQuoted(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
 /** The most products one `ids` list asks for (the wishlist's limit). */
 const MAX_IDS = 100;
 
@@ -85,7 +90,17 @@ export async function index(ctx: ActionContext): Promise<Response> {
   }
   if (present(params.search)) {
     const search = stringParam(params.search) ?? '';
-    filters.push((query) => query.ilike('name', `%${search}%`));
+    // A product also matches by its brand's name (added after the port): "dollar" finds Dollar's pens.
+    const brandIds = (check(await db().from('brands').select('id').ilike('name', `%${search}%`).limit(50)) as { id: number }[]).map((row) => row.id);
+    if (brandIds.length === 0) filters.push((query) => query.ilike('name', `%${search}%`));
+    else filters.push((query) => query.or(`name.ilike.${postgrestQuoted(`%${search}%`)},brand_id.in.(${brandIds.join(',')})`));
+  }
+  // A brand's products (added after the port): `brand` is its slug; an unknown one lists nothing.
+  if (present(params.brand)) {
+    const slug = (stringParam(params.brand) ?? '').toLowerCase();
+    const brand = check(await db().from('brands').select('id').eq('slug', slug).limit(1)) as { id: number }[];
+    const brandId = brand[0]?.id ?? -1;
+    filters.push((query) => query.eq('brand_id', brandId));
   }
   if (params.stockFilter === 'low') filters.push((query) => query.lte('stock', 10));
   // The home page's featured rail (added after the port).

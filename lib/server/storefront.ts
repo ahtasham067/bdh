@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import type { FaqSettings } from '@/lib/faq';
 import { parseProductView, PRODUCT_VIEW_COOKIE, type ProductView } from '@/lib/product-view';
 import { storedStoreHours } from '@/lib/store-hours';
+import type { BrandCategory, BrandSummary } from '@/lib/brands';
 import { backendFetch } from '@/lib/server/backend';
 
 // What the storefront's server pages load before the browser does: the live categories, the first
@@ -41,16 +42,29 @@ export const liveCategories = cache(async (): Promise<StoreCategory[] | null> =>
   return Array.isArray(data) ? data : null;
 });
 
-/** The first page of products (with their sizes), of one category or all; null on failure. */
-export const firstProductPage = cache(async (category?: string): Promise<ProductPage | null> => {
+/** The first page of products (with their sizes), of one category or all, of one brand or all; null on failure. */
+export const firstProductPage = cache(async (category?: string, brand?: string): Promise<ProductPage | null> => {
   const query = new URLSearchParams({ page: '1', perPage: String(PRODUCTS_PER_PAGE), include_sizes: 'true' });
   if (category) query.set('category', category);
+  if (brand) query.set('brand', brand);
   const data = await json<{ products?: InkProduct[]; pagination?: ProductPage['pagination'] }>(`/products?${query}`);
   if (!data || !Array.isArray(data.products)) return null;
   return {
     products: data.products,
     pagination: data.pagination ?? { currentPage: 1, totalPages: 1, totalCount: data.products.length },
   };
+});
+
+/** The brands, by name, with their counts of products on sale; null when they can't be loaded. */
+export const allBrands = cache(async (): Promise<BrandSummary[] | null> => {
+  const data = await json<BrandSummary[]>('/brands');
+  return Array.isArray(data) ? data : null;
+});
+
+/** A brand by its slug, with the categories that hold its products; null when there is none. */
+export const brandBySlug = cache(async (slug: string): Promise<(BrandSummary & { categories: BrandCategory[] }) | null> => {
+  const data = await json<BrandSummary & { categories?: BrandCategory[] }>(`/brands/${encodeURIComponent(slug)}`);
+  return data && typeof data.name === 'string' ? { ...data, categories: Array.isArray(data.categories) ? data.categories : [] } : null;
 });
 
 /** Up to 12 products of the product's category, for its page; null on failure (the browser tries again). */

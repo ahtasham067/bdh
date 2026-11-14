@@ -33,22 +33,40 @@ function byName(_value: string, typed: string, keywords?: string[]): number {
   return wanted === '' || (keywords ?? []).join(' ').toLowerCase().includes(wanted) ? 1 : 0;
 }
 
-/** One category, chosen from a searchable list; `value` is its id (as text), '' for none yet. */
+/** The words of a picker for something other than categories (the product form's brand). */
+export interface PickerWords {
+  /** "Choose a brand". */
+  choose: string;
+  /** "No brands yet". */
+  noneYet: string;
+  /** "Search brands...". */
+  search: string;
+  /** "No brand found." */
+  notFound: string;
+  /** An item that clears the choice ("No brand"); without it, one must be chosen. */
+  clear?: string;
+}
+
+const CATEGORY_WORDS: PickerWords = { choose: 'Choose a category', noneYet: 'No categories yet', search: 'Search categories', notFound: NO_CATEGORY_FOUND };
+
+/** One category (or brand, with `words`), chosen from a searchable list; `value` is its id (as text), '' for none yet. */
 export function CategoryCombobox({
   id,
   categories,
   value,
   onChange,
+  words = CATEGORY_WORDS,
 }: {
   id?: string;
   categories: PickerCategory[];
   value: string;
   onChange: (categoryId: string) => void;
+  words?: PickerWords;
 }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const chosen = categories.find((category) => String(category.id) === value);
-  const placeholder = categories.length === 0 ? 'No categories yet' : 'Choose a category';
+  const placeholder = categories.length === 0 ? words.noneYet : value === '' && words.clear ? words.clear : words.choose;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -60,10 +78,25 @@ export function CategoryCombobox({
       </PopoverTrigger>
       <PopoverContent align="start" className={panel}>
         <Command filter={byName}>
-          <CommandInput placeholder="Search categories..." aria-label="Search categories" className={search} />
+          <CommandInput placeholder={`${words.search}...`} aria-label={words.search} className={search} />
           <CommandList id={listId}>
-            <CommandEmpty>{NO_CATEGORY_FOUND}</CommandEmpty>
+            <CommandEmpty>{words.notFound}</CommandEmpty>
             <CommandGroup>
+              {words.clear && (
+                <CommandItem
+                  value="none"
+                  keywords={[words.clear]}
+                  aria-checked={value === ''}
+                  onSelect={() => {
+                    onChange('');
+                    setOpen(false);
+                  }}
+                  className={item}
+                >
+                  <Check aria-hidden="true" className={cn('size-4 text-brand-strong', value === '' ? 'opacity-100' : 'opacity-0')} />
+                  <span className="min-w-0 grow truncate text-ink-muted">{words.clear}</span>
+                </CommandItem>
+              )}
               {categories.map((category) => {
                 const selected = String(category.id) === value;
                 return (

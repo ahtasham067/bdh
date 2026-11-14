@@ -66,6 +66,10 @@ export interface ProductRow {
   color_disclaimer: boolean;
   /** Whether the price moves often (the Frequently Changing Rates List); the admin's only. */
   rate_changes_frequently: boolean;
+  /** The brand (added after the port; products_api names it). */
+  brand_id: number | null;
+  brand_name?: string | null;
+  brand_slug?: string | null;
   sell_single: boolean;
   sell_pack: boolean;
   pack_size: number | null;
@@ -197,6 +201,8 @@ export function productJson(row: ProductRow, sizes?: SizeRow[], withCost = false
     json.colorDisclaimer = row.color_disclaimer === true;
   }
   Object.assign(json, sellingJson(row));
+  // The brand, only on products that have one (added after the port).
+  if (row.brand_id && row.brand_name && row.brand_slug) json.brand = { id: row.brand_id, name: row.brand_name, slug: row.brand_slug };
   // The admin's marker for prices that move often: never sent to customers, and only when it is on.
   if (withCost && row.rate_changes_frequently === true) json.rateChangesFrequently = true;
   // Only admins see drafts, and a product without `status` is published.

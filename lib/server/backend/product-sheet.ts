@@ -23,6 +23,8 @@ export const COLUMNS = [
   { key: 'product_id', header: 'Product ID', width: 11 },
   { key: 'name', header: 'Product Name', width: 28 },
   { key: 'category', header: 'Category', width: 18 },
+  // The product's brand, by name; optional on import (older files lack it), empty keeps the stored one.
+  { key: 'brand', header: 'Brand', width: 16 },
   { key: 'description', header: 'Description', width: 36 },
   { key: 'status', header: 'Status', width: 11 },
   { key: 'featured', header: 'Featured', width: 10 },
@@ -67,6 +69,7 @@ export const INSTRUCTIONS = [
   'Stock is the number of pieces. A pack uses "Pieces Per Pack" pieces of it. Stock may be left empty when Track Stock is No (a new product then starts at 0).',
   'Cost Per Piece can have up to 2 decimal places, e.g. 4.66.',
   'Yes / No columns: Featured, Rate Changes Frequently, Track Stock, Size Active, Default Size, Single Piece, Pack.',
+  'Brand: the name of a brand from Catalog → Brands (capital letters don\'t matter). An empty cell keeps the product\'s brand; to remove a brand, use the product form.',
   'Rate Changes Frequently: Yes puts the product in the Frequently Changing Rates List (downloaded on the Import / Export page), to update its prices quickly. It never changes a price by itself.',
   'A discounted price must be lower than its price; leave it empty (or 0) for no discount.',
   'Colors: a name and a hex code each, separated by semicolons, e.g. "Red #D32F2F; Blue #1565C0".',
@@ -116,6 +119,7 @@ export function exportRows(products: ProductRow[], sizesByProduct: Map<number, S
       product_id: product.id,
       name: product.name,
       category: product.category_name ?? '',
+      brand: product.brand_name ?? '',
       description: normalizeLineBreaks(product.description ?? ''),
       status: product.status,
       featured: yesNo(product.featured),
@@ -178,6 +182,8 @@ export interface ImportError {
 /** What is stored, for matching and comparing. */
 export interface ImportContext {
   categories: { id: number; name: string }[];
+  /** The brands, for the Brand column (added after the port). */
+  brands?: { id: number; name: string }[];
   products: Map<number, ProductRow>;
   sizes: Map<number, SizeRow[]>;
   /** Slugs and SKUs in use, lower case, with their product. */
@@ -189,6 +195,8 @@ export interface ProductAttrs {
   name: string;
   slug?: string;
   category_id: number;
+  /** Only when the rows give a brand: apply_product_import keeps the stored one otherwise. */
+  brand_id?: number;
   description: string | null;
   status: string;
   featured: boolean;
@@ -299,6 +307,8 @@ interface ParsedRow {
   product: {
     name: string;
     category_id: number;
+    /** The Brand cell's brand; null when the cell is empty (the stored brand stays). */
+    brand_id: number | null;
     description: string | null;
     status: string | null;
     featured: boolean | null;
@@ -365,7 +375,7 @@ export function planImport(rows: { number: number; values: SheetRow }[], context
     // Rows of one product must agree on the product's own columns (a size has its own cost); empty
     // cells don't count.
     const sized = group.filter((row) => row.size !== null);
-    const shared = ['name', 'category_id', 'description', 'status', 'featured', 'rate_changes_frequently', 'track_stock_quantity', 'image'] as const;
+    const shared = ['name', 'category_id', 'brand_id', 'description', 'status', 'featured', 'rate_changes_frequently', 'track_stock_quantity', 'image'] as const;
     for (const field of sized.length > 0 ? shared : [...shared, 'purchasing_price' as const]) {
       const cells = group.map((row) => (field === 'name' ? normalizedName(row.product.name) : row.product[field])).filter((value) => value !== null);
       const values = new Set(cells.map((value) => JSON.stringify(value)));
@@ -450,6 +460,8 @@ export function planImport(rows: { number: number; values: SheetRow }[], context
       pack_discounted_price: own ? own.pack_discounted_price : (amount(stored?.pack_discounted_price) ?? null),
     };
     if (!attrs.selling_price) attrs.selling_price = amount(stored?.selling_price) ?? attrs.pack_price;
+    const brandId = column('brand_id');
+    if (brandId !== null) attrs.brand_id = brandId;
     if (!stored) {
       let slug = parameterize(attrs.name) || 'product';
       for (let n = 2; context.slugs.has(slug) || fileSlugs.has(slug); n += 1) slug = `${parameterize(attrs.name) || 'product'}-${n}`;
@@ -479,6 +491,7 @@ export function planImport(rows: { number: number; values: SheetRow }[], context
 const FIELD_LABELS = {
   name: 'Product Name',
   category_id: 'Category',
+  brand_id: 'Brand',
   description: 'Description',
   status: 'Status',
   featured: 'Featured',
@@ -549,6 +562,12 @@ function parseRow(
   const category = context.categories.find((candidate) => candidate.name.toLowerCase() === categoryName.toLowerCase());
   if (!categoryName) problems.push('Category is empty.');
   else if (!category) problems.push(`The category “${categoryName}” doesn't exist. Create it first, or use one of: ${context.categories.map((candidate) => candidate.name).join(', ')}.`);
+  const brandName = value('brand');
+  const brand = brandName ? (context.brands ?? []).find((candidate) => candidate.name.toLowerCase() === brandName.toLowerCase()) : undefined;
+  if (brandName && !brand) {
+    const known = (context.brands ?? []).map((candidate) => candidate.name);
+    problems.push(`The brand “${brandName}” doesn't exist. Add it in Catalog → Brands first${known.length > 0 ? `, or use one of: ${known.join(', ')}` : ''}.`);
+  }
   const status = value('status') ? value('status').toLowerCase() : null;
   if (status !== null && status !== 'published' && status !== 'draft') problems.push('Status must be “published” or “draft”.');
   const featured = flag('featured', 'Featured');
@@ -599,6 +618,7 @@ function parseRow(
     product: {
       name,
       category_id: category!.id,
+      brand_id: brand?.id ?? null,
       description: normalizeLineBreaks(value('description')) || null,
       status,
       featured,
@@ -695,6 +715,7 @@ function sameProduct(stored: ProductRow, storedSizes: SizeRow[], change: Product
   const attrs = change.attrs;
   const productSame =
     same(stored.name, attrs.name) && same(stored.category_id, attrs.category_id) &&
+    (attrs.brand_id === undefined || same(stored.brand_id, attrs.brand_id)) &&
     same(normalizeLineBreaks(stored.description ?? ''), attrs.description === null ? '' : normalizeLineBreaks(attrs.description)) &&
     same(stored.status, attrs.status) && same(stored.featured, attrs.featured) &&
     same(stored.rate_changes_frequently === true, attrs.rate_changes_frequently) && same(stored.track_stock_quantity, attrs.track_stock_quantity) &&

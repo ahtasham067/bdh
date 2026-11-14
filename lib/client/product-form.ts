@@ -39,6 +39,8 @@ export interface SizeDraft extends SellingDraft {
 export interface ProductFormState {
   name: string;
   categoryId: string;
+  /** The brand's id, '' for none (added after the port). */
+  brandId: string;
   description: string;
   status: 'published' | 'draft';
   /** Shown in the home page's featured rail. */
@@ -70,6 +72,7 @@ export function emptyProductForm(categoryId = ''): ProductFormState {
   return {
     name: '',
     categoryId,
+    brandId: '',
     description: '',
     status: 'published',
     featured: false,
@@ -121,6 +124,8 @@ export interface ProductFormJson extends SellingJson {
   name: string;
   categoryId?: number | null;
   category?: string | null;
+  /** Only on a product that has a brand. */
+  brand?: { id: number; name: string; slug: string } | null;
   description?: string | null;
   status?: string;
   featured?: boolean;
@@ -163,6 +168,7 @@ export function formFromProduct(product: ProductFormJson, categoryId: string): P
   return {
     name: product.name ?? '',
     categoryId,
+    brandId: product.brand ? String(product.brand.id) : '',
     description: product.description ?? '',
     status: product.status === 'draft' ? 'draft' : 'published',
     featured: product.featured === true,
@@ -315,6 +321,7 @@ export function productFormFields(form: ProductFormState): [string, string][] {
   const fields: [string, string][] = [
     ['product[name]', form.name.trim()],
     ['product[category_id]', form.categoryId],
+    ['product[brand_id]', form.brandId],
     ['product[description]', form.description],
     ['product[status]', form.status],
     ['product[featured]', String(form.featured)],

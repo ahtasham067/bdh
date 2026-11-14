@@ -18,6 +18,7 @@ import { RelatedProductsCarousel, type RelatedProduct } from '@/components/relat
 import type { ProductPageData } from './page';
 import { categoryPath } from '@/lib/categories';
 import { BRAND } from '@/lib/brand';
+import { brandPath } from '@/lib/brands';
 import { DEFAULT_STORE_HOURS, hoursNote, hoursRows, type StoreHours } from '@/lib/store-hours';
 import { Breadcrumbs } from '@/components/ink/breadcrumbs';
 
@@ -115,7 +116,18 @@ export function ProductPageClient({ product, initialRelated, categories, storeHo
 
           <div className="flex flex-col gap-7">
             <div className="flex flex-col gap-3">
-              {product.category && <p className="text-[14px] font-extrabold uppercase tracking-[0.06em] text-ink-muted">{product.category}</p>}
+              {(product.category || product.brand) && (
+                <p className="flex flex-wrap items-center gap-x-2 text-[14px] font-extrabold uppercase tracking-[0.06em] text-ink-muted">
+                  {product.category}
+                  {product.category && product.brand && <span aria-hidden="true">·</span>}
+                  {product.brand && (
+                    // The vertical padding (cancelled by the negative margin) gives the link a 44px tap target.
+                    <Link href={brandPath(product.brand.slug)} className="-my-[13px] py-[13px] text-brand-strong underline underline-offset-2 hover:text-ink">
+                      {product.brand.name}
+                    </Link>
+                  )}
+                </p>
+              )}
               <h1 className="font-display text-[28px] font-black leading-[1.1] tracking-[-0.02em] text-ink sm:text-[36px]">{product.name}</h1>
               <WishlistButton product={product} look="labelled" />
             </div>

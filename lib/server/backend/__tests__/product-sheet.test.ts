@@ -441,3 +441,34 @@ describe('Rate Changes Frequently', () => {
     expect(RATES_LIST_INSTRUCTIONS.join(' ')).toContain('Rate Changes Frequently: Yes puts the product in the Frequently Changing Rates List');
   });
 });
+
+describe('the Brand column (added after the port)', () => {
+  const brands = [
+    { id: 7, name: 'Dollar' },
+    { id: 8, name: 'Piano' },
+  ];
+  const withBrands = (rows: SheetRow[], products: ProductRow[] = [pen, markers]) =>
+    planImport(readTable(asTable(rows)).rows, { ...context(), brands, products: new Map(products.map((entry) => [entry.id, entry])) });
+
+  test('exports the brand by name; an unedited file with a brand imports as unchanged', () => {
+    const branded = product({ brand_id: 7, brand_name: 'Dollar', brand_slug: 'dollar' });
+    const rows = exportRows([branded], new Map());
+    expect(rows[0].brand).toBe('Dollar');
+    expect(withBrands(rows, [branded])).toMatchObject({ errors: [], changes: [], unchanged: 1 });
+  });
+
+  test('a brand name (any case) sets the brand; an empty cell keeps the stored one', () => {
+    const [row] = exportRows([pen], new Map());
+    const set = withBrands([{ ...row, brand: 'piano' }]);
+    expect(set.errors).toEqual([]);
+    expect(set.changes[0].attrs.brand_id).toBe(8);
+    expect(withBrands([{ ...row, brand: null }])).toMatchObject({ changes: [], unchanged: 1 });
+  });
+
+  test('an unknown brand is refused, naming the ones there are', () => {
+    const [row] = exportRows([pen], new Map());
+    expect(withBrands([{ ...row, brand: 'Nope' }]).errors).toEqual([
+      { row: 2, message: 'The brand “Nope” doesn\'t exist. Add it in Catalog → Brands first, or use one of: Dollar, Piano.' },
+    ]);
+  });
+});

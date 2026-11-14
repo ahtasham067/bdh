@@ -46,13 +46,15 @@ export interface ProductAttributes {
   color_disclaimer: boolean | null;
   /** Whether the price moves often: listed in the Frequently Changing Rates List export (admins only). */
   rate_changes_frequently: boolean | null;
+  /** The product's brand (added after the port); null: none. */
+  brand_id: number | null;
 }
 
 export const PRODUCT_ATTRIBUTES: ReadonlyArray<keyof ProductAttributes> = [
   'category_id', 'name', 'description', 'stock', 'featured', 'selling_price', 'purchasing_price', 'discounted_price',
   'base_price', 'track_stock_quantity', 'has_sizes', 'default_size_id', 'slug',
   'colors', 'sell_single', 'sell_pack', 'pack_size', 'pack_price', 'pack_discounted_price', 'status', 'color_disclaimer',
-  'rate_changes_frequently',
+  'rate_changes_frequently', 'brand_id',
 ];
 
 /** Column defaults of a new product (schema.rb). */
@@ -79,6 +81,7 @@ export const NEW_PRODUCT: ProductAttributes = {
   status: 'published',
   color_disclaimer: false,
   rate_changes_frequently: false,
+  brand_id: null,
 };
 
 /**
@@ -89,7 +92,7 @@ export const PRODUCT_PARAMS = [
   'name', 'selling_price', 'discounted_price', 'purchasing_price', 'description', 'stock', 'featured', 'category_id',
   'track_stock_quantity', 'image_file', 'has_sizes', 'base_price',
   'colors', 'sell_single', 'sell_pack', 'pack_size', 'pack_price', 'pack_discounted_price', 'status', 'sizes', 'color_disclaimer',
-  'rate_changes_frequently',
+  'rate_changes_frequently', 'brand_id',
 ] as const;
 
 type Assignable = Exclude<(typeof PRODUCT_PARAMS)[number], 'image_file' | 'sizes'>;
@@ -115,6 +118,7 @@ const CASTS: Record<Assignable, (value: ParamValue | undefined) => unknown> = {
   status: castString,
   color_disclaimer: castBoolean,
   rate_changes_frequently: castBoolean,
+  brand_id: castInteger,
 };
 
 export const PRODUCT_STATUSES = ['published', 'draft'] as const;
@@ -194,6 +198,11 @@ export async function productErrors(draft: ProductDraft, id: number | null, imag
     ? []
     : check(await db().from('categories').select('id').eq('id', attributes.category_id).is('deleted_at', null).limit(1));
   if (!category || category.length === 0) errors.add('category', MESSAGES.required);
+  // The brand is optional; one that is given must exist.
+  if (attributes.brand_id !== null) {
+    const brand = check(await db().from('brands').select('id').eq('id', attributes.brand_id).limit(1));
+    if (!brand || brand.length === 0) errors.add('brand', 'must exist');
+  }
 
   errors.presence('name', attributes.name);
   // A product sold only in packs has no single piece price (added after the port).

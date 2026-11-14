@@ -12,6 +12,7 @@ import { ThemeChoices, ThemeMenu } from '@/components/ink/theme-toggle';
 import { logOut, readSession, SESSION_CHANGED_EVENT } from '@/lib/client/auth-session';
 import { cartItemCount, subscribeCart } from '@/lib/client/cart';
 import { subscribeWishlist, wishlistCount } from '@/lib/client/wishlist';
+import { BRANDS_PATH } from '@/lib/brands';
 import { categoryPath } from '@/lib/categories';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { cn } from '@/lib/utils';
@@ -283,7 +284,10 @@ export function CategoryNav({ categories = [] }: { categories?: string[] }) {
             {name}
           </Link>
         ))}
-        <Link href="/products" className={cn(link, 'ml-auto font-bold text-brand-strong max-md:hidden')}>
+        <Link href={BRANDS_PATH} className={cn(link, 'ml-auto font-bold text-brand-strong')}>
+          Brands
+        </Link>
+        <Link href="/products" className={cn(link, 'font-bold text-brand-strong max-md:hidden')}>
           Shop all products
         </Link>
       </div>

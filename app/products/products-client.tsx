@@ -13,7 +13,9 @@ import { StoreShell } from '@/components/ink/store-shell';
 import { ViewToggle } from '@/components/ink/view-toggle';
 import { useCategories, type LoadedCategory } from '@/hooks/use-categories';
 import { useProductView } from '@/hooks/use-product-view';
+import { useBrands } from '@/hooks/use-brands';
 import { useSearchEvent } from '@/hooks/use-search-event';
+import { brandPath, BRANDS_PATH, type BrandCategory } from '@/lib/brands';
 import { categoryPath } from '@/lib/categories';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import type { ProductView } from '@/lib/product-view';
@@ -35,6 +37,8 @@ export interface InitialProducts {
 interface ProductsPageProps {
   /** A category page (/categories/[slug]): the list is that category's. */
   category?: { name: string; description?: string | null };
+  /** A brand's page (/brands/[slug]): its products, with the categories that hold them as filters. */
+  brand?: { name: string; slug: string; description?: string | null; categories: BrandCategory[] };
   /** An old /products?category= link to a category that no longer exists: said so, all products shown. */
   missingCategory?: string;
   initial?: InitialProducts | null;
@@ -44,12 +48,16 @@ interface ProductsPageProps {
   initialView?: ProductView;
 }
 
-function ProductsPageContent({ category, missingCategory, initial, initialCategories, initialView = 'grid' }: ProductsPageProps) {
+function ProductsPageContent({ category, brand, missingCategory, initial, initialCategories, initialView = 'grid' }: ProductsPageProps) {
   const [view, setView] = useProductView(initialView);
   const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>(initial?.products ?? []);
   const { categories, status: categoriesStatus, error: categoriesError, retry: retryCategories } = useCategories(initialCategories);
-  const selectedCategory = category?.name ?? 'All';
+  // On a brand's page the category pills filter its products in place.
+  const [brandCategory, setBrandCategory] = useState('All');
+  const selectedCategory = brand ? brandCategory : (category?.name ?? 'All');
+  // The brands, for "Shop by brand" on the product list and a search that names a brand.
+  const brands = useBrands();
   // The header search and "View all results" link here with `?search=`.
   const [searchTerm, setSearchTerm] = useState<string>(searchParams.get('search') || '');
   useSearchEvent(searchTerm, category?.name);
@@ -74,6 +82,7 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
     if (selectedCategory !== 'All') {
       params.append('category', selectedCategory);
     }
+    if (brand) params.append('brand', brand.slug);
 
     if (searchTerm.trim()) {
       params.append('search', searchTerm.trim());
@@ -126,7 +135,7 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
 
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, reloadKey]);
+  }, [searchTerm, reloadKey, brandCategory]);
 
   // Category pills are links: each category has its own page (crawlable, shareable).
   const filterPills = [
@@ -134,20 +143,62 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
     ...categories.map((entry) => ({ key: `${entry.id}-${entry.name}`, name: entry.name, label: entry.name, href: categoryPath(entry.name) })),
   ];
 
-  const title = category ? category.name : 'Stationery & School Supplies in Sahiwal';
-  const lead = category
-    ? category.description?.trim() || `Browse ${category.name.toLowerCase()} at ${BRAND.name}, Sahiwal.`
-    : 'Browse our full range of quality stationery and general store items. Find everything you need for your home, office and school.';
+  const title = brand ? brand.name : category ? category.name : 'Stationery & School Supplies in Sahiwal';
+  const lead = brand
+    ? brand.description?.trim() || `${brand.name} products at ${BRAND.name}, Sahiwal, by category.`
+    : category
+      ? category.description?.trim() || `Browse ${category.name.toLowerCase()} at ${BRAND.name}, Sahiwal.`
+      : 'Browse our full range of quality stationery and general store items. Find everything you need for your home, office and school.';
+  const crumbs = brand
+    ? [{ name: 'Home', href: '/' }, { name: 'Brands', href: BRANDS_PATH }, { name: brand.name }]
+    : category
+      ? [{ name: 'Home', href: '/' }, { name: 'Products', href: '/products' }, { name: category.name }]
+      : undefined;
+  const brandTotal = brand ? brand.categories.reduce((sum, entry) => sum + entry.productCount, 0) : 0;
+  // Brands with products on sale: the product list's "Shop by brand" row, and a search that names one.
+  const brandsOnSale = brands.filter((entry) => entry.productCount > 0);
+  const term = searchTerm.trim().toLowerCase();
+  const namedBrands = !brand && term.length >= 2 ? brandsOnSale.filter((entry) => entry.name.toLowerCase().includes(term)) : [];
+  const pill = (active: boolean) =>
+    cn(
+      inkButton({ tone: 'control', size: 'pill' }),
+      'shrink-0 border-transparent font-extrabold no-underline',
+      active && 'bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand',
+    );
 
   return (
     <>
-      <PageHead
-        title={title}
-        lead={lead}
-        breadcrumbs={category ? [{ name: 'Home', href: '/' }, { name: 'Products', href: '/products' }, { name: category.name }] : undefined}
-      />
+      <PageHead title={title} lead={lead} breadcrumbs={crumbs} />
 
       <section className="ink-container flex flex-col gap-7 pb-20 pt-10 lg:pt-12">
+        {brand ? (
+          // The brand's categories, each with its count: they filter the brand's products here.
+          <div className="flex flex-col gap-3">
+            <h2 id="brand-categories" className="text-[16px] font-extrabold">
+              {brand.categories.length > 0 ? `${brand.name} by category` : `No ${brand.name} products on sale right now`}
+            </h2>
+            {brand.categories.length > 0 && (
+              <div
+                role="group"
+                aria-labelledby="brand-categories"
+                className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+              >
+                {[{ name: 'All', productCount: brandTotal }, ...brand.categories].map((entry) => (
+                  <button
+                    key={entry.name}
+                    type="button"
+                    aria-pressed={brandCategory === entry.name}
+                    onClick={() => setBrandCategory(entry.name)}
+                    className={pill(brandCategory === entry.name)}
+                  >
+                    {entry.name === 'All' ? 'All categories' : entry.name}
+                    <span className="font-semibold opacity-80">{entry.productCount}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="flex flex-col gap-3">
           <p id="category-filter" className="text-[16px] font-extrabold">
             Filter by category
@@ -194,6 +245,26 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
             </Notice>
           )}
         </div>
+        )}
+
+        {/* Shop by brand: on the full product list, when the shop has brands. */}
+        {!brand && !category && brandsOnSale.length > 0 && (
+          <div className="flex flex-col gap-3">
+            <p id="brand-filter" className="text-[16px] font-extrabold">
+              Shop by brand
+            </p>
+            <nav aria-labelledby="brand-filter" className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
+              {brandsOnSale.map((entry) => (
+                <Link key={entry.id} href={brandPath(entry.slug)} className={pill(false)}>
+                  {entry.name}
+                </Link>
+              ))}
+              <Link href={BRANDS_PATH} className={cn(inkLink, 'inline-flex min-h-11 shrink-0 items-center px-2')}>
+                All brands
+              </Link>
+            </nav>
+          </div>
+        )}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
           {/* Side by side from 640px: the search gives way, so the count and the toggle keep their room. */}
@@ -207,6 +278,21 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
             <ViewToggle view={view} onChange={setView} className="ml-auto sm:ml-0" />
           </div>
         </div>
+
+        {/* A search that names a brand: its page, with all its categories. */}
+        {namedBrands.length > 0 && (
+          <Notice tone="info" title={namedBrands.length === 1 ? 'A brand matches your search' : 'Brands match your search'}>
+            {namedBrands.map((entry, index) => (
+              <span key={entry.id}>
+                {index > 0 && ' · '}
+                <Link href={brandPath(entry.slug)} className={inkLink}>
+                  {entry.name}
+                </Link>
+                : see all its categories
+              </span>
+            ))}
+          </Notice>
+        )}
 
         {/* The listing's heading for the page outline (the cards' names are h3s). */}
         <h2 className="sr-only">Product list</h2>

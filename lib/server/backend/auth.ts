@@ -103,6 +103,9 @@ type Action =
   | 'category.create'
   | 'category.update'
   | 'category.destroy'
+  | 'brand.create'
+  | 'brand.update'
+  | 'brand.destroy'
   | 'order.index'
   | 'order.show'
   | 'order.create'
@@ -131,6 +134,9 @@ const RULES: Record<Action, readonly string[]> = {
   'category.create': ADMIN,
   'category.update': ADMIN,
   'category.destroy': ADMIN,
+  'brand.create': ADMIN,
+  'brand.update': ADMIN,
+  'brand.destroy': ADMIN,
   'order.index': ADMIN,
   'order.show': ADMIN,
   'order.create': ADMIN,

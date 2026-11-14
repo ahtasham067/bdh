@@ -17,6 +17,8 @@ export const dynamic = 'force-dynamic';
 /** The product API's JSON, as the page uses it (sizes with their single piece / pack prices). */
 export interface ProductPageData extends ProductJson {
   category?: string | null;
+  /** Only on products that have one: linked to its page, and named in the structured data. */
+  brand?: { id: number; name: string; slug: string } | null;
   description?: string | null;
   priceRange?: string | null;
 }

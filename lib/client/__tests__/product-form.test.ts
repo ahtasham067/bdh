@@ -96,6 +96,7 @@ test('sends a product without sizes with its own selling, and no sizes', () => {
   expect(fields(form)).toEqual({
     'product[name]': 'Pencil',
     'product[category_id]': '3',
+    'product[brand_id]': '',
     'product[description]': '',
     'product[status]': 'published',
     'product[featured]': 'false',

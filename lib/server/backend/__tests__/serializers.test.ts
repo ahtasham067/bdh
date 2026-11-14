@@ -53,6 +53,9 @@ const product: ProductRow = {
   status: 'published',
   color_disclaimer: false,
   rate_changes_frequently: false,
+  brand_id: null,
+  brand_name: null,
+  brand_slug: null,
 };
 
 const size: SizeRow = {
@@ -398,3 +401,9 @@ describe('order instructions (added after the port)', () => {
   });
 });
 
+describe('brands (added after the port)', () => {
+  test('a product without a brand keeps the Rails shape; one with a brand names it', () => {
+    expect(productJson(product)).not.toHaveProperty('brand');
+    expect(productJson({ ...product, brand_id: 4, brand_name: 'Dollar', brand_slug: 'dollar' }).brand).toEqual({ id: 4, name: 'Dollar', slug: 'dollar' });
+  });
+});

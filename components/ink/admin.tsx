@@ -17,6 +17,7 @@ import {
   ReceiptText,
   Settings,
   Store,
+  Tags,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -64,6 +65,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/products', label: 'Products', icon: Package, matches: (path) => path.startsWith('/admin/products') },
       { href: '/admin/categories', label: 'Categories', icon: FolderTree, matches: (path) => path.startsWith('/admin/categories') },
+      { href: '/admin/brands', label: 'Brands', icon: Tags, adminOnly: true, matches: (path) => path === '/admin/brands' },
       { href: '/admin/deleted', label: 'Deleted items', icon: ArchiveRestore, superAdminOnly: true, matches: (path) => path === '/admin/deleted' },
     ],
   },

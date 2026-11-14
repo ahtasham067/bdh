@@ -145,6 +145,24 @@ export const pageSEO = {
     imageAlt: category.name,
   }),
 
+  /** Every brand the shop sells (added after the port). */
+  brands: (): SEOData => ({
+    title: 'Stationery Brands in Sahiwal',
+    description: `Shop by brand at ${BRAND.name}, Sahiwal: each brand's pens, notebooks, art and school supplies by category, cash on delivery.`,
+    path: '/brands',
+  }),
+
+  /** A brand's page: its products by category. */
+  brand: (brand: { name: string; description?: string | null }, path: string): SEOData => ({
+    title: `${brand.name} Products in Sahiwal: Prices & Delivery`,
+    description: metaDescription(
+      brand.description?.trim()
+        ? `${brand.description.trim()} Shop ${brand.name} at ${BRAND.name}, Sahiwal, cash on delivery.`
+        : `Shop ${brand.name} products at ${BRAND.name}, Sahiwal, by category. See prices and stock online, order on the site or on WhatsApp, cash on delivery.`,
+    ),
+    path,
+  }),
+
   /** The name first, as people search it; the price and stock in the description when the product has no text of its own. */
   product: (product: ProductForSEO): SEOData => ({
     title: `${product.name} – Price in Sahiwal`,

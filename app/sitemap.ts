@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { backendFetch } from '@/lib/server/backend';
+import { brandPath, BRANDS_PATH } from '@/lib/brands';
 import { categoryPath } from '@/lib/categories';
 import { FAQ_PATH } from '@/lib/faq';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
@@ -30,6 +31,18 @@ async function categoryPages(): Promise<MetadataRoute.Sitemap> {
   return categories.map((category) => ({ url: absoluteUrl(categoryPath(category.name)), changeFrequency: 'weekly', priority: 0.8 }));
 }
 
+async function brandPages(): Promise<MetadataRoute.Sitemap> {
+  const data = await read('/brands');
+  const brands = Array.isArray(data) ? (data as { slug: string; productCount?: number }[]) : [];
+  // A brand without products on sale has an empty page: left out.
+  const listed = brands.filter((brand) => (brand.productCount ?? 0) > 0);
+  if (listed.length === 0) return [];
+  return [
+    { url: absoluteUrl(BRANDS_PATH), changeFrequency: 'weekly', priority: 0.7 },
+    ...listed.map((brand) => ({ url: absoluteUrl(brandPath(brand.slug)), changeFrequency: 'weekly' as const, priority: 0.7 })),
+  ];
+}
+
 async function productPages(): Promise<MetadataRoute.Sitemap> {
   const pages: MetadataRoute.Sitemap = [];
   for (let page = 1; page <= 50; page += 1) {
@@ -42,11 +55,12 @@ async function productPages(): Promise<MetadataRoute.Sitemap> {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [categories, products] = await Promise.all([categoryPages(), productPages()]);
+  const [categories, brands, products] = await Promise.all([categoryPages(), brandPages(), productPages()]);
   return [
     { url: absoluteUrl('/'), changeFrequency: 'daily', priority: 1 },
     { url: absoluteUrl('/products'), changeFrequency: 'daily', priority: 0.9 },
     ...categories,
+    ...brands,
     ...products,
     { url: absoluteUrl(FAQ_PATH), changeFrequency: 'monthly', priority: 0.6 },
     { url: absoluteUrl('/contact'), changeFrequency: 'monthly', priority: 0.5 },

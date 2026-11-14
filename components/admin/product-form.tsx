@@ -16,10 +16,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { CategoryCombobox } from '@/components/admin/category-picker';
+import { CategoryCombobox, type PickerWords } from '@/components/admin/category-picker';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
+import { useBrands } from '@/hooks/use-brands';
 import { authFetch } from '@/lib/client/auth-session';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 import {
@@ -36,6 +37,7 @@ import { formatCurrency, getCurrencySymbol } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 
 const MAX_COLORS = 20;
+const BRAND_WORDS: PickerWords = { choose: 'Choose a brand', noneYet: 'No brands yet (Catalog → Brands)', search: 'Search brands', notFound: 'No brand found.', clear: 'No brand' };
 const section = 'flex flex-col gap-6 rounded-card border border-line bg-surface p-5 sm:p-7';
 const subsectionTitle = 'text-[17px] font-bold';
 const hint = 'text-[14px] leading-[1.5] text-ink-muted';
@@ -378,6 +380,7 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
   const savedSizes = initial.sizes.filter((size) => size.id !== null).length;
 
   const update = (patch: Partial<ProductFormState>) => setForm((current) => ({ ...current, ...patch }));
+  const brands = useBrands();
   const updateSelling = (patch: Partial<SellingDraft>) => setForm((current) => ({ ...current, selling: { ...current.selling, ...patch } }));
   const updateSize = (key: string, patch: Partial<SizeDraft>) =>
     setForm((current) => ({ ...current, sizes: current.sizes.map((size) => (size.key === key ? { ...size, ...patch } : size)) }));
@@ -504,6 +507,9 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Category" htmlFor="category">
             <CategoryCombobox id="category" categories={categories} value={form.categoryId} onChange={(categoryId) => update({ categoryId })} />
+          </Field>
+          <Field label="Brand" htmlFor="brand" hint="Optional. Customers can browse a brand's products by category.">
+            <CategoryCombobox id="brand" categories={brands} value={form.brandId} onChange={(brandId) => update({ brandId })} words={BRAND_WORDS} />
           </Field>
           <Field label="Visibility" htmlFor="status">
             <NativeSelect id="status" value={form.status} onChange={(event) => update({ status: event.target.value === 'draft' ? 'draft' : 'published' })}>

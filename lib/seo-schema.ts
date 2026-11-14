@@ -110,6 +110,8 @@ export function breadcrumbSchema(steps: { name: string; path: string }[]): Schem
 interface ProductForSchema extends ProductJson {
   description?: string | null;
   category?: string | null;
+  /** Only on products that have one (added after the port). */
+  brand?: { name: string } | null;
 }
 
 /**
@@ -135,10 +137,26 @@ export function productSchema(product: ProductForSchema): Schema | null {
     ...(description && { description }),
     ...(product.image && !isPlaceholderImage(product.image) && { image: absoluteUrl(product.image) }),
     ...(product.category && { category: product.category }),
+    ...(product.brand?.name && { brand: { '@type': 'Brand', name: product.brand.name } }),
     offers:
       low === high
         ? { '@type': 'Offer', price: low.toFixed(2), ...common }
         : { '@type': 'AggregateOffer', lowPrice: low.toFixed(2), highPrice: high.toFixed(2), offerCount: prices.length, ...common },
+  };
+}
+
+/** A page listing products (a brand's): a CollectionPage whose main entity is the list of their pages. */
+export function collectionSchema({ name, path, items }: { name: string; path: string; items: { id: number; slug?: string | null; name: string }[] }): Schema {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name,
+    url: absoluteUrl(path),
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: items.length,
+      itemListElement: items.map((item, index) => ({ '@type': 'ListItem', position: index + 1, url: absoluteUrl(productPath(item)), name: item.name })),
+    },
   };
 }
 

@@ -300,8 +300,9 @@ export async function importProducts(ctx: ActionContext): Promise<Response> {
 
   // Live categories and products; slugs and SKUs of archived products too, which stay taken so a
   // restore never collides.
-  const [categories, products, slugRows, skuRows] = await Promise.all([
+  const [categories, brands, products, slugRows, skuRows] = await Promise.all([
     check(await db().from('categories').select('id, name').is('deleted_at', null).order('id')) as { id: number; name: string }[],
+    check(await db().from('brands').select('id, name').order('id')) as { id: number; name: string }[],
     allProducts(),
     fetchRange<{ slug: string | null }>((from, to) => db().from('products').select('slug').order('id').range(from, to), 0, 100_000),
     fetchRange<{ sku: string; product_id: number }>(
@@ -315,6 +316,7 @@ export async function importProducts(ctx: ActionContext): Promise<Response> {
   for (const row of skuRows) if (row.sku) skus.set(row.sku.toLowerCase(), row.product_id);
   const context: ImportContext = {
     categories,
+    brands,
     products: new Map(products.map((product) => [product.id, product])),
     sizes,
     slugs: new Set(slugRows.map((row) => (row.slug ?? '').toLowerCase()).filter(Boolean)),
