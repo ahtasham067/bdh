@@ -8,8 +8,8 @@ import { kindFor } from '@/components/ink/kinds';
 import { Notice } from '@/components/ink/notice';
 import type { InkProduct } from '@/components/ink/product-card';
 import { ProductImage } from '@/components/ink/product-image';
-import { Blob, Sparkle, Squiggle } from '@/components/home/pastel-decor';
-import { homeHeading, homeHeadingLink } from '@/components/home/styles';
+import { Blob, Sparkle, Squiggle } from '@/components/ink/pastel-decor';
+import { sectionTitle, sectionTitleLink } from '@/components/ink/section-styles';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import type { StoreCategory } from '@/hooks/use-categories';
 import { categoryPath } from '@/lib/categories';
@@ -99,7 +99,7 @@ function CategoryTiles({
   return (
     // A grid, so "Browse all products" sits beside the heading from 1024 and under the tiles below it.
     <section aria-labelledby="home-categories" className="grid grid-cols-[1fr_auto] items-center gap-x-5 max-lg:order-2 lg:grid-cols-[1fr_auto_auto]">
-      <h2 id="home-categories" className={cn(homeHeading, 'col-start-1 row-start-1 whitespace-nowrap')}>
+      <h2 id="home-categories" className={cn(sectionTitle, 'col-start-1 row-start-1 whitespace-nowrap')}>
         Shop by category
       </h2>
       {(moreNarrow || moreWide) && (
@@ -110,7 +110,7 @@ function CategoryTiles({
           aria-label={open ? undefined : `See all ${categories.length} categories`}
           onClick={() => setOpen((value) => !value)}
           className={cn(
-            homeHeadingLink,
+            sectionTitleLink,
             'col-start-2 row-start-1 text-[14px] lg:text-[15px]',
             !moreNarrow && 'max-lg:hidden',
             !moreWide && 'lg:hidden',
@@ -169,7 +169,7 @@ function CategoryTiles({
       )}
       <Link
         href="/products"
-        className={cn(homeHeadingLink, 'col-span-full row-start-3 mt-2 justify-center lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:mt-0')}
+        className={cn(sectionTitleLink, 'col-span-full row-start-3 mt-2 justify-center lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:mt-0')}
       >
         Browse all products
         <ArrowRightIcon size={16} />

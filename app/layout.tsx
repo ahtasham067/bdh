@@ -24,10 +24,11 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  // The browser bar in the deep emerald of the utility bar, darker at night.
+  // The browser bar in the blue of the storefront's top bar (--color-pastel-blue, app/theme-pastel.css),
+  // deeper at night. The admin keeps its deep emerald (app/admin/layout.tsx).
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#064E3B' },
-    { media: '(prefers-color-scheme: dark)', color: '#05110D' },
+    { media: '(prefers-color-scheme: light)', color: '#2F4A9E' },
+    { media: '(prefers-color-scheme: dark)', color: '#0D1231' },
   ],
 }
 
@@ -39,7 +40,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={inkFontVariables} suppressHydrationWarning>
       <head>
-        <meta name="msapplication-TileColor" content="#064E3B" />
+        <meta name="msapplication-TileColor" content="#2F4A9E" />
 
         {/* Favicon and app icons: the logo mark. `?v=5` makes browsers drop the icons they cached before it.
             The web app manifest is app/manifest.ts, which Next links itself. */}

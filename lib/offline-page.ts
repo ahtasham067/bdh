@@ -5,25 +5,26 @@ import { STORE_CONTACT } from '@/lib/store-contact';
 // The page the service worker (public/sw.js) shows when a page can't load: no connection. It is one
 // self-contained HTML file (served by app/offline/route.ts and kept on the phone by the worker), so
 // it needs nothing else from the network: inline styles, the logo drawn in SVG, the system font.
-// Its colours are the Emerald & Mint tokens of app/globals.css, by day and by night.
+// Its colours are the storefront's pastel tokens (app/theme-pastel.css), by day and by night: a baby-blue
+// page, a white card, navy text and a butter pill button.
 
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
 const STYLES = `
-:root{color-scheme:light dark;--paper:#F0F5F3;--surface:#FFFFFF;--ink:#0F1D19;--ink-soft:#2F403A;--line:#DFE8E4;--brand:#047857;--brand-hover:#03694C;--brand-strong:#065F46;--on-brand:#FFFFFF}
-@media (prefers-color-scheme:dark){:root{--paper:#0B1512;--surface:#12201B;--ink:#E4EFEA;--ink-soft:#C0D1CA;--line:#243A31;--brand:#04694C;--brand-hover:#057A59;--brand-strong:#6EE7B7}}
+:root{color-scheme:light dark;--paper:#DCEBF7;--surface:#FFFFFF;--ink:#1E2A78;--ink-soft:#2F3B86;--line:#D3E2F2;--cta:#FFE9A8;--cta-hover:#FFDC78;--on-cta:#1E2A78;--brand-strong:#2D41A8;--shadow:0 12px 28px -14px rgb(30 42 120 / .28)}
+@media (prefers-color-scheme:dark){:root{--paper:#141B40;--surface:#1D2552;--ink:#EEF1FF;--ink-soft:#CDD3F5;--line:#2C3670;--cta:#FFE08A;--cta-hover:#FFD45E;--brand-strong:#FFC0CC;--shadow:0 12px 28px -14px rgb(0 0 0 / .6)}}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{display:flex;min-height:100vh;min-height:100dvh;align-items:center;justify-content:center;padding:24px 16px;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-main{width:100%;max-width:420px;padding:32px 24px;border:1px solid var(--line);border-radius:16px;background:var(--surface);text-align:center}
-.logo{display:inline-flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:var(--ink)}
+main{width:100%;max-width:420px;padding:32px 24px;border-radius:28px;background:var(--surface);box-shadow:var(--shadow);text-align:center}
+.logo{display:inline-flex;align-items:center;gap:10px;font-weight:800;font-size:17px;color:var(--ink)}
 .logo svg{width:40px;height:40px;flex:none}
 .signal{display:block;width:56px;height:56px;margin:28px auto 12px;color:var(--brand-strong)}
-h1{margin:0 0 8px;font-size:24px;line-height:1.25}
+h1{margin:0 0 8px;font-size:24px;font-weight:900;line-height:1.25}
 p{margin:0;color:var(--ink-soft)}
-.retry{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:24px;border:0;border-radius:10px;background:var(--brand);color:var(--on-brand);font:inherit;font-weight:700;cursor:pointer}
-.retry:hover{background:var(--brand-hover)}
+.retry{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:24px;border:0;border-radius:999px;background:var(--cta);color:var(--on-cta);font:inherit;font-weight:800;cursor:pointer}
+.retry:hover{background:var(--cta-hover)}
 .retry:focus-visible,a:focus-visible{outline:2px solid var(--brand-strong);outline-offset:2px}
 .help{margin-top:28px;padding-top:20px;border-top:1px solid var(--line);font-size:15px}
 .contact{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;margin-top:6px}
@@ -45,7 +46,7 @@ export function offlinePageHtml(): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#064E3B">
+<meta name="theme-color" content="#2F4A9E">
 <title>You're offline | ${escapeHtml(APP_NAME)}</title>
 <link rel="icon" href="/icons/icon-192.png">
 <style>${STYLES}</style>

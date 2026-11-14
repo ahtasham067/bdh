@@ -1,13 +1,13 @@
 /*
- * Pastel skin: the home page's look (DESIGN.md §12 "Pastel home skin"). A baby-blue page, a soft pink
+ * Pastel skin: the storefront's look (DESIGN.md §12 "Pastel skin"). A baby-blue page, a soft pink
  * header and pink cards, butter-yellow calls to action, deep navy text, white panels, Nunito, pill
  * buttons, large rounded cards and soft shadows.
  *
- * It applies where a page's StoreShell has skin="pastel" (only the home page, app/page-client.tsx):
+ * Every customer page wears it: StoreShell (components/ink/store-shell.tsx) sets data-skin="pastel",
  * `:root:has([data-skin='pastel'])` recolors the Emerald & Mint tokens for the whole document, so the
- * dialogs and menus the page opens follow too, and the `pastel:` variant (app/globals.css) carries
- * the shapes tokens can't (the floating header, the pill category links). Every other page keeps
- * Emerald & Mint. Browsers without `:has()` show the home page in Emerald & Mint.
+ * dialogs and menus a page opens follow too, and the `pastel:` variant (app/globals.css) carries the
+ * shapes tokens can't (the floating header, the pill category links). The admin, which never renders
+ * StoreShell, keeps Emerald & Mint. Browsers without `:has()` show the storefront in Emerald & Mint.
  */
 
 /*

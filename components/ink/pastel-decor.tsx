@@ -1,8 +1,9 @@
 import type { SVGProps } from 'react';
 
-// Decorations of the pastel home page (DESIGN.md §12 "Pastel home skin"): soft blobs, sparkles and a
-// squiggle, in the color of their text class (`text-pastel-pink`…). Hidden from assistive technology,
-// and behind the content when their box is `-z-10` inside an `isolate` section.
+// Decorations of the pastel storefront (DESIGN.md §12 "Pastel skin"): the home banner's, the WhatsApp
+// band's and the page heads' soft blobs, sparkles and squiggle, in the color of their text class
+// (`text-pastel-pink`…). Hidden from assistive technology, and behind the content when their box is
+// `-z-10` inside an `isolate` section.
 
 type DecorProps = Omit<SVGProps<SVGSVGElement>, 'children'>;
 

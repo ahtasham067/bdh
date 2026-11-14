@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { cardFills, homeHeading, homeHeadingLink } from '@/components/home/styles';
+import { cardFills, sectionTitle, sectionTitleLink } from '@/components/ink/section-styles';
 import { ArrowRightIcon } from '@/components/ink/icons';
 import { InkProductCard, type InkProduct } from '@/components/ink/product-card';
 import { cn } from '@/lib/utils';
@@ -14,10 +14,10 @@ export function FeaturedRail({ products }: { products: InkProduct[] }) {
   return (
     <section aria-labelledby="featured-title" className="ink-container mt-9 lg:mt-11">
       <div className="mb-3.5 flex items-center justify-between gap-5 lg:mb-[18px]">
-        <h2 id="featured-title" className={homeHeading}>
+        <h2 id="featured-title" className={sectionTitle}>
           Featured products
         </h2>
-        <Link href="/products" className={homeHeadingLink}>
+        <Link href="/products" className={sectionTitleLink}>
           View all <ArrowRightIcon size={18} />
         </Link>
       </div>

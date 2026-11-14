@@ -13,15 +13,15 @@ interface StoreShellProps {
   /** Category names for the header's search scope, the category row and the footer; fetched when not given. */
   categories?: string[];
   mainClassName?: string;
-  /** A look other than Emerald & Mint for this page: "pastel" (the home page, app/theme-pastel.css). */
-  skin?: 'pastel';
 }
 
 /**
  * The storefront frame shared by every customer page: utility bar, header, category row, the notice
- * of a day off, `<main>`, footer, and the first-visit popup about the ordering tutorial.
+ * of a day off, `<main>`, footer, and the first-visit popup about the ordering tutorial. It wears the
+ * pastel skin (`data-skin="pastel"`, app/theme-pastel.css), which recolours the whole document while
+ * it is on the page; the admin, which never renders it, keeps Emerald & Mint.
  */
-export function StoreShell({ children, categories, mainClassName, skin }: StoreShellProps) {
+export function StoreShell({ children, categories, mainClassName }: StoreShellProps) {
   const [fetched, setFetched] = useState<string[]>([]);
 
   useEffect(() => {
@@ -40,7 +40,7 @@ export function StoreShell({ children, categories, mainClassName, skin }: StoreS
 
   const names = categories ?? fetched;
   return (
-    <div data-skin={skin} className="flex min-h-screen flex-col bg-paper">
+    <div data-skin="pastel" className="flex min-h-screen flex-col bg-paper">
       <AnnouncementBar />
       <InkHeader categories={names} />
       <CategoryNav categories={names} />

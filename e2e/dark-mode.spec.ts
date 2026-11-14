@@ -5,11 +5,11 @@ import { contrastProblems, fitsWidth, resetData } from './support';
 // phone menu) that sticks, readable colors, and an admin that stays light.
 test.beforeAll(resetData);
 
-const PAPER_AT_NIGHT = 'rgb(11, 21, 18)';
-const PAPER_BY_DAY = 'rgb(240, 245, 243)';
-// The home page wears the pastel skin (app/theme-pastel.css): baby blue by day, navy at night.
-const HOME_PAPER_AT_NIGHT = 'rgb(20, 27, 64)';
-const HOME_PAPER_BY_DAY = 'rgb(220, 235, 247)';
+// The storefront wears the pastel skin (app/theme-pastel.css): baby blue by day, navy at night.
+const PAPER_AT_NIGHT = 'rgb(20, 27, 64)';
+const PAPER_BY_DAY = 'rgb(220, 235, 247)';
+// The admin keeps Emerald & Mint's paper (only its buttons take the pastel palette).
+const ADMIN_PAPER = 'rgb(240, 245, 243)';
 
 const isDark = (page: Page) => page.evaluate(() => document.documentElement.classList.contains('dark'));
 const pageBackground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -40,7 +40,7 @@ test.describe('with the device set to dark', () => {
     page.on('pageerror', (error) => errors.push(error.message));
     await visit(page, '/');
     expect(await isDark(page)).toBe(true);
-    expect(await pageBackground(page)).toBe(HOME_PAPER_AT_NIGHT);
+    expect(await pageBackground(page)).toBe(PAPER_AT_NIGHT);
     await visit(page, '/products');
     expect(await pageBackground(page)).toBe(PAPER_AT_NIGHT);
     await expect(page.locator('header').getByRole('button', { name: 'Theme: Device setting' })).toBeVisible();
@@ -86,7 +86,8 @@ test.describe('with the device set to dark', () => {
     await page.goto('/admin/login');
     await page.waitForLoadState('networkidle');
     expect(await isDark(page)).toBe(false);
-    expect(await pageBackground(page)).toBe(PAPER_BY_DAY);
+    expect(await pageBackground(page)).toBe(ADMIN_PAPER);
+    await expect(page.locator('[data-skin]')).toHaveCount(0);
   });
 });
 
@@ -115,14 +116,11 @@ test.describe('with the device set to light', () => {
     expect(await isDark(page)).toBe(false);
   });
 
-  test('the home page wears the pastel skin, the other pages Emerald & Mint', async ({ page }) => {
-    await visit(page, '/');
-    expect(await pageBackground(page)).toBe(HOME_PAPER_BY_DAY);
-    await expect(page.locator('[data-skin="pastel"]')).toHaveCount(1);
-    for (const path of ['/products', '/contact']) {
+  test('every storefront page wears the pastel skin', async ({ page }) => {
+    for (const path of ['/', '/products', '/contact', '/cart', '/login']) {
       await visit(page, path);
       expect(await pageBackground(page), path).toBe(PAPER_BY_DAY);
-      await expect(page.locator('[data-skin]')).toHaveCount(0);
+      await expect(page.locator('[data-skin="pastel"]'), path).toHaveCount(1);
     }
   });
 

@@ -1,4 +1,4 @@
-import { Blob, Sparkle } from '@/components/home/pastel-decor';
+import { Blob, Sparkle } from '@/components/ink/pastel-decor';
 import { WhatsAppIcon } from '@/components/ink/icons';
 import { STORE_CONTACT } from '@/lib/store-contact';
 

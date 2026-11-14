@@ -299,7 +299,7 @@ export function InkProductCard({ index = 0, layout = 'grid', details, secondaryA
   }
 
   return (
-    // On the pastel skin: a round card with a soft shadow (a pastel fill in the home page's grids), its
+    // On the pastel skin: a round card with a soft shadow (a pastel fill in the storefront's grids, cardFills), its
     // photo on a white well inset 12px; from 1280px the price and the button share a row.
     <article className="relative flex h-full flex-col overflow-hidden rounded-[10px] border border-line bg-surface shadow-(--shadow-card) pastel:rounded-[22px] pastel:border-transparent pastel:sm:rounded-[28px]">
       <Link

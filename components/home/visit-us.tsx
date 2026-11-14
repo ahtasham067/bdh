@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { homeHeading } from '@/components/home/styles';
+import { sectionTitle } from '@/components/ink/section-styles';
 import { ClockIcon, PhoneIcon, PinIcon } from '@/components/ink/icons';
 import { STORE_CONTACT } from '@/lib/store-contact';
 import { cn } from '@/lib/utils';
@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 const cardLink =
   '-my-[13px] self-start py-[13px] font-bold text-brand-strong underline underline-offset-[3px] transition-colors hover:text-ink pastel:font-black';
 
-// On the pastel skin (the home page) the cards are pink, butter and mint, each glyph on a white square.
+// On the pastel skin the cards are pink, butter and mint, each glyph on a white square.
 export function InfoCard({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-(--shadow-card) lg:p-6 pastel:gap-3.5 pastel:rounded-[26px] pastel:border-transparent pastel:lg:p-[26px]">
@@ -31,7 +31,7 @@ export function InfoCard({ icon, title, children }: { icon: ReactNode; title: st
 export function VisitUs() {
   return (
     <section aria-labelledby="visit-title" className="ink-container mt-9 lg:mt-11">
-      <h2 id="visit-title" className={cn(homeHeading, 'mb-3.5 lg:mb-[18px]')}>
+      <h2 id="visit-title" className={cn(sectionTitle, 'mb-3.5 lg:mb-[18px]')}>
         Visit or call us
       </h2>
       <StoreInfoCards />

@@ -10,7 +10,7 @@ import { ViewToggle } from '@/components/ink/view-toggle';
 import { FeaturedRail } from '@/components/home/featured-rail';
 import { HomeHero } from '@/components/home/hero';
 import { OnlineOnlyBanner } from '@/components/home/online-only-banner';
-import { cardFills, homeHeading } from '@/components/home/styles';
+import { cardFills, sectionTitle } from '@/components/ink/section-styles';
 import { TrustRow } from '@/components/home/trust-row';
 import { VisitUs } from '@/components/home/visit-us';
 import { WhatsAppBand } from '@/components/home/whatsapp-band';
@@ -137,8 +137,7 @@ export default function Home({ initial, featured = [], initialCategories, initia
   const deal = featured.find(onSale) ?? featured[0] ?? null;
 
   return (
-    // The pastel skin (app/theme-pastel.css): this page only; the rest of the site is Emerald & Mint.
-    <StoreShell skin="pastel" categories={categories.map((category) => category.name)}>
+    <StoreShell categories={categories.map((category) => category.name)}>
       <OnlineOnlyBanner />
       <HomeHero
         categories={categories}
@@ -157,7 +156,7 @@ export default function Home({ initial, featured = [], initialCategories, initia
           {/* Title and count, with cards / list and the name search beside them on wide screens and below on narrow ones. */}
           <div className="flex flex-col gap-3.5 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
             <div className="flex flex-col gap-1">
-              <h2 id="shop-title" className={homeHeading}>
+              <h2 id="shop-title" className={sectionTitle}>
                 Shop our products
               </h2>
               <p className="min-h-5 text-[14px] font-semibold text-ink-muted">

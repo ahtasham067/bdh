@@ -4,9 +4,9 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* The pastel skin (app/theme-pastel.css): `pastel:` styles apply on a page whose StoreShell has
-   skin="pastel" (the home page), and in the dialogs and menus it opens. Shapes only: its colors are
-   the tokens. */
+/* The pastel skin (app/theme-pastel.css): `pastel:` styles apply on every storefront page (StoreShell
+   sets data-skin="pastel") and in the dialogs and menus they open, never in the admin. Shapes only:
+   its colors are the tokens. */
 @custom-variant pastel (&:where(:root:has([data-skin='pastel']) *));
 
 /* Scrollbar hide utility */
@@ -157,7 +157,7 @@
   --color-banner-3: #0E6D65;
   --color-banner-glow: #6EE7B7;
 
-  /* Roles a skin can recolor apart from `brand` (the pastel home page, app/theme-pastel.css). In
+  /* Roles a skin can recolor apart from `brand` (the pastel storefront, app/theme-pastel.css). In
      Emerald & Mint they are the brand colors: the emerald header and its outlined icon buttons, and
      the solid buttons. */
   --color-header: var(--color-brand);
@@ -204,8 +204,8 @@
   --shadow-collage: 0 16px 36px rgba(2, 44, 34, 0.35);
 }
 
-/* Not `inline`: the utilities read these variables, so a skin can swap the families (the pastel home
-   page sets Nunito). They resolve on <html>, where app/layout.tsx sets the font variables. */
+/* Not `inline`: the utilities read these variables, so a skin can swap the families (the pastel
+   storefront sets Nunito). They resolve on <html>, where app/layout.tsx sets the font variables. */
 @theme {
   --font-ink: var(--font-inter), 'Segoe UI', sans-serif;
   --font-display: var(--font-poppins), var(--font-inter), 'Segoe UI', sans-serif;

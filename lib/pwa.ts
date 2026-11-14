@@ -13,9 +13,9 @@ export const APP_NAME = BRAND.shortName;
  */
 export const ANDROID_PACKAGE = 'pk.bdh.app';
 
-/** The installed app's colours: the status bar in the deep emerald of the utility bar, the splash screen in `paper`. */
-export const APP_THEME_COLOR = '#064E3B';
-export const APP_BACKGROUND_COLOR = '#F0F5F3';
+/** The installed app's colours: the status bar in the blue of the utility bar, the splash screen in the page's baby blue (app/theme-pastel.css). */
+export const APP_THEME_COLOR = '#2F4A9E';
+export const APP_BACKGROUND_COLOR = '#DCEBF7';
 
 export const SERVICE_WORKER_PATH = '/sw.js';
 

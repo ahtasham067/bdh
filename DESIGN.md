@@ -12,7 +12,8 @@ stay as quiet as the rest of the system.
 Status: applied to the whole site: the storefront (home, product list, category and product pages,
 cart, checkout, orders, order confirmation, contact, the account pages, 404) and the admin panel.
 The mockup draws the home page only; the other pages keep their layouts and are built from its
-tokens and components.
+tokens and components. The storefront now wears the pastel skin (§12) over these tokens; the admin
+keeps Emerald & Mint as this file describes it.
 
 ---
 
@@ -697,17 +698,18 @@ in landscape.
 
 ---
 
-## 12. Pastel home skin
+## 12. Pastel skin
 
-The home page alone wears a second look, from a kids' pastel stationery reference: a baby-blue page,
+The whole storefront wears a second look, from a kids' pastel stationery reference: a baby-blue page,
 a soft pink header and pink cards, butter-yellow calls to action, deep navy text, white panels,
-Nunito, pill buttons, large rounded cards and soft shadows. Every other page stays Emerald & Mint.
+Nunito, pill buttons, large rounded cards and soft shadows. The home page is its source of truth;
+every other customer page is built from the same tokens and shapes. The admin stays Emerald & Mint.
 Function, routes and content are the same; only colours, type, radius, shadow and decorations differ.
 
-**How it applies.** `StoreShell` takes `skin="pastel"` (only `app/page-client.tsx` passes it) and
-sets `data-skin="pastel"` on its frame. `app/theme-pastel.css` then:
+**How it applies.** `StoreShell` sets `data-skin="pastel"` on its frame, on every customer page.
+`app/theme-pastel.css` then:
 - recolours the Emerald & Mint tokens for the whole document with `:root:has([data-skin='pastel'])`,
-  so the dialogs and menus the page opens follow, and again for the night
+  so the dialogs and menus a page opens follow, and again for the night
   (`:root.dark:has(...)`);
 - sets the radius tokens (`--radius-control` 999px: pill buttons; `--radius-card` 24px;
   `--radius-panel` 28px; shadcn `--radius` 14px), `--shadow-card` and `--shadow-collage`, and the
@@ -715,8 +717,9 @@ sets `data-skin="pastel"` on its frame. `app/theme-pastel.css` then:
 
 Shapes tokens can't carry (the header's rounded bottom, pill category links, inset card photos, the
 footer's rounded top) use the `pastel:` variant (`@custom-variant pastel` in `app/globals.css`), so
-they never touch the other pages. Browsers without `:has()` show the home page in Emerald & Mint.
-To give the whole storefront this look, pass `skin="pastel"` from `StoreShell` itself.
+they never touch the admin, which shares the forms, buttons and notices. Browsers without `:has()`
+show the storefront in Emerald & Mint. The section classes shared across pages (`sectionTitle`,
+`sectionTitleLink`, `cardFills`) are `components/ink/section-styles.ts`.
 
 **Palette** (`--color-pastel-*`, one place: `app/theme-pastel.css`)
 
@@ -758,5 +761,6 @@ the trust row, Featured products, Shop our products, the WhatsApp band, Visit or
 - **Shop our products**: no panel; the view toggle a white pill with the chosen view navy, white
   category pills (navy when chosen), "Show more products" white with a 2.5px pink rim.
 - **Footer**: the blue, rounded top corners (40px, 28 on phones), pill chips.
-- The browser bar is `pastel-blue` on the home page (`viewport` in `app/page.tsx`).
+- The browser bar is `pastel-blue` (`viewport` in `app/layout.tsx`; the admin's stays deep emerald,
+  `app/admin/layout.tsx`), and so is the installed app's (`lib/pwa.ts`, splash in `pastel-sky`).
 
