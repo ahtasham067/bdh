@@ -1,0 +1,43 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.show.outOfStock",
+  "title": "Tracked stock 0",
+  "covers": [
+    "C9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/8",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 8,
+      "name": "Stapler",
+      "slug": "stapler",
+      "price": "350.0",
+      "sellingPrice": "350.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 2,
+      "category": "General Store",
+      "description": "Stapler description",
+      "image": "/products/stapler.jpg",
+      "stock": 0,
+      "featured": false,
+      "purchasingPrice": "250.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": false
+    }
+  }
+}

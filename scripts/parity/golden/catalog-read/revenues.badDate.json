@@ -1,0 +1,25 @@
+{
+  "suite": "catalog-read",
+  "scenario": "revenues.badDate",
+  "title": "Unparseable date",
+  "covers": [
+    "AD17"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/revenues?startDate=notadate",
+    "target": "rails",
+    "as": "admin"
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "status": 500,
+      "error": "Internal Server Error"
+    }
+  }
+}

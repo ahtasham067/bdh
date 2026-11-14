@@ -1,0 +1,99 @@
+{
+  "suite": "catalog-read",
+  "scenario": "categories.index",
+  "title": "All categories",
+  "covers": [
+    "C2"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": [
+      {
+        "id": 5,
+        "name": "Shadowing Category",
+        "description": "Has original_id 5",
+        "image": {
+          "name": "image",
+          "record": {
+            "id": 6,
+            "original_id": 5,
+            "name": "Shadowing Category",
+            "description": "Has original_id 5",
+            "created_at": "2026-01-01T14:00:00.000Z",
+            "updated_at": "2026-01-01T14:00:00.000Z"
+          }
+        }
+      },
+      {
+        "id": 5,
+        "name": "Shadowed Category",
+        "description": "Looked up by original_id first",
+        "image": {
+          "name": "image",
+          "record": {
+            "id": 5,
+            "original_id": 5,
+            "name": "Shadowed Category",
+            "description": "Looked up by original_id first",
+            "created_at": "2026-01-01T13:00:00.000Z",
+            "updated_at": "2026-01-01T13:00:00.000Z"
+          }
+        }
+      },
+      {
+        "id": 44,
+        "name": "Legacy Category",
+        "description": "Imported catalogue",
+        "image": {
+          "name": "image",
+          "record": {
+            "id": 4,
+            "original_id": 44,
+            "name": "Legacy Category",
+            "description": "Imported catalogue",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "updated_at": "2026-01-01T12:00:00.000Z"
+          }
+        }
+      },
+      {
+        "id": 3,
+        "name": "Art Supplies",
+        "description": "Colours and brushes",
+        "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MiwicHVyIjoiYmxvYl9pZCJ9fQ==--67f4af1c7f89786bf8919ed06ebdc42fc14edd9a/art-supplies.png"
+      },
+      {
+        "id": 2,
+        "name": "General Store",
+        "description": "Everyday essentials",
+        "image": {
+          "name": "image",
+          "record": {
+            "id": 2,
+            "original_id": 2,
+            "name": "General Store",
+            "description": "Everyday essentials",
+            "created_at": "2026-01-01T10:00:00.000Z",
+            "updated_at": "2026-01-01T10:00:00.000Z"
+          }
+        }
+      },
+      {
+        "id": 1,
+        "name": "Stationery",
+        "description": "Pens, notebooks and more",
+        "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--2aef1c3176ab97a40fb4ac6f0659f157a5d78e3e/stationery.jpg"
+      }
+    ]
+  }
+}

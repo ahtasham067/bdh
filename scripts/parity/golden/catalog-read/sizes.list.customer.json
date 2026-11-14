@@ -1,0 +1,25 @@
+{
+  "suite": "catalog-read",
+  "scenario": "sizes.list.customer",
+  "title": "Customer token is rejected",
+  "covers": [
+    "AD9",
+    "AD3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/5/sizes",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Failed to fetch product sizes"
+    }
+  }
+}

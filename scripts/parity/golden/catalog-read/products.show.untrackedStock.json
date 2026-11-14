@@ -1,0 +1,43 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.show.untrackedStock",
+  "title": "Untracked stock is in stock",
+  "covers": [
+    "C9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/7",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 7,
+      "name": "Eraser",
+      "slug": "eraser",
+      "price": "20.0",
+      "sellingPrice": "20.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 2,
+      "category": "General Store",
+      "description": "Eraser description",
+      "image": "/products/eraser.jpg",
+      "stock": 0,
+      "featured": false,
+      "purchasingPrice": "10.0",
+      "trackStockQuantity": false,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

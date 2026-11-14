@@ -1,0 +1,27 @@
+{
+  "suite": "products-write",
+  "scenario": "create.missingParams",
+  "title": "No product fields",
+  "covers": [
+    "AD5"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Missing required parameter: product",
+      "errors": [
+        "Missing required parameter: product"
+      ]
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "suite": "auth-customer",
+  "scenario": "change.wrongCurrent",
+  "title": "Wrong current password",
+  "covers": [
+    "A4"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/change-password",
+    "target": "next",
+    "as": "sara"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Current password is incorrect"
+    }
+  }
+}

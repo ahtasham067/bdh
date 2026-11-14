@@ -1,0 +1,147 @@
+/*
+ * Pastel skin: the home page's look (DESIGN.md §12 "Pastel home skin"). A baby-blue page, a soft pink
+ * header and pink cards, butter-yellow calls to action, deep navy text, white panels, Nunito, pill
+ * buttons, large rounded cards and soft shadows.
+ *
+ * It applies where a page's StoreShell has skin="pastel" (only the home page, app/page-client.tsx):
+ * `:root:has([data-skin='pastel'])` recolors the Emerald & Mint tokens for the whole document, so the
+ * dialogs and menus the page opens follow too, and the `pastel:` variant (app/globals.css) carries
+ * the shapes tokens can't (the floating header, the pill category links). Every other page keeps
+ * Emerald & Mint. Browsers without `:has()` show the home page in Emerald & Mint.
+ */
+
+/*
+ * The palette: its values live here and nowhere else. At night the fills turn deep (navy, plum,
+ * teal); the butter yellow and the navy stay.
+ */
+@theme {
+  --color-pastel-sky: #DCEBF7; /* the page */
+  --color-pastel-sky-soft: #EEF5FC; /* image wells, hovers */
+  --color-pastel-pink: #FADADD; /* the header, pink fills */
+  --color-pastel-pink-soft: #FDEEF0; /* pink cards and strips */
+  --color-pastel-pink-line: #EFA3B3; /* pink outlines */
+  --color-pastel-butter: #FFE9A8; /* calls to action, tags, the logo tile */
+  --color-pastel-butter-hover: #FFDC78;
+  --color-pastel-butter-soft: #FFF5D6;
+  --color-pastel-mint-soft: #DFF4EA;
+  --color-pastel-lilac-soft: #ECE6FB;
+  --color-pastel-navy: #1E2A78; /* text and headings; text on butter in both themes */
+  --color-pastel-blue: #2F4A9E; /* the top bar and the footer */
+}
+
+.dark {
+  --color-pastel-sky: #141B40;
+  --color-pastel-sky-soft: #1C2550;
+  --color-pastel-pink: #362752;
+  --color-pastel-pink-soft: #2A2249;
+  --color-pastel-pink-line: #B07A9E;
+  --color-pastel-butter: #FFE08A;
+  --color-pastel-butter-hover: #FFD45E;
+  --color-pastel-butter-soft: #2C2A47;
+  --color-pastel-mint-soft: #193536;
+  --color-pastel-lilac-soft: #282650;
+  --color-pastel-blue: #0D1231;
+}
+
+/* The Emerald & Mint tokens, by day. Every color is readable on the fills it sits on (AA). */
+:root:has([data-skin='pastel']) {
+  /* Text: navy */
+  --color-ink: var(--color-pastel-navy);
+  --color-ink-soft: #2F3B86;
+  --color-ink-muted: #505A94;
+
+  /* Surfaces and lines: a baby-blue page, white panels */
+  --color-paper: var(--color-pastel-sky);
+  --color-surface: #FFFFFF;
+  --color-well: var(--color-pastel-sky-soft);
+  --color-paper-hover: var(--color-pastel-sky-soft);
+  --color-line: #D3E2F2;
+  --color-line-strong: #AFC5E2;
+  --color-chevron: #8C9BC9;
+
+  /* Brand: navy fills (pressed pills, icon circles), cobalt links and sale prices, the blue frame,
+     butter tags */
+  --color-brand: var(--color-pastel-navy);
+  --color-brand-hover: #2A378F;
+  --color-on-brand: #FFFFFF;
+  --color-on-brand-muted: #DCE6FF;
+  --color-brand-strong: #2D41A8;
+  --color-brand-deep: var(--color-pastel-blue);
+  --color-on-deep: #F4F7FF;
+  --color-on-deep-muted: #DCE7FA;
+  --color-on-deep-icon: var(--color-pastel-butter);
+  --color-highlight: var(--color-pastel-butter);
+  --color-highlight-hover: var(--color-pastel-butter-hover);
+  --color-on-highlight: var(--color-pastel-navy);
+  --color-highlight-bright: var(--color-pastel-butter);
+  --color-tint-brand: var(--color-pastel-pink-soft);
+  --color-tint-brand-line: #F6CBD3;
+  --color-tint-stone: #FDE6EA;
+  --color-tint-stone-ink: #9C2F55;
+  --color-scrim: #141A44;
+
+  /* The hero: white into pink, a butter glow behind the photos */
+  --color-banner-1: #FFFFFF;
+  --color-banner-2: #FFF4F6;
+  --color-banner-3: #FDE3E8;
+  --color-banner-glow: var(--color-pastel-butter);
+
+  /* The pink header with navy text and white icon circles; butter solid buttons */
+  --color-header: var(--color-pastel-pink);
+  --color-on-header: var(--color-pastel-navy);
+  --color-on-header-muted: #4A5594;
+  --color-header-line: transparent;
+  --color-header-chip: rgb(255 255 255 / 0.7);
+  --color-header-chip-hover: #FFFFFF;
+  --color-cta: var(--color-pastel-butter);
+  --color-cta-hover: var(--color-pastel-butter-hover);
+  --color-on-cta: var(--color-pastel-navy);
+
+  /* Shape: pill buttons, large rounded cards and panels, soft shadows */
+  --radius: 14px;
+  --radius-control: 999px;
+  --radius-card: 24px;
+  --radius-panel: 28px;
+  --shadow-card: 0 12px 28px -14px rgb(30 42 120 / 0.28);
+  --shadow-collage: 0 16px 32px -10px rgb(30 42 120 / 0.3);
+
+  /* Type: Nunito, rounded and friendly (components/ink/fonts.ts) */
+  --font-ink: var(--font-nunito), 'Segoe UI', sans-serif;
+  --font-display: var(--font-nunito), 'Segoe UI', sans-serif;
+}
+
+/* At night: a navy page, plum header, pink accents; the tokens above that don't follow the palette. */
+:root.dark:has([data-skin='pastel']) {
+  --color-ink: #EEF1FF;
+  --color-ink-soft: #CDD3F5;
+  --color-ink-muted: #A9B2E2;
+
+  --color-surface: #1D2552;
+  --color-paper-hover: #26306A;
+  --color-line: #2C3670;
+  --color-line-strong: #404C8C;
+  --color-chevron: #7A86C2;
+
+  --color-brand: #F2A7B6;
+  --color-brand-hover: #F7BFCB;
+  --color-on-brand: var(--color-pastel-navy);
+  --color-on-brand-muted: #3A4690;
+  --color-brand-strong: #FFC0CC;
+  --color-tint-brand-line: #4A3A6A;
+  --color-tint-stone: #3A2236;
+  --color-tint-stone-ink: #F2A9BE;
+  --color-scrim: #000000;
+
+  --color-banner-1: #262052;
+  --color-banner-2: #2A2453;
+  --color-banner-3: #33294F;
+  --color-banner-glow: var(--color-pastel-pink-line);
+
+  --color-on-header: #F6EEFF;
+  --color-on-header-muted: #D4C6E6;
+  --color-header-chip: rgb(255 255 255 / 0.1);
+  --color-header-chip-hover: rgb(255 255 255 / 0.18);
+
+  --shadow-card: 0 12px 28px -14px rgb(0 0 0 / 0.6);
+  --shadow-collage: 0 16px 36px rgb(0 0 0 / 0.5);
+}

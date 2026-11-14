@@ -1,0 +1,25 @@
+{
+  "suite": "products-write",
+  "scenario": "delete.stockManager",
+  "title": "Stock managers cannot delete",
+  "covers": [
+    "AD7",
+    "AD3"
+  ],
+  "request": {
+    "method": "DELETE",
+    "path": "/api/products/8",
+    "target": "next",
+    "as": "stockManager"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Forbidden"
+    }
+  }
+}

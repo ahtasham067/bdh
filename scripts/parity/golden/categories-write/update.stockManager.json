@@ -1,0 +1,25 @@
+{
+  "suite": "categories-write",
+  "scenario": "update.stockManager",
+  "title": "Stock manager update",
+  "covers": [
+    "AD13",
+    "AD3"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/categories/3",
+    "target": "next",
+    "as": "stockManager"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Forbidden"
+    }
+  }
+}

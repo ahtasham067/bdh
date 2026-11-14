@@ -1,0 +1,87 @@
+// Security headers on every response (docs/SECURITY_AUDIT.md, S4).
+// The CSP allows inline scripts and styles: Next's App Router bootstraps with inline scripts, and
+// nonces would make every page dynamic. It still blocks scripts, frames, fonts and connections from
+// anywhere else, and the site from being framed. Vercel Analytics and Speed Insights load from
+// /_vercel on the same origin. Images may come from any https host (Cloudinary, product photos).
+// `next dev` also needs eval and a websocket for fast refresh; production builds get neither.
+// The delivery-location maps are Leaflet (bundled) with OpenStreetMap tiles, which are images.
+// The Meta Pixel (components/analytics/meta-pixel.tsx) loads its script from connect.facebook.net and
+// sends events to www.facebook.com (an image, or a beacon / fetch).
+const development = process.env.NODE_ENV !== 'production';
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' https://connect.facebook.net${development ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  `connect-src 'self' https://www.facebook.com https://connect.facebook.net${development ? ' ws: wss:' : ''}`,
+  // The store's map on the contact page, and the ordering tutorial's YouTube player (privacy-enhanced domain).
+  'frame-src https://www.google.com https://www.youtube-nocookie.com',
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join('; ');
+
+// The service worker (public/sw.js) runs under its own policy: it only fetches the site's files and
+// the product photos it keeps (Cloudinary), and runs no other script.
+const serviceWorkerPolicy = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "connect-src 'self' https://res.cloudinary.com",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join('; ');
+
+// geolocation=(self): the delivery pin at checkout and in the admin ("Use my current location"); no other site.
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: contentSecurityPolicy },
+  { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), payment=(), usb=()' },
+];
+
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  // Type errors fail the build (`npm run typecheck` runs in CI too).
+  typescript: {
+    ignoreBuildErrors: false,
+  },
+  poweredByHeader: false,
+  // The product workbook's exceljs runs from node_modules with Node's own require instead of being
+  // bundled: its unzipper (pinned past the audit advisories by the `overrides` in package.json) has
+  // an optional S3 reader requiring @aws-sdk/client-s3, which isn't installed and is never called.
+  serverExternalPackages: ['exceljs'],
+  env: {
+    // This build's version: the service worker's address carries it (lib/pwa.ts), so each deployment
+    // updates the worker. The commit on Vercel and in GitHub Actions, the build time elsewhere.
+    NEXT_PUBLIC_APP_BUILD: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || Date.now().toString(36)).slice(0, 12),
+  },
+  images: {
+    // Product and category photos are Cloudinary URLs, sized and compressed by Cloudinary
+    // (lib/images.ts), so no Vercel image optimization quota is used.
+    unoptimized: true,
+  },
+  async headers() {
+    // Later entries win for the same header: the worker gets its own policy and is never cached by
+    // the browser's HTTP cache, so a new deployment's worker is found at once.
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      {
+        source: '/sw.js',
+        headers: [
+          { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Content-Security-Policy', value: serviceWorkerPolicy },
+        ],
+      },
+      // Android checks it to open the app without the browser's address bar (docs/ANDROID_APP.md).
+      { source: '/.well-known/assetlinks.json', headers: [{ key: 'Content-Type', value: 'application/json' }] },
+    ];
+  },
+};
+
+export default nextConfig;

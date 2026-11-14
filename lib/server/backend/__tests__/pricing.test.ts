@@ -1,0 +1,113 @@
+import { quoteItems, type QuoteItemInput } from '../pricing';
+
+// The catalog as the pricing views return it.
+const tables: Record<string, Record<string, unknown>[]> = {
+  products_api: [
+    { id: 1, name: 'Pencil', status: 'published', sizes_active: false, track_stock_quantity: true, stock: 15, colors: [], image: null, image_file_url: null,
+      sell_single: true, selling_price: '20.0', effective_price: '20.0', sell_pack: true, pack_size: 10, pack_price: '180.0', pack_effective_price: '170.0' },
+    { id: 2, name: 'Marker', status: 'published', sizes_active: true, track_stock_quantity: true, stock: 0, colors: [{ name: 'Red', hex: '#D32F2F' }], image: null, image_file_url: null,
+      sell_single: true, selling_price: '50.0', effective_price: '50.0', sell_pack: false },
+    { id: 3, name: 'Paper', status: 'published', sizes_active: false, track_stock_quantity: false, stock: 0, colors: [], image: null, image_file_url: null,
+      sell_single: true, selling_price: '5.0', effective_price: '4.0', sell_pack: false },
+    { id: 4, name: 'Old Pen', status: 'draft', sizes_active: false, track_stock_quantity: true, stock: 9, colors: [], image: null, image_file_url: null,
+      sell_single: true, selling_price: '10.0', effective_price: '10.0', sell_pack: false },
+    { id: 5, name: 'Chart Paper', status: 'published', sizes_active: false, track_stock_quantity: false, stock: 0, image: null, image_file_url: null,
+      colors: [{ name: 'Pink', hex: '#F48FB1' }, { name: 'Blue', hex: '#1565C0' }], sell_single: true, selling_price: '30.0', effective_price: '30.0', sell_pack: false },
+  ],
+  product_sizes_api: [
+    { id: 21, product_id: 2, size_name: 'Small', status: 'active', stock: 4, sell_single: true, selling_price: '50.0', effective_price: '45.0', sell_pack: false },
+    { id: 22, product_id: 2, size_name: 'Medium', status: 'active', stock: 25, sell_single: false, selling_price: null, effective_price: null,
+      sell_pack: true, pack_size: 12, pack_price: '700.0', pack_effective_price: '700.0' },
+    { id: 23, product_id: 2, size_name: 'Large', status: 'inactive', stock: 9, sell_single: true, selling_price: '60.0', effective_price: '60.0', sell_pack: false },
+  ],
+};
+
+jest.mock('../data', () => ({
+  check: (result: { data: unknown }) => result.data,
+  db: () => ({
+    from: (table: string) => ({
+      select: () => ({
+        in: async (_column: string, ids: number[]) => ({ data: tables[table].filter((row) => ids.includes(row.id as number)), error: null }),
+      }),
+    }),
+  }),
+}));
+
+const item = (fields: Partial<QuoteItemInput>): QuoteItemInput => ({ productId: 1, sizeId: null, purchase: 'single', quantity: 1, color: null, price: null, ...fields });
+
+test('prices single pieces and packs from the catalog, with the discount and the original price', async () => {
+  const { lines, subtotal, ok } = await quoteItems([item({ quantity: 2 }), item({ purchase: 'pack' }), item({ productId: 3, quantity: 100 })]);
+  expect(ok).toBe(true);
+  expect(lines.map(({ title, unitPrice, originalPrice, pieces, available }) => ({ title, unitPrice, originalPrice, pieces, available }))).toEqual([
+    { title: 'Pencil', unitPrice: 20, originalPrice: 20, pieces: 2, available: 5 },
+    { title: 'Pencil (Pack of 10)', unitPrice: 170, originalPrice: 180, pieces: 10, available: 1 },
+    { title: 'Paper', unitPrice: 4, originalPrice: 5, pieces: 100, available: null },
+  ]);
+  expect(subtotal).toBe(610);
+});
+
+test('15 pieces make 1 pack and 5 singles; a second pack is refused', async () => {
+  expect((await quoteItems([item({ purchase: 'pack' }), item({ quantity: 5 })])).ok).toBe(true);
+  const { lines, ok } = await quoteItems([item({ purchase: 'pack', quantity: 2 })]);
+  expect(ok).toBe(false);
+  expect(lines[0].available).toBe(1);
+  expect(lines[0].problems).toEqual(['Only 1 pack of “Pencil (Pack of 10)” is available.']);
+  const short = await quoteItems([item({ purchase: 'pack' }), item({ quantity: 6 })]);
+  expect(short.lines.map((line) => line.problems)).toEqual([
+    ['This pack of “Pencil (Pack of 10)” is unavailable because there are not enough pieces in stock.'],
+    ['Only 5 pieces of “Pencil” are available.'],
+  ]);
+});
+
+test('each size has its own stock, units and colors', async () => {
+  const { lines, ok } = await quoteItems([
+    item({ productId: 2, sizeId: 21, quantity: 4, color: 'Red' }),
+    item({ productId: 2, sizeId: 22, purchase: 'pack', quantity: 2, color: 'Red' }),
+  ]);
+  expect(ok).toBe(true);
+  expect(lines.map((line) => [line.title, line.unitPrice, line.pieces, line.available])).toEqual([
+    ['Marker (Small, Red)', 45, 4, 4],
+    ['Marker (Medium, Pack of 12, Red)', 700, 24, 2],
+  ]);
+});
+
+test("a line without a color is bought in the product's color when it has only one", async () => {
+  const { lines, ok } = await quoteItems([item({ productId: 2, sizeId: 21, quantity: 1 })]);
+  expect(ok).toBe(true);
+  expect(lines[0]).toMatchObject({ color: 'Red', title: 'Marker (Small, Red)', problems: [] });
+});
+
+test('a product with several colors needs one chosen', async () => {
+  const missing = await quoteItems([item({ productId: 5 })]);
+  expect(missing.ok).toBe(false);
+  expect(missing.lines[0]).toMatchObject({ color: null, problems: ['Please select a color of “Chart Paper” before adding it to your cart.'] });
+
+  const chosen = await quoteItems([item({ productId: 5, color: 'Blue', quantity: 2 })]);
+  expect(chosen.ok).toBe(true);
+  expect(chosen.lines[0]).toMatchObject({ color: 'Blue', title: 'Chart Paper (Blue)', unitPrice: 30, problems: [] });
+});
+
+test('refuses what the customer can no longer buy, and a changed price', async () => {
+  const { lines, ok } = await quoteItems([
+    item({ productId: 4 }),
+    item({ productId: 2, color: 'Red' }),
+    item({ productId: 2, sizeId: 23, color: 'Red' }),
+    item({ productId: 2, sizeId: 22, color: 'Red' }),
+    item({ productId: 2, sizeId: 21, color: 'Blue' }),
+    item({ productId: 3, purchase: 'pack' }),
+    item({ quantity: 0 }),
+    item({ price: 15 }),
+  ]);
+  expect(ok).toBe(false);
+  expect(lines.map((line) => line.problems)).toEqual([
+    ['“Old Pen” is no longer available. Please remove it from your cart.'],
+    ['Please select a size of “Marker” before adding it to your cart.'],
+    ['This size of “Marker” is no longer available. Please choose another size.'],
+    ['“Marker” is no longer sold as single pieces.'],
+    ['The color “Blue” of “Marker” is no longer available.'],
+    ['“Paper” is no longer sold in packs.'],
+    ['Please choose a quantity of at least 1 for “Pencil”.'],
+    ['The price of “Pencil” has changed to ₨20.'],
+  ]);
+  expect(lines[7].priceChanged).toBe(true);
+});

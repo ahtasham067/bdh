@@ -1,0 +1,27 @@
+{
+  "suite": "sizes-write",
+  "scenario": "update.invalidStock",
+  "title": "Negative stock",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/products/5/sizes/1",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Stock must be greater than or equal to 0",
+      "errors": [
+        "Stock must be greater than or equal to 0"
+      ]
+    }
+  }
+}

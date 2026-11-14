@@ -1,0 +1,162 @@
+import { faqText, type FaqEntry } from '@/lib/faq';
+import { isPlaceholderImage } from '@/lib/images';
+import { offersOf, variantsOf, type ProductJson } from '@/lib/client/purchase';
+import { RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
+import { SITE_CONFIG, productPath } from '@/lib/seo';
+import { absoluteUrl, siteUrl } from '@/lib/site';
+import { STORE_CONTACT } from '@/lib/store-contact';
+
+// JSON-LD structured data (schema.org), rendered by components/seo/json-ld.tsx. Only facts the site
+// really has: a photo only when there is one, a price only when the product has one.
+
+type Schema = Record<string, unknown>;
+
+const STORE_ID = () => `${siteUrl()}/#store`;
+
+/**
+ * The store (a LocalBusiness) at its address in Sahiwal, with its phone, map position, opening hours,
+ * the area it serves, its Google Maps listing and return policy (the owner's terms on /return-policy:
+ * 14 days, brought back to the shop; no return fees are stated because none were set). The other
+ * name is the short one people use.
+ */
+export function storeSchema(): Schema {
+  const [latitude, longitude] = STORE_CONTACT.directionsUrl.split('destination=')[1].split(',').map(Number);
+  const telephone = STORE_CONTACT.phoneHref.replace(/^tel:/, '');
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Store',
+    '@id': STORE_ID(),
+    name: SITE_CONFIG.name,
+    alternateName: [SITE_CONFIG.shortName],
+    url: absoluteUrl('/'),
+    image: absoluteUrl(SITE_CONFIG.ogImage),
+    logo: absoluteUrl('/apple-icon.png'),
+    description: SITE_CONFIG.description,
+    telephone,
+    address: {
+      '@type': 'PostalAddress',
+      // The address lines before the city (lib/store-contact.ts).
+      streetAddress: STORE_CONTACT.addressLines.slice(0, -1).join(', '),
+      addressLocality: 'Sahiwal',
+      addressRegion: 'Punjab',
+      postalCode: '57000',
+      addressCountry: 'PK',
+    },
+    geo: { '@type': 'GeoCoordinates', latitude, longitude },
+    hasMap: STORE_CONTACT.directionsUrl,
+    sameAs: [STORE_CONTACT.mapsUrl],
+    areaServed: { '@type': 'City', name: 'Sahiwal' },
+    contactPoint: {
+      '@type': 'ContactPoint',
+      telephone,
+      contactType: 'customer service',
+      areaServed: 'PK',
+      availableLanguage: ['English', 'Urdu'],
+    },
+    openingHoursSpecification: STORE_CONTACT.schedule.map(({ days, opens, closes }) => ({
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: days.length === 1 ? days[0] : days,
+      opens,
+      closes,
+    })),
+    currenciesAccepted: 'PKR',
+    paymentAccepted: 'Cash, Easypaisa, JazzCash',
+    priceRange: '₨',
+    hasMerchantReturnPolicy: {
+      '@type': 'MerchantReturnPolicy',
+      applicableCountry: 'PK',
+      returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+      merchantReturnDays: RETURN_WINDOW_DAYS,
+      returnMethod: 'https://schema.org/ReturnInStore',
+      merchantReturnLink: absoluteUrl(RETURN_POLICY_PATH),
+    },
+  };
+}
+
+/** The website, with its product search (the product list's `?search=`). */
+export function websiteSchema(): Schema {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE_CONFIG.name,
+    alternateName: SITE_CONFIG.shortName,
+    url: absoluteUrl('/'),
+    publisher: { '@id': STORE_ID() },
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: { '@type': 'EntryPoint', urlTemplate: `${absoluteUrl('/products')}?search={search_term_string}` },
+      'query-input': 'required name=search_term_string',
+    },
+  };
+}
+
+/** Home › … › the page, each step a link. */
+export function breadcrumbSchema(steps: { name: string; path: string }[]): Schema {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: steps.map((step, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: step.name,
+      item: absoluteUrl(step.path),
+    })),
+  };
+}
+
+interface ProductForSchema extends ProductJson {
+  description?: string | null;
+  category?: string | null;
+}
+
+/**
+ * A product and its offer: one price (Offer), or the lowest to highest of its sizes and packs
+ * (AggregateOffer), in PKR, with its availability. Null when the product has no price to state.
+ */
+export function productSchema(product: ProductForSchema): Schema | null {
+  const prices = variantsOf(product).flatMap((variant) => offersOf(variant).map((offer) => offer.price)).filter((price) => price > 0);
+  if (prices.length === 0) return null;
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
+  const url = absoluteUrl(productPath(product));
+  const availability = `https://schema.org/${product.inStock === false ? 'OutOfStock' : 'InStock'}`;
+  // The seller by name too: the store's own entity (its @id) is described on the home and contact pages only.
+  const seller = { '@type': 'Store', '@id': STORE_ID(), name: SITE_CONFIG.name };
+  const common = { priceCurrency: 'PKR', availability, url, itemCondition: 'https://schema.org/NewCondition', seller };
+  const description = product.description?.replace(/\s+/g, ' ').trim();
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    url,
+    ...(description && { description }),
+    ...(product.image && !isPlaceholderImage(product.image) && { image: absoluteUrl(product.image) }),
+    ...(product.category && { category: product.category }),
+    offers:
+      low === high
+        ? { '@type': 'Offer', price: low.toFixed(2), ...common }
+        : { '@type': 'AggregateOffer', lowPrice: low.toFixed(2), highPrice: high.toFixed(2), offerCount: prices.length, ...common },
+  };
+}
+
+/**
+ * The FAQ page's questions and answers (FAQPage), about the store. Each answer is the text the page
+ * shows, word for word, as search engines require.
+ */
+export function faqSchema(entries: FaqEntry[]): Schema {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    about: { '@type': 'Store', '@id': STORE_ID(), name: SITE_CONFIG.name },
+    mainEntity: entries.map((entry) => ({
+      '@type': 'Question',
+      name: entry.question,
+      acceptedAnswer: { '@type': 'Answer', text: faqText(entry) },
+    })),
+  };
+}
+
+/** JSON for a <script type="application/ld+json">: "<" escaped, so no text can close the tag. */
+export function jsonLd(schema: Schema | Schema[]): string {
+  return JSON.stringify(schema).replace(/</g, '\\u003c');
+}

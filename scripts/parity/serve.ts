@@ -1,0 +1,88 @@
+// Runs the app on the seed data for manual checks and the end-to-end tests, until stopped.
+//   node scripts/parity/serve.ts [--no-build]
+// Next (production build, rebuilt first unless --no-build) on the local Supabase stack, with the
+// Resend, Cloudinary and openrouteservice mocks. A control server on CONTROL_PORT answers POST /reset
+// (back to the seed data), GET /emails (what the Resend mock received), GET /cloudinary (the images
+// the Cloudinary mock stored and deleted), POST /cloudinary/fail ({"destroy": true} makes deletes fail)
+// and POST /categories ({"names": [...]} makes them the only live categories).
+import { createServer } from 'node:http';
+import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_URL, RESEND_PORT, ROUTES_PORT } from './config.ts';
+import { writeAssets } from './lib/assets.ts';
+import { resetData, showOnlyCategories } from './lib/db.ts';
+import { startMockCloudinary } from './lib/mock-cloudinary.ts';
+import { startMockResend } from './lib/mock-resend.ts';
+import { startMockRoutes } from './lib/mock-routes.ts';
+import { buildNext, nextBuildExists, startNext, stopProcess, type ManagedProcess } from './lib/stack.ts';
+import { CREDENTIALS } from './scenarios/fixtures.ts';
+
+const unknown = process.argv.slice(2).filter((arg) => arg !== '--no-build');
+if (unknown.length > 0) throw new Error(`Unknown argument ${unknown[0]}`);
+
+writeAssets();
+await resetData();
+const resend = await startMockResend(RESEND_PORT);
+const cloudinary = await startMockCloudinary(CLOUDINARY_PORT);
+const routes = await startMockRoutes(ROUTES_PORT);
+const processes: ManagedProcess[] = [];
+
+const control = createServer((req, res) => {
+  void (async () => {
+    res.setHeader('content-type', 'application/json');
+    if (req.method === 'POST' && req.url === '/reset') {
+      await resetData();
+      resend.clear();
+      cloudinary.failDestroy = false;
+      res.end(JSON.stringify({ reset: true }));
+    } else if (req.method === 'GET' && req.url === '/emails') {
+      res.end(JSON.stringify(resend.emails));
+    } else if (req.method === 'GET' && req.url === '/cloudinary') {
+      res.end(JSON.stringify(cloudinary.calls));
+    } else if (req.method === 'POST' && req.url === '/cloudinary/fail') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { destroy?: unknown };
+      cloudinary.failDestroy = body.destroy === true;
+      res.end(JSON.stringify({ failDestroy: cloudinary.failDestroy }));
+    } else if (req.method === 'POST' && req.url === '/categories') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { names?: unknown };
+      if (!Array.isArray(body.names) || body.names.length === 0 || !body.names.every((name) => typeof name === 'string')) {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ error: 'names: a list of category names' }));
+        return;
+      }
+      showOnlyCategories(body.names);
+      res.end(JSON.stringify({ categories: body.names }));
+    } else {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: `no ${req.method} ${req.url}` }));
+    }
+  })().catch((error: unknown) => {
+    res.statusCode = 500;
+    res.end(JSON.stringify({ error: String(error) }));
+  });
+});
+await new Promise<void>((resolve) => control.listen(CONTROL_PORT, '127.0.0.1', resolve));
+
+const shutdown = async () => {
+  for (const proc of processes.reverse()) await stopProcess(proc);
+  await resend.close();
+  await cloudinary.close();
+  await routes.close();
+  control.close();
+  process.exit(0);
+};
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
+
+try {
+  if (!process.argv.includes('--no-build') || !nextBuildExists()) buildNext();
+  processes.push(await startNext());
+} catch (error) {
+  console.error(error);
+  await shutdown();
+}
+
+console.log(`Stack ready at ${NEXT_URL}; control on port ${CONTROL_PORT}.`);
+for (const [role, credentials] of Object.entries(CREDENTIALS)) console.log(`  ${role}: ${credentials.login} / ${credentials.password}`);

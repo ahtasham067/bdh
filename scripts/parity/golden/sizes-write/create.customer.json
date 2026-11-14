@@ -1,0 +1,24 @@
+{
+  "suite": "sizes-write",
+  "scenario": "create.customer",
+  "title": "Customer token",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products/7/sizes",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

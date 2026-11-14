@@ -1,0 +1,50 @@
+{
+  "suite": "orders",
+  "scenario": "show.freeDelivery",
+  "title": "Free delivery keeps \"0.0\"",
+  "covers": [
+    "O3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/4",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": "4",
+      "userId": 1,
+      "userPhoneNumber": "03001234567",
+      "items": [
+        {
+          "id": 7,
+          "name": "Eraser",
+          "price": 20,
+          "image": null,
+          "quantity": 3
+        }
+      ],
+      "shippingAddress": {
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zipCode": null
+      },
+      "paymentMethod": "cod",
+      "deliverySlot": "today-11:00-AM",
+      "subtotal": "60.0",
+      "deliveryCharges": "0.0",
+      "total": 60,
+      "createdAt": "2026-02-01T09:00:00Z",
+      "status": "delivered"
+    }
+  }
+}

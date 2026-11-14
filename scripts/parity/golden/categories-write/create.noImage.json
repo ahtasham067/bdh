@@ -1,0 +1,37 @@
+{
+  "suite": "categories-write",
+  "scenario": "create.noImage",
+  "title": "Create without image",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 8,
+      "name": "Toys",
+      "description": "Small toys",
+      "image": {
+        "name": "image",
+        "record": {
+          "id": 8,
+          "original_id": 8,
+          "name": "Toys",
+          "description": "Small toys",
+          "created_at": "2026-09-25T11:34:43.294Z",
+          "updated_at": "2026-09-25T11:34:43.294Z"
+        }
+      }
+    }
+  }
+}

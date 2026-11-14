@@ -1,0 +1,25 @@
+{
+  "suite": "catalog-read",
+  "scenario": "search.empty",
+  "title": "Empty query",
+  "covers": [
+    "C7"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/search?q=",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": false,
+      "message": "Query must be at least 1 character long"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "suite": "orders",
+  "scenario": "index.stockManager",
+  "title": "Stock managers cannot list orders",
+  "covers": [
+    "AD14",
+    "AD3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders?perPage=1000",
+    "target": "next",
+    "as": "stockManager"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Failed to fetch orders"
+    }
+  }
+}

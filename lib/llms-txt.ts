@@ -1,0 +1,70 @@
+import { FAQ_PATH, faqEntries, faqText, type FaqSettings } from '@/lib/faq';
+import { categoryPath } from '@/lib/categories';
+import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
+import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
+import { RETURN_POLICY_PATH } from '@/lib/return-policy';
+import { SITE_CONFIG } from '@/lib/seo';
+import { absoluteUrl, siteUrl } from '@/lib/site';
+import { STORE_CONTACT } from '@/lib/store-contact';
+
+// /llms.txt (llmstxt.org): the shop in a few lines for AI assistants, then links to its key pages.
+// Built per request (app/llms.txt/route.ts) from the same facts as the FAQ page, so the delivery
+// rule, minimum order and categories follow what the admin sets.
+
+interface LlmsTxtFacts {
+  categories?: { name: string; description?: string | null }[] | null;
+  settings?: FaqSettings | null;
+}
+
+/** One line of a category's description: its first sentence, at most 160 characters. */
+function oneLine(text: string | null | undefined): string | null {
+  const clean = text?.replace(/\s+/g, ' ').trim();
+  if (!clean) return null;
+  const sentence = clean.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? clean;
+  return sentence.length > 160 ? `${sentence.slice(0, 159).trimEnd()}…` : sentence;
+}
+
+export function llmsTxt({ categories, settings }: LlmsTxtFacts = {}): string {
+  const entries = faqEntries({ settings });
+  const faq = Object.fromEntries(entries.map((entry) => [entry.id, faqText(entry)]));
+  const area = entries.find((entry) => entry.id === 'delivery-area')?.answer;
+  const site = new URL(siteUrl()).host.replace(/^www\./, '');
+  const hours = STORE_CONTACT.hours.map(({ label, value }) => `${label} ${value}`).join('; ');
+  const link = (label: string, path: string, note?: string) => `- [${label}](${absoluteUrl(path)})${note ? `: ${note}` : ''}`;
+
+  return [
+    `# ${SITE_CONFIG.name}`,
+    '',
+    `> Stationery, school, office and art supplies and everyday essentials from a neighbourhood shop in Sahiwal, Punjab, Pakistan. Order online at ${site} or on WhatsApp; same-day delivery in Sahiwal, cash on delivery.`,
+    '',
+    '## Key facts',
+    '',
+    `- Address: ${STORE_CONTACT.addressLines.join(', ')}, Punjab, Pakistan`,
+    `- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`,
+    `- Shop timings: ${hours}. ${STORE_CONTACT.hoursNote}`,
+    `- Delivery: same day in Sahiwal. ${area} ${faq['delivery-charge']}`,
+    `- Minimum order: ${faq['minimum-order']}`,
+    `- Payment: ${faq.payment}`,
+    `- Returns: ${faq.returns}`,
+    '- Prices are in Pakistani rupees (PKR). No account is needed to order.',
+    `- Google Maps: ${STORE_CONTACT.mapsUrl}`,
+    '',
+    '## Shop',
+    '',
+    link('All products', '/products', 'every product with its price, sizes, packs and stock'),
+    ...(categories ?? []).map((category) => link(category.name, categoryPath(category.name), oneLine(category.description) ?? undefined)),
+    '',
+    '## Help',
+    '',
+    link('FAQ', FAQ_PATH, 'answers on buying stationery in Sahiwal: delivery, charges, payment, shop timings and returns'),
+    link('How to order', ORDER_TUTORIAL_PATH, 'a short video on ordering online'),
+    link('Contact and shop timings', '/contact', 'address, map, phone, WhatsApp and a contact form'),
+    link('Return policy', RETURN_POLICY_PATH, 'what can be returned, and how'),
+    '',
+    '## Optional',
+    '',
+    link('Privacy policy', PRIVACY_POLICY_PATH),
+    link('Sitemap', '/sitemap.xml', 'every category and product page'),
+    '',
+  ].join('\n');
+}

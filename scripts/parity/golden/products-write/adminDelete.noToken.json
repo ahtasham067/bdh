@@ -1,0 +1,26 @@
+{
+  "suite": "products-write",
+  "scenario": "adminDelete.noToken",
+  "title": "/admin/products delete as the page sends it today",
+  "covers": [
+    "AD10",
+    "AD7"
+  ],
+  "request": {
+    "method": "DELETE",
+    "path": "/api/admin/products/7",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": false,
+      "message": "Failed to delete product"
+    }
+  }
+}

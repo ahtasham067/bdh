@@ -1,0 +1,43 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.show.urduName",
+  "title": "Non-Latin name has an empty slug",
+  "covers": [
+    "C4"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/9",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 9,
+      "name": "قلم",
+      "slug": "",
+      "price": "40.0",
+      "sellingPrice": "40.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "قلم description",
+      "image": "/products/قلم.jpg",
+      "stock": 15,
+      "featured": false,
+      "purchasingPrice": "25.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

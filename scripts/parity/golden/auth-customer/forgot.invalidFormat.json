@@ -1,0 +1,24 @@
+{
+  "suite": "auth-customer",
+  "scenario": "forgot.invalidFormat",
+  "title": "Invalid email format",
+  "covers": [
+    "A5"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/forgot-password",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Invalid email address"
+    }
+  }
+}

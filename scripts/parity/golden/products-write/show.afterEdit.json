@@ -1,0 +1,43 @@
+{
+  "suite": "products-write",
+  "scenario": "show.afterEdit",
+  "title": "Price after the edit form (D-1)",
+  "covers": [
+    "AD6"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/15",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 15,
+      "name": "Pen 100% Recycled",
+      "slug": "pen-100-recycled",
+      "price": "0.0",
+      "sellingPrice": "55.0",
+      "discountedPrice": "0.0",
+      "hasDiscount": true,
+      "discountPercentage": "100.0",
+      "savingsAmount": "55.0",
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "Pen 100% Recycled description",
+      "image": "/products/pen-100%-recycled.jpg",
+      "stock": 40,
+      "featured": false,
+      "purchasingPrice": "35.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

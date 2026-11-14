@@ -1,0 +1,25 @@
+{
+  "suite": "catalog-read",
+  "scenario": "sizes.show.otherProduct",
+  "title": "Size of another product",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/5/sizes/4",
+    "target": "rails",
+    "as": "admin"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "status": 404,
+      "error": "Not Found"
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "suite": "orders",
+  "scenario": "index.adminOneDay",
+  "title": "Date range uses UTC days",
+  "covers": [
+    "AD14"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders?page=1&perPage=10&startDate=2026-02-15&endDate=2026-02-15",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "orders": [
+        {
+          "id": "13",
+          "userId": 2,
+          "userPhoneNumber": "03007654321",
+          "items": [
+            {
+              "id": 2,
+              "name": "Red Notebook",
+              "price": 90,
+              "image": null,
+              "quantity": 2
+            }
+          ],
+          "shippingAddress": {
+            "name": "Sara Customer",
+            "email": "sara@example.com",
+            "phone": "03007654321",
+            "address": "Flat 5, Gulberg, Lahore",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "180.0",
+          "deliveryCharges": "89.0",
+          "total": 269,
+          "createdAt": "2026-02-15T23:30:00Z",
+          "status": "on-the-way"
+        }
+      ],
+      "pagination": {
+        "currentPage": 1,
+        "totalPages": 1,
+        "totalCount": 1,
+        "perPage": 10
+      }
+    }
+  }
+}

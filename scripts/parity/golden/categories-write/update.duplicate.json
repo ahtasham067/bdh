@@ -1,0 +1,27 @@
+{
+  "suite": "categories-write",
+  "scenario": "update.duplicate",
+  "title": "Rename to an existing name",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/categories/3",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Name has already been taken",
+      "errors": [
+        "Name has already been taken"
+      ]
+    }
+  }
+}

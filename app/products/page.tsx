@@ -1,0 +1,39 @@
+import type { Metadata } from 'next';
+import { permanentRedirect } from 'next/navigation';
+import { categoryPath } from '@/lib/categories';
+import { generateMetadata as seoMetadata, pageSEO } from '@/lib/seo';
+import { firstProductPage, liveCategories, savedProductView } from '@/lib/server/storefront';
+import ProductsPageClient from './products-client';
+
+// Rendered per request: prices and stock change with every order and admin edit (the backend runs
+// in process, so Next can't tell from a fetch that this page is dynamic).
+export const dynamic = 'force-dynamic';
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+const text = (value: string | string[] | undefined) => (typeof value === 'string' ? value.trim() : '');
+
+// Search results are for visitors, not an indexable page of their own.
+export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
+  const search = text((await searchParams).search);
+  return seoMetadata(search ? pageSEO.search(search) : pageSEO.products());
+}
+
+export default async function ProductsPage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const search = text(params.search);
+  const category = text(params.category);
+
+  // Old category links (/products?category=Name) move to the category's own page, if it still exists.
+  const categories = await liveCategories();
+  let missingCategory: string | undefined;
+  if (category && category !== 'All' && category !== 'all') {
+    const found = categories?.find((entry) => entry.name === category);
+    if (found) permanentRedirect(`${categoryPath(found.name)}${search ? `?search=${encodeURIComponent(search)}` : ''}`);
+    if (categories) missingCategory = category;
+  }
+
+  // The categories and the first page arrive with the HTML (a search loads in the browser).
+  const [initial, view] = await Promise.all([search ? null : firstProductPage(), savedProductView()]);
+  return <ProductsPageClient initial={initial} initialCategories={categories} initialView={view} missingCategory={missingCategory} />;
+}

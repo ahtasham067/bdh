@@ -1,0 +1,24 @@
+{
+  "suite": "orders",
+  "scenario": "create.anon",
+  "title": "Anonymous checkout",
+  "covers": [
+    "O2"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/orders",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

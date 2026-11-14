@@ -1,0 +1,25 @@
+{
+  "suite": "catalog-read",
+  "scenario": "v1search.basic",
+  "title": "v1 search always fails",
+  "covers": [
+    "P5"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/products/search?q=pen",
+    "target": "rails",
+    "as": "anon"
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": false,
+      "message": "Internal server error"
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "suite": "catalog-read",
+  "scenario": "categories.show.shadowed",
+  "title": "original_id wins over id",
+  "covers": [
+    "C3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/categories/5",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 5,
+      "name": "Shadowing Category",
+      "description": "Has original_id 5",
+      "image": {
+        "name": "image",
+        "record": {
+          "id": 6,
+          "original_id": 5,
+          "name": "Shadowing Category",
+          "description": "Has original_id 5",
+          "created_at": "2026-01-01T14:00:00.000Z",
+          "updated_at": "2026-01-01T14:00:00.000Z"
+        }
+      }
+    }
+  }
+}

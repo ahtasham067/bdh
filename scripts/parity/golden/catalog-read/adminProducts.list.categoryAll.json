@@ -1,0 +1,212 @@
+{
+  "suite": "catalog-read",
+  "scenario": "adminProducts.list.categoryAll",
+  "title": "category=all",
+  "covers": [
+    "AD10"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/products?category=all&perPage=1000",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": true,
+      "products": [
+        {
+          "id": 15,
+          "name": "Pen 100% Recycled",
+          "price": "55.0",
+          "stock": 40,
+          "category": "Stationery",
+          "sellingPrice": "55.0",
+          "purchasingPrice": "35.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 14,
+          "name": "Price Match Pen",
+          "price": "45.0",
+          "stock": 50,
+          "category": "Stationery",
+          "sellingPrice": "45.0",
+          "purchasingPrice": "30.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 13,
+          "name": "Shadowing Product",
+          "price": "75.0",
+          "stock": 9,
+          "category": "Shadowing Category",
+          "sellingPrice": "75.0",
+          "purchasingPrice": "45.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 12,
+          "name": "Shadowed Product",
+          "price": "70.0",
+          "stock": 9,
+          "category": "Shadowed Category",
+          "sellingPrice": "70.0",
+          "purchasingPrice": "40.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 11,
+          "name": "Legacy Product",
+          "price": "99.0",
+          "stock": 12,
+          "category": "Legacy Category",
+          "sellingPrice": "99.0",
+          "purchasingPrice": "50.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 10,
+          "name": "Café Crème Pencil",
+          "price": "35.0",
+          "stock": 8,
+          "category": "Stationery",
+          "sellingPrice": "35.0",
+          "purchasingPrice": "20.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 9,
+          "name": "قلم",
+          "price": "40.0",
+          "stock": 15,
+          "category": "Stationery",
+          "sellingPrice": "40.0",
+          "purchasingPrice": "25.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 8,
+          "name": "Stapler",
+          "price": "350.0",
+          "stock": 0,
+          "category": "General Store",
+          "sellingPrice": "350.0",
+          "purchasingPrice": "250.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 7,
+          "name": "Eraser",
+          "price": "20.0",
+          "stock": 0,
+          "category": "General Store",
+          "sellingPrice": "20.0",
+          "purchasingPrice": "10.0",
+          "trackStockQuantity": false,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 6,
+          "name": "Sketch Pad",
+          "price": "260.0",
+          "stock": 0,
+          "category": "General Store",
+          "sellingPrice": "180.0",
+          "purchasingPrice": "100.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 5,
+          "name": "Marker Set",
+          "price": "200.0",
+          "stock": 0,
+          "category": "Stationery",
+          "sellingPrice": "220.0",
+          "purchasingPrice": "120.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 4,
+          "name": "Glue Stick",
+          "price": "0.0",
+          "stock": 30,
+          "category": "General Store",
+          "sellingPrice": "60.0",
+          "purchasingPrice": "40.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 3,
+          "name": "Geometry Box",
+          "price": "100.0",
+          "stock": 20,
+          "category": "Stationery",
+          "sellingPrice": "150.0",
+          "purchasingPrice": "100.0",
+          "trackStockQuantity": true,
+          "featured": true,
+          "status": "published"
+        },
+        {
+          "id": 2,
+          "name": "Red Notebook",
+          "price": "90.0",
+          "stock": 5,
+          "category": "Stationery",
+          "sellingPrice": "120.0",
+          "purchasingPrice": "70.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 1,
+          "name": "Blue Ball Pen",
+          "price": "50.0",
+          "stock": 100,
+          "category": "Stationery",
+          "sellingPrice": "50.0",
+          "purchasingPrice": "30.0",
+          "trackStockQuantity": true,
+          "featured": true,
+          "status": "published"
+        }
+      ],
+      "pagination": {
+        "currentPage": 1,
+        "totalPages": 1,
+        "totalCount": 15,
+        "perPage": 1000
+      }
+    }
+  }
+}

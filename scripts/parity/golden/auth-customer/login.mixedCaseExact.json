@@ -1,0 +1,31 @@
+{
+  "suite": "auth-customer",
+  "scenario": "login.mixedCaseExact",
+  "title": "Mixed-case email typed exactly",
+  "covers": [
+    "A2"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/user-login",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "user": {
+        "id": 3,
+        "email": "Mixed.Case@Example.com",
+        "name": "Mixed Case",
+        "phone_number": "03211112222",
+        "address": "Model Town"
+      },
+      "token": "<jwt>"
+    }
+  }
+}

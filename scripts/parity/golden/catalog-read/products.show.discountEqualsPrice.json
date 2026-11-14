@@ -1,0 +1,43 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.show.discountEqualsPrice",
+  "title": "Discount equal to price is no discount",
+  "covers": [
+    "C9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/14",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 14,
+      "name": "Price Match Pen",
+      "slug": "price-match-pen",
+      "price": "45.0",
+      "sellingPrice": "45.0",
+      "discountedPrice": "45.0",
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "Price Match Pen description",
+      "image": "/products/price-match-pen.jpg",
+      "stock": 50,
+      "featured": false,
+      "purchasingPrice": "30.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

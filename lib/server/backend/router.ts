@@ -1,0 +1,159 @@
+import 'server-only';
+import { Authentication } from './auth';
+import * as archive from './controllers/archive';
+import * as auth from './controllers/auth';
+import * as categories from './controllers/categories';
+import * as imports from './controllers/imports';
+import * as orders from './controllers/orders';
+import * as products from './controllers/products';
+import * as revenues from './controllers/revenues';
+import * as schedule from './controllers/schedule';
+import * as sizes from './controllers/sizes';
+import * as store from './controllers/store';
+import { readParams, renderError, renderException, type Params, type ParamsWrapper } from './http';
+
+export interface ActionContext {
+  request: Request;
+  params: Params;
+  auth: Authentication;
+}
+
+type Action = (ctx: ActionContext) => Promise<Response>;
+
+// ParamsWrapper keys and model attributes (db/schema.rb) of the controllers that read wrapped params.
+const PRODUCT: ParamsWrapper = {
+  key: 'product',
+  attributes: [
+    'id', 'original_id', 'category_id', 'name', 'description', 'image', 'stock', 'featured', 'created_at', 'updated_at',
+    'selling_price', 'purchasing_price', 'track_stock_quantity', 'status', 'has_sizes', 'default_size_id', 'base_price',
+    'discounted_price', 'slug',
+  ],
+};
+const PRODUCT_SIZE: ParamsWrapper = {
+  key: 'product_size',
+  attributes: [
+    'id', 'product_id', 'size_name', 'size_code', 'price', 'selling_price', 'purchasing_price', 'stock', 'sku', 'status',
+    'position', 'created_at', 'updated_at', 'discounted_price',
+  ],
+};
+const CATEGORY: ParamsWrapper = { key: 'category', attributes: ['id', 'original_id', 'name', 'description', 'created_at', 'updated_at'] };
+
+interface Route {
+  methods: string[];
+  pattern: RegExp;
+  names: string[];
+  action: Action;
+  wrapper?: ParamsWrapper;
+}
+
+const routes: Route[] = [];
+
+/** Same paths as config/routes.rb (relative to /api); earlier entries win, as in Rails. */
+function route(methods: string | string[], path: string, action: Action, wrapper?: ParamsWrapper) {
+  const names: string[] = [];
+  // Rails segments stop at "/" and "."; an optional ".format" suffix is ignored.
+  const source = path.replace(/:(\w+)/g, (_, name: string) => {
+    names.push(name);
+    return '([^/.]+)';
+  });
+  routes.push({ methods: Array.isArray(methods) ? methods : [methods], pattern: new RegExp(`^${source}(?:\\.\\w+)?$`), names, action, wrapper });
+}
+
+const UPDATE = ['PATCH', 'PUT'];
+
+route('POST', '/auth/user-login', auth.userLogin);
+route('POST', '/auth/user-register', auth.userRegister);
+route('POST', '/auth/logout', auth.userLogout);
+route('POST', '/auth/change-password', auth.changePassword);
+route('POST', '/auth/forgot-password', auth.forgotPassword);
+route('POST', '/auth/reset-password', auth.resetPassword);
+route('POST', '/auth/refresh', auth.refreshSession);
+route('POST', '/admin/login', auth.adminLogin);
+route('GET', '/admin/session', auth.adminSession);
+
+// Added after the port, before the category routes ("export" would read as a category id).
+route('GET', '/categories/export', imports.exportCategories);
+route('POST', '/categories/import', imports.importCategories);
+// resources :categories
+route('GET', '/categories', categories.index, CATEGORY);
+route('POST', '/categories', categories.create, CATEGORY);
+route('GET', '/categories/:id', categories.show, CATEGORY);
+route(UPDATE, '/categories/:id', categories.update, CATEGORY);
+route('DELETE', '/categories/:id', categories.destroy, CATEGORY);
+
+// resources :products, with the nested sizes routes first (Rails draws the block before the parent).
+route('PUT', '/products/:product_id/sizes/:id/set_default', sizes.setDefault, PRODUCT_SIZE);
+route('PUT', '/products/:product_id/sizes/reorder', sizes.reorder, PRODUCT_SIZE);
+route('GET', '/products/:product_id/sizes', sizes.index, PRODUCT_SIZE);
+route('POST', '/products/:product_id/sizes', sizes.create, PRODUCT_SIZE);
+route('GET', '/products/:product_id/sizes/:id', sizes.show, PRODUCT_SIZE);
+route(UPDATE, '/products/:product_id/sizes/:id', sizes.update, PRODUCT_SIZE);
+route('DELETE', '/products/:product_id/sizes/:id', sizes.destroy, PRODUCT_SIZE);
+// Added after the port, before the product routes ("export" would read as a product id).
+route('GET', '/products/export', imports.exportProducts);
+route('POST', '/products/import', imports.importProducts);
+route('GET', '/products', products.index, PRODUCT);
+route('POST', '/products', products.create, PRODUCT);
+route('GET', '/products/:id', products.show, PRODUCT);
+route(UPDATE, '/products/:id', products.update, PRODUCT);
+route('DELETE', '/products/:id', products.destroy, PRODUCT);
+route('GET', '/products/by-slug/:slug', products.showBySlug, PRODUCT);
+route('GET', '/products/:id/related', products.related, PRODUCT);
+
+// GET /v1/products/search is not ported: it always failed in Rails and has no callers (plan P5).
+
+// resources :orders (OrdersController has no destroy action, so DELETE answers 404 as before)
+route('GET', '/orders', orders.index);
+route('POST', '/orders', orders.create);
+route('GET', '/orders/:id', orders.show);
+route(UPDATE, '/orders/:id', orders.update);
+
+route('GET', '/revenues', revenues.revenuesIndex);
+
+// Added after the port: the cart's live prices and stock, and the store settings.
+route('POST', '/cart/quote', store.cartQuote);
+route('GET', '/settings', store.showSettings);
+route(UPDATE, '/settings', store.updateSettings);
+// Added after the port: delivery times and days off.
+route('GET', '/ordering', schedule.showOrdering);
+route('GET', '/schedule', schedule.showSchedule);
+route(UPDATE, '/schedule', schedule.saveSchedule);
+
+// Added after the port: an order as it was placed, for the admin's order page.
+route('GET', '/orders/:id/details', orders.details);
+
+// Added after the port: a guest's own order, with the token of its link in the body.
+route('POST', '/orders/:id/guest', orders.guestShow);
+
+// Added after the port: archived (soft-deleted) products and categories, for the super admin only.
+route('GET', '/archive/products', archive.archivedProducts);
+route('GET', '/archive/categories', archive.archivedCategories);
+route('POST', '/products/:id/restore', archive.restoreProduct);
+route('POST', '/categories/:id/restore', archive.restoreCategory);
+// Restore or permanently delete archived products, one or a selection.
+route('POST', '/archive/products/bulk', archive.bulkProducts);
+route('DELETE', '/archive/products/:id', archive.purgeProduct);
+
+/** Handles a request the way the Rails API would, in process. */
+export async function dispatch(request: Request): Promise<Response> {
+  // Rack::Head: a HEAD request runs the GET route and is answered without a body.
+  if (request.method === 'HEAD') {
+    const response = await dispatch(new Request(request, { method: 'GET' }));
+    return new Response(null, { status: response.status, headers: response.headers });
+  }
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/^\/api(?=\/)/, '').replace(/\/+$/, '') || '/';
+  try {
+    for (const candidate of routes) {
+      if (!candidate.methods.includes(request.method)) continue;
+      const match = candidate.pattern.exec(path);
+      if (!match) continue;
+      const pathParams = Object.fromEntries(candidate.names.map((name, index) => [name, decodeURIComponent(match[index + 1])]));
+      const params = await readParams(request, pathParams, candidate.wrapper);
+      return await candidate.action({ request, params, auth: new Authentication(request) });
+    }
+    return renderException(404, request);
+  } catch (error) {
+    return renderError(error, request);
+  }
+}

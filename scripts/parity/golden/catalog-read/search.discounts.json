@@ -1,0 +1,101 @@
+{
+  "suite": "catalog-read",
+  "scenario": "search.discounts",
+  "title": "hasDiscount from string comparison (D-2)",
+  "covers": [
+    "C7"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/search?q=o&limit=20",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET",
+      "access-control-allow-headers": "Content-Type"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": true,
+      "query": "o",
+      "products": [
+        {
+          "id": 13,
+          "name": "Shadowing Product",
+          "category": "Shadowing Category",
+          "price": "75.0",
+          "originalPrice": "75.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "image": "/products/shadowing-product.jpg",
+          "stock": 9,
+          "featured": false,
+          "description": "Shadowing Product description",
+          "inStock": true
+        },
+        {
+          "id": 12,
+          "name": "Shadowed Product",
+          "category": "Shadowed Category",
+          "price": "70.0",
+          "originalPrice": "70.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "image": "/products/shadowed-product.jpg",
+          "stock": 9,
+          "featured": false,
+          "description": "Shadowed Product description",
+          "inStock": true
+        },
+        {
+          "id": 11,
+          "name": "Legacy Product",
+          "category": "Legacy Category",
+          "price": "99.0",
+          "originalPrice": "99.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "image": "/products/legacy-product.jpg",
+          "stock": 12,
+          "featured": false,
+          "description": "Legacy Product description",
+          "inStock": true
+        },
+        {
+          "id": 3,
+          "name": "Geometry Box",
+          "category": "Stationery",
+          "price": "100.0",
+          "originalPrice": "150.0",
+          "discountedPrice": "100.0",
+          "hasDiscount": true,
+          "image": "/products/geometry-box.jpg",
+          "stock": 20,
+          "featured": true,
+          "description": "Geometry Box description",
+          "inStock": true
+        },
+        {
+          "id": 2,
+          "name": "Red Notebook",
+          "category": "Stationery",
+          "price": "90.0",
+          "originalPrice": "120.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "image": "https://cdn.example.com/legacy/red-notebook.jpg",
+          "stock": 5,
+          "featured": false,
+          "description": "Red Notebook description",
+          "inStock": true
+        }
+      ],
+      "total": 5
+    }
+  }
+}

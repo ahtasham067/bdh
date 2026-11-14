@@ -1,0 +1,60 @@
+import { formatCurrency } from '@/lib/currency';
+import { directionsUrl, formatKm, googleMapsUrl, type LatLng } from '@/lib/client/delivery-location';
+
+// The delivery details of an order as a WhatsApp message for the rider (admin order page: "Share on
+// WhatsApp" and "Copy message"). Plain text with links WhatsApp makes clickable; the location link is
+// the same Google Maps link the order page shows.
+
+export interface RiderOrder {
+  id: number | string;
+  total: number;
+  paymentMethod: string;
+  /** Already formatted for people ("Tomorrow, 3:00 – 4:00 PM"). */
+  deliverySlot: string;
+  shippingAddress: { name: string; phone: string; address: string; city: string | null; zipCode: string | null } | null;
+  deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null } | null;
+  /** The customer's instructions ("call before coming"), when they gave any. */
+  instructions?: string | null;
+  items: { name: string; quantity: number; purchase: 'single' | 'pack'; packSize: number | null; color: string | null }[];
+}
+
+/** The full address on one line. */
+export function fullAddress(address: NonNullable<RiderOrder['shippingAddress']>): string {
+  return [address.address, address.city, address.zipCode].filter((part) => part && part.trim()).join(', ');
+}
+
+/** The customer's location: the order's pin, or else a Google Maps search for the address. */
+export function locationLink(order: RiderOrder): string | null {
+  if (order.deliveryLocation) return googleMapsUrl({ lat: order.deliveryLocation.latitude, lng: order.deliveryLocation.longitude });
+  if (order.shippingAddress) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress(order.shippingAddress))}`;
+  return null;
+}
+
+export function riderMessage(order: RiderOrder, shop: LatLng): string {
+  const lines = [`*Delivery: order #${order.id}*`];
+  const address = order.shippingAddress;
+  if (address) {
+    lines.push(`Customer: ${address.name}`, `Phone: ${address.phone}`, `Address: ${fullAddress(address)}`);
+  }
+  const location = locationLink(order);
+  if (location) lines.push(`Location: ${location}`);
+  if (order.deliveryLocation) {
+    const pin = { lat: order.deliveryLocation.latitude, lng: order.deliveryLocation.longitude };
+    lines.push(`Directions from the shop: ${directionsUrl(shop, pin)}`);
+    if (order.deliveryLocation.distanceKm !== null) lines.push(`Distance: ${formatKm(order.deliveryLocation.distanceKm)} km by road`);
+  }
+  lines.push(`Delivery time: ${order.deliverySlot}`);
+  if (order.instructions) lines.push(`Instructions: ${order.instructions}`);
+  lines.push('', 'Items:');
+  for (const item of order.items) {
+    const pack = item.purchase === 'pack' && item.packSize ? ` (pack of ${item.packSize})` : '';
+    const color = item.color && !item.name.includes(item.color) ? `, ${item.color}` : '';
+    lines.push(`- ${item.quantity} × ${item.name}${color}${pack}`);
+  }
+  lines.push('');
+  lines.push(order.paymentMethod === 'cod' ? `Collect: ${formatCurrency(order.total)} (cash on delivery)` : `Total: ${formatCurrency(order.total)} (already paid)`);
+  return lines.join('\n');
+}
+
+/** Opens WhatsApp with the message, to pick the rider's chat. */
+export const whatsappShareUrl = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;

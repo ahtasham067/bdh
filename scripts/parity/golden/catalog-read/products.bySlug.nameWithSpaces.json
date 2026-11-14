@@ -1,0 +1,44 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.bySlug.nameWithSpaces",
+  "title": "Lower-cased name",
+  "covers": [
+    "C4"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/by-slug/red%20notebook?include_sizes=true",
+    "target": "rails",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 2,
+      "name": "Red Notebook",
+      "slug": "red-notebook",
+      "price": "90.0",
+      "sellingPrice": "120.0",
+      "discountedPrice": "90.0",
+      "hasDiscount": true,
+      "discountPercentage": "25.0",
+      "savingsAmount": "30.0",
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "Red Notebook description",
+      "image": "https://cdn.example.com/legacy/red-notebook.jpg",
+      "stock": 5,
+      "featured": false,
+      "purchasingPrice": "70.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true,
+      "sizes": []
+    }
+  }
+}

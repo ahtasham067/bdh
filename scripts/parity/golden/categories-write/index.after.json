@@ -1,0 +1,121 @@
+{
+  "suite": "categories-write",
+  "scenario": "index.after",
+  "title": "Categories after changes",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": [
+      {
+        "id": 9,
+        "name": "Gifts",
+        "description": "Wrapped",
+        "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6NiwicHVyIjoiYmxvYl9pZCJ9fQ==--173f555d73d65d9060df1127cfc44dc08969853a/tiny.gif"
+      },
+      {
+        "id": 8,
+        "name": "Toys",
+        "description": "Small toys",
+        "image": {
+          "name": "image",
+          "record": {
+            "id": 8,
+            "original_id": 8,
+            "name": "Toys",
+            "description": "Small toys",
+            "created_at": "2026-09-25T11:34:43.294Z",
+            "updated_at": "2026-09-25T11:34:43.294Z"
+          }
+        }
+      },
+      {
+        "id": 7,
+        "name": "Office Supplies",
+        "description": "Files and folders",
+        "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6NSwicHVyIjoiYmxvYl9pZCJ9fQ==--b103d62014d7d347f287bdc9b1d7ecaa87832321/office.jpg"
+      },
+      {
+        "id": 5,
+        "name": "Shadowing Category",
+        "description": "Has original_id 5",
+        "image": {
+          "name": "image",
+          "record": {
+            "id": 6,
+            "original_id": 5,
+            "name": "Shadowing Category",
+            "description": "Has original_id 5",
+            "created_at": "2026-01-01T14:00:00.000Z",
+            "updated_at": "2026-01-01T14:00:00.000Z"
+          }
+        }
+      },
+      {
+        "id": 5,
+        "name": "Shadowed Category",
+        "description": "Looked up by original_id first",
+        "image": {
+          "name": "image",
+          "record": {
+            "id": 5,
+            "original_id": 5,
+            "name": "Shadowed Category",
+            "description": "Looked up by original_id first",
+            "created_at": "2026-01-01T13:00:00.000Z",
+            "updated_at": "2026-01-01T13:00:00.000Z"
+          }
+        }
+      },
+      {
+        "id": 44,
+        "name": "Legacy Renamed",
+        "description": "Imported catalogue",
+        "image": {
+          "name": "image",
+          "record": {
+            "id": 4,
+            "original_id": 44,
+            "name": "Legacy Renamed",
+            "description": "Imported catalogue",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "updated_at": "2026-09-25T11:34:43.698Z"
+          }
+        }
+      },
+      {
+        "id": 2,
+        "name": "General Store",
+        "description": "Everyday essentials",
+        "image": {
+          "name": "image",
+          "record": {
+            "id": 2,
+            "original_id": 2,
+            "name": "General Store",
+            "description": "Everyday essentials",
+            "created_at": "2026-01-01T10:00:00.000Z",
+            "updated_at": "2026-01-01T10:00:00.000Z"
+          }
+        }
+      },
+      {
+        "id": 1,
+        "name": "Stationery",
+        "description": "Pens, notebooks and more",
+        "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--2aef1c3176ab97a40fb4ac6f0659f157a5d78e3e/stationery.jpg"
+      }
+    ]
+  }
+}

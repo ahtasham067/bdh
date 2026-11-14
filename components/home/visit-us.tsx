@@ -1,0 +1,90 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { homeHeading } from '@/components/home/styles';
+import { ClockIcon, PhoneIcon, PinIcon } from '@/components/ink/icons';
+import { STORE_CONTACT } from '@/lib/store-contact';
+import { cn } from '@/lib/utils';
+
+// The vertical padding (cancelled by the negative margin) gives the links a 44px tap target.
+const cardLink =
+  '-my-[13px] self-start py-[13px] font-bold text-brand-strong underline underline-offset-[3px] transition-colors hover:text-ink pastel:font-black';
+
+// On the pastel skin (the home page) the cards are pink, butter and mint, each glyph on a white square.
+export function InfoCard({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-(--shadow-card) lg:p-6 pastel:gap-3.5 pastel:rounded-[26px] pastel:border-transparent pastel:lg:p-[26px]">
+      <h3 className="flex items-center gap-2.5 font-display text-[18px] font-semibold text-ink pastel:gap-3.5 pastel:text-[20px] pastel:font-black">
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-tint-brand text-brand-strong pastel:size-[52px] pastel:rounded-[18px] pastel:bg-surface pastel:text-ink"
+        >
+          {icon}
+        </span>
+        {title}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
+/** "Visit or call us": address, opening hours and contact (DESIGN.md §7 "Visit cards"). */
+export function VisitUs() {
+  return (
+    <section aria-labelledby="visit-title" className="ink-container mt-9 lg:mt-11">
+      <h2 id="visit-title" className={cn(homeHeading, 'mb-3.5 lg:mb-[18px]')}>
+        Visit or call us
+      </h2>
+      <StoreInfoCards />
+    </section>
+  );
+}
+
+/** The three info cards (store, hours, call), three across from 768px; also on the contact page. */
+export function StoreInfoCards() {
+  return (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 pastel:[&>div:nth-child(1)]:bg-pastel-pink pastel:[&>div:nth-child(2)]:bg-pastel-butter pastel:dark:[&>div:nth-child(2)]:bg-pastel-butter-soft pastel:[&>div:nth-child(3)]:bg-pastel-mint-soft">
+      <InfoCard icon={<PinIcon size={20} />} title="Our store">
+        <p className="leading-[1.55] text-ink-soft pastel:font-semibold pastel:leading-[1.6]">
+          {STORE_CONTACT.addressLines.map((line, index) => (
+            <span key={line}>
+              {index > 0 && <br />}
+              {line}
+            </span>
+          ))}
+        </p>
+        <a href={STORE_CONTACT.directionsUrl} target="_blank" rel="noopener noreferrer" className={cardLink}>
+          Get directions
+        </a>
+      </InfoCard>
+
+      <InfoCard icon={<ClockIcon size={20} />} title="Store hours">
+        <dl className="grid grid-cols-[1fr_auto] gap-x-3.5 gap-y-1.5">
+          {STORE_CONTACT.hours.map((row) => (
+            <div key={row.label} className="contents">
+              <dt className="text-ink-soft">{row.label}</dt>
+              <dd className="whitespace-nowrap text-right font-bold text-ink">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-[13px] text-ink-muted">{STORE_CONTACT.hoursNote}</p>
+      </InfoCard>
+
+      <InfoCard icon={<PhoneIcon size={20} />} title="Call or WhatsApp">
+        <a
+          href={STORE_CONTACT.phoneHref}
+          className="-my-1.5 self-start py-1.5 font-display text-[22px] font-bold text-ink no-underline transition-colors hover:text-brand-strong pastel:text-[26px] pastel:font-black pastel:tracking-[-0.01em] pastel:lg:text-[28px]"
+        >
+          {STORE_CONTACT.phoneDisplay}
+        </a>
+        <div className="flex flex-wrap gap-4">
+          <a href={STORE_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className={cardLink}>
+            Chat on WhatsApp
+          </a>
+          <Link href="/orders" className={cardLink}>
+            Track your order
+          </Link>
+        </div>
+      </InfoCard>
+    </div>
+  );
+}

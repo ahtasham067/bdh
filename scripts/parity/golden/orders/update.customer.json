@@ -1,0 +1,24 @@
+{
+  "suite": "orders",
+  "scenario": "update.customer",
+  "title": "Customer is unauthorized",
+  "covers": [
+    "AD15"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/orders/1",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

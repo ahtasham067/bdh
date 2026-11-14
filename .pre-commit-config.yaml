@@ -1,0 +1,45 @@
+repos:
+  # Frontend hooks
+  - repo: local
+    hooks:
+      - id: frontend-tests
+        name: Run Frontend Tests
+        entry: npm run test:run
+        language: system
+        files: '\.(ts|tsx|js|jsx)$'
+        types: [file]
+        pass_filenames: false
+        always_run: true
+        
+      - id: frontend-lint
+        name: Frontend Lint
+        entry: npm run lint
+        language: system
+        files: '\.(ts|tsx|js|jsx)$'
+        types: [file]
+        pass_filenames: false
+        always_run: true
+
+  # Type checks (the Next.js build ignores type errors)
+  - repo: local
+    hooks:
+      - id: typecheck
+        name: TypeScript
+        entry: npm run typecheck
+        language: system
+        files: '\.(ts|tsx)$'
+        types: [file]
+        pass_filenames: false
+        always_run: true
+
+  # General hooks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-added-large-files
+        args: ['--maxkb=1000']
+      - id: check-merge-conflict

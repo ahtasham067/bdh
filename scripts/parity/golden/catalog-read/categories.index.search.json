@@ -1,0 +1,29 @@
+{
+  "suite": "catalog-read",
+  "scenario": "categories.index.search",
+  "title": "Category search",
+  "covers": [
+    "C2"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/categories?search=sta",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": [
+      {
+        "id": 1,
+        "name": "Stationery",
+        "description": "Pens, notebooks and more",
+        "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--2aef1c3176ab97a40fb4ac6f0659f157a5d78e3e/stationery.jpg"
+      }
+    ]
+  }
+}

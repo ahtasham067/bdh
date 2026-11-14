@@ -1,0 +1,25 @@
+{
+  "suite": "import",
+  "scenario": "headerOnly",
+  "title": "Header without rows",
+  "covers": [
+    "AD12"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/admin/products/import",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": false,
+      "message": "File is empty or invalid"
+    }
+  }
+}

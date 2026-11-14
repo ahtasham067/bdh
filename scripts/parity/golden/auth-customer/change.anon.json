@@ -1,0 +1,24 @@
+{
+  "suite": "auth-customer",
+  "scenario": "change.anon",
+  "title": "Change password without a token",
+  "covers": [
+    "A4"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/change-password",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

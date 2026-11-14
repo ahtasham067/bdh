@@ -1,0 +1,97 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.index.categoryIdEmpty",
+  "title": "Empty categoryId is not forwarded",
+  "covers": [
+    "C1"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products?perPage=3&categoryId=",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "products": [
+        {
+          "id": 15,
+          "name": "Pen 100% Recycled",
+          "slug": "pen-100-recycled",
+          "price": "55.0",
+          "sellingPrice": "55.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "discountPercentage": 0,
+          "savingsAmount": 0,
+          "categoryId": 1,
+          "category": "Stationery",
+          "description": "Pen 100% Recycled description",
+          "image": "/products/pen-100%-recycled.jpg",
+          "stock": 40,
+          "featured": false,
+          "purchasingPrice": "35.0",
+          "trackStockQuantity": true,
+          "hasSizes": false,
+          "priceRange": null,
+          "inStock": true
+        },
+        {
+          "id": 14,
+          "name": "Price Match Pen",
+          "slug": "price-match-pen",
+          "price": "45.0",
+          "sellingPrice": "45.0",
+          "discountedPrice": "45.0",
+          "hasDiscount": false,
+          "discountPercentage": 0,
+          "savingsAmount": 0,
+          "categoryId": 1,
+          "category": "Stationery",
+          "description": "Price Match Pen description",
+          "image": "/products/price-match-pen.jpg",
+          "stock": 50,
+          "featured": false,
+          "purchasingPrice": "30.0",
+          "trackStockQuantity": true,
+          "hasSizes": false,
+          "priceRange": null,
+          "inStock": true
+        },
+        {
+          "id": 13,
+          "name": "Shadowing Product",
+          "slug": "shadowing-product",
+          "price": "75.0",
+          "sellingPrice": "75.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "discountPercentage": 0,
+          "savingsAmount": 0,
+          "categoryId": 5,
+          "category": "Shadowing Category",
+          "description": "Shadowing Product description",
+          "image": "/products/shadowing-product.jpg",
+          "stock": 9,
+          "featured": false,
+          "purchasingPrice": "45.0",
+          "trackStockQuantity": true,
+          "hasSizes": false,
+          "priceRange": null,
+          "inStock": true
+        }
+      ],
+      "pagination": {
+        "currentPage": 1,
+        "totalPages": 5,
+        "totalCount": 15,
+        "perPage": 3
+      }
+    }
+  }
+}

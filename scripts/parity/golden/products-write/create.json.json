@@ -1,0 +1,43 @@
+{
+  "suite": "products-write",
+  "scenario": "create.json",
+  "title": "JSON body (the route wraps it in product)",
+  "covers": [
+    "AD5"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 22,
+      "name": "Json Pen",
+      "slug": "json-pen",
+      "price": "30.0",
+      "sellingPrice": "30.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 2,
+      "category": "General Store",
+      "description": null,
+      "image": "/products/json-pen.jpg",
+      "stock": 3,
+      "featured": false,
+      "purchasingPrice": "10.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

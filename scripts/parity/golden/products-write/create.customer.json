@@ -1,0 +1,25 @@
+{
+  "suite": "products-write",
+  "scenario": "create.customer",
+  "title": "Customer create",
+  "covers": [
+    "AD5",
+    "AD3"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

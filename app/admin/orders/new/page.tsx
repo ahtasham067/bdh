@@ -1,0 +1,479 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Label } from '@/components/ui/label';
+import { Plus, Trash2 } from 'lucide-react';
+import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { inkButton } from '@/components/ink/button';
+import { DeliverySlotPicker } from '@/components/ink/delivery-slots';
+import { Field } from '@/components/ink/form';
+import { SearchIcon } from '@/components/ink/icons';
+import { Notice } from '@/components/ink/notice';
+import { LocationPicker } from '@/components/ink/location-picker';
+import { InkOptionsDialog } from '@/components/ink/options-dialog';
+import { OrderInstructionsField } from '@/components/ink/order-instructions-field';
+import { InkPill } from '@/components/ink/pill';
+import type { InkProduct } from '@/components/ink/product-card';
+import { QuantityStepper } from '@/components/ink/quantity-stepper';
+import { useCartQuote } from '@/hooks/use-cart-quote';
+import { useOrdering } from '@/hooks/use-ordering';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import { formatCurrency } from '@/lib/currency';
+import { minimumOrderShortfall } from '@/lib/minimum-order';
+import { parseOrderInstructions } from '@/lib/order-instructions';
+import { closedMessage } from '@/lib/delivery-slots';
+import { authFetch } from '@/lib/client/auth-session';
+import { type CartItem, type CartLine, isSameLine, lineKey, lineTitle, orderItem } from '@/lib/client/cart';
+import { formatKm, type LatLng } from '@/lib/client/delivery-location';
+import { STORE_PIN } from '@/lib/store-contact';
+import { errorMessage, responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
+import { cartItemFor, listingPrice, needsChoice, offersOf, variantsOf } from '@/lib/client/purchase';
+
+const LOAD_PRODUCTS = { action: 'load the products' };
+const CREATE_ORDER = { action: 'create this order' };
+
+interface Product extends InkProduct {
+  status?: 'published' | 'draft';
+}
+
+/** "₨20", "From ₨45", "₨170 / pack of 10" */
+function priceText(product: Product): string {
+  const { price, from, packOf } = listingPrice(product);
+  return `${from ? 'From ' : ''}${formatCurrency(price)}${packOf ? ` / pack of ${packOf}` : ''}`;
+}
+
+/** Pieces in stock (a product with sizes: its active sizes'); null when stock isn't tracked. */
+function stockText(product: Product): string {
+  if (product.trackStockQuantity === false) return 'Stock not tracked';
+  const pieces = variantsOf(product).reduce((sum, variant) => sum + variant.stock, 0);
+  return `${pieces} ${pieces === 1 ? 'piece' : 'pieces'} in stock`;
+}
+
+export default function AdminManualOrderPage() {
+  const router = useRouter();
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [choosing, setChoosing] = useState<Product | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [productsError, setProductsError] = useState('');
+  const [success, setSuccess] = useState('');
+  // Delivery priced by distance: the customer's pin, which the admin drops on the map.
+  const [location, setLocation] = useState<LatLng | null>(null);
+  const settings = useStoreSettings();
+  // What the server charges for these items now, with each line's stock and problems.
+  const { quote } = useCartQuote(cart, location);
+  const byDistance = (quote?.deliveryPricing ?? settings?.deliveryPricing) === 'distance';
+  const shop = quote?.storeLocation ?? settings?.storeLocation ?? null;
+
+  const [formData, setFormData] = useState({ name: '', email: '', phone: '', address: '' });
+  // The customer's instructions, if they gave any on the phone.
+  const [instructions, setInstructions] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cod');
+  const [pickedSlot, setDeliverySlot] = useState('');
+  const [slotTouched, setSlotTouched] = useState(false);
+  // The delivery times on offer (the shop's clock, asked again every minute); a chosen one that closes
+  // meanwhile counts as none chosen.
+  const { status: ordering } = useOrdering({ fresh: true, pollMs: 60_000 });
+  const availableSlots = ordering?.options ?? [];
+  const deliverySlot = ordering && !availableSlots.some((slot) => slot.id === pickedSlot) ? '' : pickedSlot;
+
+  useEffect(() => {
+    (async () => {
+      try {
+        // Hidden (draft) products can't be ordered.
+        const response = await authFetch('admin', '/api/products?perPage=1000&include_sizes=true&status=published');
+        if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, LOAD_PRODUCTS));
+        const data = await response.json();
+        setAllProducts(Array.isArray(data.products) ? data.products : []);
+      } catch (failure) {
+        setProductsError(thrownErrorMessage(failure, LOAD_PRODUCTS));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const term = searchTerm.trim().toLowerCase();
+  const products = term
+    ? allProducts.filter((product) => product.name.toLowerCase().includes(term) || (product.category ?? '').toLowerCase().includes(term))
+    : allProducts;
+
+  const addItem = (item: CartItem, quantity: number) =>
+    setCart((current) => {
+      const index = current.findIndex((line) => isSameLine(line, item));
+      if (index < 0) return [...current, { ...item, quantity }];
+      return current.map((line, i) => (i === index ? { ...line, quantity: line.quantity + quantity } : line));
+    });
+
+  const handleAdd = (product: Product) => {
+    setError('');
+    if (needsChoice(product)) {
+      setChoosing(product);
+      return;
+    }
+    const [variant] = variantsOf(product);
+    const offer = variant ? offersOf(variant)[0] : undefined;
+    if (variant && offer) addItem(cartItemFor(product, variant, offer, null), 1);
+  };
+
+  const setQuantity = (line: CartLine, quantity: number) =>
+    setCart((current) => current.map((entry) => (isSameLine(entry, line) ? { ...entry, quantity: Math.max(1, quantity) } : entry)));
+
+  const removeLine = (line: CartLine) => setCart((current) => current.filter((entry) => !isSameLine(entry, line)));
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSubmitOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    setSlotTouched(true);
+
+    if (cart.length === 0) {
+      setError('Please add at least one product to the order.');
+      return;
+    }
+    if (!formData.name || !formData.phone || !formData.address || !deliverySlot) {
+      setError("Please fill in the customer's name, phone number and address, and choose a delivery time slot.");
+      return;
+    }
+    if (quote && !quote.ok) {
+      setError('Some items in this order need attention: please see the messages in the order summary.');
+      return;
+    }
+    if (byDistance && !location) {
+      setError("Please set the customer's delivery location on the map so the delivery charge can be worked out.");
+      return;
+    }
+    const note = parseOrderInstructions(instructions);
+    if (note.error) {
+      setError(note.error);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await authFetch('admin', '/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminCreated: true,
+          // The server prices every item and checks the stock again.
+          items: cart.map(orderItem),
+          shippingAddress: {
+            name: formData.name,
+            email: formData.email || `${formData.phone}@phoneorder.local`,
+            phone: formData.phone,
+            address: formData.address,
+          },
+          paymentMethod,
+          deliverySlot,
+          ...(byDistance && location ? { deliveryLocation: location } : {}),
+          ...(note.instructions ? { instructions: note.instructions } : {}),
+          subtotal: quote?.subtotal,
+          deliveryCharges: quote?.deliveryCharges,
+          total: quote?.total,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        const listed = response.status === 422 && Array.isArray(data?.errors) ? data.errors.filter((entry: unknown) => typeof entry === 'string') : [];
+        setError(listed.length > 1 ? listed.join(' ') : errorMessage(response.status, data, CREATE_ORDER));
+        setSubmitting(false);
+        return;
+      }
+
+      const orderId = typeof data?.orderId === 'string' || typeof data?.orderId === 'number' ? String(data.orderId) : null;
+      setSuccess(orderId ? `Order #${orderId} created. Opening its details...` : 'Order created successfully!');
+      setCart([]);
+      setFormData({ name: '', email: '', phone: '', address: '' });
+      setInstructions('');
+      setDeliverySlot('');
+      setSlotTouched(false);
+      setLocation(null);
+      setTimeout(() => router.push(orderId ? `/admin/orders/${orderId}` : '/admin/orders'), 2000);
+    } catch (err) {
+      setError(thrownErrorMessage(err, CREATE_ORDER));
+      setSubmitting(false);
+    }
+  };
+
+  const subtotal = quote?.subtotal ?? cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const deliveryCharges = quote?.deliveryCharges;
+
+  if (loading) {
+    return (
+      <AdminShell adminOnly>
+        <AdminMessage>Loading...</AdminMessage>
+      </AdminShell>
+    );
+  }
+
+  return (
+    <AdminShell adminOnly>
+      <AdminTitle back={{ href: '/admin/orders', label: 'Back to orders' }} title="New manual order" lead="For orders taken by phone or WhatsApp." />
+
+      {success && <Notice tone="success">{success}</Notice>}
+      {/* A day off closes online ordering; staff may still enter a phone order (for a later delivery day). */}
+      {ordering && !ordering.open && (
+        <Notice tone="warning" title="The shop is closed today">
+          Customers can&apos;t order online today: &ldquo;{closedMessage(ordering)}&rdquo; You can still enter a phone order here.
+        </Notice>
+      )}
+
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Customer information</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-5">
+              <Field label="Full name *" htmlFor="name">
+                <Input id="name" name="name" value={formData.name} onChange={handleInputChange} placeholder="Customer name" required />
+              </Field>
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <Field label="Phone number *" htmlFor="phone">
+                  <Input id="phone" name="phone" value={formData.phone} onChange={handleInputChange} placeholder="0300xxxxxxx" required />
+                </Field>
+                <Field label="Email (optional)" htmlFor="email">
+                  <Input id="email" name="email" type="email" value={formData.email} onChange={handleInputChange} placeholder="customer@email.com" />
+                </Field>
+              </div>
+              <Field label="Delivery address *" htmlFor="address">
+                <Input id="address" name="address" value={formData.address} onChange={handleInputChange} placeholder="Enter delivery address" required />
+              </Field>
+              <OrderInstructionsField value={instructions} onChange={setInstructions} placeholder="Any special instructions from the customer?" />
+            </CardContent>
+          </Card>
+
+          {byDistance && (
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  Delivery location <span className="text-sale" aria-hidden="true">*</span>
+                </CardTitle>
+                <p className="text-[15px] text-ink-soft">Delivery is priced by distance from the shop: drop the pin where the order goes.</p>
+              </CardHeader>
+              <CardContent>
+                <LocationPicker
+                  value={location}
+                  onChange={setLocation}
+                  start={shop ?? STORE_PIN}
+                  shop={shop}
+                  mapLabel="Map: the customer's delivery location"
+                >
+                  {quote && location && quote.delivery.status === 'priced' && quote.delivery.distanceKm !== null && (
+                    <p className="font-bold">
+                      {formatKm(quote.delivery.distanceKm)} km by road from the shop · Delivery{' '}
+                      {quote.deliveryCharges === 0 ? 'free' : formatCurrency(quote.deliveryCharges ?? 0)}
+                    </p>
+                  )}
+                  {quote && location && quote.delivery.message && <p className="font-bold text-sale">{quote.delivery.message}</p>}
+                </LocationPicker>
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Select products</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="relative">
+                <Input
+                  type="text"
+                  aria-label="Search products"
+                  placeholder="Search products..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-11"
+                />
+                <SearchIcon size={20} className="pointer-events-none absolute left-[14px] top-[13px] text-ink-muted" />
+              </div>
+
+              {productsError && <Notice tone="error">{productsError}</Notice>}
+
+              <ul className="flex max-h-96 flex-col gap-2 overflow-y-auto">
+                {products.length === 0 ? (
+                  <li className="py-8 text-center text-ink-muted">No products found</li>
+                ) : (
+                  products.map((product) => (
+                    <li key={product.id} className="flex items-center justify-between gap-4 rounded-[8px] border border-line bg-surface p-3 transition-colors hover:bg-paper-hover">
+                      <div className="min-w-0">
+                        <p className="font-bold">{product.name}</p>
+                        <p className="text-[14px] text-ink-muted">
+                          {priceText(product)} · {stockText(product)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleAdd(product)}
+                        disabled={product.inStock === false}
+                        aria-label={needsChoice(product) ? `Choose options for ${product.name}` : `Add ${product.name}`}
+                        className={inkButton({ tone: 'outline', size: 'card', className: 'shrink-0 px-3' })}
+                      >
+                        <Plus size={16} aria-hidden="true" />
+                        {product.inStock === false ? 'Out of stock' : needsChoice(product) ? 'Choose' : 'Add'}
+                      </button>
+                    </li>
+                  ))
+                )}
+              </ul>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                Delivery time slot <span className="text-sale" aria-hidden="true">*</span>
+                {deliverySlot && <InkPill tone="green">Selected</InkPill>}
+              </CardTitle>
+              <p className="text-[15px] text-ink-soft">Slots update based on the current time.</p>
+            </CardHeader>
+            <CardContent>
+              <DeliverySlotPicker
+                slots={availableSlots}
+                loading={ordering === null}
+                value={deliverySlot}
+                onChange={(slotId) => {
+                  setDeliverySlot(slotId);
+                  setSlotTouched(true);
+                }}
+                showRequired={slotTouched}
+                requiredMessage="A delivery time slot is required."
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Payment method</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod}>
+                <div className="flex items-center gap-3">
+                  <RadioGroupItem value="cod" id="cod" />
+                  <Label htmlFor="cod" className="cursor-pointer">
+                    Cash on delivery (COD)
+                  </Label>
+                </div>
+              </RadioGroup>
+            </CardContent>
+          </Card>
+        </div>
+
+        <aside className="flex h-fit flex-col gap-5 rounded-card border border-line bg-surface p-6 xl:sticky xl:top-8">
+          <h2 className="font-display text-[18px] font-semibold">Order summary</h2>
+          {cart.length === 0 ? (
+            <p className="py-8 text-center text-ink-muted">No items yet</p>
+          ) : (
+            <>
+              <ul className="flex max-h-[420px] flex-col gap-3 overflow-y-auto">
+                {cart.map((line, index) => {
+                  const quoted = quote?.lines[index];
+                  const price = quoted?.unitPrice ?? Number(line.price);
+                  const title = lineTitle(line);
+                  const available = quoted?.available ?? null;
+                  return (
+                    <li key={lineKey(line)} className="flex flex-col gap-3 rounded-[8px] border border-line p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[15px] font-bold">{title}</p>
+                          <p className="text-[14px] text-ink-muted">
+                            {formatCurrency(price)} {line.purchase === 'pack' ? `per pack (${line.quantity * Number(line.packSize)} pieces)` : 'each'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeLine(line)}
+                          aria-label={`Remove ${title}`}
+                          className={inkButton({ tone: 'control', size: 'card', className: 'w-11 shrink-0 px-0 text-sale' })}
+                        >
+                          <Trash2 size={18} aria-hidden="true" />
+                        </button>
+                      </div>
+                      <QuantityStepper
+                        value={line.quantity}
+                        onDecrease={() => setQuantity(line, line.quantity - 1)}
+                        onIncrease={() => setQuantity(line, line.quantity + 1)}
+                        decreaseLabel={`One less ${title}`}
+                        increaseLabel={`One more ${title}`}
+                        canDecrease={line.quantity > 1}
+                        canIncrease={available === null || line.quantity < available}
+                        className="w-fit"
+                      />
+                      {quoted && quoted.problems.length > 0 && <p className="text-[14px] font-bold text-sale">{quoted.problems.join(' ')}</p>}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <dl className="flex flex-col gap-3 border-t border-line pt-4 text-[16px]">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-ink-soft">Subtotal</dt>
+                  <dd className="font-bold">{formatCurrency(subtotal)}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-ink-soft">Delivery charges</dt>
+                  <dd className="font-bold">
+                    {deliveryCharges === undefined
+                      ? '…'
+                      : deliveryCharges === null
+                        ? 'Set the location'
+                        : deliveryCharges === 0
+                          ? 'Free'
+                          : formatCurrency(deliveryCharges)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
+                  <dt className="font-bold">Total</dt>
+                  <dd className="font-display text-[22px] font-bold">{formatCurrency(subtotal + (deliveryCharges ?? 0))}</dd>
+                </div>
+              </dl>
+
+              {/* The minimum order is for online orders: a phone order may go below it. */}
+              {quote && cart.length > 0 && minimumOrderShortfall(subtotal, quote.minimumOrderAmount) > 0 && (
+                <Notice tone="info">
+                  Below the online minimum order of {formatCurrency(quote.minimumOrderAmount)}. Phone orders can still be placed.
+                </Notice>
+              )}
+
+              {error && <Notice tone="error">{error}</Notice>}
+
+              <form onSubmit={handleSubmitOrder}>
+                <button
+                  type="submit"
+                  disabled={submitting || cart.length === 0 || !deliverySlot}
+                  className={inkButton({ tone: 'solid', size: 'lg', className: 'w-full' })}
+                >
+                  {submitting ? 'Creating order...' : 'Create order'}
+                </button>
+              </form>
+            </>
+          )}
+        </aside>
+      </div>
+
+      {choosing && (
+        <InkOptionsDialog
+          product={choosing}
+          open={Boolean(choosing)}
+          onOpenChange={(open) => {
+            if (!open) setChoosing(null);
+          }}
+          cart={{ lines: cart, add: addItem }}
+        />
+      )}
+    </AdminShell>
+  );
+}

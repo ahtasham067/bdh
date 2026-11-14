@@ -1,0 +1,31 @@
+{
+  "suite": "auth-customer",
+  "scenario": "login.emailParam",
+  "title": "Login with an `email` param",
+  "covers": [
+    "A2"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/user-login",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "user": {
+        "id": 1,
+        "email": "ali@example.com",
+        "name": "Ali Customer",
+        "phone_number": "03001234567",
+        "address": "House 1, Street 2, Sahiwal"
+      },
+      "token": "<jwt>"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "suite": "catalog-read",
+  "scenario": "categories.show.notFound",
+  "title": "Unknown category",
+  "covers": [
+    "C3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/categories/999",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Category not found"
+    }
+  }
+}

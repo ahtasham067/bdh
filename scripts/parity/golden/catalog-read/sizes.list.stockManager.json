@@ -1,0 +1,56 @@
+{
+  "suite": "catalog-read",
+  "scenario": "sizes.list.stockManager",
+  "title": "Stock manager may read sizes",
+  "covers": [
+    "AD9",
+    "AD3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/5/sizes",
+    "target": "next",
+    "as": "stockManager"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": [
+      {
+        "id": 1,
+        "product_id": 5,
+        "size_name": "Small",
+        "size_code": "S",
+        "price": "200.0",
+        "selling_price": "200.0",
+        "purchasing_price": "150.0",
+        "stock": 10,
+        "sku": "MS-S",
+        "status": "active",
+        "position": 1,
+        "created_at": "2026-01-02T13:01:00.000Z",
+        "updated_at": "2026-01-02T13:01:00.000Z",
+        "discounted_price": null
+      },
+      {
+        "id": 2,
+        "product_id": 5,
+        "size_name": "Medium",
+        "size_code": "M",
+        "price": "250.0",
+        "selling_price": "250.0",
+        "purchasing_price": "180.0",
+        "stock": 0,
+        "sku": "MS-M",
+        "status": "active",
+        "position": 2,
+        "created_at": "2026-01-02T13:02:00.000Z",
+        "updated_at": "2026-01-02T13:02:00.000Z",
+        "discounted_price": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "suite": "catalog-read",
+  "scenario": "adminProducts.show.byOriginalId",
+  "title": "Admin product by original_id",
+  "covers": [
+    "AD10"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/products/1001",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": true,
+      "product": {
+        "id": 11,
+        "name": "Legacy Product",
+        "price": "99.0",
+        "stock": 12,
+        "category": "Legacy Category",
+        "sellingPrice": "99.0",
+        "purchasingPrice": "50.0",
+        "trackStockQuantity": true,
+        "featured": false,
+        "status": "published",
+        "description": "Legacy Product description",
+        "image": "/products/legacy-product.jpg",
+        "hasSizes": false,
+        "sizes": []
+      }
+    }
+  }
+}

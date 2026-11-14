@@ -1,0 +1,57 @@
+{
+  "suite": "orders",
+  "scenario": "show.own",
+  "title": "Own order",
+  "covers": [
+    "O3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/1",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": "1",
+      "userId": 1,
+      "userPhoneNumber": "03001234567",
+      "items": [
+        {
+          "id": 1,
+          "name": "Blue Ball Pen",
+          "price": 50,
+          "image": "/products/blue-ball-pen.jpg",
+          "quantity": 2
+        },
+        {
+          "id": 3,
+          "name": "Geometry Box",
+          "price": 100,
+          "image": null,
+          "quantity": 1
+        }
+      ],
+      "shippingAddress": {
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": "Sahiwal",
+        "zipCode": "57000"
+      },
+      "paymentMethod": "cod",
+      "deliverySlot": "today-11:00-AM",
+      "subtotal": "200.0",
+      "deliveryCharges": "89.0",
+      "total": 289,
+      "createdAt": "2026-01-05T10:00:00Z",
+      "status": "pending"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "suite": "products-write",
+  "scenario": "delete.anon",
+  "title": "Anonymous delete",
+  "covers": [
+    "AD7"
+  ],
+  "request": {
+    "method": "DELETE",
+    "path": "/api/products/8",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

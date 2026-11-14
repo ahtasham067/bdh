@@ -1,0 +1,24 @@
+{
+  "suite": "auth-customer",
+  "scenario": "reset.tooShort",
+  "title": "Valid token, short password",
+  "covers": [
+    "A6"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/reset-password",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "New password must be at least 6 characters long"
+    }
+  }
+}

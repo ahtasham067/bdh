@@ -1,0 +1,24 @@
+{
+  "suite": "orders",
+  "scenario": "show.anon",
+  "title": "Anonymous",
+  "covers": [
+    "O3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/1",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Order not found"
+    }
+  }
+}

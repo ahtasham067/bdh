@@ -1,0 +1,44 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.bySlug.numericShadow",
+  "title": "Numeric slug matching an original_id",
+  "covers": [
+    "C4"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/by-slug/12?include_sizes=true",
+    "target": "rails",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 13,
+      "name": "Shadowing Product",
+      "slug": "shadowing-product",
+      "price": "75.0",
+      "sellingPrice": "75.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 5,
+      "category": "Shadowing Category",
+      "description": "Shadowing Product description",
+      "image": "/products/shadowing-product.jpg",
+      "stock": 9,
+      "featured": false,
+      "purchasingPrice": "45.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true,
+      "sizes": []
+    }
+  }
+}

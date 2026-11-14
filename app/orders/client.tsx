@@ -1,0 +1,153 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { ArrowRight, Package } from 'lucide-react';
+import { inkButton, inkLink } from '@/components/ink/button';
+import { Notice } from '@/components/ink/notice';
+import { PageHead } from '@/components/ink/page-head';
+import { InkPill, OrderStatusPill } from '@/components/ink/pill';
+import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
+import { formatCurrency } from '@/lib/currency';
+import { authFetch, getAccessToken, readSession } from '@/lib/client/auth-session';
+import { responseErrorMessage, thrownErrorMessage } from '@/lib/client/errors';
+
+const LOAD_ORDERS = { action: 'load your orders' };
+
+interface Order {
+  id: string;
+  userPhoneNumber?: string;
+  items: any[];
+  total: number;
+  createdAt: string;
+  paymentMethod: string;
+  status?: string;
+}
+
+export default function OrdersPage() {
+  const router = useRouter();
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const user = readSession('customer');
+    if (!user) {
+      router.push('/login?redirect=/orders');
+      return;
+    }
+
+    const fetchOrders = async () => {
+      setLoading(true);
+      setLoadError('');
+      try {
+        const token = await getAccessToken('customer');
+        const headers: HeadersInit = {
+          'Content-Type': 'application/json',
+        };
+
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+
+        const response = await authFetch('customer', `/api/orders?userId=${user.id}`, {
+          headers,
+        });
+        if (response.ok) {
+          const data = await response.json();
+          // Handle both paginated format and array format
+          const ordersArray = data.orders && Array.isArray(data.orders)
+            ? data.orders
+            : Array.isArray(data)
+            ? data
+            : [];
+          setOrders(ordersArray);
+        } else {
+          setLoadError(await responseErrorMessage(response, LOAD_ORDERS));
+        }
+      } catch (error) {
+        setLoadError(thrownErrorMessage(error, LOAD_ORDERS));
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchOrders();
+  }, [router, attempt]);
+
+  if (loading) {
+    return (
+      <StoreShell>
+        <ShellMessage>Loading your orders...</ShellMessage>
+      </StoreShell>
+    );
+  }
+
+  return (
+    <StoreShell>
+      <PageHead title="My orders" lead="View and track your orders" />
+
+      <div className="ink-container pb-20 pt-10">
+        {loadError ? (
+          <Notice tone="error">
+            {loadError}{' '}
+            <button type="button" onClick={() => setAttempt((count) => count + 1)} className={inkLink}>
+              Try again
+            </button>
+          </Notice>
+        ) : orders.length === 0 ? (
+          <div className="mx-auto flex max-w-[480px] flex-col items-center gap-4 py-10 text-center">
+            <span className="flex size-16 items-center justify-center rounded-control bg-tint-amber text-tint-amber-ink">
+              <Package size={30} strokeWidth={1.6} aria-hidden="true" />
+            </span>
+            <h2 className="font-display text-[24px] font-semibold">No orders yet</h2>
+            <p className="text-[17px] text-ink-soft">Start shopping to place your first order</p>
+            <Link href="/products" className={inkButton({ tone: 'solid', size: 'lg', className: 'mt-2' })}>
+              Browse products
+            </Link>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-4">
+            {orders.map((order) => (
+              <li
+                key={order.id}
+                className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6 md:flex-row md:items-center md:justify-between"
+              >
+                <div className="flex min-w-0 flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="font-display text-[18px] font-semibold">Order #{String(order.id).substring(0, 8)}</h2>
+                    <OrderStatusPill status={order.status} />
+                    <InkPill tone="stone">COD</InkPill>
+                  </div>
+                  <p className="text-[15px] text-ink-soft">
+                    {new Date(order.createdAt).toLocaleDateString('en-US', {
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                  <p className="text-[15px] text-ink-muted">
+                    {order.items.length} item{order.items.length !== 1 ? 's' : ''}
+                    {order.userPhoneNumber && ` · Phone: ${order.userPhoneNumber}`}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-5 md:flex-col md:items-end">
+                  <p className="font-display text-[22px] font-bold">{formatCurrency(order.total)}</p>
+                  <Link href={`/order-confirmation/${order.id}`} className={inkButton({ tone: 'outline', size: 'md' })}>
+                    View details
+                    <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </StoreShell>
+  );
+}

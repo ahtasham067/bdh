@@ -1,0 +1,87 @@
+{
+  "suite": "catalog-read",
+  "scenario": "search.basic",
+  "title": "Suggestions",
+  "covers": [
+    "C7"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/search?q=pen&limit=8",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET",
+      "access-control-allow-headers": "Content-Type"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": true,
+      "query": "pen",
+      "products": [
+        {
+          "id": 15,
+          "name": "Pen 100% Recycled",
+          "category": "Stationery",
+          "price": "55.0",
+          "originalPrice": "55.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "image": "/products/pen-100%-recycled.jpg",
+          "stock": 40,
+          "featured": false,
+          "description": "Pen 100% Recycled description",
+          "inStock": true
+        },
+        {
+          "id": 14,
+          "name": "Price Match Pen",
+          "category": "Stationery",
+          "price": "45.0",
+          "originalPrice": "45.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "image": "/products/price-match-pen.jpg",
+          "stock": 50,
+          "featured": false,
+          "description": "Price Match Pen description",
+          "inStock": true
+        },
+        {
+          "id": 10,
+          "name": "Café Crème Pencil",
+          "category": "Stationery",
+          "price": "35.0",
+          "originalPrice": "35.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "image": "/products/café-crème-pencil.jpg",
+          "stock": 8,
+          "featured": false,
+          "description": "Café Crème Pencil description",
+          "inStock": true
+        },
+        {
+          "id": 1,
+          "name": "Blue Ball Pen",
+          "category": "Stationery",
+          "price": "50.0",
+          "originalPrice": "50.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MywicHVyIjoiYmxvYl9pZCJ9fQ==--d94406e1a4b3688b6df73406d5c34e4c1d082bd4/blue-ball-pen.jpg",
+          "stock": 100,
+          "featured": true,
+          "description": "Blue Ball Pen description",
+          "inStock": true
+        }
+      ],
+      "total": 4
+    }
+  }
+}

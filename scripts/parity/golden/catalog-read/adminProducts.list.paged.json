@@ -1,0 +1,92 @@
+{
+  "suite": "catalog-read",
+  "scenario": "adminProducts.list.paged",
+  "title": "Admin product list page 2",
+  "covers": [
+    "AD10"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/products?page=2&perPage=5",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": true,
+      "products": [
+        {
+          "id": 10,
+          "name": "Café Crème Pencil",
+          "price": "35.0",
+          "stock": 8,
+          "category": "Stationery",
+          "sellingPrice": "35.0",
+          "purchasingPrice": "20.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 9,
+          "name": "قلم",
+          "price": "40.0",
+          "stock": 15,
+          "category": "Stationery",
+          "sellingPrice": "40.0",
+          "purchasingPrice": "25.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 8,
+          "name": "Stapler",
+          "price": "350.0",
+          "stock": 0,
+          "category": "General Store",
+          "sellingPrice": "350.0",
+          "purchasingPrice": "250.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 7,
+          "name": "Eraser",
+          "price": "20.0",
+          "stock": 0,
+          "category": "General Store",
+          "sellingPrice": "20.0",
+          "purchasingPrice": "10.0",
+          "trackStockQuantity": false,
+          "featured": false,
+          "status": "published"
+        },
+        {
+          "id": 6,
+          "name": "Sketch Pad",
+          "price": "260.0",
+          "stock": 0,
+          "category": "General Store",
+          "sellingPrice": "180.0",
+          "purchasingPrice": "100.0",
+          "trackStockQuantity": true,
+          "featured": false,
+          "status": "published"
+        }
+      ],
+      "pagination": {
+        "currentPage": 2,
+        "totalPages": 3,
+        "totalCount": 15,
+        "perPage": 5
+      }
+    }
+  }
+}

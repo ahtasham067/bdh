@@ -1,0 +1,25 @@
+{
+  "suite": "orders",
+  "scenario": "rails.destroy",
+  "title": "Orders cannot be deleted",
+  "covers": [
+    "O3"
+  ],
+  "request": {
+    "method": "DELETE",
+    "path": "/api/orders/1",
+    "target": "rails",
+    "as": "admin"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "status": 404,
+      "error": "Not Found"
+    }
+  }
+}

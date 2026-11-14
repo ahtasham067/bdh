@@ -1,0 +1,43 @@
+{
+  "suite": "orders",
+  "scenario": "show.ownNoAddress",
+  "title": "Order saved without an address",
+  "covers": [
+    "O3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/6",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": "6",
+      "userId": 1,
+      "userPhoneNumber": "03001234567",
+      "items": [
+        {
+          "id": 1,
+          "name": "Blue Ball Pen",
+          "price": 50,
+          "image": null,
+          "quantity": 1
+        }
+      ],
+      "shippingAddress": null,
+      "paymentMethod": "cod",
+      "deliverySlot": "today-11:00-AM",
+      "subtotal": "50.0",
+      "deliveryCharges": "89.0",
+      "total": 139,
+      "createdAt": "2026-02-10T16:00:00Z",
+      "status": "pending"
+    }
+  }
+}

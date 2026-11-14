@@ -1,0 +1,24 @@
+{
+  "suite": "auth-admin",
+  "scenario": "cookieLogin.wrong",
+  "title": "Cookie login route with a wrong password",
+  "covers": [
+    "AD2"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/login",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Invalid username or password"
+    }
+  }
+}

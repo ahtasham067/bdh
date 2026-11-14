@@ -1,0 +1,25 @@
+{
+  "suite": "catalog-read",
+  "scenario": "adminProducts.show.notFound",
+  "title": "Admin product unknown",
+  "covers": [
+    "AD10"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/products/999",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": false,
+      "message": "Product not found"
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "suite": "sizes-write",
+  "scenario": "update.sellingPrice",
+  "title": "Selling price update",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/products/5/sizes/1",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "product_id": 5,
+      "selling_price": "210.0",
+      "stock": 12,
+      "position": 1,
+      "sku": "MS-S",
+      "id": 1,
+      "size_name": "Small",
+      "size_code": "S",
+      "price": "200.0",
+      "purchasing_price": "150.0",
+      "status": "active",
+      "created_at": "2026-01-02T13:01:00.000Z",
+      "updated_at": "2026-09-25T11:34:39.120Z",
+      "discounted_price": null
+    }
+  }
+}

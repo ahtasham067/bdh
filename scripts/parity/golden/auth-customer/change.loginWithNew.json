@@ -1,0 +1,31 @@
+{
+  "suite": "auth-customer",
+  "scenario": "change.loginWithNew",
+  "title": "Login with the new password",
+  "covers": [
+    "A4"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/user-login",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "user": {
+        "id": 2,
+        "email": "sara@example.com",
+        "name": "Sara Customer",
+        "phone_number": "03007654321",
+        "address": "Flat 5, Gulberg, Lahore"
+      },
+      "token": "<jwt>"
+    }
+  }
+}

@@ -1,0 +1,198 @@
+'use client';
+
+import Link from 'next/link';
+import { useState, useEffect, useRef } from 'react';
+import { Share2 } from 'lucide-react';
+import { inkButton } from '@/components/ink/button';
+import { CheckIcon, PhoneIcon, WhatsAppIcon } from '@/components/ink/icons';
+import { sectionHeading } from '@/components/ink/page-head';
+import { ProductDescription } from '@/components/ink/product-description';
+import { ProductImage } from '@/components/ink/product-image';
+import { PurchasePicker } from '@/components/ink/purchase-picker';
+import { StoreShell } from '@/components/ink/store-shell';
+import { WishlistButton } from '@/components/ink/wishlist-button';
+import { formatCurrency } from '@/lib/currency';
+import { trackPixel, viewContentParams } from '@/lib/client/meta-pixel';
+import { STORE_CONTACT } from '@/lib/store-contact';
+import { RelatedProductsCarousel, type RelatedProduct } from '@/components/related-products-carousel';
+import type { ProductPageData } from './page';
+import { categoryPath } from '@/lib/categories';
+import { BRAND } from '@/lib/brand';
+import { Breadcrumbs } from '@/components/ink/breadcrumbs';
+
+interface ProductPageClientProps {
+  product: ProductPageData;
+  /** The related products, loaded by the server page (null when it couldn't: the browser loads them). */
+  initialRelated?: RelatedProduct[] | null;
+  /** The category names for the header row and the footer, loaded by the server page. */
+  categories?: string[];
+}
+
+export function ProductPageClient({ product, initialRelated, categories }: ProductPageClientProps) {
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [relatedProducts, setRelatedProducts] = useState<RelatedProduct[]>(initialRelated ?? []);
+  const [loadingRelated, setLoadingRelated] = useState(!initialRelated);
+  const [relatedFromServer] = useState(Boolean(initialRelated));
+  // The product Meta's ViewContent was sent for: once per product shown.
+  const viewed = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (viewed.current === product.id) return;
+    viewed.current = product.id;
+    trackPixel('ViewContent', viewContentParams(product));
+  }, [product]);
+
+  // The related products, when the server page couldn't load them.
+  useEffect(() => {
+    if (relatedFromServer) return;
+    const fetchRelatedProducts = async () => {
+      try {
+        setLoadingRelated(true);
+        const response = await fetch(`/api/products/${product.id}/related`, { headers: { Accept: 'application/json' } });
+        const data = response.ok ? await response.json() : null;
+        // Related products are extra: without them the section says there are none.
+        setRelatedProducts(data?.success && Array.isArray(data.data) ? data.data : []);
+      } catch (error) {
+        console.error('Could not load related products:', error);
+      } finally {
+        setLoadingRelated(false);
+      }
+    };
+
+    fetchRelatedProducts();
+  }, [product.id, relatedFromServer]);
+
+  // The system share sheet where there is one; elsewhere the link is copied.
+  const handleShare = async () => {
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: product.name, text: `Check out ${product.name} at ${BRAND.name}`, url });
+      } catch {
+        // Closing the share sheet rejects; nothing to do.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      // No clipboard access (an insecure page, or permission refused): nothing sensible to show.
+    }
+  };
+
+  return (
+    <StoreShell categories={categories}>
+      <div className="ink-container flex flex-col gap-8 pb-20 pt-8 lg:pt-10">
+        <Breadcrumbs
+          items={[
+            { name: 'Home', href: '/' },
+            product.category ? { name: product.category, href: categoryPath(product.category) } : { name: 'Products', href: '/products' },
+            { name: product.name },
+          ]}
+        />
+
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:gap-14">
+          <ProductImage
+            name={product.name}
+            category={product.category}
+            image={product.image}
+            alt={product.name}
+            iconSize={140}
+            zoom
+            priority
+            className="aspect-square rounded-card border border-line"
+          />
+
+          <div className="flex flex-col gap-7">
+            <div className="flex flex-col gap-3">
+              {product.category && <p className="text-[15px] text-ink-muted">{product.category}</p>}
+              <h1 className="font-display text-[26px] font-semibold leading-[1.15] text-ink sm:text-[32px]">{product.name}</h1>
+              <WishlistButton product={product} look="labelled" />
+            </div>
+
+            <PurchasePicker product={product}>
+              {({ offer, summary }) => {
+                const whatsappMessage = `Hi, I'm interested in: ${product.name}${summary ? ` (${summary})` : ''}${offer ? ` (${formatCurrency(offer.price)})` : ''}`;
+                return (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center gap-3 py-1 text-[14px] text-ink-muted" aria-hidden="true">
+                      <span className="h-px grow bg-line" />
+                      or
+                      <span className="h-px grow bg-line" />
+                    </div>
+                    <a
+                      href={`${STORE_CONTACT.whatsappUrl}?text=${encodeURIComponent(whatsappMessage)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={inkButton({ tone: 'highlight', size: 'lg', className: 'w-full' })}
+                    >
+                      <WhatsAppIcon size={20} />
+                      Order on WhatsApp
+                    </a>
+                    <div className="grid grid-cols-2 gap-3">
+                      <a href={STORE_CONTACT.phoneHref} className={inkButton({ tone: 'outline', size: 'lg', className: 'px-4' })}>
+                        <PhoneIcon size={20} />
+                        Call to order
+                      </a>
+                      <button type="button" className={inkButton({ tone: 'outline', size: 'lg', className: 'px-4' })} onClick={handleShare}>
+                        {linkCopied ? <CheckIcon size={20} /> : <Share2 size={20} strokeWidth={1.8} aria-hidden="true" />}
+                        <span aria-live="polite">{linkCopied ? 'Link copied' : 'Share'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              }}
+            </PurchasePicker>
+
+            {product.description && (
+              <div className="flex flex-col gap-2">
+                <h2 className="text-[16px] font-bold">About this product</h2>
+                <ProductDescription text={product.description} />
+              </div>
+            )}
+
+            <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 sm:p-6">
+              <h2 className="font-display text-[17px] font-semibold">Store hours</h2>
+              <dl className="grid grid-cols-[1fr_auto] gap-x-3.5 gap-y-2">
+                {STORE_CONTACT.hours.map((row) => (
+                  <div key={row.label} className="contents">
+                    <dt className="text-ink-soft">{row.label}</dt>
+                    <dd className="whitespace-nowrap text-right font-bold">{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-[14px] text-ink-muted">{STORE_CONTACT.hoursNote}</p>
+            </div>
+          </div>
+        </div>
+
+        <section className="flex flex-col gap-6 border-t border-line pt-12">
+          {loadingRelated ? (
+            <>
+              <h2 className={sectionHeading}>Related products</h2>
+              <div className="grid grid-cols-1 gap-6 min-[480px]:grid-cols-2 lg:grid-cols-4" aria-hidden="true">
+                {[...Array(4)].map((_, index) => (
+                  <div key={index} className="h-[330px] animate-pulse rounded-card border border-line bg-surface" />
+                ))}
+              </div>
+            </>
+          ) : relatedProducts.length > 0 ? (
+            <RelatedProductsCarousel products={relatedProducts} />
+          ) : (
+            <div className="flex flex-col items-center gap-4 py-10 text-center">
+              <p className="text-[17px] text-ink-muted">No related products found.</p>
+              <Link
+                href={categoryPath(product.category ?? '')}
+                className={inkButton({ tone: 'outline', size: 'lg' })}
+              >
+                View all {product.category} products
+              </Link>
+            </div>
+          )}
+        </section>
+      </div>
+    </StoreShell>
+  );
+}

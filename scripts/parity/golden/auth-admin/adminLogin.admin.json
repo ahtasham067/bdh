@@ -1,0 +1,30 @@
+{
+  "suite": "auth-admin",
+  "scenario": "adminLogin.admin",
+  "title": "Admin login",
+  "covers": [
+    "AD1"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/admin/login",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "admin": {
+        "id": 1,
+        "username": "superadmin",
+        "email": "superadmin@bdh.local",
+        "role": "admin"
+      },
+      "token": "<jwt>"
+    }
+  }
+}

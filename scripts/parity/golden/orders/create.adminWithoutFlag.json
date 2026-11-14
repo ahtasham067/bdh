@@ -1,0 +1,25 @@
+{
+  "suite": "orders",
+  "scenario": "create.adminWithoutFlag",
+  "title": "Admin token without adminCreated",
+  "covers": [
+    "O2",
+    "AD16"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/orders",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

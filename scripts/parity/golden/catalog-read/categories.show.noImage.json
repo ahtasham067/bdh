@@ -1,0 +1,37 @@
+{
+  "suite": "catalog-read",
+  "scenario": "categories.show.noImage",
+  "title": "Category without image",
+  "covers": [
+    "C3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/categories/2",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 2,
+      "name": "General Store",
+      "description": "Everyday essentials",
+      "image": {
+        "name": "image",
+        "record": {
+          "id": 2,
+          "original_id": 2,
+          "name": "General Store",
+          "description": "Everyday essentials",
+          "created_at": "2026-01-01T10:00:00.000Z",
+          "updated_at": "2026-01-01T10:00:00.000Z"
+        }
+      }
+    }
+  }
+}

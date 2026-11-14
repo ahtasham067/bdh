@@ -1,0 +1,259 @@
+{
+  "suite": "orders",
+  "scenario": "create.legacyImage",
+  "title": "Cart item still holding a Rails image URL",
+  "covers": [
+    "O2"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/orders",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "orderId": "18"
+    }
+  },
+  "db": {
+    "order_items": [
+      {
+        "id": 1,
+        "order_id": 1,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": "/products/blue-ball-pen.jpg",
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 2,
+        "order_id": 1,
+        "product_id": 3,
+        "name": "Geometry Box",
+        "price": "100.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 3,
+        "order_id": 2,
+        "product_id": 2,
+        "name": "Red Notebook",
+        "price": "90.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 4,
+        "order_id": 3,
+        "product_id": 5,
+        "name": "Marker Set",
+        "price": "200.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": 1,
+        "size_name": "Small"
+      },
+      {
+        "id": 5,
+        "order_id": 4,
+        "product_id": 7,
+        "name": "Eraser",
+        "price": "20.00",
+        "image": null,
+        "quantity": 3,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 6,
+        "order_id": 5,
+        "product_id": 999,
+        "name": "Discontinued Pen",
+        "price": "30.00",
+        "image": "https://backend-2kr4.onrender.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0000000000000000000000000000000000000000/blue-ball-pen.jpg",
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 7,
+        "order_id": 6,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 8,
+        "order_id": 7,
+        "product_id": 10,
+        "name": "Café Crème Pencil",
+        "price": "35.00",
+        "image": null,
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 9,
+        "order_id": 8,
+        "product_id": 4,
+        "name": "Glue Stick",
+        "price": "60.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 10,
+        "order_id": 9,
+        "product_id": 14,
+        "name": "Price Match Pen",
+        "price": "45.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 11,
+        "order_id": 10,
+        "product_id": 15,
+        "name": "Pen 100% Recycled",
+        "price": "55.00",
+        "image": null,
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 12,
+        "order_id": 11,
+        "product_id": 9,
+        "name": "قلم",
+        "price": "40.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 13,
+        "order_id": 12,
+        "product_id": 6,
+        "name": "Sketch Pad",
+        "price": "260.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": "A3"
+      },
+      {
+        "id": 14,
+        "order_id": 13,
+        "product_id": 2,
+        "name": "Red Notebook",
+        "price": "90.00",
+        "image": null,
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 15,
+        "order_id": 14,
+        "product_id": 3,
+        "name": "Geometry Box",
+        "price": "100.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 16,
+        "order_id": 15,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": null,
+        "quantity": 5,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 17,
+        "order_id": 16,
+        "product_id": 8,
+        "name": "Stapler",
+        "price": "350.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 18,
+        "order_id": 17,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": "https://images.example.com/pen.jpg",
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 19,
+        "order_id": 17,
+        "product_id": 5,
+        "name": "Marker Set",
+        "price": "200.00",
+        "image": "https://images.example.com/markers.png",
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 20,
+        "order_id": 17,
+        "product_id": 6,
+        "name": "Sketch Pad - A4",
+        "price": "180.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 21,
+        "order_id": 18,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": "https://backend-2kr4.onrender.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0000000000000000000000000000000000000000/blue-ball-pen.jpg",
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      }
+    ]
+  }
+}

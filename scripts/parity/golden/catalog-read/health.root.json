@@ -1,0 +1,25 @@
+{
+  "suite": "catalog-read",
+  "scenario": "health.root",
+  "title": "Rails root status",
+  "covers": [
+    "P2"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/",
+    "target": "rails",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "status": "ok",
+      "message": "Stationery Store API is running"
+    }
+  }
+}

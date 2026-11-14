@@ -1,0 +1,27 @@
+{
+  "suite": "categories-write",
+  "scenario": "create.gifImage",
+  "title": "GIF is allowed",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 9,
+      "name": "Gifts",
+      "description": "Wrapped",
+      "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6NiwicHVyIjoiYmxvYl9pZCJ9fQ==--173f555d73d65d9060df1127cfc44dc08969853a/tiny.gif"
+    }
+  }
+}

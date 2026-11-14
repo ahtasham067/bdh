@@ -1,0 +1,25 @@
+{
+  "suite": "orders",
+  "scenario": "show.stockManager",
+  "title": "Stock manager is forbidden",
+  "covers": [
+    "O3",
+    "AD3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/1",
+    "target": "next",
+    "as": "stockManager"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Order not found"
+    }
+  }
+}

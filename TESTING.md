@@ -1,0 +1,78 @@
+# Testing
+
+| Layer | What it covers | Command | Needs |
+|---|---|---|---|
+| Type checks | the app, the tests and the scripts | `npm run typecheck`, `npm run parity:typecheck` | — |
+| Unit tests (Jest) | backend helpers (params, casting, validation messages, serializers, images, routing), Rails-behaviour helpers, the browser session helper, delivery slots | `npm test` | — |
+| Database tests (pgTAP) | security (RLS, grants), pricing views, the order/product/size functions, the schema | `supabase test db` | local Supabase |
+| API parity | every API call the frontend makes (317 scenarios), compared with recordings of the old Rails API: responses with exact JSON types, error bodies, the role matrix, database state after writes, emails, CSV bytes | `npm run parity:check` | local Supabase, Chrome not needed |
+| Lint | ESLint (Next Core Web Vitals + TypeScript), errors fail | `npm run lint` | — |
+| End-to-end (Playwright) | real pages in Chrome: browsing, cart, checkout, accounts, password reset, contact form, admin (every role), the admin's order page, the home page's featured row and the header's category search, dark mode (with axe color-contrast checks), card and list views | `npm run parity:serve`, then `npm run test:e2e` | local Supabase, Chrome |
+
+`./run-tests.sh` runs the fast layers: both type checks, Jest, the parity harness's own unit tests,
+and pgTAP when the local Supabase is running. The pre-commit hook (`.husky/pre-commit`) calls it.
+
+## Unit tests (Jest)
+
+`jest.config.js` picks up `lib/**/__tests__/*.test.ts(x)` and `__tests__/*.test.ts` in a Node
+environment (`jest.environment.js` adds Node's `fetch`/`Request`/`FormData`/`File` globals, which
+Jest 27 lacks). `server-only` is mapped to an empty module so server code can be imported.
+
+```bash
+npm test
+npx jest lib/server/backend        # one folder
+npx jest --watch
+```
+
+`lib/server/rails-compat/__tests__/rails-compat.fixtures.json` holds expected values that Ruby
+(ActiveSupport) produced before the Rails app was removed: decimal formatting, `to_i`, casting,
+numericality and slug rules. Treat it as reference data.
+
+## Database tests (pgTAP)
+
+`supabase/tests/database/*.test.sql`, run inside a transaction that is rolled back:
+
+```bash
+supabase test db
+```
+
+Add one for every schema change: new tables must keep RLS on and grant nothing to `anon` /
+`authenticated` (`security_baseline.test.sql` checks every table).
+
+## API parity (the Rails golden master)
+
+`scripts/parity/` replays 317 scenarios against the app and compares each response with the one the
+Rails API gave before it was removed (`scripts/parity/golden/`). Expected result:
+
+```
+match: 182  expected: 119  diff: 0  missing: 0  skipped: 16
+```
+
+The expected differences are approved changes (F-1…F-17: fixes, the variants and pricing work, and
+the production hardening: product costs for admins only, 8-character passwords, 4 MB images, deleting
+archives); the skipped ones are endpoints that were never ported or were removed for security. Any
+`diff` is a regression.
+Details, options and how the comparison works: `scripts/parity/README.md`.
+
+## End-to-end (Playwright)
+
+```bash
+PARITY_NEXT_PORT=3100 npm run parity:serve                  # builds Next and starts it on the seed data with mocked Resend/Cloudinary
+E2E_BASE_URL=http://127.0.0.1:3100 npm run test:e2e          # in another terminal
+```
+
+Specs are in `e2e/`; each file resets the data through the stack's control server (port 4012) and can
+read the emails the app sent. They use the system Chrome (`E2E_CHANNEL=` for Playwright's Chromium).
+
+Both the parity suite and the browser tests reset the local database to `supabase/seed.sql`.
+
+`contrastProblems(page)` in `e2e/support.ts` runs axe-core's color-contrast rule on the page as it
+is and returns one line per failing element; `dark-mode.spec.ts` and `product-views.spec.ts` expect
+none, in both themes.
+
+## In CI
+
+`.github/workflows/ci.yml` runs every layer above on each pull request (typecheck, ESLint, Jest,
+harness tests, build; migrations from scratch and pgTAP; the Playwright suite and the parity check on
+the local stack), plus `npm audit --omit=dev --audit-level=high` and a gitleaks scan of the history.
+See `docs/PRODUCTION_DEPLOYMENT_GUIDE.md`, "CI/CD".

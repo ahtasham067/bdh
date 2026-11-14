@@ -1,0 +1,24 @@
+{
+  "suite": "products-write",
+  "scenario": "update.anon",
+  "title": "Anonymous update",
+  "covers": [
+    "AD6"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/products/3",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

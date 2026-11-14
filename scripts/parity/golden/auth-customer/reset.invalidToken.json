@@ -1,0 +1,24 @@
+{
+  "suite": "auth-customer",
+  "scenario": "reset.invalidToken",
+  "title": "Unknown token",
+  "covers": [
+    "A6"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/reset-password",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Reset token is invalid or has expired"
+    }
+  }
+}

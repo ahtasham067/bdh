@@ -1,0 +1,23 @@
+{
+  "suite": "import",
+  "scenario": "export",
+  "title": "Export for a round trip",
+  "covers": [
+    "AD11"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/products/export?perPage=10000",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/csv",
+      "content-disposition": "attachment; filename=\"products_all_2026-09-25.csv\""
+    },
+    "bodyType": "text",
+    "body": "Product ID,Product Name,Category,Size,Size ID,Price,Selling Price,Purchasing Price,Stock,SKU,Size Status,Featured,Track Stock Quantity,Status,Created At\n15,\"Pen 100% Recycled\",\"Stationery\",\"N/A\",,55.0,55.0,35.0,40,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n14,\"Price Match Pen\",\"Stationery\",\"N/A\",,45.0,45.0,30.0,50,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n13,\"Shadowing Product\",\"Shadowing Category\",\"N/A\",,75.0,75.0,45.0,9,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n12,\"Shadowed Product\",\"Shadowed Category\",\"N/A\",,70.0,70.0,40.0,9,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n11,\"Legacy Product\",\"Legacy Category\",\"N/A\",,99.0,99.0,50.0,12,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n10,\"Café Crème Pencil\",\"Stationery\",\"N/A\",,35.0,35.0,20.0,8,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n9,\"قلم\",\"Stationery\",\"N/A\",,40.0,40.0,25.0,15,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n8,\"Stapler\",\"General Store\",\"N/A\",,350.0,350.0,250.0,0,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n7,\"Eraser\",\"General Store\",\"N/A\",,20.0,20.0,10.0,0,\"\",\"\",No,No,\"published\",\"2026-09-25T11:34:47.140Z\"\n6,\"Sketch Pad\",\"General Store\",\"A4\",4,180.0,180.0,100.0,3,\"SP-A4\",\"active\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n6,\"Sketch Pad\",\"General Store\",\"A5\",6,120.0,120.0,60.0,0,\"\",\"active\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n5,\"Marker Set\",\"Stationery\",\"Small\",1,205.0,205.0,150.0,11,\"MS-S\",\"active\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n4,\"Glue Stick\",\"General Store\",\"N/A\",,0.0,60.0,40.0,30,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n3,\"Geometry Box\",\"Stationery\",\"N/A\",,100.0,150.0,100.0,33,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n2,\"Red Notebook\",\"Stationery\",\"N/A\",,90.0,120.0,70.0,5,\"\",\"\",No,Yes,\"published\",\"2026-09-25T11:34:47.140Z\"\n1,\"Blue Ball Pen\",\"Stationery\",\"N/A\",,55.0,55.0,30.0,77,\"\",\"\",Yes,Yes,\"published\",\"2026-09-25T11:34:47.140Z\""
+  }
+}

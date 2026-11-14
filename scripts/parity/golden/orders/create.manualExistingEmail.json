@@ -1,0 +1,884 @@
+{
+  "suite": "orders",
+  "scenario": "create.manualExistingEmail",
+  "title": "Manual order for an existing email",
+  "covers": [
+    "AD16"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/orders",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "orderId": "20"
+    }
+  },
+  "db": {
+    "orders": [
+      {
+        "id": 1,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "200.00",
+        "delivery_charges": "89.00",
+        "total": "289.00"
+      },
+      {
+        "id": 2,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "90.00",
+        "delivery_charges": "89.00",
+        "total": "179.00"
+      },
+      {
+        "id": 3,
+        "user_id": 1,
+        "status": "on-the-way",
+        "payment_method": "cod",
+        "delivery_slot": "tomorrow-3:00-PM",
+        "subtotal": "200.00",
+        "delivery_charges": "89.00",
+        "total": "289.00"
+      },
+      {
+        "id": 4,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "60.00",
+        "delivery_charges": "0.00",
+        "total": "60.00"
+      },
+      {
+        "id": 5,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "30.00",
+        "delivery_charges": "89.00",
+        "total": "119.00"
+      },
+      {
+        "id": 6,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "50.00",
+        "delivery_charges": "89.00",
+        "total": "139.00"
+      },
+      {
+        "id": 7,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "70.00",
+        "delivery_charges": "89.00",
+        "total": "159.00"
+      },
+      {
+        "id": 8,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "60.00",
+        "delivery_charges": "89.00",
+        "total": "149.00"
+      },
+      {
+        "id": 9,
+        "user_id": 1,
+        "status": "on-the-way",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "45.00",
+        "delivery_charges": "89.00",
+        "total": "134.00"
+      },
+      {
+        "id": 10,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "110.00",
+        "delivery_charges": "89.00",
+        "total": "199.00"
+      },
+      {
+        "id": 11,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "40.00",
+        "delivery_charges": "89.00",
+        "total": "129.00"
+      },
+      {
+        "id": 12,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "260.00",
+        "delivery_charges": "89.00",
+        "total": "349.00"
+      },
+      {
+        "id": 13,
+        "user_id": 2,
+        "status": "on-the-way",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "180.00",
+        "delivery_charges": "89.00",
+        "total": "269.00"
+      },
+      {
+        "id": 14,
+        "user_id": 2,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "100.00",
+        "delivery_charges": "89.00",
+        "total": "189.00"
+      },
+      {
+        "id": 15,
+        "user_id": 2,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "11:00-AM",
+        "subtotal": "250.00",
+        "delivery_charges": "89.00",
+        "total": "339.00"
+      },
+      {
+        "id": 16,
+        "user_id": 4,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "3:00-PM",
+        "subtotal": "350.00",
+        "delivery_charges": "89.00",
+        "total": "439.00"
+      },
+      {
+        "id": 17,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "480.00",
+        "delivery_charges": "89.00",
+        "total": "569.00"
+      },
+      {
+        "id": 18,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "100.00",
+        "delivery_charges": "89.00",
+        "total": "189.00"
+      },
+      {
+        "id": 19,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "480.00",
+        "delivery_charges": "89.00",
+        "total": "569.00"
+      },
+      {
+        "id": 20,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "11:00-AM",
+        "subtotal": "200.00",
+        "delivery_charges": "89.00",
+        "total": "289.00"
+      }
+    ],
+    "order_items": [
+      {
+        "id": 1,
+        "order_id": 1,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": "/products/blue-ball-pen.jpg",
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 2,
+        "order_id": 1,
+        "product_id": 3,
+        "name": "Geometry Box",
+        "price": "100.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 3,
+        "order_id": 2,
+        "product_id": 2,
+        "name": "Red Notebook",
+        "price": "90.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 4,
+        "order_id": 3,
+        "product_id": 5,
+        "name": "Marker Set",
+        "price": "200.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": 1,
+        "size_name": "Small"
+      },
+      {
+        "id": 5,
+        "order_id": 4,
+        "product_id": 7,
+        "name": "Eraser",
+        "price": "20.00",
+        "image": null,
+        "quantity": 3,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 6,
+        "order_id": 5,
+        "product_id": 999,
+        "name": "Discontinued Pen",
+        "price": "30.00",
+        "image": "https://backend-2kr4.onrender.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0000000000000000000000000000000000000000/blue-ball-pen.jpg",
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 7,
+        "order_id": 6,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 8,
+        "order_id": 7,
+        "product_id": 10,
+        "name": "Café Crème Pencil",
+        "price": "35.00",
+        "image": null,
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 9,
+        "order_id": 8,
+        "product_id": 4,
+        "name": "Glue Stick",
+        "price": "60.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 10,
+        "order_id": 9,
+        "product_id": 14,
+        "name": "Price Match Pen",
+        "price": "45.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 11,
+        "order_id": 10,
+        "product_id": 15,
+        "name": "Pen 100% Recycled",
+        "price": "55.00",
+        "image": null,
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 12,
+        "order_id": 11,
+        "product_id": 9,
+        "name": "قلم",
+        "price": "40.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 13,
+        "order_id": 12,
+        "product_id": 6,
+        "name": "Sketch Pad",
+        "price": "260.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": "A3"
+      },
+      {
+        "id": 14,
+        "order_id": 13,
+        "product_id": 2,
+        "name": "Red Notebook",
+        "price": "90.00",
+        "image": null,
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 15,
+        "order_id": 14,
+        "product_id": 3,
+        "name": "Geometry Box",
+        "price": "100.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 16,
+        "order_id": 15,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": null,
+        "quantity": 5,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 17,
+        "order_id": 16,
+        "product_id": 8,
+        "name": "Stapler",
+        "price": "350.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 18,
+        "order_id": 17,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": "https://images.example.com/pen.jpg",
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 19,
+        "order_id": 17,
+        "product_id": 5,
+        "name": "Marker Set",
+        "price": "200.00",
+        "image": "https://images.example.com/markers.png",
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 20,
+        "order_id": 17,
+        "product_id": 6,
+        "name": "Sketch Pad - A4",
+        "price": "180.00",
+        "image": null,
+        "quantity": 1,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 21,
+        "order_id": 18,
+        "product_id": 1,
+        "name": "Blue Ball Pen",
+        "price": "50.00",
+        "image": "https://backend-2kr4.onrender.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0000000000000000000000000000000000000000/blue-ball-pen.jpg",
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      },
+      {
+        "id": 22,
+        "order_id": 20,
+        "product_id": 3,
+        "name": "Geometry Box",
+        "price": "100.00",
+        "image": null,
+        "quantity": 2,
+        "product_size_id": null,
+        "size_name": null
+      }
+    ],
+    "shipping_addresses": [
+      {
+        "id": 1,
+        "order_id": 1,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": "Sahiwal",
+        "zip_code": "57000"
+      },
+      {
+        "id": 2,
+        "order_id": 2,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 3,
+        "order_id": 3,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 4,
+        "order_id": 4,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 5,
+        "order_id": 5,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 6,
+        "order_id": 7,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 7,
+        "order_id": 8,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 8,
+        "order_id": 9,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 9,
+        "order_id": 10,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 10,
+        "order_id": 11,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 11,
+        "order_id": 12,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 12,
+        "order_id": 13,
+        "name": "Sara Customer",
+        "email": "sara@example.com",
+        "phone": "03007654321",
+        "address": "Flat 5, Gulberg, Lahore",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 13,
+        "order_id": 14,
+        "name": "Sara Customer",
+        "email": "sara@example.com",
+        "phone": "03007654321",
+        "address": "Flat 5, Gulberg, Lahore",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 14,
+        "order_id": 15,
+        "name": "Sara Customer",
+        "email": "sara@example.com",
+        "phone": "03007654321",
+        "address": "Flat 5, Gulberg, Lahore",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 15,
+        "order_id": 16,
+        "name": "Walk-in Guest",
+        "email": "guest_1767261600@phoneorder.local",
+        "phone": "03110000000",
+        "address": "Near Jamia Masjid, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 16,
+        "order_id": 17,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 17,
+        "order_id": 18,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 18,
+        "order_id": 19,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      },
+      {
+        "id": 19,
+        "order_id": 20,
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zip_code": null
+      }
+    ],
+    "revenues": [
+      {
+        "id": 1,
+        "order_id": 1,
+        "product_id": 1,
+        "quantity": 2,
+        "amount": "40.00",
+        "revenue_date": "2026-01-05"
+      },
+      {
+        "id": 2,
+        "order_id": 1,
+        "product_id": 3,
+        "quantity": 1,
+        "amount": "50.00",
+        "revenue_date": "2026-01-05"
+      },
+      {
+        "id": 3,
+        "order_id": 2,
+        "product_id": 2,
+        "quantity": 1,
+        "amount": "50.00",
+        "revenue_date": "2026-01-12"
+      },
+      {
+        "id": 4,
+        "order_id": 3,
+        "product_id": 5,
+        "quantity": 1,
+        "amount": "100.00",
+        "revenue_date": "2026-01-20"
+      },
+      {
+        "id": 5,
+        "order_id": 4,
+        "product_id": 7,
+        "quantity": 3,
+        "amount": "30.00",
+        "revenue_date": "2026-02-01"
+      },
+      {
+        "id": 6,
+        "order_id": 5,
+        "product_id": 999,
+        "quantity": 1,
+        "amount": "30.00",
+        "revenue_date": "2026-02-03"
+      },
+      {
+        "id": 7,
+        "order_id": 6,
+        "product_id": 1,
+        "quantity": 1,
+        "amount": "20.00",
+        "revenue_date": "2026-02-10"
+      },
+      {
+        "id": 8,
+        "order_id": 7,
+        "product_id": 10,
+        "quantity": 2,
+        "amount": "30.00",
+        "revenue_date": "2026-02-14"
+      },
+      {
+        "id": 9,
+        "order_id": 8,
+        "product_id": 4,
+        "quantity": 1,
+        "amount": "20.00",
+        "revenue_date": "2026-02-20"
+      },
+      {
+        "id": 10,
+        "order_id": 9,
+        "product_id": 14,
+        "quantity": 1,
+        "amount": "15.00",
+        "revenue_date": "2026-02-25"
+      },
+      {
+        "id": 11,
+        "order_id": 10,
+        "product_id": 15,
+        "quantity": 2,
+        "amount": "40.00",
+        "revenue_date": "2026-03-01"
+      },
+      {
+        "id": 12,
+        "order_id": 11,
+        "product_id": 9,
+        "quantity": 1,
+        "amount": "15.00",
+        "revenue_date": "2026-03-05"
+      },
+      {
+        "id": 13,
+        "order_id": 12,
+        "product_id": 6,
+        "quantity": 1,
+        "amount": "80.00",
+        "revenue_date": "2026-03-09"
+      },
+      {
+        "id": 14,
+        "order_id": 13,
+        "product_id": 2,
+        "quantity": 2,
+        "amount": "100.00",
+        "revenue_date": "2026-02-15"
+      },
+      {
+        "id": 15,
+        "order_id": 14,
+        "product_id": 3,
+        "quantity": 1,
+        "amount": "50.00",
+        "revenue_date": "2026-02-16"
+      },
+      {
+        "id": 16,
+        "order_id": 15,
+        "product_id": 1,
+        "quantity": 5,
+        "amount": "100.00",
+        "revenue_date": "2026-03-02"
+      },
+      {
+        "id": 17,
+        "order_id": 16,
+        "product_id": 8,
+        "quantity": 1,
+        "amount": "100.00",
+        "revenue_date": "2026-03-03"
+      },
+      {
+        "id": 18,
+        "order_id": 17,
+        "product_id": 1,
+        "quantity": 2,
+        "amount": "40.00",
+        "revenue_date": "2026-09-25"
+      },
+      {
+        "id": 19,
+        "order_id": 17,
+        "product_id": 5,
+        "quantity": 1,
+        "amount": "100.00",
+        "revenue_date": "2026-09-25"
+      },
+      {
+        "id": 20,
+        "order_id": 17,
+        "product_id": 6,
+        "quantity": 1,
+        "amount": "80.00",
+        "revenue_date": "2026-09-25"
+      },
+      {
+        "id": 21,
+        "order_id": 18,
+        "product_id": 1,
+        "quantity": 2,
+        "amount": "40.00",
+        "revenue_date": "2026-09-25"
+      },
+      {
+        "id": 22,
+        "order_id": 20,
+        "product_id": 3,
+        "quantity": 2,
+        "amount": "100.00",
+        "revenue_date": "2026-09-25"
+      }
+    ],
+    "users": [
+      {
+        "id": 1,
+        "original_id": null,
+        "email": "ali@example.com",
+        "name": "Ali Customer",
+        "phone_number": "03001234567",
+        "phone_verified": false,
+        "address": "House 1, Street 2, Sahiwal",
+        "has_reset_token": false
+      },
+      {
+        "id": 2,
+        "original_id": null,
+        "email": "sara@example.com",
+        "name": "Sara Customer",
+        "phone_number": "03007654321",
+        "phone_verified": false,
+        "address": "Flat 5, Gulberg, Lahore",
+        "has_reset_token": false
+      },
+      {
+        "id": 3,
+        "original_id": null,
+        "email": "Mixed.Case@Example.com",
+        "name": "Mixed Case",
+        "phone_number": "03211112222",
+        "phone_verified": false,
+        "address": "Model Town",
+        "has_reset_token": false
+      },
+      {
+        "id": 4,
+        "original_id": null,
+        "email": "guest_1767261600@phoneorder.local",
+        "name": "Walk-in Guest",
+        "phone_number": "03110000000",
+        "phone_verified": false,
+        "address": "Near Jamia Masjid, Sahiwal",
+        "has_reset_token": false
+      }
+    ]
+  }
+}

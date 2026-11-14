@@ -1,0 +1,24 @@
+{
+  "suite": "categories-write",
+  "scenario": "create.anon",
+  "title": "Anonymous create",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

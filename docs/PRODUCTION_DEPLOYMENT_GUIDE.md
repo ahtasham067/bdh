@@ -1,0 +1,573 @@
+# Production deployment guide
+
+How the Bharawan Di Hatti store runs in production, how it is deployed, and how to operate it. This
+describes this project's actual configuration. Checklist for launch day:
+`docs/PRODUCTION_LAUNCH_CHECKLIST.md`. Security details: `docs/SECURITY_AUDIT.md`.
+
+**The workflow in one line:** create a branch → develop → test → open a pull request → CI checks →
+merge into `main` → production deploys itself (database migrations, then the site).
+
+---
+
+## 1. Architecture overview
+
+```
+Browser ──HTTPS──▶ Vercel (Next.js 16, region bom1 / Mumbai)
+                     ├─ pages (server-rendered storefront, client-rendered admin)
+                     ├─ /api/* route handlers ─▶ in-process backend (lib/server/backend)
+                     │                               └─▶ Supabase (Postgres + Auth), secret key, server only
+                     ├─ images ─▶ Cloudinary (upload, delivery with f_auto/q_auto)
+                     └─ email ─▶ Resend (password reset, contact form)
+```
+
+- **One application.** The Next.js app serves the pages and the API. The backend (a TypeScript port of
+  the old Rails API) runs inside the same serverless functions; there is no separate backend service.
+- **Database and auth:** Supabase project in `ap-south-1` (Mumbai), next to the Vercel region `bom1`
+  (set in `vercel.json`). The browser never talks to Supabase: every table has row level security with
+  no policies and no grants for `anon` / `authenticated`; the server uses the secret key.
+- **Images:** Cloudinary (not Supabase Storage). **Email:** Resend.
+- **Roles:** customers (`public.users`); staff (`public.admin_users`) with `super_admin`, `admin`,
+  `stock_manager`.
+- **Deployment:** GitHub Actions (`.github/workflows/production.yml`) deploys `main` after every merge:
+  checks → Supabase migrations → Vercel production. It is the only way production changes: Vercel
+  builds no branch by itself (`vercel.json` → `git.deploymentEnabled: false`).
+
+## 2. Local development setup
+
+Prerequisites: Node 22, Docker, the Supabase CLI.
+
+```bash
+git clone <the BDH repository> bdh && cd bdh   # TODO(BDH): the new private repository
+npm ci
+cp .env.example .env.local      # then fill it in (section 3)
+supabase start                  # local Supabase (API :56421, DB :56422)
+supabase status -o env          # copy API_URL / PUBLISHABLE_KEY / SECRET_KEY into .env.local
+npm run db:reset                # migrations + supabase/seed.sql + the seeded logins
+npm run dev                     # http://localhost:3000, admin at /admin/login
+```
+
+Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@example.com` /
+`password456`; admins `superadmin` / `superadmin123` (admin), `stockmanager` / `stockmanager123`,
+`owner` / `owner12345` (super admin). Tests: `./run-tests.sh`, and see `TESTING.md`.
+
+## 3. Required environment variables
+
+| Variable | Scope | Production value | Where it comes from |
+|---|---|---|---|
+| `NEXT_PUBLIC_SITE_URL` | public | `https://www.example.com` | the domain |
+| `SUPABASE_URL` | server | `https://<project-ref>.supabase.co` | Supabase → Project Settings → Data API |
+| `SUPABASE_PUBLISHABLE_KEY` | server | `sb_publishable_…` | Supabase → Project Settings → API Keys |
+| `SUPABASE_SECRET_KEY` | server, **secret** | `sb_secret_…` | Supabase → Project Settings → API Keys (the eye icon shows the whole key; from the CLI, `supabase projects api-keys --reveal`, since without `--reveal` it prints a masked value that the API refuses) |
+| `CLOUDINARY_CLOUD_NAME` | server | the cloud name | Cloudinary console → Settings → API Keys |
+| `CLOUDINARY_API_KEY` | server | the key | same |
+| `CLOUDINARY_API_SECRET` | server, **secret** | the secret | same |
+| `CLOUDINARY_FOLDER` | server | `bdh/production` | fixed |
+| `RESEND_API_KEY` | server, **secret** | `re_…` | Resend → API Keys |
+| `EMAIL_FROM` | server | `Bharawan Di Hatti <no-reply@example.com>` | a sender on the domain verified in Resend |
+| `CONTACT_EMAIL_TO` | server | the shop's inbox | the owner |
+| `DELIVERY_STANDARD_CHARGE` | server | `89` | the shop (the fixed delivery charge until the admin saves one in Settings) |
+| `ORS_API_KEY` | server, **secret** | the openrouteservice key | https://account.heigit.org (free Standard plan, email signup, no card). Needed only for distance-based delivery charges |
+| `AUTH_INTERNAL_EMAIL_DOMAIN` | server, optional | `accounts.example.com` (default) | – |
+| `NEXT_PUBLIC_META_PIXEL_ID` | public, optional | the Pixel ID (digits) | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the production workflow. Unset = no Meta Pixel |
+| `META_CAPI_TOKEN` | server, **secret**, optional | the Conversions API token | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase |
+| `META_CAPI_TEST_EVENT_CODE` | server, optional | unset | Events Manager → Test Events, only while testing the Conversions API; remove afterwards |
+
+Never set in production: `RATE_LIMIT_IP_SCALE` (tests only), `FRONTEND_URL` (retired). Vercel provides
+`VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` itself. A production server logs the names of missing
+required variables at start (`instrumentation.ts` → `lib/server/env-check.ts`).
+
+**CI-only settings** (GitHub → Settings → Environments → `production`): the secrets
+`SUPABASE_DB_PASSWORD` and `VERCEL_TOKEN`, and the variables `SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`
+and `VERCEL_PROJECT_ID` (optional: `SUPABASE_POOLER_HOST`) (section 12).
+
+## 4. `.env.example`
+
+`.env.example` is the committed template: every variable with a placeholder and a comment, grouped as
+public, Supabase, Cloudinary, Resend, store, and tests-only. It never holds a real value. Local
+development copies it to `.env.local` (git-ignored). Production values live in Vercel; the ones a
+maintainer needs on their machine for production scripts (creating an admin) go in
+`.env.production.local` (git-ignored, deleted after use).
+
+## 5. Supabase setup
+
+- **Project:** created with the Supabase CLI (`supabase projects create`), region `ap-south-1`, a
+  generated database password stored only in the maintainer's password manager and the GitHub secret
+  `SUPABASE_DB_PASSWORD`.
+- **Link:** `supabase link --project-ref <ref>` (from the repo root).
+- **API:** the Data API (PostgREST) stays enabled for the `public` schema: the server's secret-key
+  client uses it. Public access is closed by RLS and grants, not by disabling the API.
+- **Keys:** the new API keys (publishable `sb_publishable_…`, secret `sb_secret_…`). Only the server
+  holds them.
+
+## 6. Supabase database setup
+
+- **Schema:** the migrations in `supabase/migrations/` (Rails baseline, security baseline, API views
+  and functions, product options, packs, variants, settings, production hardening). Apply to a new or
+  existing project with `supabase db push` (CI does this on every merge).
+- **No seed data in production.** `supabase/seed.sql` is local test data and is never pushed
+  (`db push` doesn't run it). The migrations insert the one `store_settings` row.
+- **Initial accounts:** one `super_admin` and one `admin`, created with
+  `ADMIN_PASSWORD=… npm run admin:create:production -- --username <u> --email <e> --role super_admin`
+  (reads `.env.production.local`). Customers register on the site.
+- **Catalog:** empty at launch; admins add categories and products, or import the Excel file.
+
+## 7. Supabase RLS setup
+
+The model is **deny by default for everyone but the server**:
+
+- every table in `public` has RLS enabled and **no policies**, so `anon` and `authenticated` (the
+  publishable key and user JWTs) can read or write nothing;
+- `anon` / `authenticated` have no table, sequence or function privileges (revoked in
+  `20260925000002_security_baseline.sql`, including default privileges for future objects);
+- functions are executable by `service_role` only; views are `security_invoker`;
+- all authorization happens in the backend (`lib/server/backend/auth.ts`: roles, ownership, the
+  super-admin-only archive), which uses the secret key.
+
+Policies are not needed because no client queries the database directly. If a future feature needs
+direct client access, add explicit, tested policies for that table only.
+
+## 8. Supabase Storage setup
+
+Not used: product and category images are on Cloudinary (`lib/server/cloudinary.ts`, folder
+`CLOUDINARY_FOLDER`). The project must have **no storage buckets**; if one is ever created, it must be
+private with explicit policies. Cloudinary: use an API key made for production; uploads are validated
+server-side (type by magic bytes, ≤ 4 MB) and named randomly.
+
+## 9. Authentication configuration
+
+Supabase Auth, set through the Management API or Dashboard → Authentication:
+
+| Setting | Value | Why |
+|---|---|---|
+| Site URL | `https://www.example.com` | links |
+| Redirect URLs | `https://www.example.com/reset-password` | the reset page |
+| Allow new users to sign up | **off** | the backend creates accounts with the admin API; nobody may sign up directly with the publishable key |
+| Minimum password length | 8 | matches `lib/password-policy.ts` |
+| Refresh token rotation | on (reuse interval 10 s) | stolen refresh tokens stop working |
+| Email OTP / recovery expiry | 7200 s | the reset email says 2 hours |
+| Access token (JWT) expiry | 3600 s | the browser refreshes before expiry |
+| Email confirmation | off | accounts are created confirmed by the backend |
+
+Supabase sends no email: reset links are generated with the admin API and sent through Resend, so no
+SMTP setup is needed in Supabase. Admins log in by username (their Auth email is synthetic,
+`admin-<id>@accounts.example.com`). Brute force is limited by the app (section 21).
+
+## 10. Vercel setup
+
+- **Project:** a new Vercel project for BDH (TODO(BDH): create it), deployed by `production.yml` (Vercel's own git deploys are off).
+- **Framework:** Next.js (auto-detected; `vercel.json` also says so). Root directory: repository root.
+  Build: `next build` (default). Install: `npm ci` (default with the lockfile; `.npmrc` sets
+  `legacy-peer-deps`). Output: Next.js default. Node.js: 22.x (`package.json` `engines`).
+- **Region:** `bom1` (`vercel.json` `regions`), next to the Supabase database.
+- **Git deployments are off** for every branch (`vercel.json` → `git.deploymentEnabled: false`): the
+  GitHub repository stays connected, but Vercel builds nothing when a branch is pushed. Production is
+  deployed only by GitHub Actions after a merge into `main`, once the migrations are applied. There
+  are no previews to promote; don't use **Promote to Production** or **Redeploy** on the Vercel
+  dashboard to ship code (section 28). Promoting previews of Dependabot and feature branches skipped
+  the migrations once and broke the live order page (validation report).
+- **Deployment protection:** Vercel Authentication on everything except the custom domains (the
+  project's current setting): `*.vercel.app` URLs need a Vercel login. The smoke test uses the custom
+  domain.
+- The project's own Node.js setting says 24.x; `engines` in `package.json` overrides it with 22.x (the
+  version CI tests on).
+
+## 11. Vercel environment variables
+
+Project → Settings → Environment Variables:
+
+- **Production:** every variable of section 3. `NEXT_PUBLIC_SITE_URL` is built into the pages, so
+  after changing it, redeploy (rerun the production workflow).
+- **Preview:** unused (no preview deployments). Never put production secrets there.
+- **Development:** not used (local development uses `.env.local`).
+
+Left over from the Rails setup: `RAILS_API_URL` and `NEXT_PUBLIC_API_URL` (the new code reads neither)
+and `RESEND_API_KEY` on Preview and Development. Keep them until the new site is confirmed live (a
+rollback to an old deployment keeps that deployment's own variables anyway), then remove the two Rails
+variables and take the Resend key off Preview and Development.
+
+Use `vercel env ls` to list them; `vercel env pull .env.production.local --environment=production` downloads
+them for a one-off local task (delete the file afterwards).
+
+## 12. Production deployment steps (CI/CD)
+
+### The flow
+
+```
+feature branch ──pull request──▶ CI (ci.yml) ──review──▶ merge into main
+                                                            │
+                                   production.yml: verify ─▶ migrate (supabase db push) ─▶ deploy (Vercel) ─▶ smoke test
+```
+
+Nothing else deploys: pushing a branch runs nothing (CI starts when a pull request into `main` is
+opened or updated), Vercel builds no branch, and `production.yml` has no manual trigger.
+
+### `ci.yml` — required checks on every pull request into `main`
+
+| Job | What |
+|---|---|
+| Typecheck, lint, unit tests, build | `npm ci`, `tsc` (app and scripts), ESLint, Jest, harness tests, `next build` |
+| Migrations and database tests | a fresh local Postgres: every migration from scratch, then pgTAP (RLS, grants, functions) |
+| End-to-end and API parity | local Supabase + the production build with mocked Cloudinary/Resend: the Playwright suite, then the parity check against the Rails golden master |
+| Dependency audit and secret scan | `npm audit --omit=dev --audit-level=high`, gitleaks over the whole history |
+
+No production secret is used by CI.
+
+### `production.yml` — on every push to `main` (a merged pull request), and nothing else
+
+1. **verify:** typecheck, lint, unit tests, build (only on `main`, the other jobs depend on it).
+2. **migrate** (GitHub environment `production`): first a check that the settings below are there
+   (a clear error naming any missing one), then `supabase db push --db-url … --dry-run` (shown in the
+   log) and `supabase db push --db-url …`. The URL is the project's **session pooler**
+   (`postgres.<ref>@aws-0-ap-south-1.pooler.supabase.com:5432`, IPv4), because GitHub's runners have
+   no IPv6 and the database's direct address is IPv6 only; the database password (masked in the log)
+   authorizes it, so no access token or `supabase link` is involved. Each migration runs in a
+   transaction; a failure stops the deploy.
+3. **deploy:** the same settings check, then `vercel pull --environment=production`,
+   `vercel build --prod`, `vercel deploy --prebuilt --prod`. The app's environment variables come from
+   Vercel.
+4. **smoke:** `/api/health`, `/robots.txt`, `/sitemap.xml` and the security headers on
+   `https://www.example.com`.
+
+A failed job marks the run red in GitHub (Actions tab, and an email to the committer); the live site
+stays on the previous deployment.
+
+### One-time GitHub setup
+
+1. **Environment:** GitHub → the repository → Settings → Environments → New environment `production`.
+   - **Deployment branches and tags:** "Selected branches and tags" → add `main`, so nothing but
+     `main` can use these settings.
+   - **Environment secrets** (the workflow reads `secrets.*`):
+     - `SUPABASE_DB_PASSWORD`: the project's database password.
+     - `VERCEL_TOKEN`: Vercel → Account Settings → Tokens → Create (scope: the team).
+   - **Environment variables** (not secret; the workflow reads `vars.*`):
+     - `SUPABASE_PROJECT_REF`: Supabase → Project Settings → General → Reference ID.
+     - `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`: `.vercel/project.json` after `vercel link` (`orgId`,
+       `projectId`), or Vercel → Project → Settings → General → Project ID.
+     - Optional `SUPABASE_POOLER_HOST`, only if the project's session pooler isn't
+       `aws-0-ap-south-1.pooler.supabase.com` (Supabase → Connect → Session pooler).
+   Optionally add yourself as a required reviewer of the `production` environment.
+2. **Branch protection:** Settings → Branches → Add rule for `main`: require a pull request (1
+   approval if a second person reviews), require status checks "Typecheck, lint, unit tests, build",
+   "Migrations and database tests", "End-to-end and API parity", "Dependency audit and secret scan",
+   require branches to be up to date, block force pushes.
+
+### The first production deployment
+
+Done once, in order: create the Supabase project and apply the migrations; configure Auth; create the
+two admin accounts; set the Vercel environment variables and the domain; add the GitHub secrets and
+branch protection; open the pull request of the launch branch; merge it. From then on, merging is the
+deployment.
+
+## 13. Preview deployment steps
+
+There are none: Vercel's Git deployments are off (section 10), so nothing but a merge into `main`
+reaches Vercel. A pull request is checked by CI instead, which builds the app and runs the whole
+browser suite against a local stack. To look at a branch in a browser, run it locally
+(`npm run parity:serve`, then http://127.0.0.1:3100). The site's code still treats any non-production
+deployment as `noindex` with `robots.txt` disallowing everything, should previews be turned back on.
+
+## 14. Domain configuration
+
+TODO(BDH): the shop's domain is not chosen yet; `www.example.com` stands for it in this guide.
+In Vercel → Project → Settings → Domains, add `www.<domain>` (primary) and `<domain>` (redirecting
+permanently to `www`). Vercel issues and renews the HTTPS certificates. HTTP redirects to HTTPS
+automatically; HSTS is sent by the app. Then set `NEXT_PUBLIC_SITE_URL=https://www.<domain>` (Vercel
+and the GitHub variable `SITE_URL`) and `AUTH_INTERNAL_EMAIL_DOMAIN=accounts.<domain>`.
+
+## 15. DNS requirements
+
+At the domain's DNS host, add the records Vercel shows for the domain:
+
+| Host | Type | Value |
+|---|---|---|
+| `www` | CNAME | the project-specific target Vercel shows |
+| `@` (apex) | A | the IP Vercel shows |
+
+For email (Resend → Domains → Add domain → `<domain>`), add the records Resend lists: the SPF records
+on `send` (MX and TXT), the DKIM TXT on `resend._domainkey`, and optionally a DMARC TXT on `_dmarc`.
+Then click Verify in Resend. DNS changes can take minutes to a few hours. Keep any
+`google-site-verification=…` TXT record (Search Console) once added.
+
+## 16. Production URL configuration
+
+All absolute URLs come from `NEXT_PUBLIC_SITE_URL` through `lib/site.ts` (`siteUrl`, `absoluteUrl`):
+canonical URLs, Open Graph URLs, the sitemap and robots, and password-reset links. Nothing in the code
+hardcodes the domain or localhost (localhost is only the development fallback). On Vercel without the
+variable, the production domain Vercel reports is used over HTTPS.
+
+## 17. SEO configuration
+
+`lib/seo.ts` (titles, descriptions, canonicals, Open Graph/Twitter, robots) with page data from
+`pageSEO`; one H1 per page; category pages at `/categories/{slug}`; products at `/products/{slug}`
+(ids redirect); search results `noindex`; private and admin pages `noindex`; preview deployments
+`noindex`.
+
+## 18. Sitemap configuration
+
+`app/sitemap.ts`, built per request from the live data: home, `/products`, every category page, every
+published product, `/contact`. Drafts, deleted items and private pages are never listed. URL:
+`https://www.example.com/sitemap.xml`; submit it in Google Search Console and Bing Webmaster
+Tools.
+
+## 19. Robots configuration
+
+`app/robots.ts`: on production, `Allow: /`, `Disallow` for `/admin`, `/api/`, `/cart`, `/checkout`,
+`/orders`, `/order-confirmation`, `/login`, `/register`, `/forgot-password`, `/reset-password`,
+`/change-password`, plus `Sitemap:` and `Host:`. On previews (`VERCEL_ENV` ≠ `production`):
+`Disallow: /`.
+
+## 20. Structured data
+
+JSON-LD from `lib/seo-schema.ts`: `Store` + `WebSite` (with `SearchAction`) on the home page;
+`Product` with `Offer`/`AggregateOffer` (PKR, availability) and `BreadcrumbList` on product pages;
+`BreadcrumbList` on category pages. Only real data is included (no photo → no image field; no price →
+no product schema).
+
+## 21. Security configuration
+
+- **Headers** (`next.config.mjs`): CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy,
+  Permissions-Policy; no `X-Powered-By`.
+- **Rate limits** (`lib/server/rate-limit.ts`, `public.rate_limits`): logins, registration, password
+  reset and change, contact form, orders. 429 with a friendly message.
+- **Server-side authorization** on every API action; costs are for admins only; prices and stock are
+  set by the server.
+- **Secrets:** only in Vercel, GitHub environment secrets and the maintainer's password manager.
+- **Dependencies:** `npm audit` in CI, Dependabot weekly.
+- Details and the accepted residual risk (tokens in `localStorage`): `docs/SECURITY_AUDIT.md`.
+
+## 22. Admin security considerations
+
+- **Roles:** `super_admin` (everything, plus Deleted items and restore), `admin` (catalog, orders,
+  settings, delete), `stock_manager` (products, import/export; no orders, settings or delete). The API
+  enforces each (`RULES` in `lib/server/backend/auth.ts`); the UI only hides what the API refuses.
+- **Accounts:** one person per account; strong unique passwords (the production ones are generated);
+  failed logins lock an account for 15 minutes after 10 attempts. Create admins only with the script
+  (the password comes from `ADMIN_PASSWORD`, not the command line).
+- **Leaving staff:** delete their `admin_users` row and Auth user (Supabase → Authentication → Users),
+  or change their password; the next request with their token is refused.
+- **Deleting never destroys data:** deleted products and categories are archived; the super admin
+  reviews and restores them under Deleted items.
+- The admin is `noindex, nofollow` and disallowed in `robots.txt`.
+
+## 23. Database backup and recovery
+
+- Supabase takes **daily backups** (retention depends on the plan: 7 days on Pro; the Free plan has no
+  downloadable backups). Point-in-time recovery is a paid add-on: enable it once orders matter.
+- Before any risky migration, take a manual dump:
+  `supabase db dump --linked -f backup-$(date +%F).sql` (and `--data-only` for the data), and keep it
+  outside the repository.
+- Restore: Supabase Dashboard → Database → Backups (or `psql` with the dump into a fresh project).
+- Deleting in the admin never loses data (soft delete), so most "undo" needs no restore.
+
+## 24. Deployment verification checklist
+
+After each production deployment (the smoke job does the first four):
+
+- [ ] `https://www.example.com/api/health` → `{"status":"ok"}`
+- [ ] `/robots.txt` names the production sitemap; `/sitemap.xml` lists live products
+- [ ] Response headers include CSP, HSTS, `X-Frame-Options: DENY`
+- [ ] Home, a category page and a product page load, with prices
+- [ ] Admin login works (username + password)
+- [ ] The Vercel deployment shows "Ready" and the GitHub run is green
+
+## 25. Post-deployment testing checklist
+
+- [ ] Customer: register, log in, add a simple product and a sized product (modal) to the cart,
+      checkout with cash on delivery, see the order under Track order
+- [ ] Password reset email arrives from `EMAIL_FROM` and the link opens `/reset-password`
+- [ ] Contact form email arrives at `CONTACT_EMAIL_TO`
+- [ ] Admin: create a product with an image (uploads to `bdh/production`), edit it, delete it;
+      the super admin sees it under Deleted items and restores it
+- [ ] Stock manager: no Orders, Settings or Deleted items; delete is refused
+- [ ] With a minimum order set (section 36): a cart below it can't check out; at the minimum it can
+- [ ] Import/export round trip with the exported workbook
+- [ ] Wrong passwords ×11 on a test account → "Too many attempts…"
+- [ ] Browser console: no errors on home, product, cart, checkout, admin
+
+## 26. Troubleshooting guide
+
+| Symptom | Check |
+|---|---|
+| Pages load, data calls fail ("Something went wrong on our end") | Vercel → Logs: `[config] Missing environment variables` or Supabase errors; the Supabase variables in Vercel Production |
+| Reset or contact emails never arrive | `RESEND_API_KEY`, `EMAIL_FROM` on a **verified** Resend domain, `CONTACT_EMAIL_TO`; Resend → Logs |
+| Image upload fails | the Cloudinary variables; the file is ≤ 4 MB and JPEG/PNG/GIF/WebP |
+| Everyone gets "Too many attempts" | `RATE_LIMIT_IP_SCALE` must not be set; client IPs in logs; clear with `delete from rate_limits` (SQL editor) if needed |
+| `production.yml` fails at migrate | the migration's error in the job log; nothing was deployed; fix forward in a new PR (section 29) |
+| `production.yml` fails at deploy | Vercel build log in the job; the site stays on the previous deployment |
+| Search results show preview URLs | previews are `noindex`; request removal in Search Console |
+| Admin redirected to login immediately | the token was refused: the account was removed or the Supabase keys changed |
+
+## 27. Rollback procedure
+
+- **Code:** Vercel → Project → Deployments → the last good **production** deployment (one made by the
+  workflow from `main`) → ⋯ → **Promote to Production** (instant; no rebuild). Or
+  `vercel rollback <deployment-url>`. Then revert the bad commit in a pull request so `main` matches
+  what runs. This is for emergencies only, and only back to an earlier production deployment.
+- **Database:** migrations are not rolled back automatically. Write a new migration that undoes the
+  change (forward fix) and merge it; for data loss, restore from a backup (section 23). Because
+  migrations are kept backward compatible, the previous code keeps working after a rollback of code
+  alone.
+
+## 28. How to update or redeploy
+
+- **Normal change:** branch → pull request → CI green → merge. That's the deployment.
+- **Redeploy the same code** (e.g. after changing an environment variable in Vercel): GitHub → Actions
+  → Production → the latest run on `main` → **Re-run all jobs** (the migrations step finds nothing to
+  apply). Not Vercel's Redeploy or Promote buttons, which skip the migrations.
+- **Dependencies:** Dependabot opens weekly pull requests; merge them when CI is green. That merge,
+  like any other, is what deploys them; never promote a Dependabot build by hand.
+
+## 29. How to apply future database migrations safely
+
+1. `supabase migration new <name>` and write the SQL; add a pgTAP test in
+   `supabase/tests/database/`.
+2. `npm run db:reset && supabase test db` locally; run the e2e suite.
+3. **Expand, then contract:** add columns/tables first (nullable or with defaults), deploy code that
+   uses them, and only in a later PR remove what the old code needed. Never rename or drop in the same
+   PR as the code change.
+4. New tables need `alter table … enable row level security;` (the baseline test fails otherwise) and
+   no grants to `anon` / `authenticated`.
+5. Open the PR: CI applies every migration to an empty database. After merge, `production.yml` shows
+   the pending migrations (`--dry-run`) and applies them before deploying the code.
+6. For large data changes, take a backup first (section 23).
+
+## 30. How to verify Supabase RLS after changes
+
+- Locally: `supabase test db` (the `security_baseline` test asserts RLS on every table, no
+  `anon`/`authenticated` privileges on tables, sequences and functions, and default privileges).
+- Against production, with the **publishable** key (it must be refused):
+
+```bash
+curl -s "https://<ref>.supabase.co/rest/v1/users?select=*" -H "apikey: <publishable key>"          # expect 401/permission denied, never rows
+curl -s -X POST "https://<ref>.supabase.co/rest/v1/rpc/create_order" -H "apikey: <publishable key>" -H "content-type: application/json" -d '{}'   # expect permission denied
+```
+
+- Supabase Dashboard → Advisors → Security Advisor: no errors (RLS enabled with no policies is expected
+  here and shows as "info").
+
+## 31. How to rotate credentials and secrets
+
+| Secret | Rotate at | Then update |
+|---|---|---|
+| Supabase secret key | Supabase → Project Settings → API Keys → create a new secret key, then delete the old one | Vercel `SUPABASE_SECRET_KEY` → redeploy |
+| Supabase DB password | Supabase → Project Settings → Database → Reset password | GitHub secret `SUPABASE_DB_PASSWORD` |
+| Supabase access token (the maintainer's CLI only; CI doesn't use one) | Supabase → Account → Access Tokens: a scoped token with Project Settings, API Keys and API Key Secrets on Read is enough for `supabase link` | Wherever it is used (`supabase login`) |
+| Cloudinary | Cloudinary → Settings → API Keys → Generate; delete the old key | Vercel `CLOUDINARY_API_KEY` / `_SECRET` → redeploy |
+| Resend | Resend → API Keys → Create; delete the old | Vercel `RESEND_API_KEY` → redeploy |
+| Vercel token | Vercel → Account Settings → Tokens | GitHub secret `VERCEL_TOKEN` |
+| Admin passwords | the Change password page, or Supabase → Authentication → Users | – |
+
+Rotate immediately if a secret may have leaked (a commit, a log, a screenshot, someone leaving). CI's
+gitleaks scan fails a PR that contains a secret.
+
+## 32. How to verify SEO after deployment
+
+- `curl -s https://www.example.com/robots.txt` and `/sitemap.xml`
+- View source of a product page: one `<link rel="canonical">` on its slug, `og:*` tags, and two
+  `application/ld+json` scripts (Product and BreadcrumbList)
+- Google Rich Results Test (https://search.google.com/test/rich-results) on a product page and the home
+  page; Schema Markup Validator (https://validator.schema.org)
+- Google Search Console: verify the domain (DNS TXT), submit the sitemap, check "Pages" for indexing
+  errors; Bing Webmaster Tools the same
+- Check that `/cart` and `/admin/login` carry `noindex`
+
+## 33. How to verify the production build
+
+- Locally: `npm run build` (type-checks; fails on type errors), then `npm run start` with production
+  variables in `.env.production.local` only if needed.
+- In CI: the "verify" job of `production.yml` and the Vercel build log.
+- The deployed build: Vercel → Deployments → the deployment → "Source" matches the `main` commit, and
+  the smoke job is green.
+
+## 34. Common production issues and solutions
+
+- **Stale prices or stock:** the storefront pages render per request (`force-dynamic`); if a page
+  looks stale, it is the browser cache or the CDN serving an old deployment — hard refresh.
+- **"This workbook is too large to import":** the import limit is 2 MB / 5,000 rows; split the file.
+- **"Too many attempts…" for a real customer:** wait 15 minutes (failed logins) or clear their key
+  (`delete from rate_limits where key like 'login-account:%'` clears all).
+- **A deleted product is still in a cart:** the cart page and checkout show it as no longer available;
+  the order is refused until it is removed.
+- **Emails in spam:** complete SPF/DKIM/DMARC in Resend; use a `no-reply@` sender on the verified
+  domain.
+- **Build fails on Vercel but not locally:** Node 22, `npm ci` with the committed lockfile; the build
+  log shows the type error.
+
+## 35. Delivery charges and guest orders
+
+Design and reasoning: `docs/DELIVERY_AND_GUEST_CHECKOUT.md`. Nothing here costs money: a fixed charge
+needs nothing extra; distance-based charges use OpenStreetMap maps (no key) and openrouteservice road
+distances (`ORS_API_KEY`, free Standard plan: 2,000 routes a day; each shop-to-pin distance is cached
+for a day and quotes are rate-limited).
+
+- **Fixed delivery charges** (the default): Admin → Settings → "Fixed delivery charges", enter the
+  amount, **Save settings**. New quotes and orders use it at once; placed orders keep theirs.
+- **Turn distance charges on:** Settings → "Distance-based delivery charges". Check the shop pin (drag
+  it, tap the map, paste coordinates or a Google Maps link, or "Use my current location" at the shop),
+  the rate per km, the minimum charge and the maximum distance, then **Save settings**. Saving is
+  refused while `ORS_API_KEY` is missing. Charge = rate × road km (car route on OpenStreetMap roads),
+  rounded to whole rupees, never below the minimum; beyond the maximum distance customers can't order
+  and are offered WhatsApp.
+- **Turn it off (rollback):** choose "Fixed delivery charges" and save; the distance settings are kept.
+- **Move the shop pin / change the rate:** same page; it applies from the next quote. Orders already
+  placed keep the distance and charge they were placed with.
+- **Checkout says it couldn't work out the road distance:** openrouteservice failed (key, the daily
+  quota, or an outage; the server log has "Road distance failed: …"). Nothing is charged by guess;
+  switch to the fixed charge until it is back. "No road to this location" means the pin is more than
+  1 km from any mapped road: the customer moves it onto their street.
+- **openrouteservice's address:** `https://api.heigit.org/openrouteservice` (the old
+  `api.openrouteservice.org` stops in November 2026). If it moves again, set `ORS_BASE_URL` in Vercel;
+  no code change.
+- **Sending an order to the rider:** the order page's **Share on WhatsApp** opens WhatsApp with the
+  delivery details and the map link (pick the rider's chat); **Copy message** copies the same text.
+- **Guest orders** are marked **Guest** in Admin → Orders, with the phone number; the order page
+  shows the name, phone, email if given, address and, with distance pricing, the pin with Google Maps
+  and two-wheeler directions links. No customer account is created; the list has no search, so to
+  find a guest's orders by phone use SQL:
+  `select o.id, o.created_at from orders o join shipping_addresses s on s.order_id = o.id where o.user_id is null and s.phone = '03XXXXXXXXX'`
+  (phones are stored as `03XXXXXXXXX`).
+- **A guest lost their order link:** the link's secret is stored only as a hash, so it can't be
+  resent. Look the order up in the admin and confirm it by phone.
+- **Guest limits:** 10 guest orders an hour per network (on top of the 30 per hour for all orders)
+  and 5 placed orders a day per phone number; both answer "Too many orders from this phone number or
+  network…". To lift a phone's limit early: `delete from rate_limits where key like 'guest-order-phone:%'`
+  (clears every phone's count).
+- **Turn guest checkout off:** revert the checkout commit and deploy; the database changes stay
+  compatible (they only relax `orders.user_id` and `shipping_addresses.email`).
+
+## 36. Minimum order amount
+
+Online orders (a customer's or a guest's) can be held to a minimum amount of items. It starts at 0 (no
+minimum); migration `20261010000001_minimum_order.sql` adds `store_settings.minimum_order_amount` and
+applies on the merge to `main` like any other (expand only: the code already live never reads it).
+
+- **Set it:** Admin → Settings → **Orders** → "Minimum order amount (₨)", **Save minimum order**. Whole
+  rupees; 0 turns it off. Admins and the super admin only (stock managers don't see Settings, and the API
+  refuses them). It applies from the next quote; placed orders are unchanged.
+- **What counts:** the items' subtotal as the server prices it: discounted prices, packs at their pack
+  price, every size. Delivery charges never count. A browser can't get around it: the server refuses an
+  order below it ("The minimum order is ₨… (items, before delivery). Add ₨… more to place your order.").
+- **Where customers see it:** the cart and checkout show the minimum and how much more to add, and
+  hold "Proceed to checkout" / "Place order" until the items reach it.
+- **Phone orders** entered under Admin → Orders → **New manual order** are not held to it; the page
+  notes when an order is below it.
+- **Turn it off:** set it to 0 and save.
+
+## 37. Delivery times and days off
+
+Migration `20261019000001_delivery_schedule.sql` adds the schedule to `store_settings` (expand only):
+`delivery_slots` (default: the old 11:00–12:00 and 15:00–16:00), `delivery_lead_minutes` (default 60),
+`closed_weekdays`, `closure_dates` and `weekly_closure_message` (none by default). Until the admin
+changes them the shop behaves as before. All times and dates are Sahiwal time (Asia/Karachi), whatever
+the server's or the customer's clock says.
+
+- **Delivery times:** Admin → Store → **Delivery times**. Each slot has a start, an end and "Offered";
+  slots can't overlap and at least one must be offered. "Customers must order at least N minutes before
+  a slot starts" (0–1440) is the cutoff. Save applies at once; placed orders keep their time.
+- **Days off:** Admin → Store → **Days off**. Weekly days (e.g. every Friday) with an optional message,
+  and single dates with an optional reason. On a day off the website shows a notice, the cart and
+  checkout hold, and the server refuses online orders (also from old pages or direct requests). Phone
+  orders under **New manual order** still go through. Delivery times never fall on a day off.
+- **Check it:** `GET /api/ordering` answers `{open, message, today, options…}` as customers see it now.
+- **Never set** `STORE_CLOCK_TIME` in production: it only fixes the time of day on the test stack.
+

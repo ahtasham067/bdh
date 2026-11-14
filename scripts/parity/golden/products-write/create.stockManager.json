@@ -1,0 +1,44 @@
+{
+  "suite": "products-write",
+  "scenario": "create.stockManager",
+  "title": "Stock manager creates",
+  "covers": [
+    "AD5",
+    "AD3"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products",
+    "target": "next",
+    "as": "stockManager"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 17,
+      "name": "Stock Pen",
+      "slug": "stock-pen",
+      "price": "80.0",
+      "sellingPrice": "80.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "Gel pen with rubber grip",
+      "image": "/products/stock-pen.jpg",
+      "stock": 25,
+      "featured": false,
+      "purchasingPrice": "50.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

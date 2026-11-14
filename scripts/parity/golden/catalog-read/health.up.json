@@ -1,0 +1,22 @@
+{
+  "suite": "catalog-read",
+  "scenario": "health.up",
+  "title": "Rails health check",
+  "covers": [
+    "P2"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/up",
+    "target": "rails",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "bodyType": "html",
+    "body": null
+  }
+}

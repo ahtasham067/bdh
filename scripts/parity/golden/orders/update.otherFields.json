@@ -1,0 +1,264 @@
+{
+  "suite": "orders",
+  "scenario": "update.otherFields",
+  "title": "Only permitted top-level fields change",
+  "covers": [
+    "AD15"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/orders/2",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": "2",
+      "userId": 1,
+      "userPhoneNumber": "03001234567",
+      "items": [
+        {
+          "id": 2,
+          "name": "Red Notebook",
+          "price": 90,
+          "image": null,
+          "quantity": 1
+        }
+      ],
+      "shippingAddress": {
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zipCode": null
+      },
+      "paymentMethod": "cod",
+      "deliverySlot": "today-11:00-AM",
+      "subtotal": "90.0",
+      "deliveryCharges": "89.0",
+      "total": 500,
+      "createdAt": "2026-01-12T08:30:00Z",
+      "status": "pending"
+    }
+  },
+  "db": {
+    "orders": [
+      {
+        "id": 1,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "200.00",
+        "delivery_charges": "89.00",
+        "total": "289.00"
+      },
+      {
+        "id": 2,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "90.00",
+        "delivery_charges": "89.00",
+        "total": "500.00"
+      },
+      {
+        "id": 3,
+        "user_id": 1,
+        "status": "on-the-way",
+        "payment_method": "cod",
+        "delivery_slot": "tomorrow-3:00-PM",
+        "subtotal": "200.00",
+        "delivery_charges": "89.00",
+        "total": "289.00"
+      },
+      {
+        "id": 4,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "60.00",
+        "delivery_charges": "0.00",
+        "total": "60.00"
+      },
+      {
+        "id": 5,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "30.00",
+        "delivery_charges": "89.00",
+        "total": "119.00"
+      },
+      {
+        "id": 6,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "50.00",
+        "delivery_charges": "89.00",
+        "total": "139.00"
+      },
+      {
+        "id": 7,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "70.00",
+        "delivery_charges": "89.00",
+        "total": "159.00"
+      },
+      {
+        "id": 8,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "60.00",
+        "delivery_charges": "89.00",
+        "total": "149.00"
+      },
+      {
+        "id": 9,
+        "user_id": 1,
+        "status": "on-the-way",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "45.00",
+        "delivery_charges": "89.00",
+        "total": "134.00"
+      },
+      {
+        "id": 10,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "110.00",
+        "delivery_charges": "89.00",
+        "total": "199.00"
+      },
+      {
+        "id": 11,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "40.00",
+        "delivery_charges": "89.00",
+        "total": "129.00"
+      },
+      {
+        "id": 12,
+        "user_id": 1,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "260.00",
+        "delivery_charges": "89.00",
+        "total": "349.00"
+      },
+      {
+        "id": 13,
+        "user_id": 2,
+        "status": "on-the-way",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "180.00",
+        "delivery_charges": "89.00",
+        "total": "269.00"
+      },
+      {
+        "id": 14,
+        "user_id": 2,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "100.00",
+        "delivery_charges": "89.00",
+        "total": "189.00"
+      },
+      {
+        "id": 15,
+        "user_id": 2,
+        "status": "delivered",
+        "payment_method": "cod",
+        "delivery_slot": "11:00-AM",
+        "subtotal": "250.00",
+        "delivery_charges": "89.00",
+        "total": "339.00"
+      },
+      {
+        "id": 16,
+        "user_id": 4,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "3:00-PM",
+        "subtotal": "350.00",
+        "delivery_charges": "89.00",
+        "total": "439.00"
+      },
+      {
+        "id": 17,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "480.00",
+        "delivery_charges": "89.00",
+        "total": "569.00"
+      },
+      {
+        "id": 18,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "100.00",
+        "delivery_charges": "89.00",
+        "total": "189.00"
+      },
+      {
+        "id": 19,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "today-11:00-AM",
+        "subtotal": "480.00",
+        "delivery_charges": "89.00",
+        "total": "569.00"
+      },
+      {
+        "id": 20,
+        "user_id": 1,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "11:00-AM",
+        "subtotal": "200.00",
+        "delivery_charges": "89.00",
+        "total": "289.00"
+      },
+      {
+        "id": 21,
+        "user_id": 5,
+        "status": "pending",
+        "payment_method": "cod",
+        "delivery_slot": "11:00-AM",
+        "subtotal": "200.00",
+        "delivery_charges": "89.00",
+        "total": "289.00"
+      }
+    ]
+  }
+}

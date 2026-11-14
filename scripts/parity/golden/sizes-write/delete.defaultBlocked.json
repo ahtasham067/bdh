@@ -1,0 +1,27 @@
+{
+  "suite": "sizes-write",
+  "scenario": "delete.defaultBlocked",
+  "title": "Default size cannot be deleted while others are active",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "DELETE",
+    "path": "/api/products/5/sizes/1",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Cannot delete default size. Please set another size as default first.",
+      "errors": [
+        "Cannot delete default size. Please set another size as default first."
+      ]
+    }
+  }
+}

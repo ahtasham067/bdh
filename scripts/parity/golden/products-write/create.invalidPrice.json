@@ -1,0 +1,27 @@
+{
+  "suite": "products-write",
+  "scenario": "create.invalidPrice",
+  "title": "Selling price 0",
+  "covers": [
+    "AD5"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Selling price must be greater than 0",
+      "errors": [
+        "Selling price must be greater than 0"
+      ]
+    }
+  }
+}

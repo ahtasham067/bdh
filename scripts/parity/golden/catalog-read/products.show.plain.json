@@ -1,0 +1,44 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.show.plain",
+  "title": "Product with image",
+  "covers": [
+    "C4",
+    "C9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/1",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 1,
+      "name": "Blue Ball Pen",
+      "slug": "blue-ball-pen",
+      "price": "50.0",
+      "sellingPrice": "50.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "Blue Ball Pen description",
+      "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MywicHVyIjoiYmxvYl9pZCJ9fQ==--d94406e1a4b3688b6df73406d5c34e4c1d082bd4/blue-ball-pen.jpg",
+      "stock": 100,
+      "featured": true,
+      "purchasingPrice": "30.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

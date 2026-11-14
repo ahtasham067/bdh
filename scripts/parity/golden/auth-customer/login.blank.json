@@ -1,0 +1,24 @@
+{
+  "suite": "auth-customer",
+  "scenario": "login.blank",
+  "title": "Blank email/phone",
+  "covers": [
+    "A2"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/user-login",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Email or phone number is required"
+    }
+  }
+}

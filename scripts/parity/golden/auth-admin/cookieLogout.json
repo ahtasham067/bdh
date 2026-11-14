@@ -1,0 +1,27 @@
+{
+  "suite": "auth-admin",
+  "scenario": "cookieLogout",
+  "title": "Cookie logout route",
+  "covers": [
+    "AD2"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/logout",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "set-cookie": [
+        "admin_token=; Path=/; Max-Age=0; HttpOnly"
+      ]
+    },
+    "bodyType": "json",
+    "body": {
+      "success": true
+    }
+  }
+}

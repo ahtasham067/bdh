@@ -1,0 +1,24 @@
+{
+  "suite": "sizes-write",
+  "scenario": "reorder.unknownSize",
+  "title": "Reorder with a size of another product",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/products/6/sizes",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "An error occurred"
+    }
+  }
+}

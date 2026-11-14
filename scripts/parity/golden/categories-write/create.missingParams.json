@@ -1,0 +1,27 @@
+{
+  "suite": "categories-write",
+  "scenario": "create.missingParams",
+  "title": "No category fields",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Missing required parameter: category",
+      "errors": [
+        "Missing required parameter: category"
+      ]
+    }
+  }
+}

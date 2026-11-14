@@ -1,0 +1,58 @@
+import Link from 'next/link';
+import { BRAND } from '@/lib/brand';
+import { cn } from '@/lib/utils';
+
+// The pastel skin's tile is butter with a navy letter (pastelTile).
+const pastelTile = 'pastel:rounded-[14px] pastel:bg-pastel-butter pastel:text-pastel-navy';
+
+const TONES = {
+  // On the emerald header and the deep emerald footer: a white tile with an emerald letter, white wordmark.
+  brand: { tile: `bg-white text-brand-strong dark:text-on-highlight ${pastelTile}`, name: 'text-on-header', sub: 'text-on-header-muted' },
+  deep: { tile: `bg-white text-brand-strong dark:text-on-highlight ${pastelTile}`, name: 'text-on-deep', sub: 'text-on-deep-muted' },
+  // On a light surface (the admin): an emerald tile with a white letter; the wordmark at 18px fits the sidebar.
+  light: { tile: 'bg-brand text-on-brand', name: 'text-ink text-[18px]', sub: 'text-ink-muted' },
+} as const;
+
+/** The store's logo (DESIGN.md §7 "Logo"): the letter mark and the wordmark (lib/brand.ts), linking home when `href` is set. */
+export function StoreLogo({
+  tone,
+  href = '/',
+  subtitle = BRAND.tagline,
+  className,
+  markClassName,
+}: {
+  tone: keyof typeof TONES;
+  href?: string | null;
+  subtitle?: string;
+  className?: string;
+  /** For the letter mark (e.g. hidden where the header has no room for it). */
+  markClassName?: string;
+}) {
+  const colors = TONES[tone];
+  const content = (
+    <>
+      <span
+        aria-hidden="true"
+        className={cn(
+          'flex size-11 shrink-0 items-center justify-center rounded-[10px] font-display text-[24px] font-bold max-md:size-10 max-md:text-[21px]',
+          colors.tile,
+          markClassName,
+        )}
+      >
+        {BRAND.mark}
+      </span>
+      <span className="flex flex-col gap-1">
+        <span className={cn('font-display text-[21px] font-bold leading-none max-md:text-[18px] max-sm:text-[17px]', colors.name)}>{BRAND.name}</span>
+        <span className={cn('text-[13px] leading-none max-md:text-[12px]', colors.sub)}>{subtitle}</span>
+      </span>
+    </>
+  );
+  const frame = cn('flex shrink-0 items-center gap-3 no-underline', className);
+  return href ? (
+    <Link href={href} className={cn(frame, 'rounded-[8px] outline-current focus-visible:outline-2 focus-visible:outline-offset-2')}>
+      {content}
+    </Link>
+  ) : (
+    <span className={frame}>{content}</span>
+  );
+}

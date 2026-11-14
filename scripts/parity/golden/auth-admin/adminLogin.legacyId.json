@@ -1,0 +1,30 @@
+{
+  "suite": "auth-admin",
+  "scenario": "adminLogin.legacyId",
+  "title": "Admin id comes from original_id",
+  "covers": [
+    "AD1"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/admin/login",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "admin": {
+        "id": 77,
+        "username": "legacyadmin",
+        "email": "legacyadmin@bdh.local",
+        "role": "admin"
+      },
+      "token": "<jwt>"
+    }
+  }
+}

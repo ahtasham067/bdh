@@ -1,0 +1,25 @@
+{
+  "suite": "products-write",
+  "scenario": "adminUpdate.withToken",
+  "title": "Unused admin update route",
+  "covers": [
+    "AD10"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/admin/products/3",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": false,
+      "message": "Backend responded with status: 401"
+    }
+  }
+}

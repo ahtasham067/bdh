@@ -1,0 +1,24 @@
+{
+  "suite": "products-write",
+  "scenario": "create.anon",
+  "title": "Anonymous create",
+  "covers": [
+    "AD5"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "suite": "categories-write",
+  "scenario": "create.webpImage",
+  "title": "WebP is not allowed for categories",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Image JPEG and PNG files can be uploaded",
+      "errors": [
+        "Image JPEG and PNG files can be uploaded"
+      ]
+    }
+  }
+}

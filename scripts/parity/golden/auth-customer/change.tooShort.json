@@ -1,0 +1,24 @@
+{
+  "suite": "auth-customer",
+  "scenario": "change.tooShort",
+  "title": "New password too short",
+  "covers": [
+    "A4"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/change-password",
+    "target": "next",
+    "as": "sara"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "New password must be at least 6 characters long"
+    }
+  }
+}

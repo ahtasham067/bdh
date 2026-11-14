@@ -1,0 +1,53 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { seedAccounts } from '../../dev/seed.ts';
+import { FIXTURES_DIR, SEED_FILE, supabaseStack } from '../config.ts';
+import { run } from './exec.ts';
+import type { FixtureMeta } from './types.ts';
+
+export function psql(url: string, sql: string): string {
+  return run('psql', [url, '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', sql]);
+}
+
+export function queryJson<T = Record<string, unknown>>(sql: string, url = supabaseStack().DB_URL): T[] {
+  const output = psql(url, `select coalesce(json_agg(t), '[]'::json) from (${sql}) t`).trim();
+  return JSON.parse(output) as T[];
+}
+
+export function readFixtureMeta(): FixtureMeta {
+  return JSON.parse(readFileSync(path.join(FIXTURES_DIR, 'meta.json'), 'utf8')) as FixtureMeta;
+}
+
+/**
+ * Back to the seed data: every public table is truncated (ids restart) and supabase/seed.sql loaded
+ * again, then the seeded accounts get fresh Supabase Auth logins, as `npm run db:reset` would.
+ */
+export async function resetData(): Promise<void> {
+  const { DB_URL, API_URL, SECRET_KEY } = supabaseStack();
+  const tables = psql(
+    DB_URL,
+    `select string_agg(format('%I.%I', schemaname, tablename), ', ') from pg_tables where schemaname = 'public'`,
+  ).trim();
+  psql(DB_URL, `truncate table ${tables} restart identity cascade`);
+  run('psql', [DB_URL, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-f', SEED_FILE]);
+  await seedAccounts({ url: API_URL, secretKey: SECRET_KEY, reset: true });
+}
+
+/**
+ * Makes `names` the shop's only live categories, listed in that order (the API lists the newest
+ * first): the live ones are archived, as an admin's delete would, and these created. For the
+ * end-to-end tests of how the storefront lays out any number of categories, which the server now
+ * renders (a browser route can't stand in for them). resetData() brings the seed back.
+ */
+export function showOnlyCategories(names: string[]): void {
+  const list = names.map((name) => `'${name.replace(/'/g, "''")}'`).join(', ');
+  psql(
+    supabaseStack().DB_URL,
+    `begin;
+     update public.categories set deleted_at = now() where deleted_at is null;
+     insert into public.categories (name, created_at, updated_at)
+       select name, now() - make_interval(secs => position), now() - make_interval(secs => position)
+       from unnest(array[${list}]::text[]) with ordinality as listed(name, position);
+     commit;`,
+  );
+}

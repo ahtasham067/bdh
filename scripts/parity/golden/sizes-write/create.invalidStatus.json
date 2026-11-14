@@ -1,0 +1,27 @@
+{
+  "suite": "sizes-write",
+  "scenario": "create.invalidStatus",
+  "title": "Unknown status",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products/7/sizes",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Status is not included in the list",
+      "errors": [
+        "Status is not included in the list"
+      ]
+    }
+  }
+}

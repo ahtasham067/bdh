@@ -1,0 +1,51 @@
+{
+  "suite": "orders",
+  "scenario": "show.admin",
+  "title": "Admin reads any order",
+  "covers": [
+    "O3",
+    "AD14"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/13",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": "13",
+      "userId": 2,
+      "userPhoneNumber": "03007654321",
+      "items": [
+        {
+          "id": 2,
+          "name": "Red Notebook",
+          "price": 90,
+          "image": null,
+          "quantity": 2
+        }
+      ],
+      "shippingAddress": {
+        "name": "Sara Customer",
+        "email": "sara@example.com",
+        "phone": "03007654321",
+        "address": "Flat 5, Gulberg, Lahore",
+        "city": null,
+        "zipCode": null
+      },
+      "paymentMethod": "cod",
+      "deliverySlot": "today-11:00-AM",
+      "subtotal": "180.0",
+      "deliveryCharges": "89.0",
+      "total": 269,
+      "createdAt": "2026-02-15T23:30:00Z",
+      "status": "on-the-way"
+    }
+  }
+}

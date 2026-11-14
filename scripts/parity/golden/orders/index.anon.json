@@ -1,0 +1,24 @@
+{
+  "suite": "orders",
+  "scenario": "index.anon",
+  "title": "Orders need a token",
+  "covers": [
+    "O4"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Failed to fetch orders"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "suite": "orders",
+  "scenario": "create.zeroPrice",
+  "title": "Item price 0 is rejected",
+  "covers": [
+    "O2"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/orders",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "errors": [
+        "Order items is invalid"
+      ]
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "suite": "orders",
+  "scenario": "revenues.afterOrders",
+  "title": "Monthly revenue after new orders",
+  "covers": [
+    "AD17"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/revenues",
+    "target": "rails",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": [
+      {
+        "month": "2026-09",
+        "totalRevenue": 460
+      },
+      {
+        "month": "2026-01",
+        "totalRevenue": 240
+      },
+      {
+        "month": "2026-02",
+        "totalRevenue": 295
+      },
+      {
+        "month": "2026-03",
+        "totalRevenue": 335
+      }
+    ]
+  }
+}

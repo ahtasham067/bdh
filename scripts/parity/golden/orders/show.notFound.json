@@ -1,0 +1,24 @@
+{
+  "suite": "orders",
+  "scenario": "show.notFound",
+  "title": "Unknown order",
+  "covers": [
+    "O3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/999",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Order not found"
+    }
+  }
+}

@@ -1,0 +1,1632 @@
+{
+  "label": "baseline",
+  "recordedAt": "2026-09-25T16:19:12.045Z",
+  "snapshot": "2026-09-25T11:27:27.165Z",
+  "suites": [
+    {
+      "id": "catalog-read",
+      "scenarios": [
+        {
+          "id": "products.index.default",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.page2",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.lastPage",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.pastEnd",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.perPageZero",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.pageNotNumber",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.perPage1000",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.home",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.category",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.categoryUnknown",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.categoryAll",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.categoryWrongCase",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.categoryId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.categoryIdShadowing",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.categoryIdEmpty",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.search",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.searchUpper",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.searchPercent",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.searchUnderscore",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.searchUrdu",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.searchNoMatch",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.stockLow",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.stockUnknown",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.dashboardFilters",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.statusDropped",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.includeSizesDropped",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.railsWithSizes",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.index.railsWithSizesCategory",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.plain",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.withSizes",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.inactiveDefaultSize",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.sizesNotRequested",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.discount",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.discount2",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.discountZero",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.discountEqualsPrice",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.untrackedStock",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.outOfStock",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.urduName",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.accentedName",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.byOriginalId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.shadowedById",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.leadingDigits",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.notFound",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.notNumeric",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.show.extraParams",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.slug",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.nameWithDashes",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.nameWithSpaces",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.accented",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.urdu",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.numericOriginalId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.numericShadow",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.numericPlainId",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.missing",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.bySlug.showFallback",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.related",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.related.byOriginalId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.related.otherCategory",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "products.related.notFound",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.index",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.index.search",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.index.searchNone",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.index.searchPercent",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.show.withImage",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.show.noImage",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.show.byOriginalId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.show.shadowed",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.show.notFound",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "categories.show.notNumeric",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "search.basic",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "search.limit",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "search.defaultLimit",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "search.discounts",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "search.empty",
+          "status": 400,
+          "bodyType": "json"
+        },
+        {
+          "id": "search.missing",
+          "status": 400,
+          "bodyType": "json"
+        },
+        {
+          "id": "search.noMatch",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "search.upper",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminProducts.list",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminProducts.list.paged",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminProducts.list.filtered",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminProducts.list.categoryAll",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminProducts.show",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminProducts.show.notFound",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminProducts.show.byOriginalId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "export.all",
+          "status": 200,
+          "bodyType": "text"
+        },
+        {
+          "id": "export.category",
+          "status": 200,
+          "bodyType": "text"
+        },
+        {
+          "id": "export.unknownCategory",
+          "status": 200,
+          "bodyType": "text"
+        },
+        {
+          "id": "sizes.list.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "sizes.list.admin",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "sizes.list.stockManager",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "sizes.list.customer",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "sizes.list.notFound",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "sizes.show",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "sizes.show.otherProduct",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "sizes.list.byOriginalId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "revenues.admin",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "revenues.range",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "revenues.startOnly",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "revenues.stockManager",
+          "status": 403,
+          "bodyType": "json"
+        },
+        {
+          "id": "revenues.customer",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "revenues.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "revenues.badDate",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "health.up",
+          "status": 200,
+          "bodyType": "html"
+        },
+        {
+          "id": "health.root",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "v1search.basic",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "v1search.empty",
+          "status": 400,
+          "bodyType": "json"
+        }
+      ]
+    },
+    {
+      "id": "auth-customer",
+      "scenarios": [
+        {
+          "id": "login.email",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.phone",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.emailParam",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.wrongPassword",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.unknown",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.blank",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.missingPassword",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.mixedCaseExact",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.mixedCaseLower",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.phoneWithSpace",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "login.adminCredentials",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "register.ok",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "register.duplicateEmail",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "register.duplicatePhone",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "register.shortPassword",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "register.missingFields",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "register.emptyPhoneFirst",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "register.emptyPhoneSecond",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "register.noPhone",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "register.upperCaseDuplicate",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "change.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "change.wrongCurrent",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "change.tooShort",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "change.adminToken",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "change.ok",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "change.loginWithNew",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "change.loginWithOld",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "forgot.invalidFormat",
+          "status": 400,
+          "bodyType": "json"
+        },
+        {
+          "id": "forgot.blank",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "forgot.missing",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "forgot.unknown",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "forgot.known",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "reset.blank",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "reset.invalidToken",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "reset.tooShort",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "reset.ok",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "reset.reuse",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "reset.loginWithNew",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "forgot.first",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "forgot.exactCase",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "forgot.again",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "reset.supersededToken",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "reset.latestToken",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "rails.forgotReturnsToken",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "rails.logout",
+          "status": 200,
+          "bodyType": "json"
+        }
+      ]
+    },
+    {
+      "id": "auth-admin",
+      "scenarios": [
+        {
+          "id": "adminLogin.admin",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminLogin.stockManager",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminLogin.legacyId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminLogin.wrongPassword",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminLogin.unknown",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminLogin.blank",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminLogin.usernameCase",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminLogin.customerCredentials",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "cookieLogin.ok",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "cookieLogin.wrong",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "cookieLogout",
+          "status": 200,
+          "bodyType": "json"
+        }
+      ]
+    },
+    {
+      "id": "products-write",
+      "scenarios": [
+        {
+          "id": "create.admin",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.stockManager",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.customer",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.invalidPrice",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.missingParams",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.duplicateName",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.urduName",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.urduNameAgain",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.accentedName",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.json",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.textFile",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.imageTooLarge",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.webpImage",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.unknownCategory",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.booleanStrings",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.nonNumericPrice",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.editFormNoDiscount",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.duplicateSlugBlocked",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.editFormWithImage",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.statusToggle",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.stockManager",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.notFound",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.invalid",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.renameKeepsSlug",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.byOriginalId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.clearDiscount",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.afterEdit",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.afterClear",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.stockManager",
+          "status": 403,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.admin",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.sized",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.notFound",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.deleted",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminDelete.noToken",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminDelete.withToken",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "adminUpdate.withToken",
+          "status": 500,
+          "bodyType": "json"
+        }
+      ]
+    },
+    {
+      "id": "sizes-write",
+      "scenarios": [
+        {
+          "id": "create.flat",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.second",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.duplicateSku",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.invalidStatus",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.empty",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.stockManager",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.customer",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.stock",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.sellingPrice",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.bulkPrice",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.invalidStock",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.discountIgnored",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.otherProduct",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.defaultBlocked",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.nonDefault",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.onlyActiveDefault",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.large",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.tiny",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.lastActiveDefault",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "reorder",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "reorder.unknownSize",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "reorder.missing",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "list.after",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.markerSet",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.eraser",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.sketchPad",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "setDefault.emptyBody",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "setDefault.componentUrl",
+          "status": 404,
+          "bodyType": "html"
+        },
+        {
+          "id": "create.componentPayload",
+          "status": 422,
+          "bodyType": "json"
+        }
+      ]
+    },
+    {
+      "id": "categories-write",
+      "scenarios": [
+        {
+          "id": "create.withImage",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.noImage",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.gifImage",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.webpImage",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.duplicate",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.stockManager",
+          "status": 403,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.missingParams",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.rename",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.image",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.byOriginalId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.duplicate",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.stockManager",
+          "status": 403,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.withProducts",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.stockManager",
+          "status": 403,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.admin",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "delete.notFound",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.after",
+          "status": 200,
+          "bodyType": "json"
+        }
+      ]
+    },
+    {
+      "id": "import",
+      "scenarios": [
+        {
+          "id": "noFile",
+          "status": 400,
+          "bodyType": "json"
+        },
+        {
+          "id": "wrongType",
+          "status": 400,
+          "bodyType": "json"
+        },
+        {
+          "id": "headerOnly",
+          "status": 400,
+          "bodyType": "json"
+        },
+        {
+          "id": "noToken",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "admin",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "legacyColumns",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "export",
+          "status": 200,
+          "bodyType": "text"
+        },
+        {
+          "id": "roundTrip",
+          "status": 200,
+          "bodyType": "json"
+        }
+      ]
+    },
+    {
+      "id": "orders",
+      "scenarios": [
+        {
+          "id": "index.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.customer",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.customerPage2",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.customerUserIdIgnored",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.customerFiltersIgnored",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.otherCustomer",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.admin",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminPage2",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminStatus",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminStatusAll",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminOnTheWay",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminOneDay",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminNextDay",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminStartOnly",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminEndOnly",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminUserId",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminStats",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminRevenue",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.stockManager",
+          "status": 403,
+          "bodyType": "json"
+        },
+        {
+          "id": "index.adminBadDate",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.own",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.ownNoAddress",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.ownDeletedProduct",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.freeDelivery",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.othersOrder",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.admin",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.stockManager",
+          "status": 403,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.notFound",
+          "status": 404,
+          "bodyType": "json"
+        },
+        {
+          "id": "show.leadingDigits",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.checkout",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.confirmation",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.legacyImage",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.zeroPrice",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.zeroTotal",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.noItems",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.adminWithoutFlag",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.manualStockManager",
+          "status": 403,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.manualExistingEmail",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.manualNewCustomer",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.manualPhoneTaken",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.manualEmptyEmail",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.manualNoAddress",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.status",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.otherFields",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.invalidTotal",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.blankStatus",
+          "status": 422,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.stockManager",
+          "status": 403,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.customer",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.anon",
+          "status": 401,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.notFound",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "update.readBack",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "revenues.afterOrders",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.incompleteAddress",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.manualByPhone",
+          "status": 201,
+          "bodyType": "json"
+        },
+        {
+          "id": "belowCost.setup",
+          "status": 200,
+          "bodyType": "json"
+        },
+        {
+          "id": "create.belowCost",
+          "status": 500,
+          "bodyType": "json"
+        },
+        {
+          "id": "rails.destroy",
+          "status": 404,
+          "bodyType": "json"
+        }
+      ]
+    }
+  ]
+}

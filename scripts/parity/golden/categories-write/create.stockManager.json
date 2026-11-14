@@ -1,0 +1,25 @@
+{
+  "suite": "categories-write",
+  "scenario": "create.stockManager",
+  "title": "Stock managers cannot manage categories",
+  "covers": [
+    "AD13",
+    "AD3"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "stockManager"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Forbidden"
+    }
+  }
+}

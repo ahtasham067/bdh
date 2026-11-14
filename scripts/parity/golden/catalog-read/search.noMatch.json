@@ -1,0 +1,30 @@
+{
+  "suite": "catalog-read",
+  "scenario": "search.noMatch",
+  "title": "No suggestions",
+  "covers": [
+    "C7"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/search?q=zzz",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET",
+      "access-control-allow-headers": "Content-Type"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": true,
+      "query": "zzz",
+      "products": [],
+      "total": 0
+    }
+  }
+}

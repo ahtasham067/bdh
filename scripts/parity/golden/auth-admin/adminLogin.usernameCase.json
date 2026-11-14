@@ -1,0 +1,24 @@
+{
+  "suite": "auth-admin",
+  "scenario": "adminLogin.usernameCase",
+  "title": "Username is case-sensitive",
+  "covers": [
+    "AD1"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/admin/login",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Invalid username or password"
+    }
+  }
+}

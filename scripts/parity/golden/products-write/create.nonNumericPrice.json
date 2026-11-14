@@ -1,0 +1,27 @@
+{
+  "suite": "products-write",
+  "scenario": "create.nonNumericPrice",
+  "title": "Non-numeric price",
+  "covers": [
+    "AD5"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Selling price is not a number",
+      "errors": [
+        "Selling price is not a number"
+      ]
+    }
+  }
+}

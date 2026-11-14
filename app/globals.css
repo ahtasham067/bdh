@@ -1,0 +1,292 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './theme-pastel.css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* The pastel skin (app/theme-pastel.css): `pastel:` styles apply on a page whose StoreShell has
+   skin="pastel" (the home page), and in the dialogs and menus it opens. Shapes only: its colors are
+   the tokens. */
+@custom-variant pastel (&:where(:root:has([data-skin='pastel']) *));
+
+/* Scrollbar hide utility */
+.scrollbar-hide {
+  -ms-overflow-style: none;  /* Internet Explorer 10+ */
+  scrollbar-width: none;  /* Firefox */
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;  /* Safari and Chrome */
+}
+
+:root {
+  /* shadcn's semantic tokens, mapped onto Emerald & Mint (DESIGN.md §2) so every shadcn component and
+     every `bg-primary` / `text-muted-foreground` on the site draws in the design system. They point at
+     the Emerald & Mint tokens below, so the `.dark` values there switch them too (next-themes puts the
+     `dark` class on <html>, the element these are defined on). */
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-surface);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-brand);
+  --primary-foreground: var(--color-on-brand);
+  --secondary: var(--color-tint-brand);
+  --secondary-foreground: var(--color-ink);
+  --muted: var(--color-paper-hover);
+  --muted-foreground: var(--color-ink-muted);
+  --accent: var(--color-paper-hover);
+  --accent-foreground: var(--color-ink);
+  --destructive: var(--color-sale);
+  --destructive-foreground: var(--color-on-brand);
+  --border: var(--color-line);
+  --input: var(--color-line-strong);
+  --ring: var(--color-brand-strong);
+  --chart-1: #047857;
+  --chart-2: #0E7490;
+  --chart-3: #4B57A8;
+  --chart-4: #6D4CA8;
+  --chart-5: #1D5F8A;
+  --radius: 8px;
+  --sidebar: var(--color-surface);
+  --sidebar-foreground: var(--color-ink);
+  --sidebar-primary: var(--color-brand);
+  --sidebar-primary-foreground: var(--color-on-brand);
+  --sidebar-accent: var(--color-paper-hover);
+  --sidebar-accent-foreground: var(--color-ink);
+  --sidebar-border: var(--color-line);
+  --sidebar-ring: var(--color-brand-strong);
+}
+
+.dark {
+  --chart-1: #6EE7B7;
+  --chart-2: #67C9E0;
+  --chart-3: #B5BDF2;
+  --chart-4: #C4A8F0;
+  --chart-5: #9CC9EA;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), 'Segoe UI', sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/*
+ * Emerald & Mint design system (DESIGN.md). The shadcn tokens above point at these colors; new code
+ * uses these names. The font variables are set on <html> by app/layout.tsx.
+ */
+@theme {
+  /* Text */
+  --color-ink: #0F1D19;
+  --color-ink-soft: #2F403A;
+  --color-ink-muted: #46574F;
+
+  /* Surfaces and lines */
+  --color-paper: #F0F5F3; /* the page background */
+  --color-surface: #FFFFFF; /* cards, panels, controls */
+  --color-well: #F7FAF9; /* product image backgrounds */
+  --color-paper-hover: #EAF3EF;
+  --color-line: #DFE8E4;
+  --color-line-strong: #C5D3CD;
+  --color-chevron: #8FA39B;
+
+  /* Brand: emerald fills, the deep emerald frame and the mint accent */
+  --color-brand: #047857; /* header, solid buttons, active pills, icons */
+  --color-brand-hover: #03694C;
+  --color-on-brand: #FFFFFF;
+  --color-on-brand-muted: #D1FAE5; /* small text on the brand header */
+  --color-brand-strong: #065F46; /* links, sale prices, text on tints, focus */
+  --color-brand-deep: #064E3B; /* utility bar, footer */
+  --color-on-deep: #D1FAE5;
+  --color-on-deep-muted: #C6EBDD;
+  --color-on-deep-icon: #6EE7B7;
+  --color-highlight: #6EE7B7; /* mint: discount and deal tags, the logo letter on deep emerald */
+  --color-highlight-hover: #4ADE9E;
+  --color-on-highlight: #022C22;
+  --color-highlight-bright: #A7F3D0; /* the cart count */
+  --color-tint-brand: #ECFDF5; /* WhatsApp band and promo, active category, icon circles */
+  --color-tint-brand-line: #D1FAE5;
+
+  /* The hero banner's gradient and glow */
+  --color-banner-1: #065F46;
+  --color-banner-2: #046E50;
+  --color-banner-3: #0E6D65;
+  --color-banner-glow: #6EE7B7;
+
+  /* Roles a skin can recolor apart from `brand` (the pastel home page, app/theme-pastel.css). In
+     Emerald & Mint they are the brand colors: the emerald header and its outlined icon buttons, and
+     the solid buttons. */
+  --color-header: var(--color-brand);
+  --color-on-header: var(--color-on-brand);
+  --color-on-header-muted: var(--color-on-brand-muted);
+  --color-header-line: rgb(255 255 255 / 0.4);
+  --color-header-chip: transparent;
+  --color-header-chip-hover: rgb(255 255 255 / 0.1);
+  --color-cta: var(--color-brand);
+  --color-cta-hover: var(--color-brand-hover);
+  --color-on-cta: var(--color-on-brand);
+
+  /* Errors and destructive actions */
+  --color-sale: #B23A2E;
+  --color-sale-hover: #9A3127;
+  --color-scrim: #0B1512;
+
+  /* Status and category tints */
+  --color-tint-blue: #E7EDF8;
+  --color-tint-blue-ink: #2F5BB7;
+  --color-tint-amber: #FBF0D6;
+  --color-tint-amber-ink: #8A5F0F;
+  --color-tint-rose: #F9E3E0;
+  --color-tint-rose-ink: #B4483D;
+  --color-tint-green: #E3EFE8;
+  --color-tint-green-ink: #2F7A55;
+  --color-tint-violet: #EEE6F6;
+  --color-tint-violet-ink: #6D4CA8;
+  --color-tint-stone: #E8EEEB;
+  --color-tint-stone-ink: #46574F;
+  --color-tint-teal: #E0F2F1;
+  --color-tint-teal-ink: #0F6E66;
+  --color-tint-sky: #E3F1FA;
+  --color-tint-sky-ink: #1D5F8A;
+  --color-tint-rose-line: #EBC4BE;
+  --color-tint-green-line: #C3DCCD;
+  --color-tint-blue-line: #C9D6EE;
+  --color-tint-amber-line: #EBD39A;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 12px;
+
+  --shadow-collage: 0 16px 36px rgba(2, 44, 34, 0.35);
+}
+
+/* Not `inline`: the utilities read these variables, so a skin can swap the families (the pastel home
+   page sets Nunito). They resolve on <html>, where app/layout.tsx sets the font variables. */
+@theme {
+  --font-ink: var(--font-inter), 'Segoe UI', sans-serif;
+  --font-display: var(--font-poppins), var(--font-inter), 'Segoe UI', sans-serif;
+}
+
+/* The soft shadow under panels and cards (`shadow-(--shadow-card)`): none in Emerald & Mint, which is
+   flat; the pastel skin sets one. */
+:root {
+  --shadow-card: 0 0 #0000;
+}
+
+/*
+ * Dark mode (emerald at night, DESIGN.md): the same token names with night values, switched by the
+ * `dark` class next-themes puts on <html>. The storefront only; the admin is kept light.
+ */
+.dark {
+  color-scheme: dark;
+  --color-ink: #E4EFEA;
+  --color-ink-soft: #C0D1CA;
+  --color-ink-muted: #98ADA5;
+
+  --color-paper: #0B1512;
+  --color-surface: #12201B;
+  --color-well: #162620;
+  --color-paper-hover: #1B2D26;
+  --color-line: #243A31;
+  --color-line-strong: #345045;
+  --color-chevron: #6C857B;
+
+  --color-brand: #04694C;
+  --color-brand-hover: #057A59;
+  --color-on-brand-muted: #D1FAE5;
+  --color-brand-strong: #6EE7B7;
+  --color-brand-deep: #05110D;
+  --color-on-deep-muted: #A8CBBD;
+  --color-tint-brand: #10261E;
+  --color-tint-brand-line: #1E3F33;
+
+  --color-banner-1: #053F2F;
+  --color-banner-2: #04533D;
+  --color-banner-3: #0A524A;
+
+  --color-sale: #F08A7E;
+  --color-sale-hover: #F4A196;
+  --color-scrim: #000000;
+
+  --color-tint-blue: #16264A;
+  --color-tint-blue-ink: #9EBBF2;
+  --color-tint-amber: #3A2C10;
+  --color-tint-amber-ink: #F2C56B;
+  --color-tint-rose: #3D1E1C;
+  --color-tint-rose-ink: #F2A69C;
+  --color-tint-green: #16332A;
+  --color-tint-green-ink: #8FD1AE;
+  --color-tint-violet: #2A2142;
+  --color-tint-violet-ink: #C4A8F0;
+  --color-tint-stone: #1E2A26;
+  --color-tint-stone-ink: #C0D1CA;
+  --color-tint-teal: #123430;
+  --color-tint-teal-ink: #8ED6CC;
+  --color-tint-sky: #142C3D;
+  --color-tint-sky-ink: #9CC9EA;
+  --color-tint-rose-line: #6B3530;
+  --color-tint-green-line: #2F5A45;
+  --color-tint-blue-line: #2F4775;
+  --color-tint-amber-line: #6B5220;
+
+  --shadow-collage: 0 16px 36px rgba(0, 0, 0, 0.5);
+}
+
+@utility ink-container {
+  width: 100%;
+  max-width: 1272px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+/* The home banner (DESIGN.md §7 "Home hero"): a deep-to-bright emerald gradient with a mint glow
+   behind the photo collage. */
+@utility bg-banner {
+  background:
+    radial-gradient(420px 300px at 85% 40%, color-mix(in srgb, var(--color-banner-glow) 35%, transparent), transparent 70%),
+    linear-gradient(120deg, var(--color-banner-1) 0%, var(--color-banner-2) 55%, var(--color-banner-3) 100%);
+}

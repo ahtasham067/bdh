@@ -1,0 +1,314 @@
+{
+  "suite": "orders",
+  "scenario": "index.customerFiltersIgnored",
+  "title": "Filters are ignored for customers",
+  "covers": [
+    "O4"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders?status=delivered&startDate=2026-03-01",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "orders": [
+        {
+          "id": "12",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 6,
+              "name": "Sketch Pad",
+              "price": 260,
+              "image": null,
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "260.0",
+          "deliveryCharges": "89.0",
+          "total": 349,
+          "createdAt": "2026-03-09T09:05:00Z",
+          "status": "delivered"
+        },
+        {
+          "id": "11",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 9,
+              "name": "قلم",
+              "price": 40,
+              "image": null,
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "40.0",
+          "deliveryCharges": "89.0",
+          "total": 129,
+          "createdAt": "2026-03-05T13:20:00Z",
+          "status": "pending"
+        },
+        {
+          "id": "10",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 15,
+              "name": "Pen 100% Recycled",
+              "price": 55,
+              "image": null,
+              "quantity": 2
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "110.0",
+          "deliveryCharges": "89.0",
+          "total": 199,
+          "createdAt": "2026-03-01T10:10:00Z",
+          "status": "delivered"
+        },
+        {
+          "id": "9",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 14,
+              "name": "Price Match Pen",
+              "price": 45,
+              "image": null,
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "45.0",
+          "deliveryCharges": "89.0",
+          "total": 134,
+          "createdAt": "2026-02-25T18:45:00Z",
+          "status": "on-the-way"
+        },
+        {
+          "id": "8",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 4,
+              "name": "Glue Stick",
+              "price": 60,
+              "image": null,
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "60.0",
+          "deliveryCharges": "89.0",
+          "total": 149,
+          "createdAt": "2026-02-20T07:00:00Z",
+          "status": "pending"
+        },
+        {
+          "id": "7",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 10,
+              "name": "Café Crème Pencil",
+              "price": 35,
+              "image": null,
+              "quantity": 2
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "70.0",
+          "deliveryCharges": "89.0",
+          "total": 159,
+          "createdAt": "2026-02-14T12:00:00Z",
+          "status": "delivered"
+        },
+        {
+          "id": "6",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 1,
+              "name": "Blue Ball Pen",
+              "price": 50,
+              "image": null,
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": null,
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "50.0",
+          "deliveryCharges": "89.0",
+          "total": 139,
+          "createdAt": "2026-02-10T16:00:00Z",
+          "status": "pending"
+        },
+        {
+          "id": "5",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 999,
+              "name": "Discontinued Pen",
+              "price": 30,
+              "image": "https://backend-2kr4.onrender.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0000000000000000000000000000000000000000/blue-ball-pen.jpg",
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "30.0",
+          "deliveryCharges": "89.0",
+          "total": 119,
+          "createdAt": "2026-02-03T11:00:00Z",
+          "status": "pending"
+        },
+        {
+          "id": "4",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 7,
+              "name": "Eraser",
+              "price": 20,
+              "image": null,
+              "quantity": 3
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "60.0",
+          "deliveryCharges": "0.0",
+          "total": 60,
+          "createdAt": "2026-02-01T09:00:00Z",
+          "status": "delivered"
+        },
+        {
+          "id": "3",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 5,
+              "name": "Marker Set",
+              "price": 200,
+              "image": null,
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "tomorrow-3:00-PM",
+          "subtotal": "200.0",
+          "deliveryCharges": "89.0",
+          "total": 289,
+          "createdAt": "2026-01-20T14:00:00Z",
+          "status": "on-the-way"
+        }
+      ],
+      "pagination": {
+        "currentPage": 1,
+        "totalPages": 2,
+        "totalCount": 12,
+        "perPage": 10
+      }
+    }
+  }
+}

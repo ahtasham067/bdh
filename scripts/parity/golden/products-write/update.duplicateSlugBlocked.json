@@ -1,0 +1,27 @@
+{
+  "suite": "products-write",
+  "scenario": "update.duplicateSlugBlocked",
+  "title": "A product sharing its slug can no longer be edited (D-13)",
+  "covers": [
+    "AD6"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/products/1",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Slug has already been taken",
+      "errors": [
+        "Slug has already been taken"
+      ]
+    }
+  }
+}

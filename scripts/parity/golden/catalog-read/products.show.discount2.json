@@ -1,0 +1,43 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.show.discount2",
+  "title": "Discount 100 of 150",
+  "covers": [
+    "C9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/3",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 3,
+      "name": "Geometry Box",
+      "slug": "geometry-box",
+      "price": "100.0",
+      "sellingPrice": "150.0",
+      "discountedPrice": "100.0",
+      "hasDiscount": true,
+      "discountPercentage": "33.3",
+      "savingsAmount": "50.0",
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "Geometry Box description",
+      "image": "/products/geometry-box.jpg",
+      "stock": 20,
+      "featured": true,
+      "purchasingPrice": "100.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "suite": "auth-customer",
+  "scenario": "rails.logout",
+  "title": "Rails logout is a no-op",
+  "covers": [
+    "A3"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/logout",
+    "target": "rails",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Logged out successfully"
+    }
+  }
+}

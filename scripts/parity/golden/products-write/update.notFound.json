@@ -1,0 +1,24 @@
+{
+  "suite": "products-write",
+  "scenario": "update.notFound",
+  "title": "Unknown product",
+  "covers": [
+    "AD6"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/products/999",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Backend responded with status 404"
+    }
+  }
+}

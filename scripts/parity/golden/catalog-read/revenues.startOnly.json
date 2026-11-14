@@ -1,0 +1,27 @@
+{
+  "suite": "catalog-read",
+  "scenario": "revenues.startOnly",
+  "title": "Revenue from March",
+  "covers": [
+    "AD17"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/revenues?startDate=2026-03-01",
+    "target": "rails",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": [
+      {
+        "month": "2026-03",
+        "totalRevenue": 335
+      }
+    ]
+  }
+}

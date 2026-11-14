@@ -1,0 +1,120 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.index.categoryId",
+  "title": "categoryId filter",
+  "covers": [
+    "C1",
+    "AD4"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products?perPage=50&categoryId=2",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "products": [
+        {
+          "id": 8,
+          "name": "Stapler",
+          "slug": "stapler",
+          "price": "350.0",
+          "sellingPrice": "350.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "discountPercentage": 0,
+          "savingsAmount": 0,
+          "categoryId": 2,
+          "category": "General Store",
+          "description": "Stapler description",
+          "image": "/products/stapler.jpg",
+          "stock": 0,
+          "featured": false,
+          "purchasingPrice": "250.0",
+          "trackStockQuantity": true,
+          "hasSizes": false,
+          "priceRange": null,
+          "inStock": false
+        },
+        {
+          "id": 7,
+          "name": "Eraser",
+          "slug": "eraser",
+          "price": "20.0",
+          "sellingPrice": "20.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "discountPercentage": 0,
+          "savingsAmount": 0,
+          "categoryId": 2,
+          "category": "General Store",
+          "description": "Eraser description",
+          "image": "/products/eraser.jpg",
+          "stock": 0,
+          "featured": false,
+          "purchasingPrice": "10.0",
+          "trackStockQuantity": false,
+          "hasSizes": false,
+          "priceRange": null,
+          "inStock": true
+        },
+        {
+          "id": 6,
+          "name": "Sketch Pad",
+          "slug": "sketch-pad",
+          "price": "260.0",
+          "sellingPrice": "180.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "discountPercentage": 0,
+          "savingsAmount": 0,
+          "categoryId": 2,
+          "category": "General Store",
+          "description": "Sketch Pad description",
+          "image": "/products/sketch-pad.jpg",
+          "stock": 0,
+          "featured": false,
+          "purchasingPrice": "100.0",
+          "trackStockQuantity": true,
+          "hasSizes": true,
+          "priceRange": "Rs.120.0 - Rs.180.0",
+          "inStock": true
+        },
+        {
+          "id": 4,
+          "name": "Glue Stick",
+          "slug": "glue-stick",
+          "price": "0.0",
+          "sellingPrice": "60.0",
+          "discountedPrice": "0.0",
+          "hasDiscount": true,
+          "discountPercentage": "100.0",
+          "savingsAmount": "60.0",
+          "categoryId": 2,
+          "category": "General Store",
+          "description": "Glue Stick description",
+          "image": "/products/glue-stick.jpg",
+          "stock": 30,
+          "featured": false,
+          "purchasingPrice": "40.0",
+          "trackStockQuantity": true,
+          "hasSizes": false,
+          "priceRange": null,
+          "inStock": true
+        }
+      ],
+      "pagination": {
+        "currentPage": 1,
+        "totalPages": 1,
+        "totalCount": 4,
+        "perPage": 50
+      }
+    }
+  }
+}

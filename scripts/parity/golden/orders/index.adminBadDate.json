@@ -1,0 +1,24 @@
+{
+  "suite": "orders",
+  "scenario": "index.adminBadDate",
+  "title": "Unparseable date",
+  "covers": [
+    "AD14"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders?startDate=notadate",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Failed to fetch orders"
+    }
+  }
+}

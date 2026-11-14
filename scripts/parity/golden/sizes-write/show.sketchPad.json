@@ -1,0 +1,82 @@
+{
+  "suite": "sizes-write",
+  "scenario": "show.sketchPad",
+  "title": "Product after reorder",
+  "covers": [
+    "AD9",
+    "C6"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/6?include_sizes=true",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 6,
+      "name": "Sketch Pad",
+      "slug": "sketch-pad",
+      "price": "260.0",
+      "sellingPrice": "180.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 2,
+      "category": "General Store",
+      "description": "Sketch Pad description",
+      "image": "/products/sketch-pad.jpg",
+      "stock": 0,
+      "featured": false,
+      "purchasingPrice": "100.0",
+      "trackStockQuantity": true,
+      "hasSizes": true,
+      "priceRange": "Rs.120.0 - Rs.180.0",
+      "inStock": true,
+      "sizes": [
+        {
+          "id": 6,
+          "sizeName": "A5",
+          "sizeCode": "A5",
+          "price": "120.0",
+          "sellingPrice": "120.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "discountPercentage": 0,
+          "savingsAmount": 0,
+          "purchasingPrice": "60.0",
+          "stock": 0,
+          "sku": "",
+          "status": "active",
+          "position": 1,
+          "inStock": false,
+          "isDefault": false
+        },
+        {
+          "id": 4,
+          "sizeName": "A4",
+          "sizeCode": "A4",
+          "price": "180.0",
+          "sellingPrice": "180.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "discountPercentage": 0,
+          "savingsAmount": 0,
+          "purchasingPrice": "100.0",
+          "stock": 3,
+          "sku": "SP-A4",
+          "status": "active",
+          "position": 3,
+          "inStock": true,
+          "isDefault": false
+        }
+      ]
+    }
+  }
+}

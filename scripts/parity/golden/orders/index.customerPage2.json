@@ -1,0 +1,96 @@
+{
+  "suite": "orders",
+  "scenario": "index.customerPage2",
+  "title": "My orders page 2",
+  "covers": [
+    "O4"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders?page=2",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "orders": [
+        {
+          "id": "2",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 2,
+              "name": "Red Notebook",
+              "price": 90,
+              "image": null,
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "90.0",
+          "deliveryCharges": "89.0",
+          "total": 179,
+          "createdAt": "2026-01-12T08:30:00Z",
+          "status": "delivered"
+        },
+        {
+          "id": "1",
+          "userId": 1,
+          "userPhoneNumber": "03001234567",
+          "items": [
+            {
+              "id": 1,
+              "name": "Blue Ball Pen",
+              "price": 50,
+              "image": "/products/blue-ball-pen.jpg",
+              "quantity": 2
+            },
+            {
+              "id": 3,
+              "name": "Geometry Box",
+              "price": 100,
+              "image": null,
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": {
+            "name": "Ali Customer",
+            "email": "ali@example.com",
+            "phone": "03001234567",
+            "address": "House 1, Street 2, Sahiwal",
+            "city": "Sahiwal",
+            "zipCode": "57000"
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "200.0",
+          "deliveryCharges": "89.0",
+          "total": 289,
+          "createdAt": "2026-01-05T10:00:00Z",
+          "status": "pending"
+        }
+      ],
+      "pagination": {
+        "currentPage": 2,
+        "totalPages": 2,
+        "totalCount": 12,
+        "perPage": 10
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.index.categoryIdShadowing",
+  "title": "categoryId filters by the real FK",
+  "covers": [
+    "C1"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products?perPage=50&categoryId=6",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "products": [
+        {
+          "id": 13,
+          "name": "Shadowing Product",
+          "slug": "shadowing-product",
+          "price": "75.0",
+          "sellingPrice": "75.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "discountPercentage": 0,
+          "savingsAmount": 0,
+          "categoryId": 5,
+          "category": "Shadowing Category",
+          "description": "Shadowing Product description",
+          "image": "/products/shadowing-product.jpg",
+          "stock": 9,
+          "featured": false,
+          "purchasingPrice": "45.0",
+          "trackStockQuantity": true,
+          "hasSizes": false,
+          "priceRange": null,
+          "inStock": true
+        }
+      ],
+      "pagination": {
+        "currentPage": 1,
+        "totalPages": 1,
+        "totalCount": 1,
+        "perPage": 50
+      }
+    }
+  }
+}

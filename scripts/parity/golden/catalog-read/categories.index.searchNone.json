@@ -1,0 +1,22 @@
+{
+  "suite": "catalog-read",
+  "scenario": "categories.index.searchNone",
+  "title": "Category search without results",
+  "covers": [
+    "C2"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/categories?search=zzz",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": []
+  }
+}

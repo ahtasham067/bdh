@@ -1,0 +1,30 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.index.searchNoMatch",
+  "title": "Search without results",
+  "covers": [
+    "C1"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products?search=zzz",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "products": [],
+      "pagination": {
+        "currentPage": 1,
+        "totalPages": 0,
+        "totalCount": 0,
+        "perPage": 10
+      }
+    }
+  }
+}

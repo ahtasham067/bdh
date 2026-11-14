@@ -1,0 +1,22 @@
+{
+  "suite": "sizes-write",
+  "scenario": "list.after",
+  "title": "Sizes after changes",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/5/sizes",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": []
+  }
+}

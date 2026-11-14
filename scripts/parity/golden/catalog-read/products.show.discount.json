@@ -1,0 +1,43 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.show.discount",
+  "title": "Discount 90 of 120, legacy image column",
+  "covers": [
+    "C9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/2",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 2,
+      "name": "Red Notebook",
+      "slug": "red-notebook",
+      "price": "90.0",
+      "sellingPrice": "120.0",
+      "discountedPrice": "90.0",
+      "hasDiscount": true,
+      "discountPercentage": "25.0",
+      "savingsAmount": "30.0",
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "Red Notebook description",
+      "image": "https://cdn.example.com/legacy/red-notebook.jpg",
+      "stock": 5,
+      "featured": false,
+      "purchasingPrice": "70.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "suite": "orders",
+  "scenario": "index.adminUserId",
+  "title": "userId replaces the admin scope and its ordering",
+  "covers": [
+    "AD14"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders?userId=2",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "orders": [
+        {
+          "id": "13",
+          "userId": 2,
+          "userPhoneNumber": "03007654321",
+          "items": [
+            {
+              "id": 2,
+              "name": "Red Notebook",
+              "price": 90,
+              "image": null,
+              "quantity": 2
+            }
+          ],
+          "shippingAddress": {
+            "name": "Sara Customer",
+            "email": "sara@example.com",
+            "phone": "03007654321",
+            "address": "Flat 5, Gulberg, Lahore",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "180.0",
+          "deliveryCharges": "89.0",
+          "total": 269,
+          "createdAt": "2026-02-15T23:30:00Z",
+          "status": "on-the-way"
+        },
+        {
+          "id": "14",
+          "userId": 2,
+          "userPhoneNumber": "03007654321",
+          "items": [
+            {
+              "id": 3,
+              "name": "Geometry Box",
+              "price": 100,
+              "image": null,
+              "quantity": 1
+            }
+          ],
+          "shippingAddress": {
+            "name": "Sara Customer",
+            "email": "sara@example.com",
+            "phone": "03007654321",
+            "address": "Flat 5, Gulberg, Lahore",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "today-11:00-AM",
+          "subtotal": "100.0",
+          "deliveryCharges": "89.0",
+          "total": 189,
+          "createdAt": "2026-02-16T00:15:00Z",
+          "status": "pending"
+        },
+        {
+          "id": "15",
+          "userId": 2,
+          "userPhoneNumber": "03007654321",
+          "items": [
+            {
+              "id": 1,
+              "name": "Blue Ball Pen",
+              "price": 50,
+              "image": null,
+              "quantity": 5
+            }
+          ],
+          "shippingAddress": {
+            "name": "Sara Customer",
+            "email": "sara@example.com",
+            "phone": "03007654321",
+            "address": "Flat 5, Gulberg, Lahore",
+            "city": null,
+            "zipCode": null
+          },
+          "paymentMethod": "cod",
+          "deliverySlot": "11:00-AM",
+          "subtotal": "250.0",
+          "deliveryCharges": "89.0",
+          "total": 339,
+          "createdAt": "2026-03-02T05:00:00Z",
+          "status": "delivered"
+        }
+      ],
+      "pagination": {
+        "currentPage": 1,
+        "totalPages": 1,
+        "totalCount": 3,
+        "perPage": 10
+      }
+    }
+  }
+}

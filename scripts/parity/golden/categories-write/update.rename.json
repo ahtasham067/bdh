@@ -1,0 +1,94 @@
+{
+  "suite": "categories-write",
+  "scenario": "update.rename",
+  "title": "Rename keeps the image",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/categories/3",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 3,
+      "name": "Art & Craft",
+      "description": "Colours, brushes and paper",
+      "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MiwicHVyIjoiYmxvYl9pZCJ9fQ==--67f4af1c7f89786bf8919ed06ebdc42fc14edd9a/art-supplies.png"
+    }
+  },
+  "db": {
+    "categories": [
+      {
+        "id": 1,
+        "original_id": null,
+        "name": "Stationery",
+        "description": "Pens, notebooks and more",
+        "image_ref": "blob:1"
+      },
+      {
+        "id": 2,
+        "original_id": null,
+        "name": "General Store",
+        "description": "Everyday essentials",
+        "image_ref": null
+      },
+      {
+        "id": 3,
+        "original_id": null,
+        "name": "Art & Craft",
+        "description": "Colours, brushes and paper",
+        "image_ref": "blob:2"
+      },
+      {
+        "id": 4,
+        "original_id": 44,
+        "name": "Legacy Category",
+        "description": "Imported catalogue",
+        "image_ref": null
+      },
+      {
+        "id": 5,
+        "original_id": null,
+        "name": "Shadowed Category",
+        "description": "Looked up by original_id first",
+        "image_ref": null
+      },
+      {
+        "id": 6,
+        "original_id": 5,
+        "name": "Shadowing Category",
+        "description": "Has original_id 5",
+        "image_ref": null
+      },
+      {
+        "id": 7,
+        "original_id": null,
+        "name": "Office Supplies",
+        "description": "Files and folders",
+        "image_ref": "new"
+      },
+      {
+        "id": 8,
+        "original_id": null,
+        "name": "Toys",
+        "description": "Small toys",
+        "image_ref": null
+      },
+      {
+        "id": 9,
+        "original_id": null,
+        "name": "Gifts",
+        "description": "Wrapped",
+        "image_ref": "new"
+      }
+    ]
+  }
+}

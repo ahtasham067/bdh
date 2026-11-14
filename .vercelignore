@@ -1,0 +1,14 @@
+# Never uploaded by a local `vercel deploy` (CI deploys a prebuilt output, which doesn't include these
+# either). Secrets, local backups and test-only material.
+.env*
+!.env.example
+tmp/
+test-results/
+Ink-Paper-html/
+e2e/
+scripts/parity/golden/
+*.tsbuildinfo
+.agents/
+.cursor/
+.windsurf/
+.claude/

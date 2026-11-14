@@ -1,0 +1,37 @@
+{
+  "suite": "catalog-read",
+  "scenario": "categories.show.byOriginalId",
+  "title": "Lookup by original_id",
+  "covers": [
+    "C3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/categories/44",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 44,
+      "name": "Legacy Category",
+      "description": "Imported catalogue",
+      "image": {
+        "name": "image",
+        "record": {
+          "id": 4,
+          "original_id": 44,
+          "name": "Legacy Category",
+          "description": "Imported catalogue",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "updated_at": "2026-01-01T12:00:00.000Z"
+        }
+      }
+    }
+  }
+}

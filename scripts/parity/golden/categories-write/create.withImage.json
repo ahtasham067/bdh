@@ -1,0 +1,80 @@
+{
+  "suite": "categories-write",
+  "scenario": "create.withImage",
+  "title": "Create with image",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 7,
+      "name": "Office Supplies",
+      "description": "Files and folders",
+      "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6NSwicHVyIjoiYmxvYl9pZCJ9fQ==--b103d62014d7d347f287bdc9b1d7ecaa87832321/office.jpg"
+    }
+  },
+  "db": {
+    "categories": [
+      {
+        "id": 1,
+        "original_id": null,
+        "name": "Stationery",
+        "description": "Pens, notebooks and more",
+        "image_ref": "blob:1"
+      },
+      {
+        "id": 2,
+        "original_id": null,
+        "name": "General Store",
+        "description": "Everyday essentials",
+        "image_ref": null
+      },
+      {
+        "id": 3,
+        "original_id": null,
+        "name": "Art Supplies",
+        "description": "Colours and brushes",
+        "image_ref": "blob:2"
+      },
+      {
+        "id": 4,
+        "original_id": 44,
+        "name": "Legacy Category",
+        "description": "Imported catalogue",
+        "image_ref": null
+      },
+      {
+        "id": 5,
+        "original_id": null,
+        "name": "Shadowed Category",
+        "description": "Looked up by original_id first",
+        "image_ref": null
+      },
+      {
+        "id": 6,
+        "original_id": 5,
+        "name": "Shadowing Category",
+        "description": "Has original_id 5",
+        "image_ref": null
+      },
+      {
+        "id": 7,
+        "original_id": null,
+        "name": "Office Supplies",
+        "description": "Files and folders",
+        "image_ref": "new"
+      }
+    ]
+  }
+}

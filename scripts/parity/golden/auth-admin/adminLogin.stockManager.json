@@ -1,0 +1,31 @@
+{
+  "suite": "auth-admin",
+  "scenario": "adminLogin.stockManager",
+  "title": "Stock manager login",
+  "covers": [
+    "AD1",
+    "AD3"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/admin/login",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "admin": {
+        "id": 2,
+        "username": "stockmanager",
+        "email": "stockmanager@bdh.local",
+        "role": "stock_manager"
+      },
+      "token": "<jwt>"
+    }
+  }
+}

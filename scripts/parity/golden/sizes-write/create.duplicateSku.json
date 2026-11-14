@@ -1,0 +1,27 @@
+{
+  "suite": "sizes-write",
+  "scenario": "create.duplicateSku",
+  "title": "SKU is unique across products",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/products/7/sizes",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Sku has already been taken",
+      "errors": [
+        "Sku has already been taken"
+      ]
+    }
+  }
+}

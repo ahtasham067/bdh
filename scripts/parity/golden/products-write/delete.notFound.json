@@ -1,0 +1,24 @@
+{
+  "suite": "products-write",
+  "scenario": "delete.notFound",
+  "title": "Delete unknown product",
+  "covers": [
+    "AD7"
+  ],
+  "request": {
+    "method": "DELETE",
+    "path": "/api/products/999",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "An error occurred"
+    }
+  }
+}

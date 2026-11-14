@@ -1,0 +1,25 @@
+{
+  "suite": "auth-customer",
+  "scenario": "change.adminToken",
+  "title": "Admin token on the customer endpoint",
+  "covers": [
+    "A4",
+    "AD3"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/change-password",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Current password is incorrect"
+    }
+  }
+}

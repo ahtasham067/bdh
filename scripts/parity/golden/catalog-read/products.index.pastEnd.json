@@ -1,0 +1,30 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.index.pastEnd",
+  "title": "Page past the end",
+  "covers": [
+    "C1"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products?page=99&perPage=4",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "products": [],
+      "pagination": {
+        "currentPage": 99,
+        "totalPages": 4,
+        "totalCount": 15,
+        "perPage": 4
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "suite": "categories-write",
+  "scenario": "create.duplicate",
+  "title": "Duplicate name",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/categories",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Name has already been taken",
+      "errors": [
+        "Name has already been taken"
+      ]
+    }
+  }
+}

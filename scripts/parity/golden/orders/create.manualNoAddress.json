@@ -1,0 +1,24 @@
+{
+  "suite": "orders",
+  "scenario": "create.manualNoAddress",
+  "title": "Manual order needs an address",
+  "covers": [
+    "AD16"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/orders",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Shipping address is required for admin-created orders"
+    }
+  }
+}

@@ -1,0 +1,108 @@
+import Link from 'next/link';
+import { StarIcon } from '@/components/ink/icons';
+import { StoreLogo } from '@/components/ink/logo';
+import { BRAND } from '@/lib/brand';
+import { STORE_CONTACT } from '@/lib/store-contact';
+import { categoryPath } from '@/lib/categories';
+import { FAQ_PATH } from '@/lib/faq';
+import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
+import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
+import { RETURN_POLICY_PATH } from '@/lib/return-policy';
+
+// 44px rows on touch screens (below 1024px, and a tablet held sideways), the links' usual spacing
+// with a mouse on wide ones.
+const link =
+  'inline-flex items-center text-on-deep-muted no-underline transition-colors hover:text-white hover:underline max-lg:min-h-11 pointer-coarse:min-h-11';
+const linkColumn = 'flex flex-col gap-2.5 max-lg:gap-0 pointer-coarse:gap-0';
+const title = 'mb-1.5 font-display text-[15px] font-semibold text-on-deep';
+
+/**
+ * Emerald & Mint site footer (DESIGN.md §7 "Footer"). `categories` fills the Shop column (up to
+ * three), so the footer needs no request of its own.
+ */
+export function InkFooter({ categories = [] }: { categories?: string[] }) {
+  return (
+    // The pastel skin rounds its top corners.
+    <footer className="mt-12 bg-brand-deep text-[15px] text-on-deep-muted pastel:rounded-t-[40px] pastel:max-md:rounded-t-[28px]">
+      <div className="ink-container">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-7 pb-6 pt-9 lg:grid-cols-[2fr_1fr_1fr_1.2fr] lg:gap-10 lg:pb-8 lg:pt-12">
+          <div className="col-span-2 flex flex-col gap-4 lg:col-span-1">
+            <StoreLogo tone="deep" />
+            <p className="max-w-[360px] leading-[1.6]">
+              School, office and art supplies and everyday essentials from your neighbourhood store in Sahiwal. Order online or on
+              WhatsApp.
+            </p>
+            <ul className="flex flex-wrap gap-2 text-[13px]">
+              {['Cash on delivery', 'Same-day delivery', 'WhatsApp orders'].map((chip) => (
+                <li key={chip} className="rounded-[6px] border border-white/25 px-2.5 py-1.5 pastel:rounded-full pastel:px-3">
+                  {chip}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <nav aria-label="Shop" className={linkColumn}>
+            <h3 className={title}>Shop</h3>
+            <Link href="/products" className={link}>
+              All products
+            </Link>
+            {categories.slice(0, 3).map((name) => (
+              <Link key={name} href={categoryPath(name)} className={link}>
+                {name}
+              </Link>
+            ))}
+          </nav>
+
+          <nav aria-label="Help" className={linkColumn}>
+            <h3 className={title}>Help</h3>
+            <Link href={ORDER_TUTORIAL_PATH} className={link}>
+              How to order
+            </Link>
+            <Link href={FAQ_PATH} className={link}>
+              FAQ
+            </Link>
+            <Link href="/orders" className={link}>
+              Track order
+            </Link>
+            <Link href={RETURN_POLICY_PATH} className={link}>
+              Return policy
+            </Link>
+            <Link href={PRIVACY_POLICY_PATH} className={link}>
+              Privacy policy
+            </Link>
+            <Link href="/contact" className={link}>
+              Contact
+            </Link>
+          </nav>
+
+          <div className={`col-span-2 lg:col-span-1 ${linkColumn}`}>
+            <h3 className={title}>Contact</h3>
+            <a href={STORE_CONTACT.phoneHref} className={link}>
+              {STORE_CONTACT.phoneDisplay}
+            </a>
+            <a href={STORE_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className={link}>
+              Chat on WhatsApp
+            </a>
+            <a href={STORE_CONTACT.directionsUrl} target="_blank" rel="noopener noreferrer" className={link}>
+              Get directions
+            </a>
+            <a
+              href={STORE_CONTACT.reviewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex h-11 items-center gap-2 self-start rounded-[8px] bg-white px-3.5 text-[14px] font-bold text-brand-deep no-underline outline-white transition-colors hover:bg-highlight-bright focus-visible:outline-2 focus-visible:outline-offset-2 pastel:rounded-full pastel:px-5"
+            >
+              <StarIcon size={18} />
+              Rate us on Google
+            </a>
+          </div>
+        </div>
+
+        <div className="flex justify-between gap-1.5 border-t border-white/[0.18] pb-6 pt-[18px] text-[13px] max-md:flex-col">
+          <span>© {new Date().getFullYear()} {BRAND.name}</span>
+          <span>Sahiwal, Pakistan</span>
+        </div>
+      </div>
+    </footer>
+  );
+}

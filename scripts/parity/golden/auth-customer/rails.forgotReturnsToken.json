@@ -1,0 +1,25 @@
+{
+  "suite": "auth-customer",
+  "scenario": "rails.forgotReturnsToken",
+  "title": "Rails returns the reset token to any caller (S-1)",
+  "covers": [
+    "A5"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/forgot-password",
+    "target": "rails",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "If an account exists with that email, a reset link has been sent.",
+      "reset_token": "<reset_token>"
+    }
+  }
+}

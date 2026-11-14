@@ -1,0 +1,32 @@
+{
+  "suite": "auth-customer",
+  "scenario": "forgot.again",
+  "title": "A newer request replaces the token",
+  "covers": [
+    "A5"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/forgot-password",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "If an account exists with that email, a reset link has been sent."
+    }
+  },
+  "emails": [
+    {
+      "from": "Bharawan Di Hatti <onboarding@resend.dev>",
+      "to": "Mixed.Case@Example.com",
+      "subject": "Reset your password",
+      "html": "\n            <div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">\n              <h2 style=\"color: #333; border-bottom: 2px solid #4F46E5; padding-bottom: 10px;\">\n                Reset Your Password\n              </h2>\n              <p style=\"color: #666; line-height: 1.6; margin: 20px 0;\">\n                You requested to reset your password for your Bharawan Di Hatti account.\n              </p>\n              <div style=\"text-align: center; margin: 30px 0;\">\n                <a href=\"http://localhost:3000/reset-password?token=<reset-token>\" style=\"display: inline-block; padding: 12px 24px; background-color: #4F46E5; color: white; text-decoration: none; border-radius: 6px; font-weight: 600;\">\n                  Reset Password\n                </a>\n              </div>\n              <p style=\"color: #666; font-size: 14px; line-height: 1.6;\">\n                Or copy and paste this link into your browser:<br/>\n                <a href=\"http://localhost:3000/reset-password?token=<reset-token>\" style=\"color: #4F46E5; word-break: break-all;\">http://localhost:3000/reset-password?token=<reset-token></a>\n              </p>\n              <div style=\"margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 12px;\">\n                <p style=\"margin: 5px 0;\">This link will expire in 2 hours.</p>\n                <p style=\"margin: 5px 0;\">If you didn't request this password reset, please ignore this email.</p>\n              </div>\n            </div>\n          "
+    }
+  ]
+}

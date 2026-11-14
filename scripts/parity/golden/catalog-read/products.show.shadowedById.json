@@ -1,0 +1,43 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.show.shadowedById",
+  "title": "original_id wins over id",
+  "covers": [
+    "C4"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/12",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 13,
+      "name": "Shadowing Product",
+      "slug": "shadowing-product",
+      "price": "75.0",
+      "sellingPrice": "75.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 5,
+      "category": "Shadowing Category",
+      "description": "Shadowing Product description",
+      "image": "/products/shadowing-product.jpg",
+      "stock": 9,
+      "featured": false,
+      "purchasingPrice": "45.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

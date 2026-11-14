@@ -1,0 +1,466 @@
+'use client';
+
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { Copy, MessageSquareText } from 'lucide-react';
+import { inkButton, inkLink } from '@/components/ink/button';
+import { WhatsAppIcon } from '@/components/ink/icons';
+import { NativeSelect } from '@/components/ink/form';
+import { Notice } from '@/components/ink/notice';
+import { InkPill, OrderStatusPill } from '@/components/ink/pill';
+import { ProductImage } from '@/components/ink/product-image';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import { authFetch } from '@/lib/client/auth-session';
+import { directionsUrl, formatKm, googleMapsUrl } from '@/lib/client/delivery-location';
+import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
+import { riderMessage, whatsappShareUrl } from '@/lib/client/rider-message';
+import { formatOrderDay, formatOrderTime, normalizeOrderStatus, ORDER_STATUSES, paymentMethodLabel, saveOrderStatus } from '@/lib/client/orders';
+import { formatCurrency } from '@/lib/currency';
+import { formatDeliverySlot } from '@/lib/delivery-slots';
+import { STORE_PIN } from '@/lib/store-contact';
+import { cn } from '@/lib/utils';
+
+// An order as it was placed (GET /api/admin/orders/:id): names, choices and prices are the order's
+// own, so later product edits don't change what this page shows.
+
+const LOAD_ORDER = {
+  action: 'load this order',
+  byStatus: {
+    403: "You don't have permission to view this order.",
+    404: 'This order could not be found.',
+    500: "We couldn't load this order. Please try again.",
+  },
+};
+
+interface OrderItem {
+  id: number;
+  productId: number | null;
+  name: string;
+  baseName: string;
+  sizeName: string | null;
+  color: string | null;
+  purchase: 'single' | 'pack';
+  packSize: number | null;
+  quantity: number;
+  pieces: number;
+  unitPrice: number;
+  originalPrice: number | null;
+  lineTotal: number;
+  sku: string | null;
+  image: string | null;
+  product: { exists: boolean; archived: boolean; slug: string | null };
+}
+
+interface OrderDetail {
+  id: number;
+  status: string;
+  paymentMethod: string;
+  deliverySlot: string;
+  createdAt: string;
+  updatedAt: string;
+  subtotal: number;
+  discount: number | null;
+  deliveryCharges: number;
+  total: number;
+  itemCount: number;
+  pieceCount: number;
+  customer: { id: number; name: string | null; email: string | null; phone: string | null; address: string | null; customerSince: string } | null;
+  shippingAddress: { name: string; email: string | null; phone: string; address: string; city: string | null; zipCode: string | null } | null;
+  /** Placed without an account: the shipping address holds the guest's details. */
+  guest?: boolean;
+  /** The pin delivery was priced by (pricing by distance), and its distance from the shop. */
+  deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null } | null;
+  /** The customer's instructions for the order, as plain text; null when none were given. */
+  instructions?: string | null;
+  items: OrderItem[];
+}
+
+const card = 'flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-5';
+const heading = 'font-display text-[17px] font-semibold leading-tight';
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-[14px] text-ink-muted">{label}</dt>
+      <dd className="break-words text-[15px] text-ink">{children}</dd>
+    </div>
+  );
+}
+
+/** The delivery details for the rider: open WhatsApp with them, or copy them. */
+function RiderShare({ message }: { message: string }) {
+  const [copied, setCopied] = useState('');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied('Copied. Paste it into the chat with the rider.');
+    } catch {
+      setCopied("Couldn't copy here. Use Share on WhatsApp instead.");
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-4">
+      <p className="text-[14px] font-bold text-ink">Send to the rider</p>
+      <div className="flex flex-wrap gap-2">
+        <a href={whatsappShareUrl(message)} target="_blank" rel="noreferrer" className={inkButton({ tone: 'solid', size: 'md' })}>
+          <WhatsAppIcon size={18} aria-hidden="true" />
+          Share on WhatsApp
+        </a>
+        <button type="button" onClick={copy} className={inkButton({ tone: 'outline', size: 'md' })}>
+          <Copy size={18} aria-hidden="true" />
+          Copy message
+        </button>
+      </div>
+      <p role="status" className="text-[14px] text-ink-muted">
+        {copied}
+      </p>
+    </div>
+  );
+}
+
+function SummaryRow({ label, value, strong = false, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
+  return (
+    <div className={cn('flex items-baseline justify-between gap-4', strong && 'border-t border-line pt-3')}>
+      <dt className={cn(strong ? 'font-bold text-ink' : 'text-ink-soft')}>{label}</dt>
+      <dd className={cn('whitespace-nowrap', strong ? 'font-display text-[18px] font-semibold' : 'font-bold', tone)}>{value}</dd>
+    </div>
+  );
+}
+
+function ItemRow({ item, index }: { item: OrderItem; index: number }) {
+  const discounted = item.originalPrice !== null && item.originalPrice > item.unitPrice;
+  const unit = item.purchase === 'pack' ? 'pack' : 'piece';
+  return (
+    <li className="flex gap-3 border-b border-line py-4 first:pt-0 last:border-b-0 last:pb-0 sm:gap-4">
+      <ProductImage
+        name={item.baseName}
+        image={item.image}
+        index={index}
+        alt={item.baseName}
+        iconSize={34}
+        sizes="80px"
+        className="size-16 shrink-0 overflow-hidden rounded-[8px] sm:size-20"
+      />
+      <div className="flex min-w-0 grow flex-col gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="font-bold leading-snug">{item.baseName}</span>
+            {item.product.exists && !item.product.archived && item.productId !== null ? (
+              <Link href={`/admin/products/${item.productId}`} className={cn(inkLink, 'w-fit text-[14px]')}>
+                View product
+              </Link>
+            ) : (
+              <span className="text-[14px] text-ink-muted">{item.product.archived ? 'This product was deleted (archived).' : 'This product no longer exists.'}</span>
+            )}
+          </div>
+          <span className="font-display text-[17px] font-bold" aria-label={`Line total ${formatCurrency(item.lineTotal)}`}>
+            {formatCurrency(item.lineTotal)}
+          </span>
+        </div>
+
+        <ul className="flex flex-wrap gap-1.5" aria-label="What was chosen">
+          {item.sizeName && (
+            <li>
+              <InkPill tone="blue">Size: {item.sizeName}</InkPill>
+            </li>
+          )}
+          {item.color && (
+            <li>
+              <InkPill tone="violet">Color: {item.color}</InkPill>
+            </li>
+          )}
+          <li>
+            <InkPill tone={item.purchase === 'pack' ? 'amber' : 'stone'}>{item.purchase === 'pack' ? `Pack of ${item.packSize}` : 'Single piece'}</InkPill>
+          </li>
+          {item.sku && (
+            <li>
+              <InkPill tone="stone">SKU: {item.sku}</InkPill>
+            </li>
+          )}
+        </ul>
+
+        <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] text-ink-soft">
+          <span>
+            {item.quantity} × <span className={cn('font-bold', discounted ? 'text-brand-strong' : 'text-ink')}>{formatCurrency(item.unitPrice)}</span> per {unit}
+          </span>
+          {discounted && (
+            <span>
+              <s aria-label={`Before discount ${formatCurrency(item.originalPrice!)}`}>{formatCurrency(item.originalPrice!)}</s>
+            </span>
+          )}
+          {item.purchase === 'pack' && (
+            <span className="text-[14px] text-ink-muted">
+              ({item.pieces} {item.pieces === 1 ? 'piece' : 'pieces'})
+            </span>
+          )}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+export default function AdminOrderPage() {
+  const params = useParams();
+  const [order, setOrder] = useState<OrderDetail | null>(null);
+  const settings = useStoreSettings();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [statusError, setStatusError] = useState('');
+  const [savingStatus, setSavingStatus] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const response = await authFetch('admin', `/api/admin/orders/${encodeURIComponent(String(params.id))}`);
+        if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, LOAD_ORDER));
+        const loaded: OrderDetail = await response.json();
+        if (active) setOrder(loaded);
+      } catch (failure) {
+        if (active) setError(thrownErrorMessage(failure, LOAD_ORDER));
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [params.id, attempt]);
+
+  const changeStatus = async (next: string) => {
+    if (!order) return;
+    setStatusError('');
+    setSavingStatus(true);
+    try {
+      await saveOrderStatus(order.id, next);
+      setOrder({ ...order, status: next });
+    } catch (failure) {
+      setStatusError(thrownErrorMessage(failure, { action: 'update the order status' }));
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
+  const address = order?.shippingAddress;
+  const pin = order?.deliveryLocation ? { lat: order.deliveryLocation.latitude, lng: order.deliveryLocation.longitude } : null;
+  const shop = settings?.storeLocation ?? STORE_PIN;
+
+  return (
+    <AdminShell adminOnly>
+      <AdminTitle
+        back={{ href: '/admin/orders', label: 'All orders' }}
+        title={order ? `Order #${order.id}` : 'Order'}
+        lead={order ? `Placed ${formatOrderTime(order.createdAt)}` : undefined}
+        actions={
+          order && (
+            <div className="flex items-center gap-3">
+              <OrderStatusPill status={normalizeOrderStatus(order.status)} />
+              <NativeSelect
+                aria-label={`Status of order ${order.id}`}
+                value={normalizeOrderStatus(order.status)}
+                onChange={(event) => changeStatus(event.target.value)}
+                disabled={savingStatus}
+                className="min-w-[150px]"
+              >
+                {ORDER_STATUSES.map((entry) => (
+                  <option key={entry.value} value={entry.value}>
+                    {entry.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          )
+        }
+      />
+
+      {error ? (
+        <Notice tone="error">
+          {error}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              setError('');
+              setAttempt((count) => count + 1);
+            }}
+            className={inkLink}
+          >
+            Try again
+          </button>
+        </Notice>
+      ) : !order ? (
+        <AdminMessage>Loading order...</AdminMessage>
+      ) : (
+        <>
+          {statusError && <Notice tone="error">{statusError}</Notice>}
+
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="flex min-w-0 flex-col gap-5">
+              {order.instructions && (
+                <section aria-labelledby="instructions-heading" className={cn(card, 'bg-tint-amber')}>
+                  <h2 id="instructions-heading" className={cn(heading, 'flex items-center gap-2')}>
+                    <MessageSquareText size={20} aria-hidden="true" className="text-tint-amber-ink" />
+                    Order instructions
+                  </h2>
+                  {/* Plain text as the customer typed it (React escapes it), line breaks kept. */}
+                  <p className="whitespace-pre-wrap break-words text-[16px] leading-[1.55] text-ink">{order.instructions}</p>
+                </section>
+              )}
+              <section aria-labelledby="items-heading" className={card}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="items-heading" className={heading}>
+                    Ordered items
+                  </h2>
+                  <span className="text-[14px] text-ink-muted">
+                    {order.itemCount} {order.itemCount === 1 ? 'unit' : 'units'} · {order.pieceCount} {order.pieceCount === 1 ? 'piece' : 'pieces'}
+                  </span>
+                </div>
+                <ul className="flex flex-col">
+                  {order.items.map((item, index) => (
+                    <ItemRow key={item.id} item={item} index={index} />
+                  ))}
+                </ul>
+              </section>
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-6">
+              <section aria-labelledby="summary-heading" className={card}>
+                <h2 id="summary-heading" className={heading}>
+                  Summary
+                </h2>
+                <dl className="flex flex-col gap-2.5 text-[15px]">
+                  <SummaryRow label="Subtotal" value={formatCurrency(order.subtotal)} />
+                  {order.discount !== null && order.discount > 0 && (
+                    <SummaryRow label="Discount" value={`− ${formatCurrency(order.discount)}`} tone="text-brand-strong" />
+                  )}
+                  <SummaryRow
+                    label="Delivery"
+                    value={`${order.deliveryCharges > 0 ? formatCurrency(order.deliveryCharges) : 'Free'}${
+                      order.deliveryLocation?.distanceKm != null ? ` (${formatKm(order.deliveryLocation.distanceKm)} km)` : ''
+                    }`}
+                  />
+                  <SummaryRow label="Total" value={formatCurrency(order.total)} strong />
+                </dl>
+                {order.discount !== null && order.discount > 0 && (
+                  <p className="text-[13px] text-ink-muted">The subtotal already has the discount taken off.</p>
+                )}
+                <dl className="grid grid-cols-1 gap-3 border-t border-line pt-4 min-[480px]:grid-cols-2 lg:grid-cols-1">
+                  <Detail label="Payment">{paymentMethodLabel(order.paymentMethod)}</Detail>
+                  <Detail label="Delivery slot">{formatDeliverySlot(order.deliverySlot)}</Detail>
+                  {order.updatedAt !== order.createdAt && <Detail label="Last updated">{formatOrderTime(order.updatedAt)}</Detail>}
+                </dl>
+              </section>
+
+              <section aria-labelledby="customer-heading" className={card}>
+                <h2 id="customer-heading" className={heading}>
+                  Customer
+                </h2>
+                {order.guest ? (
+                  <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-1">
+                    <div>
+                      <InkPill tone="violet">Guest</InkPill>
+                      <p className="mt-1 text-[14px] text-ink-muted">Ordered without an account.</p>
+                    </div>
+                    <Detail label="Name">{address?.name || 'Not given'}</Detail>
+                    <Detail label="Phone">
+                      {address?.phone ? (
+                        <a href={`tel:${address.phone}`} className={inkLink}>
+                          {address.phone}
+                        </a>
+                      ) : (
+                        'Not given'
+                      )}
+                    </Detail>
+                    <Detail label="Email">
+                      {address?.email ? (
+                        <a href={`mailto:${address.email}`} className={inkLink}>
+                          {address.email}
+                        </a>
+                      ) : (
+                        'Not given'
+                      )}
+                    </Detail>
+                  </dl>
+                ) : order.customer ? (
+                  <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-1">
+                    <Detail label="Name">{order.customer.name || 'Not given'}</Detail>
+                    <Detail label="Email">
+                      {order.customer.email ? (
+                        <a href={`mailto:${order.customer.email}`} className={inkLink}>
+                          {order.customer.email}
+                        </a>
+                      ) : (
+                        'Not given'
+                      )}
+                    </Detail>
+                    <Detail label="Phone">
+                      {order.customer.phone ? (
+                        <a href={`tel:${order.customer.phone}`} className={inkLink}>
+                          {order.customer.phone}
+                        </a>
+                      ) : (
+                        'Not given'
+                      )}
+                    </Detail>
+                    <Detail label="Customer since">{formatOrderDay(order.customer.customerSince)}</Detail>
+                  </dl>
+                ) : (
+                  <p className="text-ink-muted">The customer&apos;s account no longer exists.</p>
+                )}
+              </section>
+
+              <section aria-labelledby="delivery-heading" className={card}>
+                <h2 id="delivery-heading" className={heading}>
+                  Delivery address
+                </h2>
+                {address ? (
+                  <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-1">
+                    <Detail label="Name">{address.name}</Detail>
+                    <Detail label="Phone">
+                      <a href={`tel:${address.phone}`} className={inkLink}>
+                        {address.phone}
+                      </a>
+                    </Detail>
+                    <Detail label="Email">
+                      {address.email ? (
+                        <a href={`mailto:${address.email}`} className={inkLink}>
+                          {address.email}
+                        </a>
+                      ) : (
+                        'Not given'
+                      )}
+                    </Detail>
+                    <Detail label="Address">
+                      {address.address}
+                      {address.city ? `, ${address.city}` : ''}
+                      {address.zipCode ? ` ${address.zipCode}` : ''}
+                    </Detail>
+                    {pin && (
+                      <Detail label="Pin on the map">
+                        {order.deliveryLocation?.distanceKm != null && <>{formatKm(order.deliveryLocation.distanceKm)} km by road from the shop · </>}
+                        <a href={googleMapsUrl(pin)} target="_blank" rel="noreferrer" className={inkLink}>
+                          Open in Google Maps
+                        </a>
+                        {' · '}
+                        <a href={directionsUrl(shop, pin)} target="_blank" rel="noreferrer" className={inkLink}>
+                          Directions from the shop
+                        </a>
+                      </Detail>
+                    )}
+                  </dl>
+                ) : (
+                  <p className="text-ink-muted">No delivery address was saved with this order.</p>
+                )}
+                <RiderShare
+                  message={riderMessage(
+                    { ...order, deliverySlot: formatDeliverySlot(order.deliverySlot), shippingAddress: address ?? null },
+                    shop,
+                  )}
+                />
+              </section>
+            </div>
+          </div>
+        </>
+      )}
+    </AdminShell>
+  );
+}

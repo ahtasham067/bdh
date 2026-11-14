@@ -1,0 +1,18 @@
+#!/bin/sh
+# Husky 9 runs this file as it is (no husky.sh to source).
+
+echo "🚀 Running pre-commit checks..."
+echo "=================================="
+
+# Run the super test runner
+./run-tests.sh
+
+# Check if tests passed
+if [ $? -eq 0 ]; then
+    echo "✅ All checks passed! Proceeding with commit..."
+    exit 0
+else
+    echo "❌ Some checks failed! Commit aborted."
+    echo "Please fix the issues and try again."
+    exit 1
+fi

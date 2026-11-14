@@ -1,0 +1,45 @@
+{
+  "suite": "catalog-read",
+  "scenario": "search.upper",
+  "title": "Case-insensitive suggestions",
+  "covers": [
+    "C7"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/search?q=NOTE",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET",
+      "access-control-allow-headers": "Content-Type"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": true,
+      "query": "NOTE",
+      "products": [
+        {
+          "id": 2,
+          "name": "Red Notebook",
+          "category": "Stationery",
+          "price": "90.0",
+          "originalPrice": "120.0",
+          "discountedPrice": null,
+          "hasDiscount": false,
+          "image": "https://cdn.example.com/legacy/red-notebook.jpg",
+          "stock": 5,
+          "featured": false,
+          "description": "Red Notebook description",
+          "inStock": true
+        }
+      ],
+      "total": 1
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "suite": "auth-customer",
+  "scenario": "register.duplicateEmail",
+  "title": "Email already taken",
+  "covers": [
+    "A1"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/user-register",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "errors": [
+        "Email has already been taken"
+      ]
+    }
+  }
+}

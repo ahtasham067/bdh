@@ -1,0 +1,43 @@
+{
+  "suite": "products-write",
+  "scenario": "show.afterClear",
+  "title": "Product after clearing the discount",
+  "covers": [
+    "AD6"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/2",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 2,
+      "name": "Red Notebook",
+      "slug": "red-notebook",
+      "price": "120.0",
+      "sellingPrice": "120.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "Red Notebook description",
+      "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6NywicHVyIjoiYmxvYl9pZCJ9fQ==--97a32cfc13c2b7dca9279f15dbc46d8f2432cb8f/notebook.png",
+      "stock": 5,
+      "featured": false,
+      "purchasingPrice": "70.0",
+      "trackStockQuantity": true,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

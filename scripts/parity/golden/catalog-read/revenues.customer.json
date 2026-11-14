@@ -1,0 +1,24 @@
+{
+  "suite": "catalog-read",
+  "scenario": "revenues.customer",
+  "title": "Customer is unauthorized",
+  "covers": [
+    "AD17"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/revenues",
+    "target": "rails",
+    "as": "ali"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "suite": "sizes-write",
+  "scenario": "setDefault.componentUrl",
+  "title": "URL the size editor calls",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/products/6/sizes/6/set_default",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "bodyType": "html",
+    "body": null
+  }
+}

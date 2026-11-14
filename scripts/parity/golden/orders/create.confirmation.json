@@ -1,0 +1,64 @@
+{
+  "suite": "orders",
+  "scenario": "create.confirmation",
+  "title": "Confirmation page read",
+  "covers": [
+    "O3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/17",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": "17",
+      "userId": 1,
+      "userPhoneNumber": "03001234567",
+      "items": [
+        {
+          "id": 1,
+          "name": "Blue Ball Pen",
+          "price": 50,
+          "image": "https://images.example.com/pen.jpg",
+          "quantity": 2
+        },
+        {
+          "id": 5,
+          "name": "Marker Set",
+          "price": 200,
+          "image": "https://images.example.com/markers.png",
+          "quantity": 1
+        },
+        {
+          "id": 6,
+          "name": "Sketch Pad - A4",
+          "price": 180,
+          "image": null,
+          "quantity": 1
+        }
+      ],
+      "shippingAddress": {
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zipCode": null
+      },
+      "paymentMethod": "cod",
+      "deliverySlot": "today-11:00-AM",
+      "subtotal": "480.0",
+      "deliveryCharges": "89.0",
+      "total": 569,
+      "createdAt": "2026-09-25T16:19:08Z",
+      "status": "pending"
+    }
+  }
+}

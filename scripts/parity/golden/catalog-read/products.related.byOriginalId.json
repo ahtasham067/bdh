@@ -1,0 +1,25 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.related.byOriginalId",
+  "title": "Related by original_id",
+  "covers": [
+    "C5"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/1001/related",
+    "target": "rails",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "success": true,
+      "data": []
+    }
+  }
+}

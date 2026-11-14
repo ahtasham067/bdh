@@ -1,0 +1,25 @@
+{
+  "suite": "auth-customer",
+  "scenario": "forgot.first",
+  "title": "First of two reset requests",
+  "covers": [
+    "A5"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/forgot-password",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "If an account exists with that email, a reset link has been sent."
+    }
+  },
+  "emails": []
+}

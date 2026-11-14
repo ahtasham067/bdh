@@ -1,0 +1,27 @@
+{
+  "suite": "products-write",
+  "scenario": "update.invalid",
+  "title": "Invalid price",
+  "covers": [
+    "AD6"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/products/3",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Selling price must be greater than 0",
+      "errors": [
+        "Selling price must be greater than 0"
+      ]
+    }
+  }
+}

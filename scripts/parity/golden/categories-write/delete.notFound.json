@@ -1,0 +1,24 @@
+{
+  "suite": "categories-write",
+  "scenario": "delete.notFound",
+  "title": "Delete unknown category",
+  "covers": [
+    "AD13"
+  ],
+  "request": {
+    "method": "DELETE",
+    "path": "/api/categories/999",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "An error occurred"
+    }
+  }
+}

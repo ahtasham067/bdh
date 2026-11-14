@@ -1,0 +1,50 @@
+{
+  "suite": "orders",
+  "scenario": "show.ownDeletedProduct",
+  "title": "Item of a deleted product",
+  "covers": [
+    "O3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/5",
+    "target": "next",
+    "as": "ali"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": "5",
+      "userId": 1,
+      "userPhoneNumber": "03001234567",
+      "items": [
+        {
+          "id": 999,
+          "name": "Discontinued Pen",
+          "price": 30,
+          "image": "https://backend-2kr4.onrender.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0000000000000000000000000000000000000000/blue-ball-pen.jpg",
+          "quantity": 1
+        }
+      ],
+      "shippingAddress": {
+        "name": "Ali Customer",
+        "email": "ali@example.com",
+        "phone": "03001234567",
+        "address": "House 1, Street 2, Sahiwal",
+        "city": null,
+        "zipCode": null
+      },
+      "paymentMethod": "cod",
+      "deliverySlot": "today-11:00-AM",
+      "subtotal": "30.0",
+      "deliveryCharges": "89.0",
+      "total": 119,
+      "createdAt": "2026-02-03T11:00:00Z",
+      "status": "pending"
+    }
+  }
+}

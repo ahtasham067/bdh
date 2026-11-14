@@ -1,0 +1,43 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.show.sizesNotRequested",
+  "title": "Sized product without include_sizes",
+  "covers": [
+    "C9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/5",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 5,
+      "name": "Marker Set",
+      "slug": "marker-set",
+      "price": "200.0",
+      "sellingPrice": "220.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 1,
+      "category": "Stationery",
+      "description": "Marker Set description",
+      "image": "http://127.0.0.1:3001/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6NCwicHVyIjoiYmxvYl9pZCJ9fQ==--771e962ba11bcc8dc4094a15239c4bdc103c30b6/marker-set.png",
+      "stock": 0,
+      "featured": false,
+      "purchasingPrice": "120.0",
+      "trackStockQuantity": true,
+      "hasSizes": true,
+      "priceRange": "Rs.200.0 - Rs.250.0",
+      "inStock": true
+    }
+  }
+}

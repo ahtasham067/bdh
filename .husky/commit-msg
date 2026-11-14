@@ -1,0 +1,7 @@
+# Local only: listed in .git/info/exclude, never committed.
+# Husky sets core.hooksPath for this repo, so ~/.git-hooks never runs here.
+# Strip AI attribution lines from the commit message.
+strip="$HOME/.git-hooks/strip-ai-attribution"
+if [ -x "$strip" ]; then
+  "$strip" "$1"
+fi

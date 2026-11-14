@@ -1,0 +1,26 @@
+{
+  "suite": "orders",
+  "scenario": "update.invalidTotal",
+  "title": "Invalid total",
+  "covers": [
+    "AD15"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/orders/3",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "errors": [
+        "Total must be greater than 0"
+      ]
+    }
+  }
+}

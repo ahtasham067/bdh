@@ -1,0 +1,3 @@
+# The IndexNow key (lib/indexnow.ts INDEXNOW_KEY) is public by design: every engine fetches
+# /<key>.txt. Later commits mark its line `gitleaks:allow`; this is the commit that added it before.
+098bfdfc7bdb992167546f08161587b5325aea74:lib/indexnow.ts:generic-api-key:10

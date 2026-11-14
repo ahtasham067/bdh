@@ -1,0 +1,24 @@
+{
+  "suite": "sizes-write",
+  "scenario": "delete.large",
+  "title": "Delete a non-default size",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "DELETE",
+    "path": "/api/products/7/sizes/8",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Product size deleted successfully"
+    }
+  }
+}

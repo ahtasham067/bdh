@@ -1,0 +1,115 @@
+{
+  "suite": "auth-customer",
+  "scenario": "register.upperCaseDuplicate",
+  "title": "Email uniqueness is case-sensitive in Rails",
+  "covers": [
+    "A1"
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/user-register",
+    "target": "next",
+    "as": "anon"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "user": {
+        "id": 8,
+        "email": "ALI@EXAMPLE.COM",
+        "name": "Zara Customer",
+        "phone_number": "03330000003",
+        "address": "Street 9, Sahiwal"
+      },
+      "token": "<jwt>"
+    }
+  },
+  "db": {
+    "users": [
+      {
+        "id": 1,
+        "original_id": null,
+        "email": "ali@example.com",
+        "name": "Ali Customer",
+        "phone_number": "03001234567",
+        "phone_verified": false,
+        "address": "House 1, Street 2, Sahiwal",
+        "has_reset_token": false
+      },
+      {
+        "id": 2,
+        "original_id": null,
+        "email": "sara@example.com",
+        "name": "Sara Customer",
+        "phone_number": "03007654321",
+        "phone_verified": false,
+        "address": "Flat 5, Gulberg, Lahore",
+        "has_reset_token": false
+      },
+      {
+        "id": 3,
+        "original_id": null,
+        "email": "Mixed.Case@Example.com",
+        "name": "Mixed Case",
+        "phone_number": "03211112222",
+        "phone_verified": false,
+        "address": "Model Town",
+        "has_reset_token": false
+      },
+      {
+        "id": 4,
+        "original_id": null,
+        "email": "guest_1767261600@phoneorder.local",
+        "name": "Walk-in Guest",
+        "phone_number": "03110000000",
+        "phone_verified": false,
+        "address": "Near Jamia Masjid, Sahiwal",
+        "has_reset_token": false
+      },
+      {
+        "id": 5,
+        "original_id": null,
+        "email": "zara@example.com",
+        "name": "Zara Customer",
+        "phone_number": "03331112233",
+        "phone_verified": false,
+        "address": "Street 9, Sahiwal",
+        "has_reset_token": false
+      },
+      {
+        "id": 6,
+        "original_id": null,
+        "email": "empty1@example.com",
+        "name": "Zara Customer",
+        "phone_number": "",
+        "phone_verified": false,
+        "address": "Street 9, Sahiwal",
+        "has_reset_token": false
+      },
+      {
+        "id": 7,
+        "original_id": null,
+        "email": "nophone@example.com",
+        "name": "Zara Customer",
+        "phone_number": null,
+        "phone_verified": false,
+        "address": "Street 9, Sahiwal",
+        "has_reset_token": false
+      },
+      {
+        "id": 8,
+        "original_id": null,
+        "email": "ALI@EXAMPLE.COM",
+        "name": "Zara Customer",
+        "phone_number": "03330000003",
+        "phone_verified": false,
+        "address": "Street 9, Sahiwal",
+        "has_reset_token": false
+      }
+    ]
+  }
+}

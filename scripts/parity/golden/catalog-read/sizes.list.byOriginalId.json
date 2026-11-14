@@ -1,0 +1,22 @@
+{
+  "suite": "catalog-read",
+  "scenario": "sizes.list.byOriginalId",
+  "title": "Sizes by product original_id",
+  "covers": [
+    "AD9"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/1001/sizes",
+    "target": "rails",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "bodyType": "json",
+    "body": []
+  }
+}

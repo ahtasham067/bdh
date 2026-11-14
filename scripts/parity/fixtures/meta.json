@@ -1,0 +1,16 @@
+{
+  "preparedAt": "2026-09-25T11:27:27.165Z",
+  "maxBlobId": 4,
+  "counts": {
+    "categories": 6,
+    "products": 15,
+    "product_sizes": 6,
+    "users": 4,
+    "admin_users": 3,
+    "orders": 16,
+    "order_items": 17,
+    "shipping_addresses": 15,
+    "revenues": 17,
+    "active_storage_blobs": 4
+  }
+}

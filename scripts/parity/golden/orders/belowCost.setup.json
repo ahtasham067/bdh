@@ -1,0 +1,43 @@
+{
+  "suite": "orders",
+  "scenario": "belowCost.setup",
+  "title": "Purchasing price above the selling price",
+  "covers": [
+    "AD6"
+  ],
+  "request": {
+    "method": "PUT",
+    "path": "/api/products/7",
+    "target": "next",
+    "as": "admin"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "id": 7,
+      "name": "Eraser",
+      "slug": "eraser",
+      "price": "20.0",
+      "sellingPrice": "20.0",
+      "discountedPrice": null,
+      "hasDiscount": false,
+      "discountPercentage": 0,
+      "savingsAmount": 0,
+      "categoryId": 2,
+      "category": "General Store",
+      "description": "Eraser description",
+      "image": "/products/eraser.jpg",
+      "stock": 0,
+      "featured": false,
+      "purchasingPrice": "25.0",
+      "trackStockQuantity": false,
+      "hasSizes": false,
+      "priceRange": null,
+      "inStock": true
+    }
+  }
+}

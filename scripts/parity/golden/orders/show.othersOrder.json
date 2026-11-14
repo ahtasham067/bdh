@@ -1,0 +1,24 @@
+{
+  "suite": "orders",
+  "scenario": "show.othersOrder",
+  "title": "Another customer's order",
+  "covers": [
+    "O3"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/orders/1",
+    "target": "next",
+    "as": "sara"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyType": "json",
+    "body": {
+      "message": "Order not found"
+    }
+  }
+}

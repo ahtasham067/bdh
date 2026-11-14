@@ -1,0 +1,121 @@
+# Checks every pull request into main must pass before it is merged (once per pull request update;
+# pushing a branch without a pull request runs nothing). docs/PRODUCTION_DEPLOYMENT_GUIDE.md,
+# "CI/CD", explains each job and the branch protection that requires them. Nothing here deploys, and
+# no production secret is used: the database and end-to-end jobs run on a local Supabase stack with
+# mocked Cloudinary and Resend.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_CLI_VERSION: 2.118.0
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run parity:typecheck
+      - run: npm run lint
+      - run: npm test -- --ci
+      - run: npm run parity:test
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
+
+  database:
+    name: Migrations and database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      # Every migration applied to an empty database, then the pgTAP suite (RLS, grants, functions).
+      - run: supabase db start
+      - run: supabase db reset
+      - run: supabase test db
+
+  e2e:
+    name: End-to-end and API parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - run: supabase start
+      - name: Start the test stack (production build on :3100)
+        run: |
+          nohup npm run parity:serve > serve.log 2>&1 &
+          for i in $(seq 1 120); do
+            curl -sf -o /dev/null http://127.0.0.1:3100/api/health && exit 0
+            sleep 5
+          done
+          cat serve.log
+          exit 1
+        env:
+          PARITY_NEXT_PORT: 3100
+      - name: Playwright
+        run: npx playwright test
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3100
+      - name: Stop the test stack
+        if: always()
+        run: pkill -TERM -f "[p]arity/serve.ts" || true
+      - name: API parity against the Rails golden master
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/parity/record.ts --no-build
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/parity/compare.ts
+        env:
+          PARITY_NEXT_PORT: 3100
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-and-parity-reports
+          path: |
+            tmp/e2e/results
+            tmp/parity/reports
+            serve.log
+          retention-days: 7
+
+  security:
+    name: Dependency audit and secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Fails on High or Critical advisories in production dependencies.
+      - run: npm audit --omit=dev --audit-level=high
+      - name: gitleaks (the whole history)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.2 git /repo --redact --no-banner --log-opts="--all"

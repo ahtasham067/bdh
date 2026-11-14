@@ -1,0 +1,25 @@
+{
+  "suite": "catalog-read",
+  "scenario": "products.related.notFound",
+  "title": "Related for unknown product",
+  "covers": [
+    "C5"
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/products/999/related",
+    "target": "rails",
+    "as": "anon"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "bodyType": "json",
+    "body": {
+      "status": 404,
+      "error": "Not Found"
+    }
+  }
+}

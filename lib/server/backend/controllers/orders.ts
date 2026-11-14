@@ -1,0 +1,515 @@
+import 'server-only';
+import { randomBytes } from 'node:crypto';
+import { rubyToI } from '@/lib/server/rails-compat/integer';
+import { authorize, requireAdmin, requireUserOrAdmin } from '../auth';
+import { createCustomer, customerErrors, findUserBy, type CustomerAttributes } from '../customers';
+import { check, db, fetchRange, isInvalidLookup } from '../data';
+import {
+  HttpException,
+  permit,
+  present,
+  RecordInvalid,
+  RecordNotFound,
+  renderJson,
+  stringParam,
+  type Params,
+  type ParamValue,
+} from '../http';
+import { castDecimal, castInteger, castString, Errors, MESSAGES } from '../model';
+import type { ActionContext } from '../router';
+import {
+  adminOrderDetailJson,
+  ORDER_DETAIL_SELECT,
+  ORDER_SELECT,
+  orderJson,
+  type OrderDetailRow,
+  type OrderedProductRow,
+  type OrderRow,
+} from '../serializers';
+import { validateGuestContact } from '@/lib/guest-checkout';
+import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
+import { parseOrderInstructions } from '@/lib/order-instructions';
+import { roadDistanceKm } from '@/lib/server/road-distance';
+import {
+  changedChargeMessage,
+  DELIVERY_MESSAGES,
+  outsideAreaMessage,
+  parseLocation,
+  quoteDelivery,
+  unavailableMessage,
+  type DeliveryQuote,
+  type DeliverySettings,
+} from '../delivery';
+import { createGuestToken, GUEST_TOKEN_PATTERN, guestTokenMatches } from '../guest-token';
+import { quoteItems, type QuoteItemInput } from '../pricing';
+import { closedToday, loadSchedule, storeNow, unavailableSlot, type OrderRefusal } from '../schedule';
+import { deliverySettings } from '../settings';
+import { positiveInt } from './products';
+import { parseDate } from './revenues';
+
+// Api::OrdersController and the Order, OrderItem and ShippingAddress models.
+
+/** Ruby truthiness of a param: anything but nil and false. */
+const truthy = (value: ParamValue | undefined) => value !== undefined && value !== null && value !== false;
+
+/** `value[:key]` on something Ruby indexes like a Hash; anything else raised (a 500). */
+function hashParam(value: ParamValue | undefined, name: string): Params {
+  if (value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof File)) return value;
+  throw new HttpException(500, `${name} is not a hash`);
+}
+
+async function findOrder(rawId: unknown, userId?: number): Promise<OrderRow> {
+  let query = db().from('orders').select(ORDER_SELECT).eq('id', rubyToI(rawId));
+  if (userId !== undefined) query = query.eq('user_id', userId);
+  const { data, error } = await query.limit(1);
+  if (error && !isInvalidLookup(error)) throw new Error(`${error.code} ${error.message}`);
+  if (!data || data.length === 0) throw new RecordNotFound(`order ${String(rawId)}`);
+  return data[0] as unknown as OrderRow;
+}
+
+// GET /orders: admins (role admin) see every order, customers their own; filters are admin-only.
+export async function index(ctx: ActionContext): Promise<Response> {
+  const denied = await requireUserOrAdmin(ctx.auth);
+  if (denied) return denied;
+  const { params } = ctx;
+  const admin = await ctx.auth.currentAdmin();
+  const filters: Array<(query: any) => any> = [];
+  let ordered = true;
+
+  if (admin) {
+    authorize(admin, 'order.index');
+    if (truthy(params.userId)) {
+      // `orders = Order.where(user_id: ...)` replaces the scope, dropping its ordering too.
+      const userId = rubyToI(stringParam(params.userId));
+      filters.push((query) => query.eq('user_id', userId));
+      ordered = false;
+    }
+    if (present(params.status) && params.status !== 'all') {
+      const status = stringParam(params.status);
+      filters.push((query) => query.eq('status', status));
+    }
+    // Date.parse(...).beginning_of_day / end_of_day, in UTC.
+    const start = present(params.startDate) ? parseDate(params.startDate) : null;
+    const end = present(params.endDate) ? parseDate(params.endDate) : null;
+    if (start) filters.push((query) => query.gte('created_at', `${start}T00:00:00`));
+    if (end) filters.push((query) => query.lte('created_at', `${end}T23:59:59.999999`));
+  } else {
+    const user = await ctx.auth.currentUser();
+    filters.push((query) => query.eq('user_id', user?.id ?? 0));
+  }
+
+  const filtered = (query: any) => filters.reduce((current, apply) => apply(current), query);
+  const page = positiveInt(params.page, 1);
+  const perPage = positiveInt(params.perPage, 10);
+
+  const counted = await filtered(db().from('orders').select('id', { count: 'exact', head: true }));
+  if (counted.error) throw new Error(counted.error.message);
+  const totalCount: number = counted.count ?? 0;
+
+  const rows = await fetchRange<OrderRow>(
+    (from, to) => {
+      const query = filtered(db().from('orders').select(ORDER_SELECT));
+      const sorted = ordered ? query.order('created_at', { ascending: false }).order('id', { ascending: false }) : query.order('id');
+      return sorted.range(from, to);
+    },
+    (page - 1) * perPage,
+    perPage,
+  );
+
+  return renderJson({
+    orders: rows.map(orderJson),
+    pagination: { currentPage: page, totalPages: Math.ceil(totalCount / perPage), totalCount, perPage },
+  });
+}
+
+// GET /orders/:id
+export async function show(ctx: ActionContext): Promise<Response> {
+  const denied = await requireUserOrAdmin(ctx.auth);
+  if (denied) return denied;
+  const admin = await ctx.auth.currentAdmin();
+  if (admin) {
+    const order = await findOrder(ctx.params.id);
+    authorize(admin, 'order.show');
+    return renderJson(orderJson(order));
+  }
+  const user = await ctx.auth.currentUser();
+  return renderJson(orderJson(await findOrder(ctx.params.id, user?.id ?? 0)));
+}
+
+// GET /orders/:id/details (added after the port): an order as it was placed, for the admin's order page.
+// The role is checked before the order is looked up, so no one else can tell which ids exist.
+export async function details(ctx: ActionContext): Promise<Response> {
+  const denied = await requireAdmin(ctx.auth);
+  if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'order.show');
+
+  const { data, error } = await db().from('orders').select(ORDER_DETAIL_SELECT).eq('id', rubyToI(ctx.params.id)).limit(1);
+  if (error && !isInvalidLookup(error)) throw new Error(`${error.code} ${error.message}`);
+  if (!data || data.length === 0) throw new RecordNotFound(`order ${String(ctx.params.id)}`);
+  const order = data[0] as unknown as OrderDetailRow;
+
+  const productIds = [...new Set(order.order_items.map((item) => item.product_id).filter((id): id is number => id !== null))];
+  const products = new Map<number, OrderedProductRow>();
+  if (productIds.length > 0) {
+    const rows = check(await db().from('products').select('id, slug, image, image_file_url, deleted_at').in('id', productIds)) as OrderedProductRow[];
+    for (const row of rows) products.set(row.id, row);
+  }
+  return renderJson(adminOrderDetailJson(order, products));
+}
+
+/** A manual order's customer: found by email, else by phone; otherwise a guest account is created. */
+async function customerForManualOrder(shipping: Params): Promise<{ id: number }> {
+  const { email, phone } = shipping;
+  const found = present(email)
+    ? await findUserBy('email', castString(email) ?? '')
+    : present(phone)
+      ? await findUserBy('phone_number', castString(phone) ?? '')
+      : null;
+  if (found) return found;
+
+  // User.create!: invalid attributes raise, which Rails renders as a 422 (D-12).
+  const attributes: CustomerAttributes = {
+    email: truthy(email) ? castString(email) : `guest_${Math.floor(Date.now() / 1000)}@phoneorder.local`,
+    name: truthy(shipping.name) ? castString(shipping.name) : 'Phone Order Customer',
+    phone_number: castString(phone),
+    address: castString(shipping.address),
+  };
+  const password = randomBytes(16).toString('hex');
+  const errors = await customerErrors(attributes, password);
+  if (errors.length > 0) throw new RecordInvalid(`Validation failed: ${errors.join(', ')}`);
+  return createCustomer(attributes, password);
+}
+
+/** A cart line as the pages send it (current and earlier cart shapes); prices come from the catalog. */
+export function itemInput(entry: ParamValue): QuoteItemInput {
+  const item = hashParam(entry, 'item');
+  const productId = castInteger(item.product_id ?? item.id);
+  const sizeId = castInteger(item.sizeId ?? item.size_id ?? null);
+  return {
+    productId,
+    sizeId,
+    purchase: item.purchase === 'pack' || present(item.packSize) ? 'pack' : 'single',
+    quantity: castInteger(item.quantity),
+    color: castString(item.color ?? null) || null,
+    price: present(item.price) ? Number(castDecimal(item.price)) : null,
+  };
+}
+
+interface OrderAttributes {
+  status: string | null;
+  payment_method: string | null;
+  delivery_slot: string | null;
+  subtotal: string | number | null;
+  delivery_charges: string | number | null;
+  total: string | number | null;
+}
+
+/** Order validations (the user always exists here). */
+function orderErrors(order: OrderAttributes, raw: Partial<Record<keyof OrderAttributes, ParamValue>>, itemsValid = true): Errors {
+  const beforeCast = (key: keyof OrderAttributes) => (key in raw ? raw[key] : (order[key] as ParamValue));
+  const errors = new Errors();
+  if (!itemsValid) errors.add('order_items', MESSAGES.invalid);
+  errors.presence('status', order.status);
+  errors.presence('payment_method', order.payment_method);
+  errors.presence('delivery_slot', order.delivery_slot);
+  errors.presence('subtotal', order.subtotal);
+  errors.numericality('subtotal', beforeCast('subtotal'), { greaterThanOrEqualTo: 0, scale: 2 });
+  errors.presence('delivery_charges', order.delivery_charges);
+  errors.numericality('delivery_charges', beforeCast('delivery_charges'), { greaterThanOrEqualTo: 0, scale: 2 });
+  errors.presence('total', order.total);
+  errors.numericality('total', beforeCast('total'), { greaterThan: 0, scale: 2 });
+  return errors;
+}
+
+function invalidOrder(messages: string[]): Response {
+  return renderJson({ message: messages.join(' '), errors: messages }, 422);
+}
+
+/** An online order refused by the schedule; `code` tells the page to show the closure or new times. */
+function refusedOrder(refusal: OrderRefusal): Response {
+  return renderJson({ message: refusal.message, errors: [refusal.message], code: refusal.code }, 422);
+}
+
+/**
+ * Delivery for an order (added after the port), priced like the cart quote. A fixed charge is the
+ * admin's, whatever the request holds. By distance the order needs a pin inside the delivery area and
+ * a road distance worked out here; a charge sent by the browser only detects a change, like item prices.
+ */
+async function orderDelivery(params: Params, subtotal: number, settings: DeliverySettings): Promise<{ quote: DeliveryQuote } | { problem: string }> {
+  const { location, invalid } = parseLocation(params.deliveryLocation);
+  if (settings.deliveryPricing === 'distance' && invalid) return { problem: DELIVERY_MESSAGES.invalidLocation };
+  const quote = await quoteDelivery(subtotal, location, settings, roadDistanceKm);
+  if (quote.pricing === 'flat') return { quote };
+  if (quote.status === 'needs_location') return { problem: DELIVERY_MESSAGES.needsLocation };
+  if (quote.status === 'outside_area') return { problem: outsideAreaMessage(quote.maxKm ?? 0) };
+  if (quote.status === 'unavailable' || quote.charge === null) return { problem: unavailableMessage(quote.problem) };
+  const seen = present(params.deliveryCharges) ? Math.round(Number(castDecimal(params.deliveryCharges)) * 100) / 100 : null;
+  if (seen !== null && seen !== quote.charge) return { problem: changedChargeMessage(quote.charge ?? 0) };
+  return { quote };
+}
+
+/**
+ * An online order (a customer's or a guest's) whose items come to less than the admin's minimum
+ * (lib/minimum-order.ts): the subtotal as quoted from the catalog, before delivery. Its message, or null.
+ */
+function belowMinimum(subtotal: number, settings: DeliverySettings): string | null {
+  return minimumOrderShortfall(subtotal, settings.minimumOrderAmount) > 0 ? minimumOrderMessage(settings.minimumOrderAmount, subtotal) : null;
+}
+
+/** The order's delivery pin and distance for create_order; nothing at all with flat pricing. */
+function deliveryColumns(quote: DeliveryQuote): Record<string, string> {
+  if (!quote.location || quote.distanceKm === null) return {};
+  return {
+    delivery_latitude: quote.location.lat.toFixed(6),
+    delivery_longitude: quote.location.lng.toFixed(6),
+    delivery_distance_km: quote.distanceKm.toFixed(2),
+  };
+}
+
+/** create_order's items, from the quoted lines. */
+function orderItems(lines: Awaited<ReturnType<typeof quoteItems>>['lines']) {
+  return lines.map((line) => ({
+    product_id: line.productId,
+    product_size_id: line.sizeId,
+    size_name: line.sizeName,
+    name: line.title,
+    price: line.unitPrice.toFixed(2),
+    image: line.image,
+    quantity: line.quantity,
+    pack_size: line.packSize,
+    color: line.color,
+    // Snapshots for the admin's order details (20261002000001).
+    original_price: line.originalPrice.toFixed(2),
+    sku: line.sku,
+  }));
+}
+
+const GUEST_MESSAGES = {
+  slot: 'Please choose a delivery time slot.',
+  payment: 'Cash on delivery is the only payment method for now.',
+} as const;
+
+/**
+ * POST /orders by a guest (added after the port): `guest: true` and no session. The contact details
+ * are checked (lib/guest-checkout.ts), items and delivery priced exactly like a customer's order, and
+ * no account is created: the order has no user, its address holds the guest's details, and the answer
+ * carries the token of the guest's order link (only its hash is stored).
+ */
+async function createGuestOrder(ctx: ActionContext): Promise<Response> {
+  const { params } = ctx;
+  const shipping = params.shippingAddress;
+  const isAddress = shipping !== null && typeof shipping === 'object' && !Array.isArray(shipping) && !(shipping instanceof File);
+  const { contact, errors } = validateGuestContact(isAddress ? shipping : null);
+  const slot = typeof params.deliverySlot === 'string' ? params.deliverySlot.trim() : '';
+  if (!slot || slot.length > 100) errors.push(GUEST_MESSAGES.slot);
+  if (params.paymentMethod !== 'cod') errors.push(GUEST_MESSAGES.payment);
+  const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
+  if (instructionsError) errors.push(instructionsError);
+  if (errors.length > 0 || !contact) return invalidOrder(errors);
+  // The delivery schedule (added after the port): no orders on a day off, whatever an older page sends,
+  // and a delivery time still on offer.
+  const schedule = await loadSchedule();
+  const moment = storeNow();
+  const refusal = closedToday(schedule, moment) ?? unavailableSlot(slot, schedule, moment);
+  if (refusal) return refusedOrder(refusal);
+
+  const inputs: QuoteItemInput[] = Array.isArray(params.items) ? params.items.map(itemInput) : [];
+  if (inputs.length === 0) return invalidOrder(['Your cart is empty. Please add a product before placing the order.']);
+  const quote = await quoteItems(inputs);
+  if (!quote.ok) return invalidOrder(quote.lines.flatMap((line) => line.problems));
+  const settings = await deliverySettings();
+  const short = belowMinimum(quote.subtotal, settings);
+  if (short) return invalidOrder([short]);
+  const delivery = await orderDelivery(params, quote.subtotal, settings);
+  if ('problem' in delivery) return invalidOrder([delivery.problem]);
+  const deliveryCharges = delivery.quote.charge ?? 0;
+
+  const money = (value: number) => value.toFixed(2);
+  const order: OrderAttributes = {
+    status: 'pending',
+    payment_method: 'cod',
+    delivery_slot: slot,
+    subtotal: money(quote.subtotal),
+    delivery_charges: money(deliveryCharges),
+    total: money(quote.subtotal + deliveryCharges),
+  };
+  const orderErrorsFound = orderErrors(order, { subtotal: order.subtotal, delivery_charges: order.delivery_charges, total: order.total });
+  if (!orderErrorsFound.empty) return renderJson({ errors: orderErrorsFound.fullMessages() }, 422);
+
+  const { token, hash } = createGuestToken();
+  const result = check(
+    await db().rpc('create_order', {
+      p_user_id: null,
+      p_order: { ...order, ...deliveryColumns(delivery.quote), guest_token_hash: hash, instructions },
+      p_items: orderItems(quote.lines),
+      p_address: { name: contact.name, email: contact.email, phone: contact.phone, address: contact.address, city: null, zip_code: null },
+    }),
+  ) as { order_id?: number };
+  if (!result.order_id) {
+    const again = await quoteItems(inputs);
+    const problems = again.lines.flatMap((line) => line.problems);
+    return invalidOrder(problems.length > 0 ? problems : ['Some items sold out just now. Please review your cart and try again.']);
+  }
+  return renderJson({ orderId: String(result.order_id), guestToken: token }, 201);
+}
+
+// POST /orders/:id/guest (added after the port): a guest's own order, with the token of its link in the
+// body (never in a URL). Only orders without a user, and only with the right token; anything else is
+// the same 404, so nobody can tell which orders exist.
+export async function guestShow(ctx: ActionContext): Promise<Response> {
+  const token = ctx.params.token;
+  if (typeof token !== 'string' || !GUEST_TOKEN_PATTERN.test(token)) throw new RecordNotFound('guest order');
+  const { data, error } = await db()
+    .from('orders')
+    .select(`${ORDER_SELECT}, guest_token_hash`)
+    .eq('id', rubyToI(ctx.params.id))
+    .is('user_id', null)
+    .limit(1);
+  if (error && !isInvalidLookup(error)) throw new Error(`${error.code} ${error.message}`);
+  const row = data?.[0] as unknown as (OrderRow & { guest_token_hash: string | null }) | undefined;
+  if (!row || !guestTokenMatches(token, row.guest_token_hash)) throw new RecordNotFound('guest order');
+  return renderJson(orderJson(row));
+}
+
+// POST /orders: checkout by a customer, or a manual (phone) order by an admin with `adminCreated`.
+export async function create(ctx: ActionContext): Promise<Response> {
+  // Guest checkout (added after the port): only an explicit `guest: true` from a caller without a
+  // session. Anyone else without one is refused as before.
+  if (ctx.params.guest === true && !(await ctx.auth.currentUser()) && !(await ctx.auth.currentAdmin())) return createGuestOrder(ctx);
+  const denied = await requireUserOrAdmin(ctx.auth);
+  if (denied) return denied;
+  const { params } = ctx;
+  const admin = await ctx.auth.currentAdmin();
+
+  const manual = Boolean(admin && truthy(params.adminCreated));
+  let user: { id: number } | null = null;
+  if (manual) {
+    authorize(admin, 'order.create');
+    if (!present(params.shippingAddress)) {
+      return renderJson({ error: 'Shipping address is required for admin-created orders' }, 422);
+    }
+  } else {
+    user = await ctx.auth.currentUser();
+    if (!user) return renderJson({ error: 'Unauthorized' }, 401);
+  }
+  // A customer's order follows the delivery schedule (added after the port): none on a day off, and a
+  // delivery time still on offer. Staff entering a phone order may take one any day, at any time.
+  const schedule = manual ? null : await loadSchedule();
+  const moment = storeNow();
+  const closed = schedule ? closedToday(schedule, moment) : null;
+  if (closed) return refusedOrder(closed);
+  // A delivery time no longer on offer is refused before pricing (no road distance asked for); a missing
+  // one still gets Rails' "can't be blank" below.
+  const requestedSlot = castString(params.deliverySlot)?.trim();
+  const unavailable = schedule && requestedSlot ? unavailableSlot(requestedSlot, schedule, moment) : null;
+  if (unavailable) return refusedOrder(unavailable);
+  // The customer's instructions (added after the port): optional plain text, checked before pricing.
+  const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
+  if (instructionsError) return invalidOrder([instructionsError]);
+
+  // Prices, totals and stock come from the catalog, never from the request (F-9).
+  const inputs: QuoteItemInput[] = [];
+  if (truthy(params.items)) {
+    if (!Array.isArray(params.items)) throw new HttpException(500, 'items is not an array');
+    for (const entry of params.items) inputs.push(itemInput(entry));
+  }
+  if (inputs.length === 0) return invalidOrder(['Your cart is empty. Please add a product before placing the order.']);
+  const quote = await quoteItems(inputs);
+  if (!quote.ok) return invalidOrder(quote.lines.flatMap((line) => line.problems));
+  const settings = await deliverySettings();
+  // The minimum order is for online orders; staff entering a phone order may go below it.
+  const short = manual ? null : belowMinimum(quote.subtotal, settings);
+  if (short) return invalidOrder([short]);
+  const delivery = await orderDelivery(params, quote.subtotal, settings);
+  if ('problem' in delivery) return invalidOrder([delivery.problem]);
+  const deliveryCharges = delivery.quote.charge ?? 0;
+  const money = (value: number) => value.toFixed(2);
+  const order: OrderAttributes = {
+    status: 'pending',
+    payment_method: castString(params.paymentMethod),
+    delivery_slot: castString(params.deliverySlot),
+    subtotal: money(quote.subtotal),
+    delivery_charges: money(deliveryCharges),
+    total: money(quote.subtotal + deliveryCharges),
+  };
+  const raw = { subtotal: order.subtotal, delivery_charges: order.delivery_charges, total: order.total };
+
+  // has_one :shipping_address is saved after the order without failing it: an invalid address is
+  // simply not stored, as in Rails.
+  let address: Record<string, string | null> | null = null;
+  if (truthy(params.shippingAddress)) {
+    const shipping = hashParam(params.shippingAddress, 'shippingAddress');
+    const candidate = {
+      name: castString(shipping.name),
+      email: castString(shipping.email),
+      phone: castString(shipping.phone),
+      address: castString(shipping.address),
+      city: present(shipping.city) ? castString(shipping.city) : null,
+      zip_code: present(shipping.zipCode) ? castString(shipping.zipCode) : null,
+    };
+    const addressErrors = new Errors();
+    for (const key of ['name', 'email', 'phone', 'address'] as const) addressErrors.presence(key, candidate[key]);
+    if (addressErrors.empty) address = candidate;
+  }
+
+  const errors = orderErrors(order, raw);
+  if (!errors.empty) return renderJson({ errors: errors.fullMessages() }, 422);
+  if (manual) user = await customerForManualOrder(hashParam(params.shippingAddress, 'shippingAddress'));
+
+  const result = check(
+    await db().rpc('create_order', {
+      p_user_id: user!.id,
+      p_order: { ...order, ...deliveryColumns(delivery.quote), instructions },
+      p_items: orderItems(quote.lines),
+      p_address: address,
+    }),
+  ) as { order_id?: number; stock_errors?: unknown[] };
+  // Another order took the last pieces between the check above and this one: say what is left now.
+  if (!result.order_id) {
+    const again = await quoteItems(inputs);
+    const problems = again.lines.flatMap((line) => line.problems);
+    return invalidOrder(problems.length > 0 ? problems : ['Some items sold out just now. Please review your cart and try again.']);
+  }
+  // Rails answered 422 here when a product was sold below cost, although the order was saved
+  // (D-14); the loss is now recorded as revenue and the order confirmed (F-8).
+  return renderJson({ orderId: String(result.order_id) }, 201);
+}
+
+const ORDER_PARAMS = ['status', 'payment_method', 'delivery_slot', 'subtotal', 'delivery_charges', 'total'] as const;
+
+// PATCH/PUT /orders/:id: top-level permitted fields only (the admin UI sends { status }).
+export async function update(ctx: ActionContext): Promise<Response> {
+  const denied = await requireAdmin(ctx.auth);
+  if (denied) return denied;
+  const order = await findOrder(ctx.params.id);
+  authorize(await ctx.auth.currentAdmin(), 'order.update');
+  const permitted = permit(ctx.params, ORDER_PARAMS);
+
+  const current: OrderAttributes = {
+    status: order.status,
+    payment_method: order.payment_method,
+    delivery_slot: order.delivery_slot,
+    subtotal: order.subtotal,
+    delivery_charges: order.delivery_charges,
+    total: order.total,
+  };
+  const next = { ...current };
+  const raw: Partial<Record<keyof OrderAttributes, ParamValue>> = {};
+  for (const key of ORDER_PARAMS) {
+    if (!(key in permitted)) continue;
+    const decimal = key === 'subtotal' || key === 'delivery_charges' || key === 'total';
+    (next as Record<string, unknown>)[key] = decimal ? castDecimal(permitted[key]) : castString(permitted[key]);
+    raw[key] = permitted[key];
+  }
+  const errors = orderErrors(next, raw);
+  if (!errors.empty) return renderJson({ errors: errors.fullMessages() }, 422);
+
+  const changes: Record<string, unknown> = {};
+  for (const key of ORDER_PARAMS) {
+    const decimal = key === 'subtotal' || key === 'delivery_charges' || key === 'total';
+    const same = decimal ? Number(current[key]) === Number(next[key]) : current[key] === next[key];
+    if (!same) changes[key] = next[key];
+  }
+  if (Object.keys(changes).length > 0) check(await db().from('orders').update(changes).eq('id', order.id));
+  return renderJson(orderJson(await findOrder(order.id)));
+}
