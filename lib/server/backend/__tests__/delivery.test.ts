@@ -30,6 +30,12 @@ const fixed: DeliverySettings = {
   deliveryMinCharge: null,
   deliveryMaxKm: null,
   minimumOrderAmount: 0,
+  zoneCenter: null,
+  zoneRadiusKm: null,
+  withinCityCharge: null,
+  outsideCityCharge: null,
+  urgentEnabled: false,
+  urgentCharge: null,
 };
 const byDistance: DeliverySettings = { ...fixed, deliveryPricing: 'distance', storeLocation: SHOP, deliveryRatePerKm: 25, deliveryMinCharge: 70, deliveryMaxKm: 9 };
 
@@ -147,6 +153,12 @@ describe('parseDeliverySettingsUpdate', () => {
     deliveryMinCharge: null,
     deliveryMaxKm: null,
     minimumOrderAmount: 0,
+    zoneCenter: null,
+    zoneRadiusKm: null,
+    withinCityCharge: null,
+    outsideCityCharge: null,
+    urgentEnabled: false,
+    urgentCharge: null,
   };
   const parse = (params: Record<string, unknown>, from = current, routesReady = true) => parseDeliverySettingsUpdate(params, from, routesReady);
 
@@ -183,6 +195,12 @@ describe('parseDeliverySettingsUpdate', () => {
       deliveryMinCharge: 70,
       deliveryMaxKm: 9.5,
       minimumOrderAmount: 0,
+      zoneCenter: null,
+      zoneRadiusKm: null,
+      withinCityCharge: null,
+      outsideCityCharge: null,
+      urgentEnabled: false,
+      urgentCharge: null,
     });
     // Moving the shop alone keeps the rest.
     expect(parse({ storeLocation: { lat: 30.7, lng: 73.1 } }, next).next).toEqual({ ...next, storeLocation: { lat: 30.7, lng: 73.1 } });
@@ -216,7 +234,7 @@ describe('parseDeliverySettingsUpdate', () => {
   });
 
   test('bad values have their messages', () => {
-    expect(parse({ deliveryPricing: 'zones' }).errors).toEqual([DELIVERY_MESSAGES.pricing]);
+    expect(parse({ deliveryPricing: 'boats' }).errors).toEqual([DELIVERY_MESSAGES.pricing]);
     expect(parse({ storeLocation: { lat: 95, lng: 73 } }).errors).toEqual([DELIVERY_MESSAGES.storeLocation]);
     expect(parse({ deliveryRatePerKm: -1 }).errors).toEqual([DELIVERY_MESSAGES.rate]);
     expect(parse({ deliveryRatePerKm: 12.5 }).errors).toEqual([DELIVERY_MESSAGES.rate]);
@@ -224,5 +242,65 @@ describe('parseDeliverySettingsUpdate', () => {
     expect(parse({ deliveryMaxKm: 0.4 }).errors).toEqual([DELIVERY_MESSAGES.maxKm]);
     expect(parse({ deliveryMaxKm: 101 }).errors).toEqual([DELIVERY_MESSAGES.maxKm]);
     expect(parse({ deliveryMaxKm: 12.345 }).next.deliveryMaxKm).toBe(12.35);
+  });
+});
+
+
+describe('city zones and delivery options (added after the port)', () => {
+  // A 9 km circle around the shop: Farid Town (about 6 km) is within, Lahore outside.
+  const zones: DeliverySettings = { ...fixed, deliveryPricing: 'zones', zoneCenter: SHOP, zoneRadiusKm: 9, withinCityCharge: 100, outsideCityCharge: 350 };
+  const urgent = { urgentEnabled: true, urgentCharge: 250 };
+  const never = road(1);
+
+  test('normal delivery: the zone of the pin decides the charge; free from the threshold; no pin, no price', async () => {
+    expect(await quoteDelivery(1000, FARID_TOWN, zones, never, 'normal')).toMatchObject({ pricing: 'zones', status: 'priced', charge: 100, zone: 'within', option: 'normal' });
+    expect(await quoteDelivery(1000, LAHORE, zones, never, 'normal')).toMatchObject({ status: 'priced', charge: 350, zone: 'outside' });
+    expect(await quoteDelivery(5000, LAHORE, zones, never, 'normal')).toMatchObject({ status: 'priced', charge: 0, zone: 'outside' });
+    expect(await quoteDelivery(1000, null, zones, never, 'normal')).toMatchObject({ status: 'needs_location', charge: null });
+    // An older page without an option: the mode's charge, as normal delivery.
+    expect(await quoteDelivery(1000, FARID_TOWN, zones, never)).toMatchObject({ status: 'priced', charge: 100 });
+    expect(never).not.toHaveBeenCalled();
+  });
+
+  test('urgent delivery: within the city only, its own charge, never free; off unless the admin offers it', async () => {
+    expect(await quoteDelivery(5000, FARID_TOWN, { ...zones, ...urgent }, never, 'urgent')).toMatchObject({ status: 'priced', charge: 250, zone: 'within', option: 'urgent' });
+    expect(await quoteDelivery(1000, LAHORE, { ...zones, ...urgent }, never, 'urgent')).toMatchObject({ status: 'outside_area', charge: null, zone: 'outside' });
+    expect(await quoteDelivery(1000, FARID_TOWN, zones, never, 'urgent')).toMatchObject({ status: 'unavailable', charge: null, problem: 'urgent_off' });
+    // With a fixed charge the whole area is the city.
+    expect(await quoteDelivery(5000, null, { ...fixed, ...urgent }, never, 'urgent')).toMatchObject({ status: 'priced', charge: 250 });
+    expect(await quoteDelivery(1000, null, { ...fixed, ...urgent }, never, 'normal')).toMatchObject({ status: 'priced', charge: 89 });
+  });
+
+  test('zones not set up are never priced', async () => {
+    expect(await quoteDelivery(1000, FARID_TOWN, { ...zones, outsideCityCharge: null }, never, 'normal')).toMatchObject({ status: 'unavailable', problem: 'not_configured' });
+  });
+
+  test('the admin sets the zones and urgent delivery; each needs what it charges', () => {
+    const current: EditableDeliverySettings = {
+      freeDeliveryThreshold: 4000,
+      deliveryPricing: 'flat',
+      storeLocation: null,
+      fixedDeliveryCharge: null,
+      deliveryRatePerKm: null,
+      deliveryMinCharge: null,
+      deliveryMaxKm: null,
+      minimumOrderAmount: 0,
+      zoneCenter: null,
+      zoneRadiusKm: null,
+      withinCityCharge: null,
+      outsideCityCharge: null,
+      urgentEnabled: false,
+      urgentCharge: null,
+    };
+    const set = parseDeliverySettingsUpdate(
+      { deliveryPricing: 'zones', zoneCenter: { lat: '30.6682', lng: '73.1114' }, zoneRadiusKm: '12.5', withinCityCharge: '100', outsideCityCharge: '350', urgentEnabled: true, urgentCharge: '250' },
+      current,
+      false,
+    );
+    expect(set.errors).toEqual([]);
+    expect(set.next).toMatchObject({ deliveryPricing: 'zones', zoneCenter: { lat: 30.6682, lng: 73.1114 }, zoneRadiusKm: 12.5, withinCityCharge: 100, outsideCityCharge: 350, urgentEnabled: true, urgentCharge: 250 });
+    expect(parseDeliverySettingsUpdate({ deliveryPricing: 'zones' }, current, false).errors).toEqual([DELIVERY_MESSAGES.zones]);
+    expect(parseDeliverySettingsUpdate({ urgentEnabled: true }, current, false).errors).toEqual([DELIVERY_MESSAGES.urgentNeedsCharge]);
+    expect(parseDeliverySettingsUpdate({ zoneRadiusKm: '0.1', withinCityCharge: '-5' }, current, false).errors).toEqual([DELIVERY_MESSAGES.zoneRadius, DELIVERY_MESSAGES.withinCharge]);
   });
 });

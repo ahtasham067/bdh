@@ -10,9 +10,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { inkButton, inkLink } from '@/components/ink/button';
+import { DeliveryOptionPicker } from '@/components/ink/delivery-option-picker';
 import { DeliverySlotPicker } from '@/components/ink/delivery-slots';
 import { Field } from '@/components/ink/form';
 import { LocationPicker } from '@/components/ink/location-picker';
+import { PlaceSearch } from '@/components/ink/place-search';
+import { SavedAddresses, saveAddress } from '@/components/ink/saved-addresses';
 import { Notice } from '@/components/ink/notice';
 import { OrderInstructionsField } from '@/components/ink/order-instructions-field';
 import { PageHead } from '@/components/ink/page-head';
@@ -21,6 +24,7 @@ import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { formatCurrency } from '@/lib/currency';
 import { minimumOrderHint, minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
 import { closedMessage, SLOT_MESSAGES } from '@/lib/delivery-slots';
+import { deliveryOptionLabel, NORMAL_DELIVERY_NOTE, type DeliveryOption } from '@/lib/delivery-options';
 import { authFetch, getAccessToken, readSession } from '@/lib/client/auth-session';
 import { type CartLine, clearCart, lineKey, lineTitle, orderItem, readCart } from '@/lib/client/cart';
 import { formatKm, type LatLng } from '@/lib/client/delivery-location';
@@ -43,10 +47,10 @@ const PIN_KEY = 'deliveryPin';
 
 const NEEDS_LOCATION = 'Please set your delivery location on the map so we can work out the delivery charge.';
 
-/** What stops an order priced by distance, as one message; null when delivery is priced. */
+/** What stops delivery being priced (no pin, outside the area, urgent not offered…), as one message; null when it is. */
 function deliveryProblem(quote: CartQuote | null, location: LatLng | null): string | null {
-  if (!quote || quote.deliveryPricing !== 'distance' || quote.deliveryCharges !== null) return null;
-  if (!location || quote.delivery.status === 'needs_location') return NEEDS_LOCATION;
+  if (!quote || quote.deliveryCharges !== null) return null;
+  if (quote.delivery.status === 'needs_location' || (!location && quote.deliveryPricing !== 'flat')) return NEEDS_LOCATION;
   return quote.delivery.message ?? NEEDS_LOCATION;
 }
 
@@ -63,6 +67,14 @@ export default function CheckoutPage() {
   const [guest, setGuest] = useState(false);
   const [guestSaved, setGuestSaved] = useState(false);
   const [location, setLocation] = useState<LatLng | null>(null);
+  // The place picked in the search ("Farid Town, Sahiwal…"), sent with the order for the rider.
+  const [place, setPlace] = useState<string | null>(null);
+  // Normal delivery (within 7 days, no time) or urgent delivery (within the city, at a chosen time).
+  const [option, setOption] = useState<DeliveryOption>('normal');
+  // A logged-in customer: the saved address used, and whether to save this one.
+  const [savedAddressId, setSavedAddressId] = useState<number | null>(null);
+  const [saveThisAddress, setSaveThisAddress] = useState(false);
+  const [addressLabel, setAddressLabel] = useState('Home');
   const settings = useStoreSettings();
 
   const [formData, setFormData] = useState({
@@ -85,16 +97,32 @@ export default function CheckoutPage() {
   // Optional: sent only when something is written.
   const [instructions, setInstructions] = useState('');
 
-  // The server's prices, stock and delivery charge for the cart (at the delivery pin); it charges exactly these.
-  const { quote, error: quoteError, retry: retryQuote } = useCartQuote(loading ? null : cart, location);
+  // Urgent delivery only while the admin offers it.
+  const urgentOffered = Boolean(settings?.urgentEnabled);
+  const chosenOption: DeliveryOption = urgentOffered ? option : 'normal';
+  const urgent = chosenOption === 'urgent';
+  // The server's prices, stock and delivery charge for the cart (at the delivery pin, for the option); it charges exactly these.
+  const { quote, error: quoteError, retry: retryQuote } = useCartQuote(loading ? null : cart, location, chosenOption);
   const subtotal = quote?.subtotal ?? cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
   const deliveryCharges = quote?.deliveryCharges;
   const total = subtotal + (deliveryCharges ?? 0);
   const threshold = quote?.freeDeliveryThreshold ?? 0;
-  // Delivery priced by distance needs the pin; the quote says so once it answers, the settings before.
-  const byDistance = (quote?.deliveryPricing ?? settings?.deliveryPricing) === 'distance';
+  // Delivery priced by distance or by city zones needs the pin; the quote says so once it answers, the settings before.
+  const pricing = quote?.deliveryPricing ?? settings?.deliveryPricing ?? 'flat';
+  const byDistance = pricing === 'distance';
+  const byZones = pricing === 'zones';
+  const needsPin = byDistance || byZones;
   const shop = quote?.storeLocation ?? settings?.storeLocation ?? null;
-  const unpriced = byDistance && (deliveryCharges === null || deliveryCharges === undefined);
+  const zoneCenter = quote?.zoneCenter ?? settings?.zoneCenter ?? null;
+  const zoneRadiusKm = quote?.zoneRadiusKm ?? settings?.zoneRadiusKm ?? null;
+  const cityArea = byZones && zoneCenter && zoneRadiusKm ? { center: zoneCenter, radiusKm: zoneRadiusKm } : null;
+  const placesEnabled = Boolean(settings?.placesEnabled);
+  const unpriced = deliveryCharges === null || (needsPin && deliveryCharges === undefined);
+  // Urgent delivery is for the city only: with city zones, a pin outside it can't have it.
+  const zone = quote?.delivery.zone ?? null;
+  const urgentBlocked = byZones && zone === 'outside' ? 'Only within the city: your location is outside it.' : null;
+  const slotNeeded = urgent;
+  const slotMissing = slotNeeded && !deliverySlot;
   // The minimum order (items, before delivery), against the server's subtotal once it answers.
   const minimum = quote?.minimumOrderAmount ?? settings?.minimumOrderAmount ?? 0;
   const shortfall = quote ? minimumOrderShortfall(subtotal, minimum) : 0;
@@ -167,16 +195,20 @@ export default function CheckoutPage() {
 
     if (guest) {
       const problems = validateGuestContact(formData).errors;
-      if (!deliverySlot) problems.push('Please choose a delivery time slot.');
+      if (slotMissing) problems.push('Please choose a delivery time slot.');
       if (problems.length > 0) {
         setError(problems.join(' '));
         return;
       }
-    } else if (!formData.name || !formData.email || !formData.phone || !formData.address || !deliverySlot) {
-      setError('Please fill in your name, email, phone number and address, and choose a delivery time slot.');
+    } else if (!formData.name || !formData.email || !formData.phone || !formData.address || slotMissing) {
+      setError(
+        slotMissing
+          ? 'Please fill in your name, email, phone number and address, and choose a delivery time slot.'
+          : 'Please fill in your name, email, phone number and address.',
+      );
       return;
     }
-    if (byDistance && !location) {
+    if (needsPin && !location) {
       setError(NEEDS_LOCATION);
       return;
     }
@@ -197,14 +229,14 @@ export default function CheckoutPage() {
         setSubmitting(false);
         return;
       }
-      if (now && !now.options.some((slot) => slot.id === deliverySlot)) {
+      if (slotNeeded && now && !now.options.some((slot) => slot.id === deliverySlot)) {
         setDeliverySlot('');
         setError(SLOT_MESSAGES.unavailable);
         setSubmitting(false);
         return;
       }
       // Prices and stock checked once more before the order: a problem is shown here, per item.
-      const latest = await fetchCartQuote(cart, undefined, location);
+      const latest = await fetchCartQuote(cart, undefined, location, chosenOption);
       if (!latest.ok) {
         setItemProblems(latest.lines.flatMap((line) => line.problems));
         setError('Some items in your cart have changed. Please review your cart before placing the order.');
@@ -222,8 +254,10 @@ export default function CheckoutPage() {
         setSubmitting(false);
         return;
       }
-      // The pin goes with the order only when delivery is priced by distance.
-      const pin = latest.deliveryPricing === 'distance' && location ? { deliveryLocation: location } : {};
+      // The pin (and the place picked) goes with the order when delivery is priced by it.
+      const pin = latest.deliveryPricing !== 'flat' && location ? { deliveryLocation: location, ...(place && { deliveryPlace: place }) } : {};
+      // Normal delivery has no delivery time; urgent delivery sends the one chosen.
+      const delivery = { deliveryOption: chosenOption, ...(urgent && { deliverySlot }) };
 
       if (guest) {
         const response = await fetch('/api/orders', {
@@ -234,7 +268,7 @@ export default function CheckoutPage() {
             items: cart.map(orderItem),
             shippingAddress: { name: formData.name, email: formData.email, phone: formData.phone, address: formData.address },
             paymentMethod,
-            deliverySlot,
+            ...delivery,
             ...pin,
             ...withInstructions,
             subtotal: latest.subtotal,
@@ -288,7 +322,7 @@ export default function CheckoutPage() {
             address: formData.address,
           },
           paymentMethod,
-          deliverySlot,
+          ...delivery,
           ...pin,
           ...withInstructions,
           subtotal: latest.subtotal,
@@ -316,6 +350,10 @@ export default function CheckoutPage() {
         return;
       }
 
+      // "Save this address to my account": after the order, and never in its way.
+      if (saveThisAddress && savedAddressId === null) {
+        await saveAddress({ label: addressLabel.trim() || 'Home', address: formData.address, place, location }).catch(() => null);
+      }
       clearCart();
       trackPurchase(data.orderId, latest);
       router.push(`/order-confirmation/${data.orderId}`);
@@ -392,21 +430,49 @@ export default function CheckoutPage() {
                   </Field>
                 </div>
 
+                {!guest && (
+                  <SavedAddresses
+                    selected={savedAddressId}
+                    onPick={(saved) => {
+                      setSavedAddressId(saved.id);
+                      setFormData((previous) => ({ ...previous, address: saved.address }));
+                      if (saved.location) setLocation(saved.location);
+                      setPlace(saved.place);
+                    }}
+                  />
+                )}
+
                 <Field label="Address *" htmlFor="address">
                   <Input
                     id="address"
                     name="address"
                     autoComplete="street-address"
                     value={formData.address}
-                    onChange={handleInputChange}
+                    onChange={(event) => {
+                      handleInputChange(event);
+                      setSavedAddressId(null);
+                    }}
                     placeholder={guest ? 'House #, street, area and a nearby landmark' : 'Enter your delivery address'}
                     required
                   />
                 </Field>
+                {!guest && savedAddressId === null && (
+                  <div className="flex flex-col gap-3">
+                    <label className="flex cursor-pointer items-center gap-2.5 text-[15px] text-ink">
+                      <input type="checkbox" checked={saveThisAddress} onChange={(event) => setSaveThisAddress(event.target.checked)} className="size-5 shrink-0 accent-brand" />
+                      Save this address to my account
+                    </label>
+                    {saveThisAddress && (
+                      <Field label="Name it" htmlFor="address-label" hint="Like Home or Office">
+                        <Input id="address-label" value={addressLabel} maxLength={40} onChange={(event) => setAddressLabel(event.target.value)} />
+                      </Field>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
 
-            {byDistance && (
+            {needsPin && (
               <Card>
                 <CardHeader>
                   <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -414,18 +480,37 @@ export default function CheckoutPage() {
                     {location && deliveryCharges !== null && deliveryCharges !== undefined && <InkPill tone="green">Set</InkPill>}
                   </CardTitle>
                   <CardDescription>
-                    Delivery is priced by distance from our shop. Put the pin on the spot where we should deliver.
+                    {byZones
+                      ? 'The delivery charge depends on whether you are in the city (the shaded circle) or outside it. Search your area, then put the pin on the spot where we should deliver.'
+                      : 'Delivery is priced by distance from our shop. Put the pin on the spot where we should deliver.'}
                   </CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="flex flex-col gap-4">
+                  {placesEnabled && (
+                    <PlaceSearch
+                      id="place-search"
+                      onPick={(picked) => {
+                        setLocation({ lat: picked.lat, lng: picked.lng });
+                        setPlace(picked.label);
+                        setSavedAddressId(null);
+                      }}
+                    />
+                  )}
                   <LocationPicker
                     value={location}
                     onChange={setLocation}
-                    start={shop ?? STORE_PIN}
+                    start={zoneCenter ?? shop ?? STORE_PIN}
                     shop={shop}
                     rememberKey={PIN_KEY}
                     mapLabel="Map: your delivery location"
+                    area={cityArea}
                   >
+                    {quote && location && byZones && quote.delivery.status === 'priced' && (
+                      <p className="font-bold">
+                        {zone === 'within' ? 'Within the city' : 'Outside the city'} · {deliveryOptionLabel(chosenOption)}{' '}
+                        {deliveryCharges === 0 ? 'free' : formatCurrency(deliveryCharges ?? 0)}
+                      </p>
+                    )}
                     {quote && location && quote.delivery.status === 'priced' && quote.delivery.distanceKm !== null && (
                       <p className="font-bold">
                         {formatKm(quote.delivery.distanceKm)} km by road from our shop · Delivery{' '}
@@ -470,22 +555,49 @@ export default function CheckoutPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  Delivery time slot <span className="text-sale" aria-hidden="true">*</span>
-                  {deliverySlot && <InkPill tone="green">Selected</InkPill>}
+                  Delivery <span className="text-sale" aria-hidden="true">*</span>
+                  {urgent && deliverySlot && <InkPill tone="green">Time selected</InkPill>}
                 </CardTitle>
-                <CardDescription>Choose your preferred delivery time window. Times close as the day goes on, in the shop&apos;s time.</CardDescription>
+                <CardDescription>
+                  {urgentOffered
+                    ? 'Choose normal delivery, or urgent delivery in the city at a time you pick.'
+                    : `${NORMAL_DELIVERY_NOTE}.`}
+                </CardDescription>
               </CardHeader>
               <CardContent>
-                <DeliverySlotPicker
-                  slots={availableSlots}
-                  loading={ordering === null}
-                  value={deliverySlot}
-                  onChange={(slotId) => {
-                    setDeliverySlot(slotId);
-                    setSlotTouched(true);
+                <DeliveryOptionPicker
+                  value={chosenOption}
+                  onChange={(next) => {
+                    setOption(next);
+                    setError('');
                   }}
-                  showRequired={slotTouched}
-                />
+                  normalCharge={chosenOption === 'normal' ? deliveryCharges : undefined}
+                  urgentOffered={urgentOffered}
+                  urgentCharge={quote?.urgentCharge ?? settings?.urgentCharge ?? null}
+                  urgentBlocked={urgentBlocked}
+                  normalArea={
+                    byZones
+                      ? 'Anywhere in Pakistan.'
+                      : byDistance && (quote?.deliveryMaxKm ?? settings?.deliveryMaxKm)
+                        ? `Within ${quote?.deliveryMaxKm ?? settings?.deliveryMaxKm} km of our shop.`
+                        : null
+                  }
+                >
+                  <div className="flex flex-col gap-2 border-t border-line pt-3">
+                    <p className="text-[15px] font-bold text-ink">Delivery time slot</p>
+                    <p className="text-[14px] text-ink-muted">Times close as the day goes on, in the shop&apos;s time.</p>
+                    <DeliverySlotPicker
+                      slots={availableSlots}
+                      loading={ordering === null}
+                      value={deliverySlot}
+                      onChange={(slotId) => {
+                        setDeliverySlot(slotId);
+                        setSlotTouched(true);
+                      }}
+                      showRequired={slotTouched}
+                    />
+                  </div>
+                </DeliveryOptionPicker>
               </CardContent>
             </Card>
 
@@ -558,7 +670,7 @@ export default function CheckoutPage() {
             <button
               type="submit"
               className={inkButton({ tone: 'solid', size: 'xl', className: 'w-full' })}
-              disabled={submitting || closed || !deliverySlot || unpriced || shortfall > 0}
+              disabled={submitting || closed || slotMissing || unpriced || shortfall > 0}
             >
               {submitting ? 'Placing order...' : 'Place order'}
             </button>
@@ -591,16 +703,24 @@ export default function CheckoutPage() {
                 <dd className="font-bold">{formatCurrency(subtotal)}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-ink-soft">Delivery charges</dt>
+                <dt className="text-ink-soft">
+                  Delivery charges
+                  <span className="block text-[14px]">
+                    {deliveryOptionLabel(chosenOption)}
+                    {byZones && zone ? (zone === 'within' ? ', within the city' : ', outside the city') : ''}
+                  </span>
+                </dt>
                 <dd className="font-bold">
                   {deliveryCharges === undefined
                     ? '…'
                     : deliveryCharges === null
                       ? quote?.delivery.status === 'outside_area'
                         ? 'Not available here'
-                        : quote?.delivery.status === 'unavailable' && location
-                          ? 'Not worked out yet'
-                          : 'Set your location'
+                        : quote?.delivery.problem === 'urgent_off'
+                          ? 'Not offered'
+                          : quote?.delivery.status === 'unavailable' && location
+                            ? 'Not worked out yet'
+                            : 'Set your location'
                       : `${deliveryCharges === 0 ? 'Free' : formatCurrency(deliveryCharges)}${
                           quote?.delivery.distanceKm != null ? ` (${formatKm(quote.delivery.distanceKm)} km)` : ''
                         }`}
@@ -614,7 +734,7 @@ export default function CheckoutPage() {
                 </dd>
               </div>
             </dl>
-            {quote && threshold > 0 && subtotal < threshold && (
+            {quote && !urgent && threshold > 0 && subtotal < threshold && (
               <p className="rounded-[14px] bg-tint-green px-3 py-2 text-[14px] text-ink">
                 Add {formatCurrency(threshold - subtotal)} more for free delivery.
               </p>

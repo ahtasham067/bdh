@@ -146,6 +146,14 @@ export async function priceByDistance(request: APIRequestContext, storeLocation:
   await putSettings(request, { deliveryPricing: 'distance', storeLocation, ...DISTANCE_RULE });
 }
 
+/** Urgent delivery offered, at ₨250 (it is off in the seed data). */
+export const URGENT = { urgentEnabled: true, urgentCharge: 250 } as const;
+
+/** At checkout: urgent delivery, which shows the delivery time slots. */
+export async function chooseUrgent(page: Page): Promise<void> {
+  await page.getByRole('radio', { name: /Urgent delivery/ }).check();
+}
+
 /** PUT /api/admin/schedule as an admin: delivery times, the order cutoff, days off (any part). */
 export async function putSchedule(request: APIRequestContext, schedule: Record<string, unknown>): Promise<void> {
   const response = await request.put('/api/admin/schedule', { headers: { Authorization: `Bearer ${await adminToken(request)}` }, data: schedule });

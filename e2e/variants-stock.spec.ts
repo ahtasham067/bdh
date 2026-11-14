@@ -247,7 +247,6 @@ test('checkout places the cart; free delivery follows the amount set in Settings
   await loginCustomer(page, ACCOUNTS.ali.email, ACCOUNTS.ali.password, '/checkout');
   await expect(page.locator('aside')).toContainText('Free');
   await page.getByLabel('Address *').fill('3 Free Delivery Road');
-  await page.locator('button[aria-pressed]').first().click();
   await page.getByRole('button', { name: 'Place Order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+/);
   await expect(page.locator('main')).toContainText('Free');

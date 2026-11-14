@@ -1,7 +1,9 @@
 import 'server-only';
+import { parseDeliveryOption } from '@/lib/delivery-options';
+import { placesEnabled } from '@/lib/server/places';
 import { roadDistanceKm, routesConfigured } from '@/lib/server/road-distance';
 import { authorize, requireAdmin } from '../auth';
-import { outsideAreaMessage, parseDeliverySettingsUpdate, parseLocation, publicSettings, quoteDelivery, unavailableMessage } from '../delivery';
+import { DELIVERY_MESSAGES, outsideAreaMessage, parseDeliverySettingsUpdate, parseLocation, publicSettings, quoteDelivery, unavailableMessage } from '../delivery';
 import { renderJson, type ParamValue } from '../http';
 import { quoteItems } from '../pricing';
 import type { ActionContext } from '../router';
@@ -19,10 +21,13 @@ const isHash = (value: ParamValue) => value !== null && typeof value === 'object
 export async function cartQuote(ctx: ActionContext): Promise<Response> {
   const entries = Array.isArray(ctx.params.items) ? ctx.params.items.filter(isHash) : [];
   const quote = await quoteItems(entries.map(itemInput));
+  // The checkout's delivery option (added after the port); none: the mode's charge, as before.
+  const asked = parseDeliveryOption(ctx.params.deliveryOption);
+  const option = asked === 'invalid' ? null : asked;
   const settings = await deliverySettings();
   const delivery =
     entries.length > 0
-      ? await quoteDelivery(quote.subtotal, parseLocation(ctx.params.deliveryLocation).location, settings, roadDistanceKm)
+      ? await quoteDelivery(quote.subtotal, parseLocation(ctx.params.deliveryLocation).location, settings, roadDistanceKm, option)
       : null;
   const deliveryCharges = delivery ? delivery.charge : 0;
   return renderJson({
@@ -35,24 +40,32 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
     delivery: delivery
       ? {
           status: delivery.status,
-          distanceKm: delivery.distanceKm,
+          // Road km by distance; with city zones the distance from the city's centre stays on the server.
+          distanceKm: delivery.pricing === 'zones' ? null : delivery.distanceKm,
           maxKm: delivery.maxKm,
           problem: delivery.problem ?? null,
           // What to tell the customer when there is no charge to show.
+          option: delivery.option ?? null,
+          zone: delivery.zone ?? null,
           message:
             delivery.status === 'outside_area'
-              ? outsideAreaMessage(delivery.maxKm ?? 0)
+              ? delivery.option === 'urgent' && delivery.zone === 'outside'
+                ? DELIVERY_MESSAGES.urgentOutside
+                : outsideAreaMessage(delivery.maxKm ?? 0)
               : delivery.status === 'unavailable'
-                ? unavailableMessage(delivery.problem)
+                ? delivery.pricing === 'zones' && delivery.problem === 'not_configured'
+                  ? DELIVERY_MESSAGES.zonesNotConfigured
+                  : unavailableMessage(delivery.problem)
                 : null,
         }
       : { status: 'priced', distanceKm: null, maxKm: settings.deliveryPricing === 'distance' ? settings.deliveryMaxKm : null, problem: null, message: null },
   });
 }
 
-// GET /settings: how delivery is charged and the opening hours, for every page.
+// GET /settings: how delivery is charged, the opening hours, and whether the checkout's place search
+// is set up (GOOGLE_MAPS_API_KEY), for every page.
 export async function showSettings(): Promise<Response> {
-  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours() });
+  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled() });
 }
 
 // PUT /settings: the admin sets how delivery is charged (fixed, or by distance with the shop's
@@ -65,5 +78,5 @@ export async function updateSettings(ctx: ActionContext): Promise<Response> {
   const { next, errors } = parseDeliverySettingsUpdate(ctx.params, await deliverySettings(), routesConfigured());
   if (errors.length > 0) return renderJson({ message: errors.join(' '), errors }, 422);
   await saveDeliverySettings(next);
-  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours() });
+  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled() });
 }

@@ -196,7 +196,6 @@ test('colors and packs: admin form → product page → cart → checkout → or
   await expect(summary).toContainText('₨1,800');
   await expect(summary).toContainText('Geometry Box (Red) × 1');
   await page.getByLabel('Address *').fill('5 Color Street, Sahiwal');
-  await page.locator('button[aria-pressed]').first().click();
   await page.getByRole('button', { name: 'Place Order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+/);
   await expect(main).toContainText('Geometry Box (Pack of 10, Blue)');

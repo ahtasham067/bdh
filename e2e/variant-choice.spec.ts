@@ -92,7 +92,6 @@ test('the color must be chosen; the chosen one goes through checkout to the orde
   await page.getByLabel('Full name *').fill('Color Shopper');
   await page.getByLabel('Phone number *').fill('03001112233');
   await page.getByLabel('Address *').fill('12 Color Street, Farid Town, Sahiwal');
-  await page.locator('button[aria-pressed]').first().click();
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
   await expect(page.locator('main')).toContainText('Red Notebook (Blue)');

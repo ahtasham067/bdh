@@ -9,6 +9,7 @@ import * as products from './controllers/products';
 import * as revenues from './controllers/revenues';
 import * as schedule from './controllers/schedule';
 import * as brands from './controllers/brands';
+import * as addresses from './controllers/addresses';
 import * as sizes from './controllers/sizes';
 import * as store from './controllers/store';
 import { readParams, renderError, renderException, type Params, type ParamsWrapper } from './http';
@@ -128,6 +129,11 @@ route('POST', '/brands', brands.create);
 route('GET', '/brands/:id', brands.show);
 route(UPDATE, '/brands/:id', brands.update);
 route('DELETE', '/brands/:id', brands.destroy);
+
+// Added after the port: a customer's saved delivery addresses (their own only).
+route('GET', '/addresses', addresses.index);
+route('POST', '/addresses', addresses.create);
+route('DELETE', '/addresses/:id', addresses.destroy);
 
 // Added after the port: an order as it was placed, for the admin's order page.
 route('GET', '/orders/:id/details', orders.details);

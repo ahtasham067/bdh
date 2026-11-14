@@ -46,6 +46,16 @@ export const RATE_RULES = {
    * placed, so failed attempts can't use up someone else's number.
    */
   guestOrderPhone: { name: 'guest-order-phone', limit: 5, windowSeconds: DAY, message: GUEST_ORDERS_MESSAGE },
+  /** Place searches at checkout (Google Places, paid per request): typing asks once per pause. */
+  placesIp: {
+    name: 'places-ip',
+    limit: 300,
+    windowSeconds: HOUR,
+    perIp: true,
+    message: 'Too many place searches. Please wait a few minutes, or set your location on the map.',
+  },
+  /** A customer's saved addresses: added and removed. */
+  addressesIp: { name: 'addresses-ip', limit: 60, windowSeconds: HOUR, perIp: true },
   /** Cart quotes priced at a delivery pin: each may ask openrouteservice for a road distance (a daily quota). */
   quoteLocationIp: {
     name: 'quote-location-ip',

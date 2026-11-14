@@ -11,6 +11,7 @@ import { OrderStatusPill } from '@/components/ink/pill';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { formatCurrency } from '@/lib/currency';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
+import { NORMAL_DELIVERY_SLOT } from '@/lib/delivery-options';
 import { authFetch, getAccessToken } from '@/lib/client/auth-session';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 
@@ -276,7 +277,7 @@ export default function OrderConfirmationPage() {
                 </div>
                 {order.deliverySlot && (
                   <div className="flex flex-col gap-0.5 rounded-[14px] bg-tint-violet px-4 py-3">
-                    <dt className="font-bold">Delivery time slot</dt>
+                    <dt className="font-bold">{order.deliverySlot === NORMAL_DELIVERY_SLOT ? 'Delivery' : 'Delivery time slot'}</dt>
                     <dd className="text-ink-soft">{formatDeliverySlot(order.deliverySlot)}</dd>
                   </div>
                 )}

@@ -58,9 +58,14 @@ export default function PrivacyPolicyPage() {
               </li>
               <li>
                 <span className={strong}>When you place an order</span>, with an account or as a guest: your name, phone number,
-                delivery address and, if you give it, your email address; the products you order, the delivery time you choose and any
-                note you add for us. When the delivery charge depends on distance, also the delivery pin you place on the map and the
-                road distance to it.
+                delivery address and, if you give it, your email address; the products you order, normal or urgent delivery, the
+                delivery time you choose for urgent delivery and any note you add for us. When the delivery charge depends on where you
+                are, also the delivery pin you place on the map, the area you pick in the place search, whether it is within the city,
+                and the road distance to it.
+              </li>
+              <li>
+                <span className={strong}>Saved addresses</span>, only if you tick “Save this address to my account” at checkout: the name
+                you give it, the address, the area and the pin, kept with your account until you remove them (at most five).
               </li>
               <li>
                 <span className={strong}>Your location</span>, only if you tap “Use my current location” to place the delivery pin.
@@ -128,7 +133,9 @@ export default function PrivacyPolicyPage() {
               <li>
                 <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in
                 Mumbai), Vercel (website hosting), Resend (password reset emails, and contact form messages to us), openrouteservice
-                (only the coordinates of the delivery pin, to work out the road distance) and Meta (as above). Cloudinary stores our
+                (only the coordinates of the delivery pin, to work out the road distance), Google Maps Platform (only the words you type
+                in the place search and the place you pick, to suggest places and find them on the map) and Meta (as above). Cloudinary
+                stores our
                 product photos and receives none of your details.
               </li>
               <li>Anyone the law requires us to give them to.</li>

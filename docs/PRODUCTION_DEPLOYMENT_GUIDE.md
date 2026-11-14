@@ -71,6 +71,7 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 | `NEXT_PUBLIC_META_PIXEL_ID` | public, optional | the Pixel ID (digits) | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the production workflow. Unset = no Meta Pixel |
 | `META_CAPI_TOKEN` | server, **secret**, optional | the Conversions API token | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase |
 | `META_CAPI_TEST_EVENT_CODE` | server, optional | unset | Events Manager → Test Events, only while testing the Conversions API; remove afterwards |
+| `GOOGLE_MAPS_API_KEY` | server, **secret**, optional | a Google Maps Platform key | Google Cloud console (billing on), Places API (New) enabled, key restricted to it. Unset = no place search at checkout (the map still works). Section 38 |
 
 Never set in production: `RATE_LIMIT_IP_SCALE` (tests only), `FRONTEND_URL` (retired). Vercel provides
 `VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` itself. A production server logs the names of missing
@@ -571,3 +572,25 @@ the server's or the customer's clock says.
 - **Check it:** `GET /api/ordering` answers `{open, message, today, options…}` as customers see it now.
 - **Never set** `STORE_CLOCK_TIME` in production: it only fixes the time of day on the test stack.
 
+## 38. City zones, normal and urgent delivery, place search, saved addresses
+
+Migration `20261115000005_delivery_zones_options.sql` (expand only). Until the admin changes Settings,
+delivery is priced as before; checkout offers **Normal delivery** ("Delivery will be available within 7
+days", no delivery time) and, once turned on, **Urgent delivery**.
+
+- **City zones:** Admin → Settings → "Within the city and outside the city". Drag the pin to the city's
+  centre, set the radius (km) and the two charges, **Save settings**. A customer's pin inside the circle
+  pays the within-city charge, anywhere else in Pakistan the outside-city charge. The free-delivery
+  threshold applies to normal delivery.
+- **Urgent delivery:** same page, "Offer urgent delivery" and its charge. Customers then choose it at
+  checkout with a delivery time (Store → Delivery times); it is only offered within the city (with city
+  zones) and is never free. Untick it to stop offering it; placed orders keep theirs.
+- **Place search (Google Places):** set `GOOGLE_MAPS_API_KEY` in Vercel (server-only). In Google Cloud:
+  create a project, turn on billing, enable **Places API (New)**, create an API key restricted to that
+  API (no HTTP-referrer restriction: the server calls it). Searches are limited to Pakistan, use session
+  tokens (a search and its pick are billed as one) and are rate-limited per network. Without the key the
+  search box is hidden and customers set the pin on the map.
+- **Saved addresses:** logged-in customers tick "Save this address to my account" at checkout (at most
+  five); they pick or remove them on the next checkout. Stored in `user_addresses` (RLS on, server-only).
+- **Orders** keep the option, the zone and the place searched for; the admin's order page and the
+  rider message show them.

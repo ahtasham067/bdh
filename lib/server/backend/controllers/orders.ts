@@ -27,6 +27,7 @@ import {
   type OrderRow,
 } from '../serializers';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
+import { MAX_PLACE_LENGTH, NORMAL_DELIVERY_SLOT, parseDeliveryOption, type DeliveryOption } from '@/lib/delivery-options';
 import { validateGuestContact } from '@/lib/guest-checkout';
 import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
 import { parseOrderInstructions } from '@/lib/order-instructions';
@@ -236,14 +237,22 @@ function refusedOrder(refusal: OrderRefusal): Response {
  * admin's, whatever the request holds. By distance the order needs a pin inside the delivery area and
  * a road distance worked out here; a charge sent by the browser only detects a change, like item prices.
  */
-async function orderDelivery(params: Params, subtotal: number, settings: DeliverySettings): Promise<{ quote: DeliveryQuote } | { problem: string }> {
+async function orderDelivery(
+  params: Params,
+  subtotal: number,
+  settings: DeliverySettings,
+  option: DeliveryOption | null = null,
+): Promise<{ quote: DeliveryQuote } | { problem: string }> {
   const { location, invalid } = parseLocation(params.deliveryLocation);
-  if (settings.deliveryPricing === 'distance' && invalid) return { problem: DELIVERY_MESSAGES.invalidLocation };
-  const quote = await quoteDelivery(subtotal, location, settings, roadDistanceKm);
-  if (quote.pricing === 'flat') return { quote };
+  if (settings.deliveryPricing !== 'flat' && invalid) return { problem: DELIVERY_MESSAGES.invalidLocation };
+  const quote = await quoteDelivery(subtotal, location, settings, roadDistanceKm, option);
+  if (quote.pricing === 'flat' && quote.status === 'priced') return { quote };
   if (quote.status === 'needs_location') return { problem: DELIVERY_MESSAGES.needsLocation };
-  if (quote.status === 'outside_area') return { problem: outsideAreaMessage(quote.maxKm ?? 0) };
-  if (quote.status === 'unavailable' || quote.charge === null) return { problem: unavailableMessage(quote.problem) };
+  // Outside the city (urgent delivery), or beyond the furthest distance delivered to.
+  if (quote.status === 'outside_area') return { problem: quote.zone === 'outside' ? DELIVERY_MESSAGES.urgentOutside : outsideAreaMessage(quote.maxKm ?? 0) };
+  if (quote.status === 'unavailable' || quote.charge === null) {
+    return { problem: quote.pricing === 'zones' && quote.problem === 'not_configured' ? DELIVERY_MESSAGES.zonesNotConfigured : unavailableMessage(quote.problem) };
+  }
   const seen = present(params.deliveryCharges) ? Math.round(Number(castDecimal(params.deliveryCharges)) * 100) / 100 : null;
   if (seen !== null && seen !== quote.charge) return { problem: changedChargeMessage(quote.charge ?? 0) };
   return { quote };
@@ -257,14 +266,30 @@ function belowMinimum(subtotal: number, settings: DeliverySettings): string | nu
   return minimumOrderShortfall(subtotal, settings.minimumOrderAmount) > 0 ? minimumOrderMessage(settings.minimumOrderAmount, subtotal) : null;
 }
 
-/** The order's delivery pin and distance for create_order; nothing at all with flat pricing. */
-function deliveryColumns(quote: DeliveryQuote): Record<string, string> {
-  if (!quote.location || quote.distanceKm === null) return {};
-  return {
-    delivery_latitude: quote.location.lat.toFixed(6),
-    delivery_longitude: quote.location.lng.toFixed(6),
-    delivery_distance_km: quote.distanceKm.toFixed(2),
-  };
+/**
+ * The order's delivery details for create_order: the pin (and, by distance, the road km), and, when the
+ * checkout named them (added after the port), the option, the city zone and the place picked. An older
+ * page's order with a fixed charge has none of them.
+ */
+function deliveryColumns(quote: DeliveryQuote, place: string | null = null): Record<string, string> {
+  const columns: Record<string, string> = {};
+  if (quote.pricing === 'distance' && (!quote.location || quote.distanceKm === null)) return columns;
+  if (quote.location) {
+    columns.delivery_latitude = quote.location.lat.toFixed(6);
+    columns.delivery_longitude = quote.location.lng.toFixed(6);
+  }
+  if (quote.pricing === 'distance' && quote.distanceKm !== null) columns.delivery_distance_km = quote.distanceKm.toFixed(2);
+  if (quote.option) columns.delivery_option = quote.option;
+  if (quote.zone) columns.delivery_zone = quote.zone;
+  if (place) columns.delivery_place = place;
+  return columns;
+}
+
+/** The place the customer picked in the checkout's search ("Farid Town, Sahiwal…"), if any. */
+function deliveryPlace(value: ParamValue | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const place = value.trim().slice(0, MAX_PLACE_LENGTH).trim();
+  return place || null;
 }
 
 /** create_order's items, from the quoted lines. */
@@ -330,17 +355,20 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const shipping = params.shippingAddress;
   const isAddress = shipping !== null && typeof shipping === 'object' && !Array.isArray(shipping) && !(shipping instanceof File);
   const { contact, errors } = validateGuestContact(isAddress ? shipping : null);
-  const slot = typeof params.deliverySlot === 'string' ? params.deliverySlot.trim() : '';
-  if (!slot || slot.length > 100) errors.push(GUEST_MESSAGES.slot);
+  // Normal delivery has no delivery time; urgent delivery (and an older page) needs one.
+  const option = parseDeliveryOption(params.deliveryOption);
+  if (option === 'invalid') errors.push(DELIVERY_MESSAGES.invalidOption);
+  const slot = option === 'normal' ? NORMAL_DELIVERY_SLOT : typeof params.deliverySlot === 'string' ? params.deliverySlot.trim() : '';
+  if (option !== 'invalid' && (!slot || slot.length > 100)) errors.push(GUEST_MESSAGES.slot);
   if (params.paymentMethod !== 'cod') errors.push(GUEST_MESSAGES.payment);
   const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
   if (instructionsError) errors.push(instructionsError);
-  if (errors.length > 0 || !contact) return invalidOrder(errors);
+  if (errors.length > 0 || !contact || option === 'invalid') return invalidOrder(errors);
   // The delivery schedule (added after the port): no orders on a day off, whatever an older page sends,
   // and a delivery time still on offer.
   const schedule = await loadSchedule();
   const moment = storeNow();
-  const refusal = closedToday(schedule, moment) ?? unavailableSlot(slot, schedule, moment);
+  const refusal = closedToday(schedule, moment) ?? (option === 'normal' ? null : unavailableSlot(slot, schedule, moment));
   if (refusal) return refusedOrder(refusal);
 
   if (asksExtraDiscount(params.items)) return invalidOrder([STAFF_ONLY_DISCOUNT]);
@@ -351,7 +379,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const settings = await deliverySettings();
   const short = belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = await orderDelivery(params, quote.subtotal, settings);
+  const delivery = await orderDelivery(params, quote.subtotal, settings, option);
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   const deliveryCharges = delivery.quote.charge ?? 0;
 
@@ -371,7 +399,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const result = check(
     await db().rpc('create_order', {
       p_user_id: null,
-      p_order: { ...order, ...deliveryColumns(delivery.quote), guest_token_hash: hash, instructions },
+      p_order: { ...order, ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)), guest_token_hash: hash, instructions },
       p_items: orderItems(quote.lines),
       p_address: { name: contact.name, email: contact.email, phone: contact.phone, address: contact.address, city: null, zip_code: null },
     }),
@@ -423,6 +451,9 @@ export async function create(ctx: ActionContext): Promise<Response> {
     user = await ctx.auth.currentUser();
     if (!user) return renderJson({ error: 'Unauthorized' }, 401);
   }
+  // Normal or urgent delivery (added after the port); a request naming neither is priced as before.
+  const option = parseDeliveryOption(params.deliveryOption);
+  if (option === 'invalid') return invalidOrder([DELIVERY_MESSAGES.invalidOption]);
   // A customer's order follows the delivery schedule (added after the port): none on a day off, and a
   // delivery time still on offer. Staff entering a phone order may take one any day, at any time.
   const schedule = manual ? null : await loadSchedule();
@@ -430,9 +461,9 @@ export async function create(ctx: ActionContext): Promise<Response> {
   const closed = schedule ? closedToday(schedule, moment) : null;
   if (closed) return refusedOrder(closed);
   // A delivery time no longer on offer is refused before pricing (no road distance asked for); a missing
-  // one still gets Rails' "can't be blank" below.
-  const requestedSlot = castString(params.deliverySlot)?.trim();
-  const unavailable = schedule && requestedSlot ? unavailableSlot(requestedSlot, schedule, moment) : null;
+  // one still gets Rails' "can't be blank" below. Normal delivery has none.
+  const requestedSlot = option === 'normal' ? NORMAL_DELIVERY_SLOT : castString(params.deliverySlot)?.trim();
+  const unavailable = schedule && requestedSlot && option !== 'normal' ? unavailableSlot(requestedSlot, schedule, moment) : null;
   if (unavailable) return refusedOrder(unavailable);
   // The customer's instructions (added after the port): optional plain text, checked before pricing.
   const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
@@ -459,7 +490,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
   // The minimum order is for online orders; staff entering a phone order may go below it.
   const short = manual ? null : belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = await orderDelivery(params, itemsTotal, settings);
+  const delivery = await orderDelivery(params, itemsTotal, settings, option);
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   const deliveryCharges = delivery.quote.charge ?? 0;
   const money = (value: number) => value.toFixed(2);
@@ -467,7 +498,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
     // Staff take phone orders already agreed with the customer: Approved (added after the port).
     status: manual ? 'approved' : 'pending',
     payment_method: castString(params.paymentMethod),
-    delivery_slot: castString(params.deliverySlot),
+    delivery_slot: option === 'normal' ? NORMAL_DELIVERY_SLOT : castString(params.deliverySlot),
     subtotal: money(itemsTotal),
     delivery_charges: money(deliveryCharges),
     total: money(itemsTotal + deliveryCharges),
@@ -499,7 +530,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
   const result = check(
     await db().rpc('create_order', {
       p_user_id: user!.id,
-      p_order: { ...order, ...deliveryColumns(delivery.quote), instructions },
+      p_order: { ...order, ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)), instructions },
       p_items: orderItems(quote.lines, extras.discounts),
       p_address: address,
     }),

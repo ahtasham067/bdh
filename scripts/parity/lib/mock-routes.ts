@@ -9,6 +9,47 @@ export const FAILING_ROUTE_LATITUDE = 30.7;
 /** A delivery pin with no road nearby (openrouteservice's error 2010). */
 export const NO_ROAD_LATITUDE = 30.69;
 
+/**
+ * The places the Google Places mock knows (GOOGLE_PLACES_API_BASE points here): a search containing
+ * "sahiwal" or "farid" finds Farid Town, Sahiwal; "lahore" finds Gulberg, Lahore.
+ */
+export const MOCK_PLACES = {
+  ChIJmockFaridTownSahiwal: { name: 'Farid Town', secondary: 'Sahiwal, Punjab, Pakistan', city: 'Sahiwal', lat: 30.67661, lng: 73.052442, words: ['sahiwal', 'farid'] },
+  ChIJmockGulbergLahore: { name: 'Gulberg', secondary: 'Lahore, Punjab, Pakistan', city: 'Lahore', lat: 31.5204, lng: 74.3587, words: ['lahore', 'gulberg'] },
+} as const;
+
+/** Google Places API (New): autocomplete and details, for the checkout's place search. */
+function places(method: string | undefined, url: string, body: string): { status: number; body: unknown } | null {
+  if (method === 'POST' && url === '/v1/places:autocomplete') {
+    const input = String((JSON.parse(body || '{}') as { input?: unknown }).input ?? '').toLowerCase();
+    const suggestions = Object.entries(MOCK_PLACES)
+      .filter(([, place]) => place.words.some((word) => input.includes(word) || word.includes(input)))
+      .map(([placeId, place]) => ({
+        placePrediction: {
+          placeId,
+          text: { text: `${place.name}, ${place.secondary}` },
+          structuredFormat: { mainText: { text: place.name }, secondaryText: { text: place.secondary } },
+        },
+      }));
+    return { status: 200, body: { suggestions } };
+  }
+  const details = /^\/v1\/places\/([^/?]+)/.exec(url);
+  if (method === 'GET' && details) {
+    const place = MOCK_PLACES[details[1] as keyof typeof MOCK_PLACES];
+    if (!place) return { status: 404, body: { error: { code: 404, message: 'not found' } } };
+    return {
+      status: 200,
+      body: {
+        id: details[1],
+        formattedAddress: `${place.name}, ${place.secondary}`,
+        location: { latitude: place.lat, longitude: place.lng },
+        addressComponents: [{ longText: place.city, types: ['locality', 'political'] }],
+      },
+    };
+  }
+  return null;
+}
+
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
 /** Great-circle metres between two [lng, lat] points. */
@@ -34,6 +75,12 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
         res.statusCode = status;
         res.end(JSON.stringify(body));
       };
+      // Google Places, with its key in a header of its own.
+      if ((req.url ?? '').startsWith('/v1/places')) {
+        if (!req.headers['x-goog-api-key']) return reply(403, { error: { code: 403, message: 'API key missing' } });
+        const answer = places(req.method, req.url ?? '', Buffer.concat(chunks).toString('utf8'));
+        return answer ? reply(answer.status, answer.body) : reply(404, { error: { code: 404, message: `mock places has no ${req.method} ${req.url}` } });
+      }
       if (!req.headers.authorization) return reply(403, { error: 'Access to this API has been disallowed' });
       if (req.method !== 'POST' || req.url !== '/v2/directions/driving-car') {
         return reply(404, { error: { code: 2099, message: `mock routes has no ${req.method} ${req.url}` } });

@@ -102,7 +102,6 @@ test('the cart shows the minimum and holds checkout until the items reach it', a
   await proceedLink(page).click();
   await expect(page).toHaveURL('/checkout');
   await expect(summary(page)).toContainText('Minimum order: ₨250 in items, before delivery');
-  await page.locator('button[aria-pressed]').first().click();
   await expect(page.getByRole('button', { name: 'Place order' })).toBeEnabled();
   await expect(page.locator('form').getByRole('status').filter({ hasText: 'Minimum order' })).toHaveCount(0);
 });
@@ -115,7 +114,6 @@ test('checkout holds a guest order below the minimum, and the server refuses one
   await page.getByLabel('Full name *').fill('Guest Shopper');
   await page.getByLabel('Phone number *').fill('0300 111 2222');
   await page.getByLabel('Address *').fill('House 4, Street 9, Farid Town near the park');
-  await page.locator('button[aria-pressed]').first().click();
   await expect(page.getByRole('button', { name: 'Place order' })).toBeDisabled();
   await notice.getByRole('link', { name: 'Back to your cart' }).click();
   await expect(page).toHaveURL('/cart');

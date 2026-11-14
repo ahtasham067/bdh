@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { fitsWidth, overflowing, resetData } from './support';
+import { chooseUrgent, fitsWidth, overflowing, putSettings, resetData, URGENT } from './support';
 
 // The storefront from a 320px phone to a 1920px screen, and on phones held sideways (DESIGN.md §9):
 // nothing scrolls sideways or sticks out, the header stays one row above the search, touch targets
@@ -217,7 +217,9 @@ test('products are 2 across on phones, 3 on tablets, 4 on wide screens; delivery
 
   for (const [width, across] of [[320, 1], [390, 2]] as const) {
     const page = await devicePage(browser, { width, height: 844 });
+    await putSettings(page.request, URGENT);
     await page.goto('/checkout');
+    await chooseUrgent(page);
     const slots = page.locator('button[aria-pressed]').filter({ hasText: /Delivery/ });
     await expect(slots.first()).toBeVisible();
     // Late in the day there may be a single slot left to show.
@@ -226,6 +228,8 @@ test('products are 2 across on phones, 3 on tablets, 4 on wide screens; delivery
       const second = (await slots.nth(1).boundingBox())!;
       expect(Math.abs(first.y - second.y) < 2 ? 2 : 1, `${width}px`).toBe(across);
     }
+    // Urgent delivery off again, as in the seed data.
+    await putSettings(page.request, { urgentEnabled: false });
     await page.context().close();
   }
 });

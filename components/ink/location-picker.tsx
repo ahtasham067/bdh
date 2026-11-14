@@ -43,9 +43,11 @@ export interface LocationPickerProps {
   manualEntry?: boolean;
   /** Shown under the map: the distance and charge, or what is wrong. */
   children?: ReactNode;
+  /** A circle drawn on the map (the admin's "within the city" area). */
+  area?: { center: LatLng; radiusKm: number } | null;
 }
 
-export function LocationPicker({ value, onChange, start, shop, rememberKey, mapLabel, pinLabel, manualEntry = true, children }: LocationPickerProps) {
+export function LocationPicker({ value, onChange, start, shop, rememberKey, mapLabel, pinLabel, manualEntry = true, children, area = null }: LocationPickerProps) {
   const [note, setNote] = useState('');
   const [locating, setLocating] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -145,7 +147,7 @@ export function LocationPicker({ value, onChange, start, shop, rememberKey, mapL
       </div>
       <p className="text-[14px] text-ink-muted">Drag the pin, or tap the map where it should be. Use + and − to zoom.</p>
       <div className={cn(expanded && 'min-h-0 flex-1')}>
-        <LocationMap start={start} pin={value} onPinChange={moved} shop={shop} label={mapLabel} pinLabel={pinLabel} expanded={expanded} />
+        <LocationMap start={start} pin={value} onPinChange={moved} shop={shop} label={mapLabel} pinLabel={pinLabel} expanded={expanded} area={area} />
       </div>
       <div aria-live="polite" className="flex flex-col gap-1 text-[15px]">
         {note && <p className="text-ink-soft">{note}</p>}

@@ -34,7 +34,6 @@ async function customerCheckout(page: Page, instructions?: string): Promise<stri
   await loginCustomer(page, ACCOUNTS.ali.email, ACCOUNTS.ali.password, '/checkout');
   await expect(page.getByRole('heading', { name: 'Checkout' })).toBeVisible();
   await page.getByLabel('Address *').fill('12 Test Street, Sahiwal');
-  await page.locator('button[aria-pressed]').first().click();
   const field = page.getByLabel('Order Instructions (Optional)');
   await expect(field).toHaveAttribute('placeholder', 'Any special instructions for your order?');
   await expect(page.getByText('0/500 characters')).toBeVisible();
@@ -101,7 +100,6 @@ test('a guest writes instructions; the order link shows them', async ({ page }) 
   await page.getByLabel('Full name *').fill('Guest Note');
   await page.getByLabel('Phone number *').fill('0300 555 1212');
   await page.getByLabel('Address *').fill('House 4, Street 9, Farid Town near the park');
-  await page.locator('button[aria-pressed]').first().click();
   await page.getByLabel('Order Instructions (Optional)').fill('  Ring the bell twice.  ');
   await expect(page.getByText('24/500 characters')).toBeVisible();
   await page.getByRole('button', { name: 'Place order' }).click();

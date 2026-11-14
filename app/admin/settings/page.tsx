@@ -20,7 +20,7 @@ import { STORE_PIN } from '@/lib/store-contact';
 const LOAD_SETTINGS = { action: 'load the settings' };
 const SAVE_SETTINGS = { action: 'save the settings' };
 
-type Pricing = 'flat' | 'distance';
+type Pricing = 'flat' | 'distance' | 'zones';
 /** GET / PUT /api/settings. */
 interface SettingsResponse {
   deliveryCharge: number;
@@ -31,10 +31,18 @@ interface SettingsResponse {
   deliveryMinCharge?: number | null;
   deliveryMaxKm?: number | null;
   minimumOrderAmount?: number;
+  zoneCenter?: LatLng | null;
+  zoneRadiusKm?: number | null;
+  withinCityCharge?: number | null;
+  outsideCityCharge?: number | null;
+  urgentEnabled?: boolean;
+  urgentCharge?: number | null;
 }
 
 /** Suggested when distance pricing is first set up (the owner decides the amounts). */
 const SUGGESTED = { rate: '25', minimum: '70', maxKm: '9' };
+/** Suggested when city zones are first set up: Sahiwal's size, roughly. */
+const SUGGESTED_ZONE = { radiusKm: '8' };
 /** The distance the "for example" line prices. */
 const EXAMPLE_KM = 3.2;
 
@@ -54,6 +62,14 @@ export default function AdminSettingsPage() {
   const [rate, setRate] = useState(SUGGESTED.rate);
   const [minimum, setMinimum] = useState(SUGGESTED.minimum);
   const [maxKm, setMaxKm] = useState(SUGGESTED.maxKm);
+  // City zones: the city's centre and radius, and the charges inside and outside it.
+  const [zoneCenter, setZoneCenter] = useState<LatLng>(STORE_PIN);
+  const [zoneRadius, setZoneRadius] = useState(SUGGESTED_ZONE.radiusKm);
+  const [withinCharge, setWithinCharge] = useState('');
+  const [outsideCharge, setOutsideCharge] = useState('');
+  // Urgent delivery: on or off, and its charge.
+  const [urgentEnabled, setUrgentEnabled] = useState(false);
+  const [urgentCharge, setUrgentCharge] = useState('');
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -70,7 +86,13 @@ export default function AdminSettingsPage() {
     setSavedMinimum(Number(data.minimumOrderAmount ?? 0));
     setSaved(Number(data.freeDeliveryThreshold));
     setThreshold(String(Number(data.freeDeliveryThreshold)));
-    setPricing(data.deliveryPricing === 'distance' ? 'distance' : 'flat');
+    setPricing(data.deliveryPricing === 'distance' ? 'distance' : data.deliveryPricing === 'zones' ? 'zones' : 'flat');
+    if (data.zoneCenter && Number.isFinite(data.zoneCenter.lat) && Number.isFinite(data.zoneCenter.lng)) setZoneCenter(data.zoneCenter);
+    if (data.zoneRadiusKm != null) setZoneRadius(String(data.zoneRadiusKm));
+    if (data.withinCityCharge != null) setWithinCharge(String(data.withinCityCharge));
+    if (data.outsideCityCharge != null) setOutsideCharge(String(data.outsideCityCharge));
+    setUrgentEnabled(data.urgentEnabled === true);
+    if (data.urgentCharge != null) setUrgentCharge(String(data.urgentCharge));
     setFixedCharge(String(Number(data.deliveryCharge)));
     if (data.storeLocation && Number.isFinite(data.storeLocation.lat) && Number.isFinite(data.storeLocation.lng)) {
       setShop(data.storeLocation);
@@ -113,6 +135,11 @@ export default function AdminSettingsPage() {
     const found: string[] = [];
     if (pricing === 'flat') {
       if (!isRupees(toNumber(fixedCharge))) found.push('Enter the fixed delivery charge as a whole number of rupees, 0 or more.');
+    } else if (pricing === 'zones') {
+      const radius = toNumber(zoneRadius);
+      if (!Number.isFinite(radius) || radius < 0.5 || radius > 200) found.push('Enter the city radius in km, from 0.5 to 200.');
+      if (!isRupees(toNumber(withinCharge))) found.push('Enter the within-city charge as a whole number of rupees, 0 or more.');
+      if (!isRupees(toNumber(outsideCharge))) found.push('Enter the outside-city charge as a whole number of rupees, 0 or more.');
     } else {
       if (!parseLocationText(shopText).ok) {
         found.push('Enter the shop\'s location as "latitude, longitude" (for example 30.651159, 73.1114), or place the pin on the map.');
@@ -124,6 +151,7 @@ export default function AdminSettingsPage() {
     }
     const free = toNumber(threshold);
     if (!Number.isFinite(free) || free < 0) found.push('Enter the free-delivery amount as a number of 0 or more (0 turns free delivery off).');
+    if (urgentEnabled && !isRupees(toNumber(urgentCharge))) found.push('Enter the urgent delivery charge as a whole number of rupees, 0 or more.');
     return found;
   };
 
@@ -138,18 +166,31 @@ export default function AdminSettingsPage() {
     }
     setSaving(true);
     try {
-      // Only the chosen method's settings are sent; the other method's are kept for later.
+      // Only the chosen method's settings are sent; the other methods' are kept for later. Urgent
+      // delivery goes with any of them.
+      const urgent = urgentEnabled ? { urgentEnabled: true, urgentCharge: toNumber(urgentCharge) } : { urgentEnabled: false };
       const body =
         pricing === 'flat'
-          ? { deliveryPricing: pricing, fixedDeliveryCharge: toNumber(fixedCharge), freeDeliveryThreshold: toNumber(threshold) }
-          : {
-              deliveryPricing: pricing,
-              storeLocation: shop,
-              deliveryRatePerKm: toNumber(rate),
-              deliveryMinCharge: toNumber(minimum),
-              deliveryMaxKm: toNumber(maxKm),
-              freeDeliveryThreshold: toNumber(threshold),
-            };
+          ? { deliveryPricing: pricing, fixedDeliveryCharge: toNumber(fixedCharge), freeDeliveryThreshold: toNumber(threshold), ...urgent }
+          : pricing === 'zones'
+            ? {
+                deliveryPricing: pricing,
+                zoneCenter,
+                zoneRadiusKm: toNumber(zoneRadius),
+                withinCityCharge: toNumber(withinCharge),
+                outsideCityCharge: toNumber(outsideCharge),
+                freeDeliveryThreshold: toNumber(threshold),
+                ...urgent,
+              }
+            : {
+                deliveryPricing: pricing,
+                storeLocation: shop,
+                deliveryRatePerKm: toNumber(rate),
+                deliveryMinCharge: toNumber(minimum),
+                deliveryMaxKm: toNumber(maxKm),
+                freeDeliveryThreshold: toNumber(threshold),
+                ...urgent,
+              };
       const response = await authFetch('admin', '/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -161,12 +202,17 @@ export default function AdminSettingsPage() {
       refreshStoreSettings();
       const next = Number(data.freeDeliveryThreshold);
       const free = next > 0 ? `Delivery is free on orders of ${formatCurrency(next)} or more.` : 'Free delivery is off.';
+      const urgentText = data.urgentEnabled ? ` Urgent delivery: ${formatCurrency(Number(data.urgentCharge))}.` : '';
       setSuccess(
-        data.deliveryPricing === 'distance'
+        (data.deliveryPricing === 'distance'
           ? `Saved. Delivery is charged by road distance: ${formatCurrency(Number(data.deliveryRatePerKm))}/km, minimum ${formatCurrency(
               Number(data.deliveryMinCharge),
             )}, within ${formatKm(Number(data.deliveryMaxKm))} km. ${free}`
-          : `Saved. Delivery is a fixed ${formatCurrency(Number(data.deliveryCharge))}. ${free}`,
+          : data.deliveryPricing === 'zones'
+            ? `Saved. Delivery is ${formatCurrency(Number(data.withinCityCharge))} within the city (${formatKm(Number(data.zoneRadiusKm))} km) and ${formatCurrency(
+                Number(data.outsideCityCharge),
+              )} outside it. ${free}`
+            : `Saved. Delivery is a fixed ${formatCurrency(Number(data.deliveryCharge))}. ${free}`) + urgentText,
       );
     } catch (failure) {
       setError(thrownErrorMessage(failure, SAVE_SETTINGS));
@@ -265,7 +311,7 @@ export default function AdminSettingsPage() {
             <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
               <fieldset className="flex min-w-0 flex-col gap-3">
                 <legend className="mb-2 text-[16px] font-bold">Delivery charges</legend>
-                <RadioGroup value={pricing} onValueChange={(next) => setPricing(next === 'distance' ? 'distance' : 'flat')}>
+                <RadioGroup value={pricing} onValueChange={(next) => setPricing(next === 'distance' ? 'distance' : next === 'zones' ? 'zones' : 'flat')}>
                   <div className="flex min-w-0 items-start gap-3">
                     <RadioGroupItem value="flat" id="pricing-flat" className="mt-0.5" />
                     {/* block, not the Label's flex: the text wraps as one paragraph on a phone. */}
@@ -277,6 +323,12 @@ export default function AdminSettingsPage() {
                     <RadioGroupItem value="distance" id="pricing-distance" className="mt-0.5" />
                     <Label htmlFor="pricing-distance" className="block min-w-0 cursor-pointer leading-[1.5]">
                       Distance-based delivery charges: by road distance from the shop to the customer&apos;s location on a map
+                    </Label>
+                  </div>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <RadioGroupItem value="zones" id="pricing-zones" className="mt-0.5" />
+                    <Label htmlFor="pricing-zones" className="block min-w-0 cursor-pointer leading-[1.5]">
+                      Within the city and outside the city: one charge inside the city you mark on the map, another anywhere else in Pakistan
                     </Label>
                   </div>
                 </RadioGroup>
@@ -292,6 +344,34 @@ export default function AdminSettingsPage() {
                     className="max-w-[240px]"
                   />
                 </Field>
+              ) : pricing === 'zones' ? (
+                <fieldset className="flex min-w-0 flex-col gap-4">
+                  <legend className="mb-2 text-[16px] font-bold">The city on the map</legend>
+                  <p className="text-[15px] leading-[1.55] text-ink-soft">
+                    Drag the pin to the city&apos;s centre and set its radius: a customer&apos;s location inside the circle pays the within-city charge,
+                    anywhere else in Pakistan the outside-city charge. Urgent delivery is only offered inside the circle.
+                  </p>
+                  <LocationPicker
+                    value={zoneCenter}
+                    onChange={setZoneCenter}
+                    start={zoneCenter}
+                    mapLabel="Map: the city for delivery charges"
+                    pinLabel="City centre"
+                    manualEntry={false}
+                    area={Number.isFinite(toNumber(zoneRadius)) && toNumber(zoneRadius) > 0 ? { center: zoneCenter, radiusKm: toNumber(zoneRadius) } : null}
+                  />
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <Field label="City radius (km)" htmlFor="zone-radius">
+                      <Input id="zone-radius" inputMode="decimal" value={zoneRadius} onChange={(event) => setZoneRadius(event.target.value)} />
+                    </Field>
+                    <Field label="Within the city (₨)" htmlFor="within-city-charge">
+                      <Input id="within-city-charge" inputMode="numeric" value={withinCharge} onChange={(event) => setWithinCharge(event.target.value)} />
+                    </Field>
+                    <Field label="Outside the city (₨)" htmlFor="outside-city-charge">
+                      <Input id="outside-city-charge" inputMode="numeric" value={outsideCharge} onChange={(event) => setOutsideCharge(event.target.value)} />
+                    </Field>
+                  </div>
+                </fieldset>
               ) : (
                 <>
                   <fieldset className="flex min-w-0 flex-col gap-3">
@@ -340,6 +420,22 @@ export default function AdminSettingsPage() {
                   </fieldset>
                 </>
               )}
+
+              <fieldset className="flex min-w-0 flex-col gap-3">
+                <legend className="mb-2 text-[16px] font-bold">Urgent delivery</legend>
+                <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[15px] leading-[1.5]">
+                  <input type="checkbox" checked={urgentEnabled} onChange={(event) => setUrgentEnabled(event.target.checked)} className="mt-1 size-5 shrink-0 accent-brand" />
+                  <span>
+                    <span className="font-bold">Offer urgent delivery</span>: within the city, at a delivery time the customer picks, for its own charge
+                    (never free). Normal delivery takes up to 7 days.
+                  </span>
+                </label>
+                {urgentEnabled && (
+                  <Field label="Urgent delivery charge (₨)" htmlFor="urgent-charge">
+                    <Input id="urgent-charge" inputMode="numeric" value={urgentCharge} onChange={(event) => setUrgentCharge(event.target.value)} className="max-w-[240px]" />
+                  </Field>
+                )}
+              </fieldset>
 
               <Field
                 label="Free delivery from (₨)"

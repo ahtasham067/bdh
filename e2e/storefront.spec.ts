@@ -125,7 +125,6 @@ test('checkout: cart → order confirmation → my orders', async ({ page }) => 
 
   await expect(page.getByRole('heading', { name: 'Checkout' })).toBeVisible();
   await page.getByLabel('Address *').fill('12 Test Street, Sahiwal');
-  await page.locator('button[aria-pressed]').first().click();
   await page.getByRole('button', { name: 'Place Order' }).click();
 
   await expect(page).toHaveURL(/\/order-confirmation\/\d+/);

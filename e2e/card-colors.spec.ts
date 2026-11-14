@@ -82,7 +82,6 @@ test('a color picked on the card goes into the cart in it, each color its own li
   await page.getByLabel('Full name *').fill('Swatch Shopper');
   await page.getByLabel('Phone number *').fill('03001112244');
   await page.getByLabel('Address *').fill('3 Swatch Street, Farid Town, Sahiwal');
-  await page.locator('button[aria-pressed]').first().click();
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
   await expect(page.locator('main')).toContainText('Red Notebook (Blue)');

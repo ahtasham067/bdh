@@ -101,7 +101,6 @@ test('the product page shows each size at its price, and the chosen one goes thr
   await expect(page.locator('aside')).toContainText(PRODUCT);
   await expect(page.locator('aside')).toContainText('₨300');
   await page.getByLabel('Address *').fill('7 Register Road, Sahiwal');
-  await page.locator('button[aria-pressed]').first().click();
   await page.getByRole('button', { name: 'Place Order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+/);
   await expect(page.locator('main')).toContainText(PRODUCT);

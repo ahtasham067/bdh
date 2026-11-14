@@ -41,7 +41,6 @@ test('a guest orders without an account and reopens the order by its link', asyn
   await page.getByLabel('Full name *').fill('Guest Shopper');
   await page.getByLabel('Phone number *').fill('12345');
   await page.getByLabel('Address *').fill('Short');
-  await page.locator('button[aria-pressed]').first().click();
   await page.getByRole('button', { name: 'Place order' }).click();
   const error = page.locator('main').getByRole('alert');
   await expect(error).toContainText('Please enter a valid Pakistani mobile number, like 0300 1234567.');

@@ -19,6 +19,7 @@ import { riderMessage, whatsappShareUrl } from '@/lib/client/rider-message';
 import { formatOrderDay, formatOrderTime, normalizeOrderStatus, ORDER_STATUSES, paymentMethodLabel, saveOrderStatus } from '@/lib/client/orders';
 import { formatCurrency } from '@/lib/currency';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
+import { deliveryOptionLabel, type DeliveryOption } from '@/lib/delivery-options';
 import { STORE_PIN } from '@/lib/store-contact';
 import { cn } from '@/lib/utils';
 
@@ -74,6 +75,10 @@ interface OrderDetail {
   guest?: boolean;
   /** The pin delivery was priced by (pricing by distance), and its distance from the shop. */
   deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null } | null;
+  /** Normal or urgent delivery, within or outside the city, and the place searched for (newer orders). */
+  deliveryOption?: DeliveryOption | null;
+  deliveryZone?: 'within' | 'outside' | null;
+  deliveryPlace?: string | null;
   /** The customer's instructions for the order, as plain text; null when none were given. */
   instructions?: string | null;
   items: OrderItem[];
@@ -355,7 +360,13 @@ export default function AdminOrderPage() {
                 )}
                 <dl className="grid grid-cols-1 gap-3 border-t border-line pt-4 min-[480px]:grid-cols-2 lg:grid-cols-1">
                   <Detail label="Payment">{paymentMethodLabel(order.paymentMethod)}</Detail>
-                  <Detail label="Delivery slot">{formatDeliverySlot(order.deliverySlot)}</Detail>
+                  {order.deliveryOption && (
+                    <Detail label="Delivery">
+                      {deliveryOptionLabel(order.deliveryOption)}
+                      {order.deliveryZone ? (order.deliveryZone === 'within' ? ', within the city' : ', outside the city') : ''}
+                    </Detail>
+                  )}
+                  <Detail label={order.deliveryOption === 'normal' ? 'Delivery time' : 'Delivery slot'}>{formatDeliverySlot(order.deliverySlot)}</Detail>
                   {order.updatedAt !== order.createdAt && <Detail label="Last updated">{formatOrderTime(order.updatedAt)}</Detail>}
                 </dl>
               </section>
@@ -444,6 +455,7 @@ export default function AdminOrderPage() {
                       {address.city ? `, ${address.city}` : ''}
                       {address.zipCode ? ` ${address.zipCode}` : ''}
                     </Detail>
+                    {order.deliveryPlace && <Detail label="Place picked">{order.deliveryPlace}</Detail>}
                     {pin && (
                       <Detail label="Pin on the map">
                         {order.deliveryLocation?.distanceKm != null && <>{formatKm(order.deliveryLocation.distanceKm)} km by road from the shop · </>}

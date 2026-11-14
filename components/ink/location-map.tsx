@@ -35,16 +35,19 @@ export interface LocationMapProps {
   pinLabel?: string;
   /** Filling the screen: the mouse wheel zooms too, and the pin stays in view after resizing. */
   expanded?: boolean;
+  /** A circle drawn on the map (the admin's "within the city" area), which the map fits into view. */
+  area?: { center: LatLng; radiusKm: number } | null;
 }
 
 const round6 = (value: number) => Math.round(value * 1e6) / 1e6;
 const toPoint = (latlng: L.LatLng): LatLng => ({ lat: round6(latlng.lat), lng: round6(latlng.lng) });
 
-export default function LocationMap({ start, pin, onPinChange, shop, label, pinLabel = 'Delivery pin', expanded = false }: LocationMapProps) {
+export default function LocationMap({ start, pin, onPinChange, shop, label, pinLabel = 'Delivery pin', expanded = false, area = null }: LocationMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const marker = useRef<L.Marker | null>(null);
   const shopLayer = useRef<L.LayerGroup | null>(null);
+  const areaLayer = useRef<L.LayerGroup | null>(null);
   const onChange = useRef(onPinChange);
   const initial = useRef({ start, pin, pinLabel });
   const pinRef = useRef(pin);
@@ -63,6 +66,7 @@ export default function LocationMap({ start, pin, onPinChange, shop, label, pinL
     const created = L.map(element, { center: [center.lat, center.lng], zoom: firstPin ? 16 : 14, scrollWheelZoom: false });
     L.tileLayer(OSM_TILES, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(created);
     shopLayer.current = L.layerGroup().addTo(created);
+    areaLayer.current = L.layerGroup().addTo(created);
     created.on('click', (event: L.LeafletMouseEvent) => onChange.current(toPoint(event.latlng)));
     const showZoom = () => element.setAttribute('data-zoom', String(created.getZoom()));
     created.on('zoomend', showZoom);
@@ -82,6 +86,7 @@ export default function LocationMap({ start, pin, onPinChange, shop, label, pinL
       map.current = null;
       marker.current = null;
       shopLayer.current = null;
+      areaLayer.current = null;
     };
   }, []);
 
@@ -122,6 +127,27 @@ export default function LocationMap({ start, pin, onPinChange, shop, label, pinL
     // The key stands for the shop's position.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shopKey]);
+
+  // The area's circle, fitted into view when it changes (taps inside it still move the pin).
+  const areaKey = area && Number.isFinite(area.radiusKm) && area.radiusKm > 0 ? `${area.center.lat},${area.center.lng},${area.radiusKm}` : '';
+  useEffect(() => {
+    const layer = areaLayer.current;
+    const current = map.current;
+    if (!layer || !current) return;
+    layer.clearLayers();
+    if (!area || !areaKey) return;
+    const circle = L.circle([area.center.lat, area.center.lng], {
+      radius: area.radiusKm * 1000,
+      color: INK,
+      weight: 2,
+      fillColor: INK,
+      fillOpacity: 0.08,
+      interactive: false,
+    }).addTo(layer);
+    current.fitBounds(circle.getBounds(), { padding: [16, 16], maxZoom: 15 });
+    // The key stands for the area.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [areaKey]);
 
   // Filling the screen, the mouse wheel zooms the map (inline it scrolls the page).
   useEffect(() => {

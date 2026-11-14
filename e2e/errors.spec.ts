@@ -16,7 +16,6 @@ test('placing an order after the session ended asks to log in, next to the butto
   await page.locator('main').getByRole('button', { name: 'Add to Cart' }).first().click();
   await loginCustomer(page, ACCOUNTS.ali.email, ACCOUNTS.ali.password, '/checkout');
   await page.getByLabel('Address *').fill('12 Test Street, Sahiwal');
-  await page.locator('button[aria-pressed]').first().click();
 
   // Logged out in another tab meanwhile.
   await page.evaluate(() => localStorage.removeItem('userAuth'));

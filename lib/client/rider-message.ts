@@ -1,5 +1,6 @@
 import { formatCurrency } from '@/lib/currency';
 import { directionsUrl, formatKm, googleMapsUrl, type LatLng } from '@/lib/client/delivery-location';
+import { deliveryOptionLabel, type DeliveryOption } from '@/lib/delivery-options';
 
 // The delivery details of an order as a WhatsApp message for the rider (admin order page: "Share on
 // WhatsApp" and "Copy message"). Plain text with links WhatsApp makes clickable; the location link is
@@ -13,6 +14,10 @@ export interface RiderOrder {
   deliverySlot: string;
   shippingAddress: { name: string; phone: string; address: string; city: string | null; zipCode: string | null } | null;
   deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null } | null;
+  /** Normal or urgent delivery, within or outside the city, and the place searched for (newer orders). */
+  deliveryOption?: DeliveryOption | null;
+  deliveryZone?: 'within' | 'outside' | null;
+  deliveryPlace?: string | null;
   /** The customer's instructions ("call before coming"), when they gave any. */
   instructions?: string | null;
   items: { name: string; quantity: number; purchase: 'single' | 'pack' | 'bulk'; packSize: number | null; color: string | null }[];
@@ -36,12 +41,17 @@ export function riderMessage(order: RiderOrder, shop: LatLng): string {
   if (address) {
     lines.push(`Customer: ${address.name}`, `Phone: ${address.phone}`, `Address: ${fullAddress(address)}`);
   }
+  if (order.deliveryPlace) lines.push(`Area: ${order.deliveryPlace}`);
   const location = locationLink(order);
   if (location) lines.push(`Location: ${location}`);
   if (order.deliveryLocation) {
     const pin = { lat: order.deliveryLocation.latitude, lng: order.deliveryLocation.longitude };
     lines.push(`Directions from the shop: ${directionsUrl(shop, pin)}`);
     if (order.deliveryLocation.distanceKm !== null) lines.push(`Distance: ${formatKm(order.deliveryLocation.distanceKm)} km by road`);
+  }
+  if (order.deliveryOption) {
+    const zone = order.deliveryZone === 'within' ? ', within the city' : order.deliveryZone === 'outside' ? ', outside the city' : '';
+    lines.push(`Delivery: ${deliveryOptionLabel(order.deliveryOption)}${zone}`);
   }
   lines.push(`Delivery time: ${order.deliverySlot}`);
   if (order.instructions) lines.push(`Instructions: ${order.instructions}`);

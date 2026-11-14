@@ -12,7 +12,7 @@ export interface StoreSettings {
   /** The fixed charge (used only when deliveryPricing is 'flat'). */
   deliveryCharge: number;
   freeDeliveryThreshold: number;
-  deliveryPricing?: 'flat' | 'distance';
+  deliveryPricing?: 'flat' | 'distance' | 'zones';
   storeLocation?: { lat: number; lng: number } | null;
   deliveryRatePerKm?: number | null;
   deliveryMinCharge?: number | null;
@@ -20,6 +20,16 @@ export interface StoreSettings {
   minimumOrderAmount?: number;
   /** The opening hours (Store → Store hours). */
   storeHours?: StoreHours;
+  /** City zones (added after the port): the "within the city" circle and the charges in and outside it. */
+  zoneCenter?: { lat: number; lng: number } | null;
+  zoneRadiusKm?: number | null;
+  withinCityCharge?: number | null;
+  outsideCityCharge?: number | null;
+  /** Urgent delivery: offered or not, and its charge. */
+  urgentEnabled?: boolean;
+  urgentCharge?: number | null;
+  /** Whether the checkout's place search (Google Places) is set up. */
+  placesEnabled?: boolean;
 }
 
 const numberOrNull = (value: unknown) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
@@ -35,13 +45,20 @@ function loadSettings(): Promise<StoreSettings | null> {
         ? {
             deliveryCharge: Number(data.deliveryCharge),
             freeDeliveryThreshold: Number(data.freeDeliveryThreshold) || 0,
-            deliveryPricing: data.deliveryPricing === 'distance' ? ('distance' as const) : ('flat' as const),
+            deliveryPricing: data.deliveryPricing === 'distance' ? ('distance' as const) : data.deliveryPricing === 'zones' ? ('zones' as const) : ('flat' as const),
             storeLocation: data.storeLocation ?? null,
             deliveryRatePerKm: numberOrNull(data.deliveryRatePerKm),
             deliveryMinCharge: numberOrNull(data.deliveryMinCharge),
             deliveryMaxKm: numberOrNull(data.deliveryMaxKm),
             minimumOrderAmount: Number(data.minimumOrderAmount) || 0,
             storeHours: storedStoreHours(data.storeHours),
+            zoneCenter: data.zoneCenter ?? null,
+            zoneRadiusKm: numberOrNull(data.zoneRadiusKm),
+            withinCityCharge: numberOrNull(data.withinCityCharge),
+            outsideCityCharge: numberOrNull(data.outsideCityCharge),
+            urgentEnabled: data.urgentEnabled === true,
+            urgentCharge: numberOrNull(data.urgentCharge),
+            placesEnabled: data.placesEnabled === true,
           }
         : null,
     )

@@ -43,6 +43,9 @@ export function nextEnv(): NodeJS.ProcessEnv {
     DELIVERY_STANDARD_CHARGE: '89',
     ORS_API_KEY: 'ors-parity-mock',
     ORS_BASE_URL: ROUTES_URL,
+    // Google Places (the checkout's place search): the same mock server answers it.
+    GOOGLE_MAPS_API_KEY: 'places-parity-mock',
+    GOOGLE_PLACES_API_BASE: ROUTES_URL,
     CLOUDINARY_URL: `cloudinary://parity-key:parity-secret@${MOCK_CLOUD}?upload_prefix=${encodeURIComponent(CLOUDINARY_URL)}`,
     CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',

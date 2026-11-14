@@ -72,7 +72,10 @@ export default function AdminManualOrderPage() {
   const settings = useStoreSettings();
   // What the server charges for these items now, with each line's stock and problems.
   const { quote } = useCartQuote(cart, location);
-  const byDistance = (quote?.deliveryPricing ?? settings?.deliveryPricing) === 'distance';
+  const pricing = quote?.deliveryPricing ?? settings?.deliveryPricing;
+  // By distance or by city zones, the charge needs the customer's pin.
+  const byDistance = pricing === 'distance' || pricing === 'zones';
+  const byZones = pricing === 'zones';
   const shop = quote?.storeLocation ?? settings?.storeLocation ?? null;
 
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', address: '' });
@@ -283,16 +286,31 @@ export default function AdminManualOrderPage() {
                 <CardTitle>
                   Delivery location <span className="text-sale" aria-hidden="true">*</span>
                 </CardTitle>
-                <p className="text-[15px] text-ink-soft">Delivery is priced by distance from the shop: drop the pin where the order goes.</p>
+                <p className="text-[15px] text-ink-soft">
+                  {byZones
+                    ? 'Delivery is charged by whether the customer is within the city or outside it: drop the pin where the order goes.'
+                    : 'Delivery is priced by distance from the shop: drop the pin where the order goes.'}
+                </p>
               </CardHeader>
               <CardContent>
                 <LocationPicker
                   value={location}
                   onChange={setLocation}
-                  start={shop ?? STORE_PIN}
+                  start={(byZones ? (quote?.zoneCenter ?? settings?.zoneCenter) : null) ?? shop ?? STORE_PIN}
                   shop={shop}
+                  area={
+                    byZones && (quote?.zoneCenter ?? settings?.zoneCenter) && (quote?.zoneRadiusKm ?? settings?.zoneRadiusKm)
+                      ? { center: (quote?.zoneCenter ?? settings?.zoneCenter)!, radiusKm: (quote?.zoneRadiusKm ?? settings?.zoneRadiusKm)! }
+                      : null
+                  }
                   mapLabel="Map: the customer's delivery location"
                 >
+                  {quote && location && byZones && quote.delivery.status === 'priced' && (
+                    <p className="font-bold">
+                      {quote.delivery.zone === 'outside' ? 'Outside the city' : 'Within the city'} · Delivery{' '}
+                      {quote.deliveryCharges === 0 ? 'free' : formatCurrency(quote.deliveryCharges ?? 0)}
+                    </p>
+                  )}
                   {quote && location && quote.delivery.status === 'priced' && quote.delivery.distanceKm !== null && (
                     <p className="font-bold">
                       {formatKm(quote.delivery.distanceKm)} km by road from the shop · Delivery{' '}

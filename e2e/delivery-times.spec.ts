@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ACCOUNTS, adminToken, loginAdmin, loginCustomer, ordering, putSchedule, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseUrgent, loginAdmin, loginCustomer, ordering, putSchedule, putSettings, resetData, URGENT } from './support';
 
 // Store → Delivery times: the admin's slots and order cutoff, kept after a reload, offered at checkout
 // and enforced by the server. The test stack's clock reads 08:00 (scripts/parity/lib/stack.ts), Sahiwal
@@ -69,7 +69,11 @@ test('checkout offers exactly those times, and the server takes only them', asyn
 
   await page.goto('/products/geometry-box');
   await page.locator('main').getByRole('button', { name: 'Add to Cart' }).first().click();
+  await putSettings(page.request, URGENT);
   await loginCustomer(page, ACCOUNTS.ali.email, ACCOUNTS.ali.password, '/checkout');
+  // Normal delivery has no time; urgent delivery offers the slots.
+  await expect(page.locator('main button[aria-pressed]').filter({ hasText: /Delivery/ })).toHaveCount(0);
+  await chooseUrgent(page);
   const slots = page.locator('main button[aria-pressed]').filter({ hasText: /Delivery/ });
   await expect(slots).toHaveCount(2);
   await expect(slots.nth(0)).toContainText('3:00 - 5:00 PM');

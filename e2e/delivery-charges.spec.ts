@@ -32,7 +32,6 @@ async function checkoutAsGuest(page: Page): Promise<void> {
   await page.getByLabel('Full name *').fill('Delivery Guest');
   await page.getByLabel('Phone number *').fill('0300 7778888');
   await page.getByLabel('Address *').fill('House 12, Street 3, Jahaz Ground');
-  await page.locator('button[aria-pressed]').first().click();
 }
 
 const deliveryCard = (page: Page) => page.locator('form').filter({ hasText: 'Delivery location' });
