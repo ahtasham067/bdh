@@ -6,6 +6,7 @@ import { renderJson, type ParamValue } from '../http';
 import { quoteItems } from '../pricing';
 import type { ActionContext } from '../router';
 import { deliverySettings, saveDeliverySettings } from '../settings';
+import { loadStoreHours } from '../store-hours';
 import { itemInput } from './orders';
 
 // Added after the port: the cart's live prices and stock, and the store's delivery settings.
@@ -49,9 +50,9 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
   });
 }
 
-// GET /settings: how delivery is charged, for every page.
+// GET /settings: how delivery is charged and the opening hours, for every page.
 export async function showSettings(): Promise<Response> {
-  return renderJson(publicSettings(await deliverySettings()));
+  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours() });
 }
 
 // PUT /settings: the admin sets how delivery is charged (fixed, or by distance with the shop's
@@ -64,5 +65,5 @@ export async function updateSettings(ctx: ActionContext): Promise<Response> {
   const { next, errors } = parseDeliverySettingsUpdate(ctx.params, await deliverySettings(), routesConfigured());
   if (errors.length > 0) return renderJson({ message: errors.join(' '), errors }, 422);
   await saveDeliverySettings(next);
-  return renderJson(publicSettings(await deliverySettings()));
+  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours() });
 }

@@ -43,8 +43,15 @@ describe('the FAQ', () => {
       'Right here at example.com, the online shop of Bharawan Di Hatti in Sahiwal.',
     );
     expect(answer('location').answer).toBe('Three outlets in Sahiwal: Outlet 1 in Urdu Bazaar, Outlet 2 in Pak Pattan Bazaar and Outlet 3 in Sadar Bazaar.');
-    expect(answer('timings').answer).toBe('Saturday to Thursday, 8:00 AM – 9:00 PM. On Friday, 8:00 – 11:00 AM and 3:00 – 9:00 PM.');
+    expect(answer('timings').answer).toBe('Saturday to Thursday, 8:00 AM – 9:00 PM. Friday, 8:00 – 11:00 AM and 3:00 – 9:00 PM.');
     expect(answer('timings').more).toBe('Closed on Friday from 11:00 AM to 3:00 PM.');
+  });
+
+  test('the timings are the hours the admin set', () => {
+    const storeHours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, ranges: day === 0 ? [] : [{ open: '10:00', close: '20:00' }] }));
+    const timings = faqEntries({ settings: { ...flat, storeHours } }).find((entry) => entry.id === 'timings')!;
+    expect(timings.answer).toBe('Monday to Saturday, 10:00 AM – 8:00 PM. Sunday, Closed.');
+    expect(timings).not.toHaveProperty('more');
   });
 
   test('delivery priced by road distance: the rate, the minimum charge and the farthest distance', () => {

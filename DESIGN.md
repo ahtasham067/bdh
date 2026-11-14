@@ -301,7 +301,7 @@ to its page, and "Shop all products" at the right (from 768). Scrolls sideways o
 768, 17 below 640) over a 13px subtitle "Kids' Stationery, Sahiwal" (12); all three from `lib/brand.ts`. In the header the tile is
 left out below 360px (`markClassName`), where the row has room for the wordmark only. Tones: `brand` and `deep` (a white tile with a
 `brand-strong` BDH, white wordmark), on the header and footer; `light` (a `brand` tile with a white
-BDH, an 18px `ink` wordmark, so it fits the sidebar), in the admin. The app icons, favicons, share
+BDH in 15px, a 17px `ink` wordmark on one line, so it fits the sidebar), in the admin. The app icons, favicons, share
 image and offline page draw the same mark as strokes (`lib/logo-mark.ts`, `scripts/pwa/icons.ts`).
 
 ### Home hero

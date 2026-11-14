@@ -4,6 +4,7 @@ import type { InkProduct } from '@/components/ink/product-card';
 import { cookies } from 'next/headers';
 import type { FaqSettings } from '@/lib/faq';
 import { parseProductView, PRODUCT_VIEW_COOKIE, type ProductView } from '@/lib/product-view';
+import { storedStoreHours } from '@/lib/store-hours';
 import { backendFetch } from '@/lib/server/backend';
 
 // What the storefront's server pages load before the browser does: the live categories, the first
@@ -79,6 +80,7 @@ export const storeSettings = cache(async (): Promise<FaqSettings | null> => {
     deliveryMinCharge: numberOrNull(data.deliveryMinCharge),
     deliveryMaxKm: numberOrNull(data.deliveryMaxKm),
     minimumOrderAmount: Number(data.minimumOrderAmount) || 0,
+    storeHours: storedStoreHours(data.storeHours),
   };
 });
 

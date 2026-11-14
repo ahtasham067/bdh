@@ -6,6 +6,7 @@ import { RETURN_POLICY_PATH } from '@/lib/return-policy';
 import { SITE_CONFIG } from '@/lib/seo';
 import { absoluteUrl, siteUrl } from '@/lib/site';
 import { outletLine, STORE_CONTACT } from '@/lib/store-contact';
+import { DEFAULT_STORE_HOURS, hoursNote, hoursRows } from '@/lib/store-hours';
 
 // /llms.txt (llmstxt.org): the shop in a few lines for AI assistants, then links to its key pages.
 // Built per request (app/llms.txt/route.ts) from the same facts as the FAQ page, so the delivery
@@ -29,7 +30,9 @@ export function llmsTxt({ categories, settings }: LlmsTxtFacts = {}): string {
   const faq = Object.fromEntries(entries.map((entry) => [entry.id, faqText(entry)]));
   const area = entries.find((entry) => entry.id === 'delivery-area')?.answer;
   const site = new URL(siteUrl()).host.replace(/^www\./, '');
-  const hours = STORE_CONTACT.hours.map(({ label, value }) => `${label} ${value}`).join('; ');
+  const storeHours = settings?.storeHours ?? DEFAULT_STORE_HOURS;
+  const hours = hoursRows(storeHours).map(({ label, value }) => `${label} ${value}`).join('; ');
+  const note = hoursNote(storeHours);
   const link = (label: string, path: string, note?: string) => `- [${label}](${absoluteUrl(path)})${note ? `: ${note}` : ''}`;
 
   return [
@@ -41,7 +44,7 @@ export function llmsTxt({ categories, settings }: LlmsTxtFacts = {}): string {
     '',
     `- Outlets: ${STORE_CONTACT.outlets.map(outletLine).join('; ')} (all in Sahiwal, Punjab, Pakistan)`,
     `- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`,
-    `- Shop timings: ${hours}. ${STORE_CONTACT.hoursNote}`,
+    `- Shop timings: ${hours}.${note ? ` ${note}` : ''}`,
     `- Delivery: same day in Sahiwal. ${area} ${faq['delivery-charge']}`,
     `- Minimum order: ${faq['minimum-order']}`,
     `- Payment: ${faq.payment}`,

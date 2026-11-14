@@ -5,6 +5,7 @@ import { RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
 import { SITE_CONFIG, productPath } from '@/lib/seo';
 import { absoluteUrl, siteUrl } from '@/lib/site';
 import { outletLine, STORE_CONTACT, STORE_PIN } from '@/lib/store-contact';
+import { DEFAULT_STORE_HOURS, openingHoursSpecification, type StoreHours } from '@/lib/store-hours';
 
 // JSON-LD structured data (schema.org), rendered by components/seo/json-ld.tsx. Only facts the site
 // really has: a photo only when there is one, a price only when the product has one.
@@ -19,7 +20,7 @@ const STORE_ID = () => `${siteUrl()}/#store`;
  * 14 days, brought back to the shop; no return fees are stated because none were set). The other
  * name is the short one people use.
  */
-export function storeSchema(): Schema {
+export function storeSchema(hours: StoreHours = DEFAULT_STORE_HOURS): Schema {
   const telephone = STORE_CONTACT.phoneHref.replace(/^tel:/, '');
   const postal = (streetAddress: string) => ({
     '@type': 'PostalAddress',
@@ -60,12 +61,7 @@ export function storeSchema(): Schema {
       areaServed: 'PK',
       availableLanguage: ['English', 'Urdu'],
     },
-    openingHoursSpecification: STORE_CONTACT.schedule.map(({ days, opens, closes }) => ({
-      '@type': 'OpeningHoursSpecification',
-      dayOfWeek: days.length === 1 ? days[0] : days,
-      opens,
-      closes,
-    })),
+    openingHoursSpecification: openingHoursSpecification(hours),
     currenciesAccepted: 'PKR',
     paymentAccepted: 'Cash, Easypaisa, JazzCash',
     priceRange: '₨',

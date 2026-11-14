@@ -16,6 +16,7 @@ import {
   PlusCircle,
   ReceiptText,
   Settings,
+  Store,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -89,6 +90,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
       { href: '/admin/settings', label: 'Settings', icon: Settings, adminOnly: true, matches: (path) => path === '/admin/settings' },
       { href: '/admin/delivery-times', label: 'Delivery times', icon: Clock, adminOnly: true, matches: (path) => path === '/admin/delivery-times' },
       { href: '/admin/days-off', label: 'Days off', icon: CalendarOff, adminOnly: true, matches: (path) => path === '/admin/days-off' },
+      { href: '/admin/store-hours', label: 'Store hours', icon: Store, adminOnly: true, matches: (path) => path === '/admin/store-hours' },
     ],
   },
 ];

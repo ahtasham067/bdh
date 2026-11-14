@@ -7,7 +7,7 @@ import { generateMetadata as generateSEOMetadata, pageSEO, productPath } from '@
 import { breadcrumbSchema, productSchema } from '@/lib/seo-schema';
 import { ProductPageClient } from './client';
 import { backendFetch } from '@/lib/server/backend';
-import { liveCategories, relatedProducts } from '@/lib/server/storefront';
+import { liveCategories, relatedProducts, storeSettings } from '@/lib/server/storefront';
 import type { ProductJson } from '@/lib/client/purchase';
 
 // Rendered per request: prices and stock change with every order and admin edit (the backend runs
@@ -106,7 +106,7 @@ export default async function ProductPage({
   if (product.slug && decodeURIComponent(id) !== product.slug) permanentRedirect(productPath(product));
 
   // The categories (header row, footer) and the related products come with the HTML, as links.
-  const [related, categories] = await Promise.all([relatedProducts(product.id), liveCategories()]);
+  const [related, categories, settings] = await Promise.all([relatedProducts(product.id), liveCategories(), storeSettings()]);
   const offer = productSchema(product);
   const crumbs = [
     { name: 'Home', path: '/' },
@@ -121,6 +121,7 @@ export default async function ProductPage({
         product={product}
         initialRelated={related}
         categories={categories?.map((category) => category.name)}
+        storeHours={settings?.storeHours}
       />
     </>
   );

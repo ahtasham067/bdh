@@ -118,6 +118,8 @@ route(UPDATE, '/settings', store.updateSettings);
 route('GET', '/ordering', schedule.showOrdering);
 route('GET', '/schedule', schedule.showSchedule);
 route(UPDATE, '/schedule', schedule.saveSchedule);
+route('GET', '/store-hours', schedule.showStoreHours);
+route(UPDATE, '/store-hours', schedule.saveStoreHoursAction);
 
 // Added after the port: an order as it was placed, for the admin's order page.
 route('GET', '/orders/:id/details', orders.details);

@@ -2,7 +2,9 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { sectionTitle } from '@/components/ink/section-styles';
 import { ClockIcon, PhoneIcon, PinIcon } from '@/components/ink/icons';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 import { STORE_CONTACT, STORE_OUTLETS } from '@/lib/store-contact';
+import { DEFAULT_STORE_HOURS, hoursNote, hoursRows, type StoreHours } from '@/lib/store-hours';
 import { cn } from '@/lib/utils';
 
 // The vertical padding (cancelled by the negative margin) gives the links a 44px tap target.
@@ -28,19 +30,25 @@ export function InfoCard({ icon, title, children }: { icon: ReactNode; title: st
 }
 
 /** "Visit or call us": address, opening hours and contact (DESIGN.md §7 "Visit cards"). */
-export function VisitUs() {
+export function VisitUs({ storeHours }: { storeHours?: StoreHours }) {
   return (
     <section aria-labelledby="visit-title" className="ink-container mt-9 lg:mt-11">
       <h2 id="visit-title" className={cn(sectionTitle, 'mb-3.5 lg:mb-[18px]')}>
         Visit or call us
       </h2>
-      <StoreInfoCards />
+      <StoreInfoCards storeHours={storeHours} />
     </section>
   );
 }
 
-/** The three info cards (outlets, hours, call), three across from 768px; also on the contact page. */
-export function StoreInfoCards() {
+/**
+ * The three info cards (outlets, hours, call), three across from 768px; also on the contact page. The
+ * hours come from the server page when it loaded them, else from GET /api/settings.
+ */
+export function StoreInfoCards({ storeHours }: { storeHours?: StoreHours }) {
+  const settings = useStoreSettings();
+  const hours = storeHours ?? settings?.storeHours ?? DEFAULT_STORE_HOURS;
+  const note = hoursNote(hours);
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 pastel:[&>div:nth-child(1)]:bg-pastel-pink pastel:[&>div:nth-child(2)]:bg-pastel-butter pastel:dark:[&>div:nth-child(2)]:bg-pastel-butter-soft pastel:[&>div:nth-child(3)]:bg-pastel-mint-soft">
       <InfoCard icon={<PinIcon size={20} />} title="Our outlets">
@@ -61,14 +69,14 @@ export function StoreInfoCards() {
 
       <InfoCard icon={<ClockIcon size={20} />} title="Store hours">
         <dl className="grid grid-cols-[1fr_auto] gap-x-3.5 gap-y-1.5">
-          {STORE_CONTACT.hours.map((row) => (
+          {hoursRows(hours).map((row) => (
             <div key={row.label} className="contents">
               <dt className="text-ink-soft">{row.label}</dt>
-              <dd className="whitespace-nowrap text-right font-bold text-ink">{row.value}</dd>
+              <dd className="text-right font-bold text-ink">{row.value}</dd>
             </div>
           ))}
         </dl>
-        <p className="text-[13px] text-ink-muted">{STORE_CONTACT.hoursNote}</p>
+        {note && <p className="text-[13px] text-ink-muted">{note}</p>}
       </InfoCard>
 
       <InfoCard icon={<PhoneIcon size={20} />} title="Call or WhatsApp">

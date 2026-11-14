@@ -10,7 +10,8 @@ const TONES = {
   brand: { tile: `bg-white text-brand-strong dark:text-on-highlight ${pastelTile}`, name: 'text-on-header', sub: 'text-on-header-muted' },
   deep: { tile: `bg-white text-brand-strong dark:text-on-highlight ${pastelTile}`, name: 'text-on-deep', sub: 'text-on-deep-muted' },
   // On a light surface (the admin): an emerald tile with a white letter; the wordmark at 18px fits the sidebar.
-  light: { tile: 'bg-brand text-on-brand', name: 'text-ink text-[18px]', sub: 'text-ink-muted' },
+  // A narrower tile and a 17px wordmark there, so the name stays on one line in the 264px sidebar.
+  light: { tile: 'bg-brand text-on-brand px-1.5 text-[15px]', name: 'text-ink text-[17px] whitespace-nowrap', sub: 'text-ink-muted' },
 } as const;
 
 /** The store's logo (DESIGN.md §7 "Logo"): the "BDH" tile and the wordmark (lib/brand.ts), linking home when `href` is set. */

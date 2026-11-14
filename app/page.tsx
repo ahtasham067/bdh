@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { JsonLd } from '@/components/seo/json-ld';
 import { generateMetadata, pageSEO } from '@/lib/seo';
 import { storeSchema, websiteSchema } from '@/lib/seo-schema';
-import { featuredProducts, firstProductPage, liveCategories, savedProductView } from '@/lib/server/storefront';
+import { featuredProducts, firstProductPage, liveCategories, savedProductView, storeSettings } from '@/lib/server/storefront';
 import HomeClient from './page-client';
 
 // Rendered per request: prices and stock change with every order and admin edit (the backend runs
@@ -14,11 +14,17 @@ export const metadata: Metadata = generateMetadata(pageSEO.home());
 // The store (address, hours, phone) and the site's product search for search engines; the categories,
 // the featured products and the first page of products come with the HTML.
 export default async function Home() {
-  const [initial, featured, categories, view] = await Promise.all([firstProductPage(), featuredProducts(), liveCategories(), savedProductView()]);
+  const [initial, featured, categories, view, settings] = await Promise.all([
+    firstProductPage(),
+    featuredProducts(),
+    liveCategories(),
+    savedProductView(),
+    storeSettings(),
+  ]);
   return (
     <>
-      <JsonLd schema={[storeSchema(), websiteSchema()]} />
-      <HomeClient initial={initial} featured={featured} initialCategories={categories} initialView={view} />
+      <JsonLd schema={[storeSchema(settings?.storeHours), websiteSchema()]} />
+      <HomeClient initial={initial} featured={featured} initialCategories={categories} initialView={view} storeHours={settings?.storeHours} />
     </>
   );
 }

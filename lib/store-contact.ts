@@ -1,9 +1,9 @@
 /**
- * The store's contact details, outlets and opening hours: the one place they are written. The header,
- * footer, contact page, checkout, product page and structured data all read them from here.
+ * The store's contact details and outlets: the one place they are written. The header, footer,
+ * contact page, checkout, product page and structured data all read them from here. The opening hours
+ * are the admin's (Store → Store hours, lib/store-hours.ts).
  *
- * TODO(BDH): the outlets' street addresses and map pins, and the opening hours, are placeholders
- * until the shop's real details are known.
+ * TODO(BDH): the outlets' street addresses and map pins are placeholders until they are known.
  */
 
 /** TODO(BDH): the shop's map pin. A placeholder in the centre of Sahiwal until then. */
@@ -53,19 +53,6 @@ export const STORE_CONTACT = {
   shortAddress: 'Sahiwal, Punjab',
   /** The outlets (STORE_OUTLETS). */
   outlets: STORE_OUTLETS,
-  // TODO(BDH): the shop's opening hours (a template until then).
-  hours: [
-    { label: 'Saturday to Thursday', value: '8:00 AM – 9:00 PM' },
-    { label: 'Friday morning', value: '8:00 – 11:00 AM' },
-    { label: 'Friday evening', value: '3:00 – 9:00 PM' },
-  ],
-  hoursNote: 'Closed on Friday from 11:00 AM to 3:00 PM.',
-  /** The same opening hours for structured data (24-hour times): change them together with `hours`. */
-  schedule: [
-    { days: ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'], opens: '08:00', closes: '21:00' },
-    { days: ['Friday'], opens: '08:00', closes: '11:00' },
-    { days: ['Friday'], opens: '15:00', closes: '21:00' },
-  ],
 } as const;
 
 /** The shop's map pin: where delivery maps open until Settings hold the shop's location, and the structured data's geo. */

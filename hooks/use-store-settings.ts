@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { storedStoreHours, type StoreHours } from '@/lib/store-hours';
 
 /**
  * The delivery rule the admin sets (GET /api/settings): a fixed charge, or by road distance from the
@@ -17,6 +18,8 @@ export interface StoreSettings {
   deliveryMinCharge?: number | null;
   deliveryMaxKm?: number | null;
   minimumOrderAmount?: number;
+  /** The opening hours (Store → Store hours). */
+  storeHours?: StoreHours;
 }
 
 const numberOrNull = (value: unknown) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
@@ -38,6 +41,7 @@ function loadSettings(): Promise<StoreSettings | null> {
             deliveryMinCharge: numberOrNull(data.deliveryMinCharge),
             deliveryMaxKm: numberOrNull(data.deliveryMaxKm),
             minimumOrderAmount: Number(data.minimumOrderAmount) || 0,
+            storeHours: storedStoreHours(data.storeHours),
           }
         : null,
     )

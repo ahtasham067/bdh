@@ -15,6 +15,7 @@ import { FAQ_PATH, faqText, type FaqEntry } from '@/lib/faq';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 import { trackPixel } from '@/lib/client/meta-pixel';
 import { outletAreas, STORE_CONTACT, STORE_PIN } from '@/lib/store-contact';
+import type { StoreHours } from '@/lib/store-hours';
 import { BRAND } from '@/lib/brand';
 
 // The email service failing is no reason to lose the customer: point them to the phone instead.
@@ -22,7 +23,7 @@ const NOT_SENT = `Your message couldn't be sent right now. Please try again late
 const SEND_MESSAGE = { action: 'send your message', byStatus: { 500: NOT_SENT, 502: NOT_SENT, 503: NOT_SENT } };
 
 /** `faq`: a few of the FAQ page's questions (lib/faq.ts), shown with a link to the rest. */
-export default function ContactPage({ faq }: { faq: FaqEntry[] }) {
+export default function ContactPage({ faq, storeHours }: { faq: FaqEntry[]; storeHours?: StoreHours }) {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -102,7 +103,7 @@ export default function ContactPage({ faq }: { faq: FaqEntry[] }) {
           <h2 id="store-details" className="sr-only">
             Visit or call us
           </h2>
-          <StoreInfoCards />
+          <StoreInfoCards storeHours={storeHours} />
         </section>
 
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-8">

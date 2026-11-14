@@ -4,6 +4,7 @@ import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
 import { siteUrl } from '@/lib/site';
 import { STORE_CONTACT } from '@/lib/store-contact';
+import { DEFAULT_STORE_HOURS, hoursNote, hoursRows, type StoreHours } from '@/lib/store-hours';
 
 // The /faq page: questions people ask about buying stationery in Sahiwal, each answered directly in
 // its first line or two (what search engines and AI assistants quote), then any detail. Only facts
@@ -32,6 +33,8 @@ export interface FaqSettings {
   deliveryMinCharge: number | null;
   deliveryMaxKm: number | null;
   minimumOrderAmount: number;
+  /** The opening hours the admin set (Store → Store hours); the defaults when not given. */
+  storeHours?: StoreHours;
 }
 
 export interface FaqFacts {
@@ -105,7 +108,8 @@ function categoryList(categories: string[] | null | undefined): string | undefin
 
 /** The FAQ: 15 questions, answers first. */
 export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {}): FaqEntry[] {
-  const [weekdays, ...friday] = STORE_CONTACT.hours;
+  const hours = settings?.storeHours ?? DEFAULT_STORE_HOURS;
+  const note = hoursNote(hours);
   const cutoff = positive(leadMinutes) ? `Each delivery time stops taking orders ${leadMinutes} minutes before it starts. ` : '';
   const categoriesLine = categoryList(categories);
 
@@ -127,8 +131,8 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
     {
       id: 'timings',
       question: 'What are your shop timings? Are you open on Friday?',
-      answer: `${weekdays.label}, ${weekdays.value}. On Friday, ${friday.map((slot) => slot.value).join(' and ')}.`,
-      more: STORE_CONTACT.hoursNote,
+      answer: `${hoursRows(hours).map((row) => `${row.label}, ${row.value}`).join('. ')}.`,
+      ...(note && { more: note }),
     },
     {
       id: 'same-day-delivery',

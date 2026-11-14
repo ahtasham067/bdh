@@ -18,6 +18,7 @@ import { RelatedProductsCarousel, type RelatedProduct } from '@/components/relat
 import type { ProductPageData } from './page';
 import { categoryPath } from '@/lib/categories';
 import { BRAND } from '@/lib/brand';
+import { DEFAULT_STORE_HOURS, hoursNote, hoursRows, type StoreHours } from '@/lib/store-hours';
 import { Breadcrumbs } from '@/components/ink/breadcrumbs';
 
 interface ProductPageClientProps {
@@ -26,9 +27,13 @@ interface ProductPageClientProps {
   initialRelated?: RelatedProduct[] | null;
   /** The category names for the header row and the footer, loaded by the server page. */
   categories?: string[];
+  /** The opening hours, loaded by the server page with the settings. */
+  storeHours?: StoreHours;
 }
 
-export function ProductPageClient({ product, initialRelated, categories }: ProductPageClientProps) {
+export function ProductPageClient({ product, initialRelated, categories, storeHours }: ProductPageClientProps) {
+  const hours = storeHours ?? DEFAULT_STORE_HOURS;
+  const note = hoursNote(hours);
   const [linkCopied, setLinkCopied] = useState(false);
   const [relatedProducts, setRelatedProducts] = useState<RelatedProduct[]>(initialRelated ?? []);
   const [loadingRelated, setLoadingRelated] = useState(!initialRelated);
@@ -160,14 +165,14 @@ export function ProductPageClient({ product, initialRelated, categories }: Produ
             <div className="flex flex-col gap-3 rounded-[26px] bg-pastel-butter-soft p-5 shadow-(--shadow-card) sm:p-6">
               <h2 className="font-display text-[18px] font-black">Store hours</h2>
               <dl className="grid grid-cols-[1fr_auto] gap-x-3.5 gap-y-2">
-                {STORE_CONTACT.hours.map((row) => (
+                {hoursRows(hours).map((row) => (
                   <div key={row.label} className="contents">
                     <dt className="text-ink-soft">{row.label}</dt>
-                    <dd className="whitespace-nowrap text-right font-bold">{row.value}</dd>
+                    <dd className="text-right font-bold">{row.value}</dd>
                   </div>
                 ))}
               </dl>
-              <p className="text-[14px] text-ink-muted">{STORE_CONTACT.hoursNote}</p>
+              {note && <p className="text-[14px] text-ink-muted">{note}</p>}
             </div>
           </div>
         </div>

@@ -20,6 +20,7 @@ import { listingPrice } from '@/lib/client/purchase';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { isPlaceholderImage } from '@/lib/images';
 import type { ProductView } from '@/lib/product-view';
+import type { StoreHours } from '@/lib/store-hours';
 import { cn } from '@/lib/utils';
 
 const LOAD_PRODUCTS = { action: 'load the products' };
@@ -37,9 +38,11 @@ interface HomeProps {
   initialCategories?: LoadedCategory[] | null;
   /** Cards or list, from the customer's last choice (the server reads the cookie). */
   initialView?: ProductView;
+  /** The opening hours (the server page loads them with the settings). */
+  storeHours?: StoreHours;
 }
 
-export default function Home({ initial, featured = [], initialCategories, initialView = 'grid' }: HomeProps) {
+export default function Home({ initial, featured = [], initialCategories, initialView = 'grid', storeHours }: HomeProps) {
   const [view, setView] = useProductView(initialView);
   const { categories, status: categoriesStatus, error: categoriesError, retry: retryCategories } = useCategories(initialCategories);
   const [loading, setLoading] = useState(!initial);
@@ -238,7 +241,7 @@ export default function Home({ initial, featured = [], initialCategories, initia
       </div>
 
       <WhatsAppBand />
-      <VisitUs />
+      <VisitUs storeHours={storeHours} />
     </StoreShell>
   );
 }
