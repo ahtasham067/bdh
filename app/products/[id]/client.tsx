@@ -94,21 +94,24 @@ export function ProductPageClient({ product, initialRelated, categories }: Produ
         />
 
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:gap-14">
-          <ProductImage
-            name={product.name}
-            category={product.category}
-            image={product.image}
-            alt={product.name}
-            iconSize={140}
-            zoom
-            priority
-            className="aspect-square rounded-card border border-line"
-          />
+          {/* The photo on a white well inside a soft pink card, like the product cards. */}
+          <div className="self-start rounded-[28px] bg-pastel-pink-soft p-2.5 shadow-(--shadow-card) sm:rounded-[34px] sm:p-3.5">
+            <ProductImage
+              name={product.name}
+              category={product.category}
+              image={product.image}
+              alt={product.name}
+              iconSize={140}
+              zoom
+              priority
+              className="aspect-square rounded-[20px] bg-surface sm:rounded-[24px]"
+            />
+          </div>
 
           <div className="flex flex-col gap-7">
             <div className="flex flex-col gap-3">
-              {product.category && <p className="text-[15px] text-ink-muted">{product.category}</p>}
-              <h1 className="font-display text-[26px] font-semibold leading-[1.15] text-ink sm:text-[32px]">{product.name}</h1>
+              {product.category && <p className="text-[14px] font-extrabold uppercase tracking-[0.06em] text-ink-muted">{product.category}</p>}
+              <h1 className="font-display text-[28px] font-black leading-[1.1] tracking-[-0.02em] text-ink sm:text-[36px]">{product.name}</h1>
               <WishlistButton product={product} look="labelled" />
             </div>
 
@@ -148,13 +151,14 @@ export function ProductPageClient({ product, initialRelated, categories }: Produ
 
             {product.description && (
               <div className="flex flex-col gap-2">
-                <h2 className="text-[16px] font-bold">About this product</h2>
+                <h2 className="text-[17px] font-extrabold">About this product</h2>
                 <ProductDescription text={product.description} />
               </div>
             )}
 
-            <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 sm:p-6">
-              <h2 className="font-display text-[17px] font-semibold">Store hours</h2>
+            {/* A butter card like the home page's store hours. */}
+            <div className="flex flex-col gap-3 rounded-[26px] bg-pastel-butter-soft p-5 shadow-(--shadow-card) sm:p-6">
+              <h2 className="font-display text-[18px] font-black">Store hours</h2>
               <dl className="grid grid-cols-[1fr_auto] gap-x-3.5 gap-y-2">
                 {STORE_CONTACT.hours.map((row) => (
                   <div key={row.label} className="contents">
@@ -168,13 +172,13 @@ export function ProductPageClient({ product, initialRelated, categories }: Produ
           </div>
         </div>
 
-        <section className="flex flex-col gap-6 border-t border-line pt-12">
+        <section className="flex flex-col gap-6 pt-6">
           {loadingRelated ? (
             <>
               <h2 className={sectionHeading}>Related products</h2>
               <div className="grid grid-cols-1 gap-6 min-[480px]:grid-cols-2 lg:grid-cols-4" aria-hidden="true">
                 {[...Array(4)].map((_, index) => (
-                  <div key={index} className="h-[330px] animate-pulse rounded-card border border-line bg-surface" />
+                  <div key={index} className="h-[330px] animate-pulse rounded-[28px] bg-surface" />
                 ))}
               </div>
             </>

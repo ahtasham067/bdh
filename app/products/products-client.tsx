@@ -8,6 +8,7 @@ import { Notice } from '@/components/ink/notice';
 import { PageHead } from '@/components/ink/page-head';
 import { InkProductCard, productListing, type InkProduct } from '@/components/ink/product-card';
 import { ProductSearchField } from '@/components/ink/product-search-field';
+import { cardFills } from '@/components/ink/section-styles';
 import { StoreShell } from '@/components/ink/store-shell';
 import { ViewToggle } from '@/components/ink/view-toggle';
 import { useCategories, type LoadedCategory } from '@/hooks/use-categories';
@@ -148,7 +149,7 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
 
       <section className="ink-container flex flex-col gap-7 pb-20 pt-10 lg:pt-12">
         <div className="flex flex-col gap-3">
-          <p id="category-filter" className="text-[16px] font-bold">
+          <p id="category-filter" className="text-[16px] font-extrabold">
             Filter by category
           </p>
           {/* One scrolling row on narrow screens, wrapping on wide ones (as on the home page). */}
@@ -163,10 +164,11 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
                   key={key}
                   href={href}
                   aria-current={active ? 'page' : undefined}
+                  // White pills without a rim on the blue, the chosen one navy (as on the home page).
                   className={cn(
                     inkButton({ tone: 'control', size: 'pill' }),
-                    'shrink-0 no-underline',
-                    active && 'border-brand bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand',
+                    'shrink-0 border-transparent font-extrabold no-underline',
+                    active && 'bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand',
                   )}
                 >
                   {label}
@@ -175,7 +177,7 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
             })}
             {categoriesStatus === 'loading' &&
               Array.from({ length: 3 }, (_, index) => (
-                <span key={index} aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full border border-line bg-surface" />
+                <span key={index} aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />
               ))}
           </nav>
           {categoriesStatus === 'error' && (
@@ -198,7 +200,7 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
           <ProductSearchField value={searchTerm} onChange={setSearchTerm} className="min-w-0 sm:max-w-[480px] sm:flex-1" />
           <div className="flex items-center justify-between gap-4 sm:shrink-0 sm:justify-end">
             {!loading && products.length > 0 && (
-              <p className="shrink-0 text-[16px] text-ink-muted">
+              <p className="shrink-0 text-[15px] font-semibold text-ink-muted">
                 Showing {products.length} product{products.length !== 1 ? 's' : ''}
               </p>
             )}
@@ -222,7 +224,7 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
             {searchTerm.trim() || category ? 'No products found matching your search' : 'No products found'}
           </p>
         ) : (
-          <div data-view={view} className={productListing(view)}>
+          <div data-view={view} className={cn(productListing(view), view === 'grid' && ['xl:gap-5', cardFills])}>
             {products.map((product, index) => (
               <InkProductCard key={`${product.id}-${index}`} {...product} index={index} layout={view} />
             ))}
@@ -246,7 +248,11 @@ function ProductsPageContent({ category, missingCategory, initial, initialCatego
               }
             }}
             disabled={loadingMore}
-            className={inkButton({ tone: 'outline', size: 'lg', className: 'mt-2 self-center' })}
+            className={inkButton({
+              tone: 'outline',
+              size: 'lg',
+              className: 'mt-2 self-center border-[2.5px] border-pastel-pink-line px-7 font-black text-ink hover:bg-pastel-pink-soft hover:text-ink',
+            })}
           >
             {loadingMore ? 'Loading...' : 'Show more products'}
           </button>

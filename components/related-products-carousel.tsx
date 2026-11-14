@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useSyncExternalStore } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { inkButton } from '@/components/ink/button';
 import { sectionHeading } from '@/components/ink/page-head';
+import { wrappedCardFills } from '@/components/ink/section-styles';
 import { InkProductCard, type InkProduct } from '@/components/ink/product-card';
 import { cn } from '@/lib/utils';
 
@@ -141,7 +142,7 @@ export function RelatedProductsCarousel({ products }: RelatedProductsCarouselPro
 
         <div
           ref={scrollContainerRef}
-          className="scrollbar-hide flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth"
+          className={cn('scrollbar-hide flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth', wrappedCardFills)}
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {products.map((product, index) => (

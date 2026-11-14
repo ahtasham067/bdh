@@ -29,7 +29,7 @@ export function SizeOption({ name, code, price, originalPrice, hasDiscount, inSt
       aria-pressed={selected}
       disabled={!inStock}
       onClick={onSelect}
-      className="group flex min-h-11 flex-col items-start gap-1 rounded-[8px] border-[1.5px] border-line-strong bg-surface px-3.5 py-3 text-left text-ink transition-colors outline-brand-strong hover:bg-paper-hover focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand aria-pressed:hover:bg-brand-hover"
+      className="group flex min-h-11 flex-col items-start gap-1 rounded-[8px] border-[1.5px] pastel:rounded-[18px] pastel:px-4 border-line-strong bg-surface px-3.5 py-3 text-left text-ink transition-colors outline-brand-strong hover:bg-paper-hover focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand aria-pressed:hover:bg-brand-hover"
     >
       <span className="text-[16px] font-bold">{name}</span>
       {(code || !inStock) && (
