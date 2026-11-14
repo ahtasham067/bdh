@@ -1,49 +1,38 @@
-// Draws the site's icons from its logo mark, a white "B" on navy (the pastel palette's navy):
+// Draws the site's icons from its logo mark, a white "BDH" on navy (lib/logo-mark.ts):
 //   node scripts/pwa/icons.ts
 // - public/icon.svg, favicon.ico (16, 32, 48), favicon-16x16.png, favicon-32x32.png,
-//   apple-touch-icon.png and apple-icon.png (180), and safari-pinned-tab.svg (the letter alone):
+//   apple-touch-icon.png and apple-icon.png (180), and safari-pinned-tab.svg (the letters alone):
 //   the browser tab, the bookmark and the home-screen icons (app/layout.tsx links them).
 // - public/icons/icon-192 / icon-512: the rounded tile, as browsers and desktops show it (purpose "any").
-// - public/icons/icon-maskable-192 / -512: the navy to the edges, the letter inside the circle every
+// - public/icons/icon-maskable-192 / -512: the navy to the edges, the letters inside the circle every
 //   launcher's mask keeps (the central 80%), for Android's round and squircle icons.
 // - public/icons/shortcut-*: the long-press shortcuts (Shop, Cart, My orders), white glyphs of the
 //   site's icon set (components/ink/icons.tsx; the bag is lucide's) on navy.
 // The files are committed; run it again only when the logo changes.
-// TODO(BDH): a placeholder mark until the shop's own logo is ready.
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
+import { MARK_NAVY as NAVY, markPath, markTile } from '../../lib/logo-mark.ts';
 
 const PUBLIC = path.join(import.meta.dirname, '../../public');
 const OUT = path.join(PUBLIC, 'icons');
-const NAVY = '#1E2A78';
 
-/** The "B" on a 64×64 grid, drawn as a shape: icons can't load web fonts. */
-const LETTER_PATH =
-  'M18 14H34C41 14 45 18 45 23.5C45 27 43.5 29.5 41 31C44.5 32.5 47 35.5 47 40C47 46 42.5 50 35 50H18Z' +
-  'M25.5 20.5V28.5H33C35.8 28.5 37.5 27 37.5 24.5C37.5 22 35.8 20.5 33 20.5Z' +
-  'M25.5 34.5V43.5H34C37.3 43.5 39.3 42 39.3 39C39.3 36 37.3 34.5 34 34.5Z';
-const LETTER = `<path fill="#FFFFFF" fill-rule="evenodd" d="${LETTER_PATH}"/>`;
+const tile = (size: number, rounded = true) => markTile(size, { rounded });
 
-const tile = (size: number, rounded = true) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">
-  <rect width="64" height="64"${rounded ? ' rx="14"' : ''} fill="${NAVY}"/>${LETTER}</svg>`;
-
-// The letter's corners reach 32% of the width from the centre at 0.9 scale, well inside the 40% radius of the safe zone.
-const maskable = (size: number) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">
-  <rect width="64" height="64" fill="${NAVY}"/><g transform="translate(32 32) scale(0.9) translate(-32 -32)">${LETTER}</g></svg>`;
+// The letters reach about 25 units from the centre (the B's corners); at 0.82 scale that is within the
+// 40% radius (25.6) of the safe zone every launcher's mask keeps.
+const maskable = (size: number) => markTile(size, { rounded: false, scale: 0.82 });
 
 const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <!-- The site's logo mark: a white "B" on navy. The letter is drawn as a shape, since icons can't load web fonts. -->
+  <!-- The site's logo mark: a white "BDH" on navy, drawn as strokes, since icons can't load web fonts. -->
   <rect width="64" height="64" rx="14" fill="${NAVY}"/>
-  ${LETTER}
+  ${markPath()}
 </svg>
 `;
 
 const PINNED_TAB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <!-- The logo's "B" as one color: Safari fills it with the mask-icon color. -->
-  <path fill-rule="evenodd" d="${LETTER_PATH}"/>
+  <!-- The logo's "BDH" in one color: Safari paints it with the mask-icon color. -->
+  ${markPath('#000000')}
 </svg>
 `;
 

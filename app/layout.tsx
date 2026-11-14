@@ -42,14 +42,14 @@ export default function RootLayout({
       <head>
         <meta name="msapplication-TileColor" content="#2F4A9E" />
 
-        {/* Favicon and app icons: the logo mark. `?v=5` makes browsers drop the icons they cached before it.
+        {/* Favicon and app icons: the logo mark. `?v=6` makes browsers drop the icons they cached before it.
             The web app manifest is app/manifest.ts, which Next links itself. */}
-        <link rel="icon" href="/favicon.ico?v=5" sizes="48x48" />
-        <link rel="icon" type="image/svg+xml" href="/icon.svg?v=5" />
-        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=5" />
-        <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=5" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=5" />
-        <link rel="mask-icon" href="/safari-pinned-tab.svg?v=5" color="#1E2A78" />
+        <link rel="icon" href="/favicon.ico?v=6" sizes="48x48" />
+        <link rel="icon" type="image/svg+xml" href="/icon.svg?v=6" />
+        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=6" />
+        <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=6" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=6" />
+        <link rel="mask-icon" href="/safari-pinned-tab.svg?v=6" color="#1E2A78" />
       </head>
       <body className="bg-paper font-ink text-[15px] leading-[normal] text-ink antialiased" suppressHydrationWarning>
         <SiteTheme>{children}</SiteTheme>

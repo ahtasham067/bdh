@@ -8,6 +8,14 @@ export const BRAND = {
   shortName: 'BDH',
   /** The line under the name in the logo. */
   tagline: "Kids' Stationery, Sahiwal",
-  /** The letter on the logo tile. */
-  mark: 'B',
+  /** The letters on the logo tile (and on the app icons, lib/logo-mark.ts). */
+  mark: 'BDH',
+} as const;
+
+/** Who built the website: the credit at the very bottom of the footer (components/ink/footer.tsx). */
+export const SITE_CREDIT = {
+  name: 'agentix.website',
+  url: 'https://agentix.website',
+  phoneDisplay: '0302 5889452',
+  phoneHref: 'tel:+923025889452',
 } as const;

@@ -8,13 +8,9 @@
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { BRAND } from '../../lib/brand.ts';
+import { markTile } from '../../lib/logo-mark.ts';
 
 const OUT = path.join(import.meta.dirname, '../../public/og-default-image.jpg');
-
-const LETTER_PATH =
-  'M18 14H34C41 14 45 18 45 23.5C45 27 43.5 29.5 41 31C44.5 32.5 47 35.5 47 40C47 46 42.5 50 35 50H18Z' +
-  'M25.5 20.5V28.5H33C35.8 28.5 37.5 27 37.5 24.5C37.5 22 35.8 20.5 33 20.5Z' +
-  'M25.5 34.5V43.5H34C37.3 43.5 39.3 42 39.3 39C39.3 36 37.3 34.5 34 34.5Z';
 
 const html = `<!doctype html><html><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=block" rel="stylesheet">
@@ -34,7 +30,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8">
     <span class="blob" style="width:420px;height:420px;right:-90px;top:-120px;background:#FFFFFF;opacity:.9"></span>
     <span class="blob" style="width:220px;height:220px;right:180px;bottom:-110px;background:#FFE9A8"></span>
     <span class="blob" style="width:120px;height:120px;right:60px;bottom:90px;background:#DCEBF7"></span>
-    <svg class="tile" viewBox="0 0 64 64" style="position:relative"><rect width="64" height="64" rx="14" fill="#1E2A78"/><path fill="#FFFFFF" fill-rule="evenodd" d="${LETTER_PATH}"/></svg>
+    <span class="tile" style="position:relative;display:block">${markTile(112)}</span>
     <h1>${BRAND.name}</h1>
     <p>${BRAND.tagline}</p>
     <div class="chips"><span>Same-day delivery</span><span>Cash on delivery</span><span>WhatsApp orders</span></div>

@@ -5,7 +5,7 @@ import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
 import { SITE_CONFIG } from '@/lib/seo';
 import { absoluteUrl, siteUrl } from '@/lib/site';
-import { STORE_CONTACT } from '@/lib/store-contact';
+import { outletLine, STORE_CONTACT } from '@/lib/store-contact';
 
 // /llms.txt (llmstxt.org): the shop in a few lines for AI assistants, then links to its key pages.
 // Built per request (app/llms.txt/route.ts) from the same facts as the FAQ page, so the delivery
@@ -39,7 +39,7 @@ export function llmsTxt({ categories, settings }: LlmsTxtFacts = {}): string {
     '',
     '## Key facts',
     '',
-    `- Address: ${STORE_CONTACT.addressLines.join(', ')}, Punjab, Pakistan`,
+    `- Outlets: ${STORE_CONTACT.outlets.map(outletLine).join('; ')} (all in Sahiwal, Punjab, Pakistan)`,
     `- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`,
     `- Shop timings: ${hours}. ${STORE_CONTACT.hoursNote}`,
     `- Delivery: same day in Sahiwal. ${area} ${faq['delivery-charge']}`,

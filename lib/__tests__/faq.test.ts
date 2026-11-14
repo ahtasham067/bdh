@@ -1,5 +1,4 @@
 import { CONTACT_FAQ_IDS, faqEntries, faqText, type FaqSettings } from '../faq';
-import { STORE_CONTACT } from '../store-contact';
 
 const saved = { ...process.env };
 beforeEach(() => {
@@ -43,7 +42,7 @@ describe('the FAQ', () => {
     expect(answer('buy-online').answer).toBe(
       'Right here at example.com, the online shop of Bharawan Di Hatti in Sahiwal.',
     );
-    expect(answer('location').answer).toBe(`${STORE_CONTACT.addressLines.join(', ')}, Punjab.`);
+    expect(answer('location').answer).toBe('Three outlets in Sahiwal: Outlet 1 in Urdu Bazaar, Outlet 2 in Pak Pattan Bazaar and Outlet 3 in Sadar Bazaar.');
     expect(answer('timings').answer).toBe('Saturday to Thursday, 8:00 AM – 9:00 PM. On Friday, 8:00 – 11:00 AM and 3:00 – 9:00 PM.');
     expect(answer('timings').more).toBe('Closed on Friday from 11:00 AM to 3:00 PM.');
   });

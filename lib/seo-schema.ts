@@ -4,7 +4,7 @@ import { offersOf, variantsOf, type ProductJson } from '@/lib/client/purchase';
 import { RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
 import { SITE_CONFIG, productPath } from '@/lib/seo';
 import { absoluteUrl, siteUrl } from '@/lib/site';
-import { STORE_CONTACT } from '@/lib/store-contact';
+import { outletLine, STORE_CONTACT, STORE_PIN } from '@/lib/store-contact';
 
 // JSON-LD structured data (schema.org), rendered by components/seo/json-ld.tsx. Only facts the site
 // really has: a photo only when there is one, a price only when the product has one.
@@ -20,8 +20,15 @@ const STORE_ID = () => `${siteUrl()}/#store`;
  * name is the short one people use.
  */
 export function storeSchema(): Schema {
-  const [latitude, longitude] = STORE_CONTACT.directionsUrl.split('destination=')[1].split(',').map(Number);
   const telephone = STORE_CONTACT.phoneHref.replace(/^tel:/, '');
+  const postal = (streetAddress: string) => ({
+    '@type': 'PostalAddress',
+    streetAddress,
+    addressLocality: 'Sahiwal',
+    addressRegion: 'Punjab',
+    postalCode: '57000',
+    addressCountry: 'PK',
+  });
   return {
     '@context': 'https://schema.org',
     '@type': 'Store',
@@ -33,17 +40,17 @@ export function storeSchema(): Schema {
     logo: absoluteUrl('/apple-icon.png'),
     description: SITE_CONFIG.description,
     telephone,
-    address: {
-      '@type': 'PostalAddress',
-      // The address lines before the city (lib/store-contact.ts).
-      streetAddress: STORE_CONTACT.addressLines.slice(0, -1).join(', '),
-      addressLocality: 'Sahiwal',
-      addressRegion: 'Punjab',
-      postalCode: '57000',
-      addressCountry: 'PK',
-    },
-    geo: { '@type': 'GeoCoordinates', latitude, longitude },
+    // The first outlet's address; every outlet is a department below (lib/store-contact.ts).
+    address: postal(STORE_CONTACT.outlets[0].area),
+    geo: { '@type': 'GeoCoordinates', latitude: STORE_PIN.lat, longitude: STORE_PIN.lng },
     hasMap: STORE_CONTACT.directionsUrl,
+    department: STORE_CONTACT.outlets.map((outlet) => ({
+      '@type': 'Store',
+      name: `${SITE_CONFIG.name}, ${outletLine(outlet)}`,
+      address: postal(outlet.area),
+      telephone,
+      hasMap: outlet.mapsUrl,
+    })),
     sameAs: [STORE_CONTACT.mapsUrl],
     areaServed: { '@type': 'City', name: 'Sahiwal' },
     contactPoint: {

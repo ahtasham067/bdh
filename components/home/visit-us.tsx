@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { sectionTitle } from '@/components/ink/section-styles';
 import { ClockIcon, PhoneIcon, PinIcon } from '@/components/ink/icons';
-import { STORE_CONTACT } from '@/lib/store-contact';
+import { STORE_CONTACT, STORE_OUTLETS } from '@/lib/store-contact';
 import { cn } from '@/lib/utils';
 
 // The vertical padding (cancelled by the negative margin) gives the links a 44px tap target.
@@ -39,22 +39,24 @@ export function VisitUs() {
   );
 }
 
-/** The three info cards (store, hours, call), three across from 768px; also on the contact page. */
+/** The three info cards (outlets, hours, call), three across from 768px; also on the contact page. */
 export function StoreInfoCards() {
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 pastel:[&>div:nth-child(1)]:bg-pastel-pink pastel:[&>div:nth-child(2)]:bg-pastel-butter pastel:dark:[&>div:nth-child(2)]:bg-pastel-butter-soft pastel:[&>div:nth-child(3)]:bg-pastel-mint-soft">
-      <InfoCard icon={<PinIcon size={20} />} title="Our store">
-        <p className="leading-[1.55] text-ink-soft pastel:font-semibold pastel:leading-[1.6]">
-          {STORE_CONTACT.addressLines.map((line, index) => (
-            <span key={line}>
-              {index > 0 && <br />}
-              {line}
-            </span>
+      <InfoCard icon={<PinIcon size={20} />} title="Our outlets">
+        {/* Each outlet with its own directions link (named for screen readers: "Get directions to Outlet 1"). */}
+        <ul className="flex flex-col gap-3">
+          {STORE_OUTLETS.map((outlet) => (
+            <li key={outlet.name} className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="leading-[1.55] text-ink-soft pastel:font-semibold">
+                <b className="font-bold text-ink">{outlet.name}</b> · {outlet.area}, Sahiwal
+              </span>
+              <a href={outlet.mapsUrl} target="_blank" rel="noopener noreferrer" className={cardLink} aria-label={`Get directions to ${outlet.name}, ${outlet.area}`}>
+                Directions
+              </a>
+            </li>
           ))}
-        </p>
-        <a href={STORE_CONTACT.directionsUrl} target="_blank" rel="noopener noreferrer" className={cardLink}>
-          Get directions
-        </a>
+        </ul>
       </InfoCard>
 
       <InfoCard icon={<ClockIcon size={20} />} title="Store hours">

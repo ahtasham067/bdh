@@ -47,7 +47,14 @@ const positive = (value: number | null | undefined): value is number => typeof v
 /** "example.com": the site's address as people type it. */
 const siteName = () => new URL(siteUrl()).host.replace(/^www\./, '');
 
-const fullAddress = () => `${STORE_CONTACT.addressLines.join(', ')}, Punjab`;
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+
+/** "Three outlets in Sahiwal: Outlet 1 in Urdu Bazaar, …": the outlets (lib/store-contact.ts) in a sentence. */
+function outletsSentence(): string {
+  const outlets = STORE_CONTACT.outlets.map((outlet) => `${outlet.name} in ${outlet.area}`);
+  const list = outlets.length > 1 ? `${outlets.slice(0, -1).join(', ')} and ${outlets[outlets.length - 1]}` : outlets.join('');
+  return `${COUNT_WORDS[outlets.length] ?? outlets.length} outlet${outlets.length === 1 ? '' : 's'} in Sahiwal: ${list}`;
+}
 
 function deliveryCharge(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
   if (!settings) return { answer: 'The cart and checkout show the delivery charge for your address before you place your order.' };
@@ -113,7 +120,7 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
     {
       id: 'location',
       question: `Where is ${BRAND.name} in Sahiwal?`,
-      answer: `${fullAddress()}.`,
+      answer: `${outletsSentence()}.`,
       more: `Call or WhatsApp ${STORE_CONTACT.phoneDisplay} if you need directions.`,
       link: { href: STORE_CONTACT.directionsUrl, label: 'Get directions on Google Maps', external: true },
     },

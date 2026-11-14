@@ -121,8 +121,13 @@ describe('structured data', () => {
     expect(storeSchema()).toMatchObject({
       '@type': 'Store',
       telephone: STORE_CONTACT.phoneHref.replace(/^tel:/, ''),
-      address: { addressLocality: 'Sahiwal', addressCountry: 'PK' },
+      address: { streetAddress: 'Urdu Bazaar', addressLocality: 'Sahiwal', addressCountry: 'PK' },
       geo: { latitude: STORE_PIN.lat, longitude: STORE_PIN.lng },
+      department: [
+        { '@type': 'Store', name: 'Bharawan Di Hatti, Outlet 1, Urdu Bazaar', address: { streetAddress: 'Urdu Bazaar' } },
+        { '@type': 'Store', name: 'Bharawan Di Hatti, Outlet 2, Pak Pattan Bazaar', address: { streetAddress: 'Pak Pattan Bazaar' } },
+        { '@type': 'Store', name: 'Bharawan Di Hatti, Outlet 3, Sadar Bazaar', address: { streetAddress: 'Sadar Bazaar' } },
+      ],
       openingHoursSpecification: [
         { dayOfWeek: ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'], opens: '08:00', closes: '21:00' },
         { dayOfWeek: 'Friday', opens: '08:00', closes: '11:00' },

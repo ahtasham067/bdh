@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <!-- The logo's "B" as one color: Safari fills it with the mask-icon color. -->
-  <path fill-rule="evenodd" d="M18 14H34C41 14 45 18 45 23.5C45 27 43.5 29.5 41 31C44.5 32.5 47 35.5 47 40C47 46 42.5 50 35 50H18ZM25.5 20.5V28.5H33C35.8 28.5 37.5 27 37.5 24.5C37.5 22 35.8 20.5 33 20.5ZM25.5 34.5V43.5H34C37.3 43.5 39.3 42 39.3 39C39.3 36 37.3 34.5 34 34.5Z"/>
+  <!-- The logo's "BDH" in one color: Safari paints it with the mask-icon color. -->
+  <path d="M10 20V44 M10 20H16C19.8 20 21.6 22.4 21.6 25.6C21.6 28.8 19.8 31.4 16 31.4H10 M10 31.4H17C21 31.4 22.8 34.2 22.8 37.7C22.8 41.2 21 44 17 44H10 M28.4 20V44 M28.4 20H31.2C36.2 20 38.8 24.6 38.8 32C38.8 39.4 36.2 44 31.2 44H28.4 M44.4 20V44 M54 20V44 M44.4 32H54" fill="none" stroke="#000000" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

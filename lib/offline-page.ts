@@ -1,4 +1,5 @@
 import { BRAND } from '@/lib/brand';
+import { markTile } from '@/lib/logo-mark';
 import { APP_NAME } from '@/lib/pwa';
 import { STORE_CONTACT } from '@/lib/store-contact';
 
@@ -32,7 +33,8 @@ p{margin:0;color:var(--ink-soft)}
 .contact a:hover{text-decoration:underline}
 `;
 
-const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1E2A78"/><path fill="#FFFFFF" fill-rule="evenodd" d="M18 14H34C41 14 45 18 45 23.5C45 27 43.5 29.5 41 31C44.5 32.5 47 35.5 47 40C47 46 42.5 50 35 50H18ZM25.5 20.5V28.5H33C35.8 28.5 37.5 27 37.5 24.5C37.5 22 35.8 20.5 33 20.5ZM25.5 34.5V43.5H34C37.3 43.5 39.3 42 39.3 39C39.3 36 37.3 34.5 34 34.5Z"/></svg>`;
+// The logo mark ("BDH" on navy, lib/logo-mark.ts), hidden from assistive technology (the name follows it).
+const LOGO = markTile(40).replace('<svg ', '<svg aria-hidden="true" ');
 
 // A wifi sign, crossed out.
 const NO_SIGNAL = `<svg class="signal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M3 3l18 18"/></svg>`;

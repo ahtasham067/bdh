@@ -296,12 +296,13 @@ the logo, cart and menu button share one row from 320px):
 to its page, and "Shop all products" at the right (from 768). Scrolls sideways on phones.
 
 ### Logo
-`StoreLogo` (`components/ink/logo.tsx`): a 44px tile (40 on phones), radius 10, with a Poppins
-24/700 "B" (21 on phones), 12px from the wordmark — Poppins 21/700 "Bharawan Di Hatti" (18 below
+`StoreLogo` (`components/ink/logo.tsx`): a 44px-tall tile (40 on phones, at least as wide), radius
+10, with "BDH" in 18/900 (16 on phones), 12px from the wordmark — Poppins 21/700 "Bharawan Di Hatti" (18 below
 768, 17 below 640) over a 13px subtitle "Kids' Stationery, Sahiwal" (12); all three from `lib/brand.ts`. In the header the tile is
 left out below 360px (`markClassName`), where the row has room for the wordmark only. Tones: `brand` and `deep` (a white tile with a
-`brand-strong` N, white wordmark), on the header and footer; `light` (a `brand` tile with a white
-N, an 18px `ink` wordmark, so it fits the sidebar), in the admin.
+`brand-strong` BDH, white wordmark), on the header and footer; `light` (a `brand` tile with a white
+BDH, an 18px `ink` wordmark, so it fits the sidebar), in the admin. The app icons, favicons, share
+image and offline page draw the same mark as strokes (`lib/logo-mark.ts`, `scripts/pwa/icons.ts`).
 
 ### Home hero
 The home page's sections sit on the page's blue, without panels; their H2s are 22px, 30 from 1024,
@@ -745,7 +746,7 @@ the trust row, Featured products, Shop our products, the WhatsApp band, Visit or
 
 - **Header**: a full-width pink bar (84px from 1024) with navy text and white icon circles, its
   bottom corners rounded (24px, 32 from 1024), `shadow-card`. The search is a pill with a navy
-  button; the logo tile is butter with a navy N.
+  button; the logo tile is butter with a navy BDH.
 - **Category row**: white pill links on the page's blue; "All categories" a butter pill.
 - **Category tiles, hero banner, promos, trust row, featured rail, WhatsApp band, visit cards**: §7.
   The banner's blobs, sparkles and squiggle sit behind the photo collage

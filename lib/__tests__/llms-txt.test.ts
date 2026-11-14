@@ -40,7 +40,7 @@ describe('/llms.txt', () => {
   });
 
   test('the facts people ask about: address, phone, timings, delivery, minimum order, payment, returns', () => {
-    expect(text).toContain(`- Address: ${STORE_CONTACT.addressLines.join(', ')}, Punjab, Pakistan`);
+    expect(text).toContain('- Outlets: Outlet 1, Urdu Bazaar; Outlet 2, Pak Pattan Bazaar; Outlet 3, Sadar Bazaar (all in Sahiwal, Punjab, Pakistan)');
     expect(text).toContain(`- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`);
     expect(text).toContain('Saturday to Thursday 8:00 AM – 9:00 PM');
     expect(text).toContain('₨25 per km, at least ₨70');

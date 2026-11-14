@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { BRAND } from '@/lib/brand';
 import { cn } from '@/lib/utils';
 
-// The pastel skin's tile is butter with a navy letter (pastelTile).
+// The pastel skin's tile is butter with navy letters (pastelTile).
 const pastelTile = 'pastel:rounded-[14px] pastel:bg-pastel-butter pastel:text-pastel-navy';
 
 const TONES = {
@@ -13,7 +13,7 @@ const TONES = {
   light: { tile: 'bg-brand text-on-brand', name: 'text-ink text-[18px]', sub: 'text-ink-muted' },
 } as const;
 
-/** The store's logo (DESIGN.md §7 "Logo"): the letter mark and the wordmark (lib/brand.ts), linking home when `href` is set. */
+/** The store's logo (DESIGN.md §7 "Logo"): the "BDH" tile and the wordmark (lib/brand.ts), linking home when `href` is set. */
 export function StoreLogo({
   tone,
   href = '/',
@@ -25,7 +25,7 @@ export function StoreLogo({
   href?: string | null;
   subtitle?: string;
   className?: string;
-  /** For the letter mark (e.g. hidden where the header has no room for it). */
+  /** For the tile (e.g. hidden where the header has no room for it). */
   markClassName?: string;
 }) {
   const colors = TONES[tone];
@@ -34,7 +34,7 @@ export function StoreLogo({
       <span
         aria-hidden="true"
         className={cn(
-          'flex size-11 shrink-0 items-center justify-center rounded-[10px] font-display text-[24px] font-bold max-md:size-10 max-md:text-[21px]',
+          'flex h-11 min-w-11 shrink-0 items-center justify-center rounded-[10px] px-2 font-display text-[18px] font-black tracking-[0.02em] max-md:h-10 max-md:min-w-10 max-md:px-1.5 max-md:text-[16px]',
           colors.tile,
           markClassName,
         )}

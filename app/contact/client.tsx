@@ -14,7 +14,7 @@ import { StoreShell } from '@/components/ink/store-shell';
 import { FAQ_PATH, faqText, type FaqEntry } from '@/lib/faq';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 import { trackPixel } from '@/lib/client/meta-pixel';
-import { STORE_CONTACT, STORE_PIN } from '@/lib/store-contact';
+import { outletAreas, STORE_CONTACT, STORE_PIN } from '@/lib/store-contact';
 import { BRAND } from '@/lib/brand';
 
 // The email service failing is no reason to lose the customer: point them to the phone instead.
@@ -168,7 +168,7 @@ export default function ContactPage({ faq }: { faq: FaqEntry[] }) {
                 referrerPolicy="no-referrer-when-downgrade"
               />
               <div className="flex flex-col gap-3 border-t border-line p-5 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[15px] leading-[1.5] text-ink-soft">{STORE_CONTACT.addressLines.join(', ')}</p>
+                <p className="text-[15px] leading-[1.5] text-ink-soft">Our outlets: {outletAreas()}, Sahiwal</p>
                 <a
                   href={STORE_CONTACT.mapsUrl}
                   target="_blank"

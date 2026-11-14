@@ -63,7 +63,7 @@ export default function AdminLoginPage() {
       <FormCard
         mark={
           <span className="mb-2 flex items-center gap-3">
-            <span className="flex size-11 items-center justify-center rounded-[10px] bg-brand font-display text-[24px] font-bold text-on-brand">{BRAND.mark}</span>
+            <span className="flex h-11 min-w-11 items-center justify-center rounded-[10px] bg-brand px-2 font-display text-[18px] font-black tracking-[0.02em] text-on-brand">{BRAND.mark}</span>
             <span className="text-[14px] font-bold text-ink-muted">{BRAND.name} · Admin panel</span>
           </span>
         }

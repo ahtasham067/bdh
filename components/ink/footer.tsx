@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { StarIcon } from '@/components/ink/icons';
 import { StoreLogo } from '@/components/ink/logo';
-import { BRAND } from '@/lib/brand';
+import { BRAND, SITE_CREDIT } from '@/lib/brand';
 import { STORE_CONTACT } from '@/lib/store-contact';
 import { categoryPath } from '@/lib/categories';
 import { FAQ_PATH } from '@/lib/faq';
@@ -15,6 +15,9 @@ const link =
   'inline-flex items-center text-on-deep-muted no-underline transition-colors hover:text-white hover:underline max-lg:min-h-11 pointer-coarse:min-h-11';
 const linkColumn = 'flex flex-col gap-2.5 max-lg:gap-0 pointer-coarse:gap-0';
 const title = 'mb-1.5 font-display text-[15px] font-semibold text-on-deep';
+// The credit's links: underlined in the line of text, 44px tall on touch screens.
+const creditLink =
+  'inline-flex items-center font-bold text-on-deep underline underline-offset-2 transition-colors hover:text-white max-lg:min-h-11 pointer-coarse:min-h-11';
 
 /**
  * Emerald & Mint site footer (DESIGN.md §7 "Footer"). `categories` fills the Shop column (up to
@@ -98,10 +101,22 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
           </div>
         </div>
 
-        <div className="flex justify-between gap-1.5 border-t border-white/[0.18] pb-6 pt-[18px] text-[13px] max-md:flex-col">
+        <div className="flex justify-between gap-1.5 border-t border-white/[0.18] pb-4 pt-[18px] text-[13px] max-md:flex-col">
           <span>© {new Date().getFullYear()} {BRAND.name}</span>
           <span>Sahiwal, Pakistan</span>
         </div>
+
+        {/* The developer's credit, at the very bottom of every page. */}
+        <p className="border-t border-white/[0.12] pb-6 pt-3.5 text-center text-[13px] leading-[1.6]">
+          This website is built by{' '}
+          <a href={SITE_CREDIT.url} target="_blank" rel="noopener" className={creditLink}>
+            {SITE_CREDIT.name}
+          </a>
+          <span aria-hidden="true"> · </span>
+          <a href={SITE_CREDIT.phoneHref} className={creditLink} aria-label={`Call ${SITE_CREDIT.name} on ${SITE_CREDIT.phoneDisplay}`}>
+            {SITE_CREDIT.phoneDisplay}
+          </a>
+        </p>
       </div>
     </footer>
   );

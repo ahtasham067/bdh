@@ -157,7 +157,7 @@ test('touch targets on a phone are 44px', async ({ browser }) => {
 
   await page.goto('/');
   await tall('footer links', page.locator('footer').getByRole('link').filter({ hasNotText: 'Bharawan Di Hatti' }));
-  await tall('visit card links', page.locator('main').getByRole('link', { name: /^(Get directions|Chat on WhatsApp|Track your order)$/ }));
+  await tall('visit card links', page.locator('main').getByRole('link', { name: /^(Get directions to .+|Chat on WhatsApp|Track your order)$/ }));
   await tall('Browse all products', page.getByRole('link', { name: 'Browse all products' }));
   await page.getByRole('button', { name: 'Toggle menu' }).click();
   await tall('phone menu', page.getByRole('navigation', { name: 'Mobile' }).getByRole('link'));
