@@ -188,7 +188,7 @@ export function itemInput(entry: ParamValue): QuoteItemInput {
   return {
     productId,
     sizeId,
-    purchase: item.purchase === 'pack' || present(item.packSize) ? 'pack' : 'single',
+    purchase: item.purchase === 'bulk' ? 'bulk' : item.purchase === 'pack' || present(item.packSize) ? 'pack' : 'single',
     quantity: castInteger(item.quantity),
     color: castString(item.color ?? null) || null,
     price: present(item.price) ? Number(castDecimal(item.price)) : null,

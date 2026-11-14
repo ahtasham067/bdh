@@ -75,9 +75,13 @@ export default function CartPage() {
   const closed = ordering !== null && !ordering.open;
   const canCheckout = cart.length > 0 && (!quote || quote.ok) && shortfall === 0 && !closed;
 
+  /** The fewest units a line may have: the bulk minimum for a bulk line (the server's, else the one saved), else 1. */
+  const minimumOf = (line: CartLine, quoted?: QuotedLine) => (line.purchase === 'bulk' ? (quoted?.minQuantity ?? Number(line.bulkMin)) || 1 : 1);
+
   const setQuantity = (line: CartLine, quantity: number, quoted?: QuotedLine) => {
     const key = lineKey(line);
     const limit = quoted?.available ?? null;
+    const least = minimumOf(line, quoted);
     if (limit !== null && quantity > limit) {
       const unit = line.purchase === 'pack' ? 'pack' : 'single';
       setLineMessages((current) => ({
@@ -87,8 +91,8 @@ export default function CartPage() {
       if (limit > 0) setLineQuantity(line, limit);
       return;
     }
-    setLineMessages((current) => ({ ...current, [key]: '' }));
-    setLineQuantity(line, Math.max(1, quantity));
+    setLineMessages((current) => ({ ...current, [key]: quantity < least ? `Bulk orders start at ${least} pieces.` : '' }));
+    setLineQuantity(line, Math.max(least, quantity));
   };
 
   return (
@@ -132,6 +136,7 @@ export default function CartPage() {
                   const quoted = quotedFor(index);
                   const pack = item.purchase === 'pack';
                   const unit = pack ? 'pack' : 'single';
+                  const least = minimumOf(item, quoted);
                   const price = quoted?.unitPrice ?? Number(item.price);
                   const original = quoted?.originalPrice ?? Number(item.originalPrice ?? item.price);
                   const discounted = original > price && price > 0;
@@ -163,7 +168,7 @@ export default function CartPage() {
                           <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] text-ink-soft">
                             <span className={discounted ? 'font-bold text-brand-strong' : undefined}>{formatCurrency(price)}</span>
                             {discounted && <s className="text-ink-muted">{formatCurrency(original)}</s>}
-                            <span>{pack ? `per pack of ${item.packSize}` : 'each'}</span>
+                            <span>{pack ? `per pack of ${item.packSize}` : item.purchase === 'bulk' ? `each, bulk (${least} or more)` : 'each'}</span>
                           </p>
                           {pack && item.packSize && (
                             <p className="text-[14px] text-ink-muted">
@@ -190,18 +195,18 @@ export default function CartPage() {
                             type="button"
                             aria-label={`One less ${title}`}
                             className={stepButton}
-                            disabled={item.quantity <= 1}
+                            disabled={item.quantity <= least}
                             onClick={() => setQuantity(item, item.quantity - 1, quoted)}
                           >
                             −
                           </button>
                           <input
                             type="number"
-                            min="1"
+                            min={least}
                             max={available ?? undefined}
                             aria-label={`Quantity of ${title}`}
                             value={item.quantity}
-                            onChange={(e) => setQuantity(item, parseInt(e.target.value) || 1, quoted)}
+                            onChange={(e) => setQuantity(item, parseInt(e.target.value) || least, quoted)}
                             className="h-full w-12 border-x border-line bg-surface text-center text-[16px] font-bold text-ink outline-none [appearance:textfield] focus-visible:bg-tint-blue [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           />
                           <button

@@ -51,6 +51,8 @@ export const COLUMNS = [
   // A discount as a percentage off (added after the port); optional on import (older files lack it).
   { key: 'single_discount_pct', header: 'Single Discount %', width: 16 },
   { key: 'pack', header: 'Pack', width: 8 },
+  // How the packs sell (added after the port): Pack, or Bulk; optional on import (older files lack it).
+  { key: 'pack_mode', header: 'Pack Or Bulk', width: 13 },
   { key: 'pack_size', header: 'Pieces Per Pack', width: 15 },
   { key: 'pack_price', header: 'Pack Price', width: 11 },
   { key: 'pack_discount', header: 'Pack Discounted Price', width: 21 },
@@ -76,6 +78,7 @@ export const INSTRUCTIONS = [
   'Brand: the name of a brand from Catalog → Brands (capital letters don\'t matter). An empty cell keeps the product\'s brand; to remove a brand, use the product form.',
   'Rate Changes Frequently: Yes puts the product in the Frequently Changing Rates List (downloaded on the Import / Export page), to update its prices quickly. It never changes a price by itself.',
   'A discounted price must be lower than its price; leave it empty (or 0) for no discount.',
+  'Pack Or Bulk: Pack sells a box of "Pieces Per Pack" pieces at "Pack Price". Bulk sells single pieces at "Pack Price" each, from a minimum of "Pieces Per Pack" pieces (customers may order any number above it). An empty cell keeps how the product sells now.',
   'Single Discount % and Pack Discount %: a discount as a percentage off (e.g. 10 or 12.5). The discounted price is then worked out from it, in whole rupees, and follows the price when it changes. Leave it empty to use the discounted price column instead (or no discount).',
   'Colors: a name and a hex code each, separated by semicolons, e.g. "Red #D32F2F; Blue #1565C0".',
   'Pictures: the Picture column shows each product\'s picture (for viewing only) and Image URL holds its link. A product has one picture.',
@@ -172,6 +175,7 @@ function selling(row: ProductRow | SizeRow): SheetRow {
     single_discount: row.has_discount ? amount(row.discounted_price) : null,
     single_discount_pct: row.discount_percent != null ? Number(row.discount_percent) : null,
     pack: yesNo(Boolean(row.sell_pack)),
+    pack_mode: row.pack_mode === 'bulk' ? 'Bulk' : 'Pack',
     pack_size: row.pack_size ?? null,
     pack_price: amount(row.pack_price),
     pack_discount: row.pack_has_discount ? amount(row.pack_discounted_price) : null,
@@ -222,6 +226,8 @@ export interface ProductAttrs {
   /** Only when the file has the percentage columns (added after the port); null clears them. */
   discount_percent?: number | null;
   pack_discount_percent?: number | null;
+  /** Only when the file gives it (the Pack Or Bulk column). */
+  pack_mode?: 'pack' | 'bulk';
 }
 
 export interface SizeAttrs {
@@ -241,6 +247,8 @@ export interface SizeAttrs {
   /** Only when the file has the percentage columns (added after the port); null clears them. */
   discount_percent?: number | null;
   pack_discount_percent?: number | null;
+  /** Only when the file gives it (the Pack Or Bulk column). */
+  pack_mode?: 'pack' | 'bulk';
 }
 
 export interface ProductChange {
@@ -337,7 +345,17 @@ interface ParsedRow {
   /** Stock and selling, empty cells filled from the stored variant (except the discounts). */
   selling: Pick<
     SizeAttrs,
-    'stock' | 'sell_single' | 'selling_price' | 'discounted_price' | 'sell_pack' | 'pack_size' | 'pack_price' | 'pack_discounted_price' | 'discount_percent' | 'pack_discount_percent'
+    | 'stock'
+    | 'sell_single'
+    | 'selling_price'
+    | 'discounted_price'
+    | 'sell_pack'
+    | 'pack_size'
+    | 'pack_price'
+    | 'pack_discounted_price'
+    | 'discount_percent'
+    | 'pack_discount_percent'
+    | 'pack_mode'
   >;
 }
 
@@ -477,6 +495,7 @@ export function planImport(rows: { number: number; values: SheetRow }[], context
       // The percentages, when the file has their columns.
       ...(own && 'discount_percent' in own && { discount_percent: own.discount_percent }),
       ...(own && 'pack_discount_percent' in own && { pack_discount_percent: own.pack_discount_percent }),
+      ...(own?.pack_mode && { pack_mode: own.pack_mode }),
     };
     if (!attrs.selling_price) attrs.selling_price = amount(stored?.selling_price) ?? attrs.pack_price;
     const brandId = column('brand_id');
@@ -617,6 +636,11 @@ function parseRow(
     else stock = 0;
   }
 
+  // Pack Or Bulk: an empty cell keeps how the variant sells now.
+  const modeCell = value('pack_mode').toLowerCase();
+  if (modeCell && modeCell !== 'pack' && modeCell !== 'bulk') problems.push(`Pack Or Bulk must be Pack or Bulk (it is “${value('pack_mode')}”).`);
+  const packMode: 'pack' | 'bulk' | null = modeCell === 'bulk' ? 'bulk' : modeCell === 'pack' ? 'pack' : null;
+
   const selling = {
     sell_single: kept(flag('single', 'Single Piece'), variant ? variant.sell_single !== false : undefined, true)!,
     selling_price: kept(number('single_price', 'Single Price', { min: 0 }), amount(variant?.selling_price), null),
@@ -629,6 +653,7 @@ function parseRow(
     // Percentages off, only from a file that has their columns (an empty cell: none).
     ...('single_discount_pct' in row.values && { discount_percent: parsePercent(value('single_discount_pct')) }),
     ...('pack_discount_pct' in row.values && { pack_discount_percent: parsePercent(value('pack_discount_pct')) }),
+    ...(packMode && { pack_mode: packMode }),
   };
   for (const problem of sellingErrors(selling)) problems.push(problem.charAt(0).toUpperCase() + problem.slice(1) + '.');
 
@@ -738,6 +763,7 @@ function sameProduct(stored: ProductRow, storedSizes: SizeRow[], change: Product
   const productSame =
     same(stored.name, attrs.name) && same(stored.category_id, attrs.category_id) &&
     (attrs.discount_percent === undefined || same(stored.discount_percent, attrs.discount_percent)) &&
+    (attrs.pack_mode === undefined || same(stored.pack_mode ?? 'pack', attrs.pack_mode)) &&
     (attrs.pack_discount_percent === undefined || same(stored.pack_discount_percent, attrs.pack_discount_percent)) &&
     (attrs.brand_id === undefined || same(stored.brand_id, attrs.brand_id)) &&
     same(normalizeLineBreaks(stored.description ?? ''), attrs.description === null ? '' : normalizeLineBreaks(attrs.description)) &&
@@ -755,6 +781,7 @@ function sameProduct(stored: ProductRow, storedSizes: SizeRow[], change: Product
     return (
       same(current.size_name, next.size_name) && same(current.size_code, next.size_code) && same(current.sku, next.sku) &&
       (next.discount_percent === undefined || same(current.discount_percent ?? null, next.discount_percent)) &&
+      (next.pack_mode === undefined || same(current.pack_mode ?? 'pack', next.pack_mode)) &&
       (next.pack_discount_percent === undefined || same(current.pack_discount_percent ?? null, next.pack_discount_percent)) &&
       same(current.status, next.status) && same(current.stock, next.stock) && same(current.selling_price, next.selling_price) &&
       same(realDiscount(current.discounted_price, current.selling_price), next.discounted_price) && same(current.purchasing_price, next.purchasing_price) &&

@@ -23,7 +23,7 @@ import { inkPanel, inkTable } from '@/components/ink/table';
 import { useCategories } from '@/hooks/use-categories';
 import { authFetch } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
-import { listingPrice, type ProductJson } from '@/lib/client/purchase';
+import { listingPrice, listingUnitText, type ProductJson } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 
@@ -64,8 +64,8 @@ function stockOf(product: Product): { pieces: number; low: boolean; sizes: numbe
 }
 
 function priceText(product: Product): string {
-  const { price, from, packOf } = listingPrice(product);
-  return `${from ? 'From ' : ''}${formatCurrency(price)}${packOf ? ` / pack of ${packOf}` : ''}`;
+  const display = listingPrice(product);
+  return `${display.from ? 'From ' : ''}${formatCurrency(display.price)}${listingUnitText(display)}`;
 }
 
 export default function AdminProductsPage() {

@@ -505,3 +505,18 @@ describe('percentage discounts in the workbook (added after the port)', () => {
     expect(plan([{ ...row, single_discount_pct: '120' }]).errors).toEqual([{ row: 2, message: 'The single piece % off must be more than 0 and less than 100.' }]);
   });
 });
+
+describe('Pack Or Bulk in the workbook (added after the port)', () => {
+  test('exported; Bulk sets the mode and is checked in its own words; an empty cell keeps the mode', () => {
+    const [row] = exportRows([pen], new Map());
+    expect(row.pack_mode).toBe('Pack');
+    const bulk = plan([{ ...row, pack: 'Yes', pack_mode: 'bulk', pack_size: 12, pack_price: 45 }]);
+    expect(bulk.errors).toEqual([]);
+    expect(bulk.changes[0].attrs).toMatchObject({ sell_pack: true, pack_mode: 'bulk', pack_size: 12, pack_price: 45 });
+    expect(plan([{ ...row, pack: 'Yes', pack_mode: 'Bulk', pack_size: 1, pack_price: 45 }]).errors).toEqual([
+      { row: 2, message: 'The bulk minimum quantity must be a whole number of at least 2.' },
+    ]);
+    expect(plan([{ ...row, pack_mode: 'crate' }]).errors).toEqual([{ row: 2, message: 'Pack Or Bulk must be Pack or Bulk (it is “crate”).' }]);
+    expect(plan([{ ...row, pack_mode: null }])).toMatchObject({ changes: [], unchanged: 1 });
+  });
+});

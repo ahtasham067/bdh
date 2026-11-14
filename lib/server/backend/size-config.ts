@@ -28,6 +28,8 @@ export interface SizeInput {
   /** A discount as a percentage instead of a discounted price (added after the port); null: none. */
   discount_percent: number | null;
   pack_discount_percent: number | null;
+  /** 'pack' or 'bulk' (added after the port): how the size sells its packs. */
+  pack_mode: 'pack' | 'bulk';
   /** The values as sent, for the number checks. */
   raw: Record<string, unknown>;
 }
@@ -78,6 +80,7 @@ export function castSizes(value: ParamValue | undefined): SizeInput[] | null {
       pack_discounted_price: discountOrNull(castDecimal(scalar('pack_discounted_price'))),
       discount_percent: parsePercent(scalar('discount_percent')),
       pack_discount_percent: parsePercent(scalar('pack_discount_percent')),
+      pack_mode: raw.pack_mode === 'bulk' ? 'bulk' : 'pack',
       raw,
     });
   }
@@ -112,6 +115,8 @@ export function sellingErrors(config: {
   /** A percentage off instead of the discounted price (it then follows the price). */
   discount_percent?: number | null;
   pack_discount_percent?: number | null;
+  /** 'bulk': the pack's columns are the minimum quantity and the price per piece. */
+  pack_mode?: string | null;
 }): string[] {
   const errors: string[] = [];
   if (config.sell_single !== true && config.sell_pack !== true) errors.push('choose at least one way to sell it: single pieces or packs');
@@ -133,19 +138,24 @@ export function sellingErrors(config: {
     }
   }
   if (config.sell_pack === true) {
-    if (config.pack_size === null || config.pack_size === undefined || config.pack_size === '') errors.push('enter how many pieces are in a pack');
-    else if (!wholeAtLeast(config.pack_size, 2)) errors.push('a pack must hold a whole number of at least 2 pieces');
+    const bulk = config.pack_mode === 'bulk';
+    const what = bulk ? 'bulk' : 'pack';
+    if (config.pack_size === null || config.pack_size === undefined || config.pack_size === '') {
+      errors.push(bulk ? 'enter the bulk minimum quantity' : 'enter how many pieces are in a pack');
+    } else if (!wholeAtLeast(config.pack_size, 2)) {
+      errors.push(bulk ? 'the bulk minimum quantity must be a whole number of at least 2' : 'a pack must hold a whole number of at least 2 pieces');
+    }
     const pack = price(config.pack_price);
     const packDiscount = price(config.pack_discounted_price);
-    if (pack === undefined) errors.push('enter the pack price');
-    else if (!(pack > 0)) errors.push('the pack price must be more than 0');
+    if (pack === undefined) errors.push(bulk ? 'enter the bulk price per piece' : 'enter the pack price');
+    else if (!(pack > 0)) errors.push(`the ${what} price must be more than 0`);
     const packPercent = config.pack_discount_percent ?? null;
     if (packPercent !== null) {
       const problem = percentProblem(packPercent, pack !== undefined && pack > 0 ? pack : null);
-      if (problem) errors.push(`the pack % off ${problem}`);
+      if (problem) errors.push(`the ${what} % off ${problem}`);
     } else if (packDiscount !== undefined && packDiscount !== 0) {
-      if (!(packDiscount > 0)) errors.push('the pack discounted price must be more than 0 (or empty for no discount)');
-      else if (pack !== undefined && pack > 0 && !(packDiscount < pack)) errors.push('the pack discounted price must be less than the pack price');
+      if (!(packDiscount > 0)) errors.push(`the ${what} discounted price must be more than 0 (or empty for no discount)`);
+      else if (pack !== undefined && pack > 0 && !(packDiscount < pack)) errors.push(`the ${what} discounted price must be less than the ${what} price`);
     }
   }
   return errors;

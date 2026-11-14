@@ -1,6 +1,6 @@
 import 'server-only';
 import { rubyDecimalString, rubyRoundedDecimalString } from '@/lib/server/rails-compat/decimal';
-import { baseItemName } from './item-title';
+import { baseItemName, titleDetails } from './item-title';
 
 type Decimal = number | string | null;
 
@@ -81,6 +81,8 @@ export interface ProductRow {
   /** products_api: the pack's price with its discount (0 = none), and whether it has one. */
   pack_effective_price: Decimal;
   pack_has_discount: boolean;
+  /** 'pack' (a box of pack_size) or 'bulk' (pieces at pack_price each, from pack_size up). */
+  pack_mode: string | null;
   status: string;
 }
 
@@ -112,6 +114,7 @@ export interface SizeRow {
   pack_has_discount?: boolean;
   discount_percent?: Decimal;
   pack_discount_percent?: Decimal;
+  pack_mode?: string | null;
 }
 
 /**
@@ -126,6 +129,7 @@ function sellingJson(row: {
   pack_price?: Decimal;
   pack_effective_price?: Decimal;
   pack_has_discount?: boolean;
+  pack_mode?: string | null;
 }) {
   if (!row.sell_pack) return row.sell_single === false ? { sellSingle: false } : {};
   return {
@@ -135,6 +139,8 @@ function sellingJson(row: {
     packPrice: decimal(row.pack_effective_price ?? row.pack_price ?? null),
     packSellingPrice: decimal(row.pack_price ?? null),
     packHasDiscount: row.pack_has_discount ?? false,
+    // Bulk (added after the port): packSize is the minimum and packPrice the price per piece.
+    ...(row.pack_mode === 'bulk' && { packMode: 'bulk' as const }),
   };
 }
 
@@ -396,7 +402,10 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
       const product = item.product_id === null ? undefined : products.get(item.product_id);
       const unitPrice = amount(item.price) ?? 0;
       const originalPrice = amount(item.original_price);
-      const choices = { sizeName: item.size_name, packSize: item.pack_size, color: item.color };
+      const plain = { sizeName: item.size_name, packSize: item.pack_size, color: item.color };
+      // Bulk pieces have no pack size; the name says "Bulk" (lib/server/backend/item-title.ts).
+      const bulk = !item.pack_size && item.name.endsWith(titleDetails({ ...plain, bulk: true }));
+      const choices = { ...plain, bulk };
       return {
         id: item.id,
         productId: item.product_id,
@@ -404,7 +413,7 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
         baseName: baseItemName(item.name, choices),
         sizeName: item.size_name,
         color: item.color,
-        purchase: item.pack_size ? ('pack' as const) : ('single' as const),
+        purchase: item.pack_size ? ('pack' as const) : bulk ? ('bulk' as const) : ('single' as const),
         packSize: item.pack_size,
         quantity: item.quantity,
         pieces: item.quantity * (item.pack_size ?? 1),

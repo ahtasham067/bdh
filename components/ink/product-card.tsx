@@ -17,14 +17,15 @@ import {
   colorOnlyChoice,
   defaultColor,
   listingPrice,
+  listingUnitText,
   needsChoice,
   offersOf,
   piecesInCart,
+  type ProductJson,
   stockLimitMessage,
   unitName,
   unitsAvailable,
   variantsOf,
-  type ProductJson,
 } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
 import { descriptionSummary } from '@/lib/description';
@@ -143,7 +144,7 @@ export function InkProductCard({ index = 0, layout = 'grid', details, secondaryA
         {formatCurrency(display.price)}
       </span>
       {onSale && <s className="text-[13px] text-ink-muted">{formatCurrency(display.originalPrice!)}</s>}
-      {display.packOf && <span className="text-[13px] text-ink-muted">/ pack of {display.packOf}</span>}
+      {(display.packOf || display.bulkMin) && <span className="text-[13px] text-ink-muted">{listingUnitText(display).trim()}</span>}
       {onSale && <span className="w-full text-[12px] font-bold text-brand-strong">Save {savings}</span>}
     </div>
   );

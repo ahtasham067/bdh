@@ -149,7 +149,7 @@ test('colors and packs: admin form → product page → cart → checkout → or
   await page.getByLabel('Shade of Blue').fill('#1565c0');
   // Geometry boxes vary in shade: the admin turns the color disclaimer on.
   await page.getByRole('checkbox', { name: 'Show color variation disclaimer' }).check();
-  await page.getByRole('checkbox', { name: 'Sell packs' }).check();
+  await page.getByRole('checkbox', { name: 'Pack/Bulk' }).check();
   await page.getByLabel('Pieces per pack').fill('10');
   await page.getByLabel('Pack price (₨)', { exact: true }).fill('900');
   // Room for two packs and a piece.

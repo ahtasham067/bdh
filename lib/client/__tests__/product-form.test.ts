@@ -112,6 +112,7 @@ test('sends a product without sizes with its own selling, and no sizes', () => {
     'product[discounted_price]': '',
     'product[discount_percent]': '',
     'product[sell_pack]': 'true',
+    'product[pack_mode]': 'pack',
     'product[pack_size]': '10',
     'product[pack_price]': '1800',
     'product[pack_discounted_price]': '0',
@@ -217,4 +218,15 @@ test('rate changes frequently is off for a new product, loaded as the API sends 
   expect(marked.rateChangesFrequently).toBe(true);
   expect(fields(marked)['product[rate_changes_frequently]']).toBe('true');
   expect(fields({ ...marked, rateChangesFrequently: false })['product[rate_changes_frequently]']).toBe('false');
+});
+
+test('bulk: sent as the pack mode, checked in its own words, loaded back, summed up per piece', () => {
+  const selling = { ...EMPTY_SELLING, price: '120', sellPack: true, packMode: 'bulk' as const, packSize: '12', packPrice: '100' };
+  const form: ProductFormState = { ...emptyProductForm('3'), name: 'Notebook', stock: '40', selling };
+  expect(fields(form)['product[pack_mode]']).toBe('bulk');
+  expect(productFormProblems(form).messages).toEqual([]);
+  expect(productFormProblems({ ...form, selling: { ...selling, packSize: '1' } }).messages).toEqual(['The bulk minimum quantity must be a whole number of at least 2.']);
+  expect(productFormProblems({ ...form, selling: { ...selling, packPrice: '' } }).messages).toEqual(['Enter the bulk price per piece.']);
+  expect(stockAndPricesSummary({ ...selling, stock: '40' }, true)).toBe('40 pieces · single ₨120 · bulk 12+ ₨100 each');
+  expect(formFromProduct({ name: 'Notebook', sellPack: true, packMode: 'bulk', packSize: 12, packPrice: '100.0', packSellingPrice: '100.0' }, '3').selling.packMode).toBe('bulk');
 });

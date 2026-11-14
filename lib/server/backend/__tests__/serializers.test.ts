@@ -58,6 +58,7 @@ const product: ProductRow = {
   brand_slug: null,
   discount_percent: null,
   pack_discount_percent: null,
+  pack_mode: 'pack',
 };
 
 const size: SizeRow = {

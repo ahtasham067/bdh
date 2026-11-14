@@ -13,6 +13,9 @@ const tables: Record<string, Record<string, unknown>[]> = {
       sell_single: true, selling_price: '10.0', effective_price: '10.0', sell_pack: false },
     { id: 5, name: 'Chart Paper', status: 'published', sizes_active: false, track_stock_quantity: false, stock: 0, image: null, image_file_url: null,
       colors: [{ name: 'Pink', hex: '#F48FB1' }, { name: 'Blue', hex: '#1565C0' }], sell_single: true, selling_price: '30.0', effective_price: '30.0', sell_pack: false },
+    // Bulk: pieces at 90 each (100 before its discount), 12 or more.
+    { id: 6, name: 'Notebook', status: 'published', sizes_active: false, track_stock_quantity: true, stock: 20, colors: [], image: null, image_file_url: null,
+      sell_single: true, selling_price: '120.0', effective_price: '120.0', sell_pack: true, pack_mode: 'bulk', pack_size: 12, pack_price: '100.0', pack_effective_price: '90.0' },
   ],
   product_sizes_api: [
     { id: 21, product_id: 2, size_name: 'Small', status: 'active', stock: 4, sell_single: true, selling_price: '50.0', effective_price: '45.0', sell_pack: false },
@@ -110,4 +113,24 @@ test('refuses what the customer can no longer buy, and a changed price', async (
     ['The price of “Pencil” has changed to ₨20.'],
   ]);
   expect(lines[7].priceChanged).toBe(true);
+});
+
+
+describe('bulk (added after the port)', () => {
+  test('pieces at the bulk price from the minimum up, with no maximum but the stock', async () => {
+    const { lines, subtotal, ok } = await quoteItems([item({ productId: 6, purchase: 'bulk', quantity: 13 })]);
+    expect(ok).toBe(true);
+    expect(lines[0]).toMatchObject({ title: 'Notebook (Bulk)', unitPrice: 90, originalPrice: 100, packSize: null, pieces: 13, minQuantity: 12, available: 20 });
+    expect(subtotal).toBe(1170);
+  });
+
+  test('below the minimum, above the stock, or as packs is refused; singles share the stock', async () => {
+    expect((await quoteItems([item({ productId: 6, purchase: 'bulk', quantity: 11 })])).lines[0].problems).toEqual(['Bulk orders of “Notebook” start at 12 pieces.']);
+    expect((await quoteItems([item({ productId: 6, purchase: 'bulk', quantity: 21 })])).lines[0].problems).toEqual(['Only 20 pieces of “Notebook (Bulk)” are available.']);
+    expect((await quoteItems([item({ productId: 6, purchase: 'pack', quantity: 1 })])).lines[0].problems).toEqual(['“Notebook” is no longer sold in packs.']);
+    expect((await quoteItems([item({ purchase: 'bulk', quantity: 12 })])).lines[0].problems).toContain('“Pencil” is no longer sold in bulk.');
+    const shared = await quoteItems([item({ productId: 6, purchase: 'bulk', quantity: 12 }), item({ productId: 6, quantity: 8 })]);
+    expect(shared.ok).toBe(true);
+    expect((await quoteItems([item({ productId: 6, purchase: 'bulk', quantity: 12 }), item({ productId: 6, quantity: 9 })])).ok).toBe(false);
+  });
 });

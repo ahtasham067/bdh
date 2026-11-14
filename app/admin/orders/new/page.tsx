@@ -31,7 +31,7 @@ import { type CartItem, type CartLine, isSameLine, lineKey, lineTitle, orderItem
 import { formatKm, type LatLng } from '@/lib/client/delivery-location';
 import { STORE_PIN } from '@/lib/store-contact';
 import { errorMessage, responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
-import { cartItemFor, listingPrice, needsChoice, offersOf, variantsOf } from '@/lib/client/purchase';
+import { cartItemFor, listingPrice, listingUnitText, needsChoice, offersOf, variantsOf } from '@/lib/client/purchase';
 
 const LOAD_PRODUCTS = { action: 'load the products' };
 const CREATE_ORDER = { action: 'create this order' };
@@ -42,8 +42,8 @@ interface Product extends InkProduct {
 
 /** "₨20", "From ₨45", "₨170 / pack of 10" */
 function priceText(product: Product): string {
-  const { price, from, packOf } = listingPrice(product);
-  return `${from ? 'From ' : ''}${formatCurrency(price)}${packOf ? ` / pack of ${packOf}` : ''}`;
+  const display = listingPrice(product);
+  return `${display.from ? 'From ' : ''}${formatCurrency(display.price)}${listingUnitText(display)}`;
 }
 
 /** Pieces in stock (a product with sizes: its active sizes'); null when stock isn't tracked. */
@@ -123,8 +123,10 @@ export default function AdminManualOrderPage() {
     if (variant && offer) addItem(cartItemFor(product, variant, offer, null), 1);
   };
 
+  /** The fewest units of a line: the bulk minimum for bulk pieces, else 1. */
+  const leastOf = (line: CartLine) => (line.purchase === 'bulk' ? Number(line.bulkMin) || 1 : 1);
   const setQuantity = (line: CartLine, quantity: number) =>
-    setCart((current) => current.map((entry) => (isSameLine(entry, line) ? { ...entry, quantity: Math.max(1, quantity) } : entry)));
+    setCart((current) => current.map((entry) => (isSameLine(entry, line) ? { ...entry, quantity: Math.max(leastOf(entry), quantity) } : entry)));
 
   const removeLine = (line: CartLine) => setCart((current) => current.filter((entry) => !isSameLine(entry, line)));
 
@@ -390,7 +392,12 @@ export default function AdminManualOrderPage() {
                         <div className="min-w-0">
                           <p className="text-[15px] font-bold">{title}</p>
                           <p className="text-[14px] text-ink-muted">
-                            {formatCurrency(price)} {line.purchase === 'pack' ? `per pack (${line.quantity * Number(line.packSize)} pieces)` : 'each'}
+                            {formatCurrency(price)}{' '}
+                            {line.purchase === 'pack'
+                              ? `per pack (${line.quantity * Number(line.packSize)} pieces)`
+                              : line.purchase === 'bulk'
+                                ? `each, bulk (${leastOf(line)} or more)`
+                                : 'each'}
                           </p>
                         </div>
                         <button
@@ -408,7 +415,7 @@ export default function AdminManualOrderPage() {
                         onIncrease={() => setQuantity(line, line.quantity + 1)}
                         decreaseLabel={`One less ${title}`}
                         increaseLabel={`One more ${title}`}
-                        canDecrease={line.quantity > 1}
+                        canDecrease={line.quantity > leastOf(line)}
                         canIncrease={available === null || line.quantity < available}
                         className="w-fit"
                       />

@@ -19,10 +19,12 @@ export interface CartItem {
   sizeName?: string;
   sizeCode?: string;
   color?: string;
-  /** Absent for single pieces. */
-  purchase?: 'pack';
+  /** Absent for single pieces; 'bulk' (added after the port): pieces at the bulk price, from a minimum. */
+  purchase?: 'pack' | 'bulk';
   /** Pieces in one pack, with `purchase: 'pack'`. */
   packSize?: number;
+  /** The fewest pieces a bulk line may have, with `purchase: 'bulk'`. */
+  bulkMin?: number;
   [field: string]: unknown;
 }
 
@@ -175,6 +177,7 @@ export function lineDetails(line: CartLine): string[] {
   const details: string[] = [];
   if (line.sizeName) details.push(line.sizeName);
   if (line.purchase === 'pack' && line.packSize) details.push(`Pack of ${line.packSize}`);
+  if (line.purchase === 'bulk') details.push('Bulk');
   if (line.color) details.push(line.color);
   return details;
 }
@@ -202,5 +205,6 @@ export function orderItem(line: CartLine) {
     ...(line.sizeId !== undefined && { sizeId: line.sizeId }),
     ...(line.color && { color: line.color }),
     ...(line.purchase === 'pack' && { purchase: 'pack' as const, packSize: line.packSize }),
+    ...(line.purchase === 'bulk' && { purchase: 'bulk' as const }),
   };
 }

@@ -52,13 +52,15 @@ export interface ProductAttributes {
   /** A discount as a percentage off (added after the port): the discounted price then follows it. */
   discount_percent: number | null;
   pack_discount_percent: number | null;
+  /** How packs sell (added after the port): 'pack', a box of pack_size; 'bulk', pieces at pack_price each from pack_size up. */
+  pack_mode: string | null;
 }
 
 export const PRODUCT_ATTRIBUTES: ReadonlyArray<keyof ProductAttributes> = [
   'category_id', 'name', 'description', 'stock', 'featured', 'selling_price', 'purchasing_price', 'discounted_price',
   'base_price', 'track_stock_quantity', 'has_sizes', 'default_size_id', 'slug',
   'colors', 'sell_single', 'sell_pack', 'pack_size', 'pack_price', 'pack_discounted_price', 'status', 'color_disclaimer',
-  'rate_changes_frequently', 'brand_id', 'discount_percent', 'pack_discount_percent',
+  'rate_changes_frequently', 'brand_id', 'discount_percent', 'pack_discount_percent', 'pack_mode',
 ];
 
 /** Column defaults of a new product (schema.rb). */
@@ -88,6 +90,7 @@ export const NEW_PRODUCT: ProductAttributes = {
   brand_id: null,
   discount_percent: null,
   pack_discount_percent: null,
+  pack_mode: 'pack',
 };
 
 /**
@@ -98,7 +101,7 @@ export const PRODUCT_PARAMS = [
   'name', 'selling_price', 'discounted_price', 'purchasing_price', 'description', 'stock', 'featured', 'category_id',
   'track_stock_quantity', 'image_file', 'has_sizes', 'base_price',
   'colors', 'sell_single', 'sell_pack', 'pack_size', 'pack_price', 'pack_discounted_price', 'status', 'sizes', 'color_disclaimer',
-  'rate_changes_frequently', 'brand_id', 'discount_percent', 'pack_discount_percent',
+  'rate_changes_frequently', 'brand_id', 'discount_percent', 'pack_discount_percent', 'pack_mode',
 ] as const;
 
 type Assignable = Exclude<(typeof PRODUCT_PARAMS)[number], 'image_file' | 'sizes'>;
@@ -127,6 +130,7 @@ const CASTS: Record<Assignable, (value: ParamValue | undefined) => unknown> = {
   brand_id: castInteger,
   discount_percent: (value) => parsePercent(value),
   pack_discount_percent: (value) => parsePercent(value),
+  pack_mode: castString,
 };
 
 export const PRODUCT_STATUSES = ['published', 'draft'] as const;
@@ -193,6 +197,8 @@ export function assignProduct(current: ProductAttributes, permitted: Params): Pr
   }
   // An empty color disclaimer param is off (the column is required).
   if ('color_disclaimer' in raw && attributes.color_disclaimer === null) attributes.color_disclaimer = false;
+  // An empty pack mode is a pack (the column is required).
+  if ('pack_mode' in raw && (attributes.pack_mode === null || attributes.pack_mode.trim() === '')) attributes.pack_mode = 'pack';
   // Likewise an empty "rate changes frequently" param.
   if ('rate_changes_frequently' in raw && attributes.rate_changes_frequently === null) attributes.rate_changes_frequently = false;
   // Stock is optional for a product that doesn't track it: left empty, it keeps its count (0 for a
@@ -278,9 +284,15 @@ export function productOptionErrors(draft: ProductDraft, errors = new Errors()):
     const problem = percentProblem(discount_percent, selling_price === null ? null : Number(selling_price));
     if (problem) errors.add('discount_percent', problem);
   }
+  const bulk = draft.attributes.pack_mode === 'bulk';
+  if (draft.attributes.pack_mode !== 'pack' && !bulk) errors.add('pack_mode', 'must be pack or bulk');
+  // Bulk reuses the pack's columns: the minimum quantity and the price per piece.
+  const packWords = bulk
+    ? { size: 'bulk_minimum_quantity', price: 'bulk_price', discount: 'bulk_discounted_price', percent: 'bulk_discount_percent', priceName: 'the bulk price' }
+    : { size: 'pack_size', price: 'pack_price', discount: 'pack_discounted_price', percent: 'pack_discount_percent', priceName: 'the pack price' };
   if (sell_pack === true && ('pack_discount_percent' in draft.raw || 'pack_price' in draft.raw)) {
     const problem = percentProblem(pack_discount_percent, pack_price === null ? null : Number(pack_price));
-    if (problem) errors.add('pack_discount_percent', problem);
+    if (problem) errors.add(packWords.percent, problem);
   }
   // A discount must lower the price; checked when either is being set, so older data can still be edited.
   if (discount_percent === null && discounted_price !== null && ('discounted_price' in draft.raw || 'selling_price' in draft.raw)) {
@@ -291,19 +303,19 @@ export function productOptionErrors(draft: ProductDraft, errors = new Errors()):
     }
   }
   if (sell_pack === true) {
-    errors.presence('pack_size', pack_size);
+    errors.presence(packWords.size, pack_size);
     if (pack_size !== null) {
       const raw = numericValue(beforeCast(draft, 'pack_size'));
-      if (raw !== undefined && !Number.isInteger(raw)) errors.add('pack_size', 'must be a whole number');
-      errors.numericality('pack_size', beforeCast(draft, 'pack_size'), { greaterThan: 1 });
+      if (raw !== undefined && !Number.isInteger(raw)) errors.add(packWords.size, 'must be a whole number');
+      errors.numericality(packWords.size, beforeCast(draft, 'pack_size'), { greaterThan: 1 });
     }
-    errors.presence('pack_price', pack_price);
-    if (pack_price !== null) errors.numericality('pack_price', beforeCast(draft, 'pack_price'), { greaterThan: 0, scale: 2 });
+    errors.presence(packWords.price, pack_price);
+    if (pack_price !== null) errors.numericality(packWords.price, beforeCast(draft, 'pack_price'), { greaterThan: 0, scale: 2 });
     if (pack_discount_percent === null && pack_discounted_price !== null && ('pack_discounted_price' in draft.raw || 'pack_price' in draft.raw)) {
       const discount = Number(pack_discounted_price);
-      if (Number.isFinite(discount) && discount < 0) errors.add('pack_discounted_price', MESSAGES.greaterThanOrEqualTo(0));
+      if (Number.isFinite(discount) && discount < 0) errors.add(packWords.discount, MESSAGES.greaterThanOrEqualTo(0));
       else if (pack_price !== null && Number.isFinite(discount) && !(discount < Number(pack_price))) {
-        errors.add('pack_discounted_price', 'must be less than the pack price');
+        errors.add(packWords.discount, `must be less than ${packWords.priceName}`);
       }
     }
   }

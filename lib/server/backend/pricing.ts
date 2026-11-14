@@ -12,7 +12,8 @@ import type { ProductRow, SizeRow } from './serializers';
 export interface QuoteItemInput {
   productId: number | null;
   sizeId: number | null;
-  purchase: 'single' | 'pack';
+  /** 'bulk' (added after the port): pieces at the bulk price, from the bulk minimum up. */
+  purchase: 'single' | 'pack' | 'bulk';
   quantity: number | null;
   color: string | null;
   /** The unit price the customer saw, when known: a different catalog price is reported. */
@@ -27,8 +28,11 @@ export interface QuotedLine {
   title: string;
   name: string;
   image: string | null;
-  purchase: 'single' | 'pack';
+  purchase: 'single' | 'pack' | 'bulk';
+  /** Pieces per pack; null for single pieces and bulk (a unit is one piece). */
   packSize: number | null;
+  /** The fewest units the line may have: the bulk minimum for bulk, else 1. */
+  minQuantity: number;
   color: string | null;
   quantity: number;
   /** Per unit (a piece or a whole pack), with the discount, and before it. */
@@ -74,6 +78,7 @@ export async function quoteItems(items: QuoteItemInput[]): Promise<{ lines: Quot
       image: product ? (product.image_file_url ?? product.image ?? null) : null,
       purchase: item.purchase,
       packSize: null,
+      minQuantity: 1,
       color: null,
       quantity,
       unitPrice: 0,
@@ -109,9 +114,13 @@ export async function quoteItems(items: QuoteItemInput[]): Promise<{ lines: Quot
       return line;
     }
 
+    // A pack or bulk line needs the variant to sell that way: its pack_mode says which (packs before bulk existed).
+    const bulkMode = variant.pack_mode === 'bulk';
     const pack = item.purchase === 'pack';
-    if (pack && !variant.sell_pack) problems.push(`${quoted(name)} is no longer sold in packs.`);
-    if (!pack && variant.sell_single === false) problems.push(`${quoted(name)} is no longer sold as single pieces.`);
+    const bulk = item.purchase === 'bulk';
+    if (pack && (!variant.sell_pack || bulkMode)) problems.push(`${quoted(name)} is no longer sold in packs.`);
+    if (bulk && (!variant.sell_pack || !bulkMode)) problems.push(`${quoted(name)} is no longer sold in bulk.`);
+    if (!pack && !bulk && variant.sell_single === false) problems.push(`${quoted(name)} is no longer sold as single pieces.`);
 
     const colors = product.colors ?? [];
     if (colors.length > 0) {
@@ -125,10 +134,15 @@ export async function quoteItems(items: QuoteItemInput[]): Promise<{ lines: Quot
     }
 
     line.packSize = pack ? (variant.pack_size ?? null) : null;
-    line.unitPrice = money(pack ? (variant.pack_effective_price ?? variant.pack_price) : variant.effective_price);
-    line.originalPrice = money(pack ? variant.pack_price : variant.selling_price);
+    // Bulk: the pack's price is per piece, and its pack size the fewest pieces of a line.
+    line.minQuantity = bulk ? Math.max(1, variant.pack_size ?? 1) : 1;
+    if (bulk && problems.length === 0 && Number.isInteger(quantity) && quantity >= 1 && quantity < line.minQuantity) {
+      problems.push(`Bulk orders of ${quoted(name)} start at ${line.minQuantity} pieces.`);
+    }
+    line.unitPrice = money(pack || bulk ? (variant.pack_effective_price ?? variant.pack_price) : variant.effective_price);
+    line.originalPrice = money(pack || bulk ? variant.pack_price : variant.selling_price);
     line.pieces = quantity * (line.packSize ?? 1);
-    line.title = `${name}${titleDetails(line)}`;
+    line.title = `${name}${titleDetails({ ...line, bulk })}`;
     if (item.price !== null && problems.length === 0 && money(item.price) !== line.unitPrice) {
       line.priceChanged = true;
       problems.push(`The price of ${quoted(line.title)} has changed to ${formatCurrency(line.unitPrice)}.`);

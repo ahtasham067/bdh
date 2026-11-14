@@ -41,7 +41,7 @@ interface OrderItem {
   baseName: string;
   sizeName: string | null;
   color: string | null;
-  purchase: 'single' | 'pack';
+  purchase: 'single' | 'pack' | 'bulk';
   packSize: number | null;
   quantity: number;
   pieces: number;
@@ -172,7 +172,9 @@ function ItemRow({ item, index }: { item: OrderItem; index: number }) {
             </li>
           )}
           <li>
-            <InkPill tone={item.purchase === 'pack' ? 'amber' : 'stone'}>{item.purchase === 'pack' ? `Pack of ${item.packSize}` : 'Single piece'}</InkPill>
+            <InkPill tone={item.purchase === 'single' ? 'stone' : 'amber'}>
+              {item.purchase === 'pack' ? `Pack of ${item.packSize}` : item.purchase === 'bulk' ? 'Bulk' : 'Single piece'}
+            </InkPill>
           </li>
           {item.sku && (
             <li>

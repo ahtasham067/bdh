@@ -172,6 +172,7 @@ function StockAndSelling({
   // Without sizes the fields keep their short ids (#stock, #product-price…).
   const fieldId = (name: string) => (idPrefix === 'product' ? (name === 'stock' || name === 'cost' ? name : `product-${name}`) : `${idPrefix}-${name}`);
   const packPieces = Number(value.packSize);
+  const bulk = value.packMode === 'bulk';
   const packDiscounted = Number(effectiveDiscount(value.packPrice, value.packDiscount, value.packDiscountMode, value.packDiscountPercent));
   const packEach = packDiscounted > 0 ? packDiscounted : Number(value.packPrice);
   return (
@@ -211,17 +212,47 @@ function StockAndSelling({
           />
         </div>
       </SellingPanel>
-      <SellingPanel label="Sell packs" checked={value.sellPack} onCheckedChange={(sellPack) => onChange({ sellPack })}>
+      <SellingPanel label="Pack/Bulk" checked={value.sellPack} onCheckedChange={(sellPack) => onChange({ sellPack })}>
+        {/* Pack: a fixed box of pieces at one price. Bulk: pieces at a bulk price, from a minimum, any quantity above it. */}
+        <div role="radiogroup" aria-label="Pack or bulk" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {(
+            [
+              { mode: 'pack', title: 'Pack', text: 'A fixed box, e.g. a box of 12 at one price' },
+              { mode: 'bulk', title: 'Bulk', text: 'A price per piece from a minimum, e.g. 12 or more' },
+            ] as const
+          ).map((option) => (
+            <label
+              key={option.mode}
+              className={cn(
+                'flex min-h-11 cursor-pointer items-start gap-3 rounded-[8px] border-[1.5px] px-3 py-2.5',
+                value.packMode === option.mode ? 'border-brand bg-tint-brand' : 'border-line-strong bg-surface',
+              )}
+            >
+              <input
+                type="radio"
+                name={fieldId('pack-mode')}
+                value={option.mode}
+                checked={value.packMode === option.mode}
+                onChange={() => onChange({ packMode: option.mode })}
+                className="mt-1 size-4 shrink-0 accent-brand"
+              />
+              <span className="flex flex-col">
+                <span className="text-[15px] font-bold">{option.title}</span>
+                <span className="text-[14px] text-ink-muted">{option.text}</span>
+              </span>
+            </label>
+          ))}
+        </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Field label="Pieces per pack" htmlFor={fieldId('pack-size')}>
-            <Input id={fieldId('pack-size')} inputMode="numeric" value={value.packSize} onChange={(event) => onChange({ packSize: event.target.value })} placeholder="e.g. 10" />
+          <Field label={bulk ? 'Minimum quantity (pieces)' : 'Pieces per pack'} htmlFor={fieldId('pack-size')}>
+            <Input id={fieldId('pack-size')} inputMode="numeric" value={value.packSize} onChange={(event) => onChange({ packSize: event.target.value })} placeholder={bulk ? 'e.g. 12' : 'e.g. 10'} />
           </Field>
-          <Field label={`Pack price (${symbol})`} htmlFor={fieldId('pack-price')}>
-            <PriceInput id={fieldId('pack-price')} value={value.packPrice} onChange={(packPrice) => onChange({ packPrice })} placeholder="Whole pack" />
+          <Field label={bulk ? `Bulk price per piece (${symbol})` : `Pack price (${symbol})`} htmlFor={fieldId('pack-price')}>
+            <PriceInput id={fieldId('pack-price')} value={value.packPrice} onChange={(packPrice) => onChange({ packPrice })} placeholder={bulk ? 'Per piece' : 'Whole pack'} />
           </Field>
           <DiscountField
             id={fieldId('pack-discount')}
-            label="Pack discount"
+            label={bulk ? 'Bulk discount' : 'Pack discount'}
             hint="Optional"
             price={value.packPrice}
             mode={value.packDiscountMode}
@@ -236,7 +267,12 @@ function StockAndSelling({
             }
           />
         </div>
-        {packPieces >= 2 && packEach > 0 && <p className={hint}>{formatCurrency(packEach / packPieces)} per piece in a pack.</p>}
+        {!bulk && packPieces >= 2 && packEach > 0 && <p className={hint}>{formatCurrency(packEach / packPieces)} per piece in a pack.</p>}
+        {bulk && packPieces >= 2 && packEach > 0 && (
+          <p className={hint}>
+            Customers order {packPieces} pieces or more, at {formatCurrency(packEach)} each ({formatCurrency(packEach * packPieces)} for {packPieces}).
+          </p>
+        )}
       </SellingPanel>
     </div>
   );

@@ -10,8 +10,10 @@ export interface QuotedLine {
   productId: number | null;
   sizeId: number | null;
   title: string;
-  purchase: 'single' | 'pack';
+  purchase: 'single' | 'pack' | 'bulk';
   packSize: number | null;
+  /** The fewest units the line may have: the bulk minimum for bulk, else 1. */
+  minQuantity?: number;
   quantity: number;
   unitPrice: number;
   originalPrice: number;

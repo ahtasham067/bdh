@@ -13,20 +13,22 @@ import { addToCartParams, trackPixel } from '@/lib/client/meta-pixel';
 import {
   cartItemFor,
   listingPrice,
+  listingUnitText,
   missingChoiceMessage,
+  type Offer,
+  offerName,
   offersOf,
   piecesInCart,
+  type ProductJson,
+  type RequiredChoice,
   startingChoice,
   stockLimitMessage,
   stockText,
+  type Unit,
   unitName,
   unitsAvailable,
-  variantsOf,
-  type Offer,
-  type ProductJson,
-  type RequiredChoice,
-  type Unit,
   type Variant,
+  variantsOf,
 } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
@@ -98,8 +100,13 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
     return variant ? { sizeId: variant.sizeId } : null;
   });
   const variant = chosen ? variants.find((candidate) => candidate.sizeId === chosen.sizeId) : undefined;
-  const [unit, setUnit] = useState<Unit>(() => (startingChoice(product).variant?.single === null ? 'pack' : 'single'));
-  const offer = variant ? (unit === 'pack' ? variant.pack : variant.single) ?? offersOf(variant)[0] : undefined;
+  // 'single', or the variant's second way to buy ('pack' or 'bulk').
+  const [unit, setUnit] = useState<Unit>(() => {
+    const start = startingChoice(product).variant;
+    return start && start.single === null ? (start.pack?.unit ?? 'pack') : 'single';
+  });
+  const offerFor = (next: Variant, wanted: Unit) => (wanted === 'single' ? next.single : next.pack);
+  const offer = variant ? offerFor(variant, unit) ?? offersOf(variant)[0] : undefined;
   const [color, setColor] = useState<string | null>(() =>
     initialColor && colors.some((option) => option.name === initialColor) ? initialColor : startingChoice(product).color,
   );
@@ -120,11 +127,14 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
   const colorMissing = colors.length > 1 && !color;
   const item = variant && offer && !colorMissing ? cartItemFor(product, variant, offer, color) : null;
   const inCart = item ? (lines.find((line) => isSameLine(line, item))?.quantity ?? 0) : 0;
+  // Bulk lines hold at least the bulk minimum: the first add brings the line up to it.
+  const minToAdd = offer?.unit === 'bulk' ? Math.max(1, offer.minQuantity - inCart) : 1;
 
-  // The quantity never goes past what can still be added.
+  // The quantity starts at what can be added first, and never goes past what can still be added.
   useEffect(() => {
-    if (available > 0 && quantity > available) setQuantity(Math.max(1, available));
-  }, [available, quantity]);
+    if (quantity < minToAdd) setQuantity(minToAdd);
+    else if (available >= minToAdd && quantity > available) setQuantity(Math.max(minToAdd, available));
+  }, [available, quantity, minToAdd]);
 
   useEffect(() => {
     if (!added) return;
@@ -142,13 +152,14 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
   const chooseSize = (next: Variant) => {
     setChosen({ sizeId: next.sizeId });
     // Keep the unit when the size sells it; a quantity of one unit isn't one of another.
-    if (!(unit === 'pack' ? next.pack : next.single)) setUnit(next.single ? 'single' : 'pack');
-    setQuantity(1);
+    const kept = offerFor(next, unit);
+    if (!kept) setUnit(next.single ? 'single' : (next.pack?.unit ?? 'pack'));
+    setQuantity((kept ?? next.single ?? next.pack)?.minQuantity ?? 1);
     settle('size');
   };
 
   const chooseUnit = (next: Unit) => {
-    if (next !== unit) setQuantity(1);
+    if (next !== unit) setQuantity((variant && offerFor(variant, next)?.minQuantity) || 1);
     setUnit(next);
     setMessage(keepChoiceMessage);
   };
@@ -168,7 +179,7 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
       return;
     }
     if (!variant || !offer || !item) return;
-    if (quantity > available) {
+    if (quantity > available || quantity < minToAdd) {
       setMessage({ text: stockLimitMessage(variant, offer, inCartPieces), at: 'add' });
       return;
     }
@@ -198,8 +209,8 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
 
   const page = layout === 'page';
   const stock = variant && offer ? stockText(variant, offer) : 'Out of stock';
-  const canAdd = available > 0;
-  const summary = [variant?.sizeName, offer?.unit === 'pack' ? `pack of ${offer.pieces}` : null, color].filter(Boolean).join(', ');
+  const canAdd = available >= minToAdd;
+  const summary = [variant?.sizeName, offer?.unit === 'pack' ? `pack of ${offer.pieces}` : offer?.unit === 'bulk' ? 'bulk' : null, color].filter(Boolean).join(', ');
   const sized = variants.length > 0 && variants[0].sizeId !== null;
   // Before a size is chosen: the cheapest way in, as on the product card.
   const from = listingPrice(product);
@@ -220,7 +231,7 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
         <div className="flex flex-wrap items-baseline gap-x-2">
           {from.from && <span className="text-[16px] text-ink-muted">From</span>}
           <span className={cn('font-display font-bold leading-none text-ink', page ? 'text-[32px]' : 'text-[24px]')}>{formatCurrency(from.price)}</span>
-          {from.packOf && <span className="text-[16px] text-ink-muted">/ pack of {from.packOf}</span>}
+          {(from.packOf || from.bulkMin) && <span className="text-[16px] text-ink-muted">{listingUnitText(from).trim()}</span>}
         </div>
       )}
       {offer && (
@@ -236,9 +247,13 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
               </InkPill>
             )}
           </div>
-          {(offer.unit === 'pack' || variant?.pack) && (
+          {(offer.unit !== 'single' || variant?.pack) && (
             <p className="text-[15px] text-ink-muted">
-              {offer.unit === 'pack' ? `Pack of ${offer.pieces} pieces · ${formatCurrency(offer.price / offer.pieces)} per piece` : 'Per piece'}
+              {offer.unit === 'pack'
+                ? `Pack of ${offer.pieces} pieces · ${formatCurrency(offer.price / offer.pieces)} per piece`
+                : offer.unit === 'bulk'
+                  ? `Bulk price per piece, for ${offer.minQuantity} pieces or more`
+                  : 'Per piece'}
             </p>
           )}
         </div>
@@ -269,9 +284,9 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
                   selected={option.sizeId === variant?.sizeId}
                   onSelect={() => chooseSize(option)}
                 >
-                  {shown.unit === 'pack' && <span>Pack of {shown.pieces}</span>}
+                  {shown.unit !== 'single' && <span>{offerName(shown)}</span>}
                   {option.tracked && buyable && <span>{option.stock} {option.stock === 1 ? 'piece' : 'pieces'} in stock</span>}
-                  {option.single && option.pack && <span>Single or pack of {option.pack.pieces}</span>}
+                  {option.single && option.pack && <span>Single or {option.pack.unit === 'bulk' ? `bulk (${option.pack.minQuantity}+)` : `pack of ${option.pack.pieces}`}</span>}
                 </SizeOption>
               );
             })}
@@ -287,16 +302,17 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
             {offersOf(variant).map((entry) => (
               <SizeOption
                 key={entry.unit}
-                name={entry.unit === 'pack' ? `Pack of ${entry.pieces}` : 'Single piece'}
-                code={entry.unit === 'pack' ? `${entry.pieces} pieces` : '1 piece'}
+                name={offerName(entry)}
+                code={entry.unit === 'pack' ? `${entry.pieces} pieces` : entry.unit === 'bulk' ? `${entry.minQuantity}+ pieces` : '1 piece'}
                 price={entry.price}
                 originalPrice={entry.originalPrice}
                 hasDiscount={entry.hasDiscount}
-                inStock={unitsAvailable(variant, entry, 0) > 0}
+                inStock={unitsAvailable(variant, entry, 0) >= entry.minQuantity}
                 selected={offer?.unit === entry.unit}
                 onSelect={() => chooseUnit(entry.unit)}
               >
                 {entry.unit === 'pack' && <span>{formatCurrency(entry.price / entry.pieces)} per piece</span>}
+                {entry.unit === 'bulk' && <span>per piece</span>}
               </SizeOption>
             ))}
           </div>
@@ -372,12 +388,12 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
             value={quantity}
             onDecrease={() => {
               setMessage(keepChoiceMessage);
-              setQuantity(Math.max(1, quantity - 1));
+              setQuantity(Math.max(minToAdd, quantity - 1));
             }}
             onIncrease={increase}
             decreaseLabel={offer?.unit === 'pack' ? 'One pack less' : 'One less'}
             increaseLabel={offer?.unit === 'pack' ? 'One pack more' : 'One more'}
-            canDecrease={Boolean(variant) && quantity > 1}
+            canDecrease={Boolean(variant) && quantity > minToAdd}
             canIncrease={Boolean(variant) && canAdd}
           />
           <button

@@ -26,6 +26,8 @@ export interface ProductSizeJson {
   packPrice?: Decimal;
   packSellingPrice?: Decimal;
   packHasDiscount?: boolean;
+  /** 'bulk' (added after the port): packSize is the minimum, packPrice the price per piece. */
+  packMode?: 'bulk';
 }
 
 /** A product as the product API sends it. */
@@ -50,20 +52,25 @@ export interface ProductJson {
   packPrice?: Decimal;
   packSellingPrice?: Decimal;
   packHasDiscount?: boolean;
+  packMode?: 'bulk';
   sizes?: ProductSizeJson[];
 }
 
-export type Unit = 'single' | 'pack';
+/** A single piece, a pack of `pieces`, or bulk: pieces at the bulk price from `minQuantity` up. */
+export type Unit = 'single' | 'pack' | 'bulk';
 
-/** One way to buy a variant: a piece, or a pack of `pieces`. */
+/** One way to buy a variant: a piece, a pack of `pieces`, or bulk pieces. */
 export interface Offer {
   unit: Unit;
-  /** What one unit costs, with the discount. */
+  /** What one unit costs, with the discount (bulk: one piece). */
   price: number;
   /** The price before the discount; shown struck through only when `hasDiscount`. */
   originalPrice: number;
   hasDiscount: boolean;
+  /** Pieces in one unit: 1 for a piece or bulk, the pack's size for a pack. */
   pieces: number;
+  /** The fewest units in a line: 1, or the bulk minimum. */
+  minQuantity: number;
 }
 
 export interface Variant {
@@ -85,11 +92,11 @@ const number = (value: Decimal) => {
 };
 
 /** An offer, with a discount only when it really lowers the price (a discount of 0 is none). */
-function offer(unit: Unit, price: Decimal, originalPrice: Decimal, hasDiscount: boolean | undefined, pieces: number): Offer {
+function offer(unit: Unit, price: Decimal, originalPrice: Decimal, hasDiscount: boolean | undefined, pieces: number, minQuantity = 1): Offer {
   const now = number(price);
   const before = number(originalPrice ?? price) || now;
   const discounted = Boolean(hasDiscount) && now > 0 && before > now;
-  return { unit, price: now, originalPrice: discounted ? before : now, hasDiscount: discounted, pieces };
+  return { unit, price: now, originalPrice: discounted ? before : now, hasDiscount: discounted, pieces, minQuantity };
 }
 
 function offers(json: {
@@ -102,12 +109,19 @@ function offers(json: {
   packPrice?: Decimal;
   packSellingPrice?: Decimal;
   packHasDiscount?: boolean;
+  packMode?: 'bulk';
 }): Pick<Variant, 'single' | 'pack'> {
   const packSize = Number(json.packSize);
   const sellsPacks = json.sellPack === true && Number.isInteger(packSize) && packSize >= 2 && number(json.packPrice) > 0;
+  // Bulk takes the pack's place: pieces at its price per piece, at least `packSize` of them.
+  const second = !sellsPacks
+    ? null
+    : json.packMode === 'bulk'
+      ? offer('bulk', json.packPrice, json.packSellingPrice, json.packHasDiscount, 1, packSize)
+      : offer('pack', json.packPrice, json.packSellingPrice, json.packHasDiscount, packSize);
   return {
     single: json.sellSingle === false ? null : offer('single', json.price, json.sellingPrice, json.hasDiscount, 1),
-    pack: sellsPacks ? offer('pack', json.packPrice, json.packSellingPrice, json.packHasDiscount, packSize) : null,
+    pack: second,
   };
 }
 
@@ -180,7 +194,9 @@ export function offersOf(variant: Variant): Offer[] {
 export function needsChoice(product: ProductJson): boolean {
   if (product.hasSizes) return true;
   const variants = variantsOf(product);
-  return variants.length !== 1 || variants[0].sizeId !== null || (product.colors?.length ?? 0) > 1 || offersOf(variants[0]).length !== 1;
+  // Bulk asks for a quantity of at least its minimum: in the dialog.
+  const bulk = variants.some((variant) => offersOf(variant).some((entry) => entry.unit === 'bulk'));
+  return bulk || variants.length !== 1 || variants[0].sizeId !== null || (product.colors?.length ?? 0) > 1 || offersOf(variants[0]).length !== 1;
 }
 
 /**
@@ -192,7 +208,7 @@ export function choiceLabel(product: ProductJson, { colorChosen = false }: { col
   const variants = variantsOf(product);
   const sized = Boolean(product.hasSizes) || variants.some((variant) => variant.sizeId !== null);
   const severalColors = (product.colors?.length ?? 0) > 1 && !colorChosen;
-  const units = variants.some((variant) => offersOf(variant).length > 1);
+  const units = variants.some((variant) => offersOf(variant).length > 1 || offersOf(variant).some((entry) => entry.unit === 'bulk'));
   if (sized && !severalColors) return 'Choose size';
   if (severalColors && !sized && !units) return 'Choose color';
   return 'Choose options';
@@ -205,7 +221,7 @@ export function choiceLabel(product: ProductJson, { colorChosen = false }: { col
 export function colorOnlyChoice(product: ProductJson): boolean {
   if (product.hasSizes || (product.colors?.length ?? 0) < 2) return false;
   const variants = variantsOf(product);
-  return variants.length === 1 && variants[0].sizeId === null && offersOf(variants[0]).length === 1;
+  return variants.length === 1 && variants[0].sizeId === null && offersOf(variants[0]).length === 1 && offersOf(variants[0])[0].unit !== 'bulk';
 }
 
 /**
@@ -247,6 +263,7 @@ export function unitsAvailable(variant: Variant, chosen: Offer, inCartPieces: nu
 export function stockText(variant: Variant, chosen: Offer): string | null {
   if (!variant.tracked) return null;
   const units = unitsAvailable(variant, chosen, 0);
+  if (chosen.unit === 'bulk' && units > 0 && units < chosen.minQuantity) return `Not enough pieces for bulk (${chosen.minQuantity} or more)`;
   if (units === 0) return chosen.unit === 'pack' && variant.stock > 0 ? 'Not enough pieces for a pack' : 'Out of stock';
   return chosen.unit === 'pack' ? `${units} ${units === 1 ? 'pack' : 'packs'} in stock` : `${units} in stock`;
 }
@@ -261,6 +278,9 @@ export function unitName(unit: Unit, count: number): string {
 export function stockLimitMessage(variant: Variant, chosen: Offer, inCartPieces: number): string {
   const units = unitsAvailable(variant, chosen, inCartPieces);
   const inCart = inCartPieces > 0 ? ' with what is already in your cart' : '';
+  if (chosen.unit === 'bulk' && units > 0 && units < chosen.minQuantity) {
+    return `Only ${units} ${unitName('bulk', units)} ${units === 1 ? 'is' : 'are'} available${inCart}: bulk orders start at ${chosen.minQuantity} pieces.`;
+  }
   if (units > 0) return `Only ${units} ${unitName(chosen.unit, units)} ${units === 1 ? 'is' : 'are'} available${inCart}.`;
   if (chosen.unit === 'pack' && variant.stock - inCartPieces > 0) return `There are not enough pieces in stock for a pack of ${chosen.pieces}${inCart}.`;
   return inCartPieces > 0 ? 'All the stock of this item is already in your cart.' : 'This item is out of stock.';
@@ -269,13 +289,20 @@ export function stockLimitMessage(variant: Variant, chosen: Offer, inCartPieces:
 // --- Display and cart ---------------------------------------------------------------------------
 
 /** How a product card shows the price: the cheapest way in, "from" when there are dearer ones. */
-export function listingPrice(product: ProductJson & { priceRange?: string | null }): { price: number; originalPrice: number | null; from: boolean; packOf: number | null } {
+export function listingPrice(product: ProductJson & { priceRange?: string | null }): {
+  price: number;
+  originalPrice: number | null;
+  from: boolean;
+  packOf: number | null;
+  /** The bulk minimum, when the cheapest way in is bulk pieces. */
+  bulkMin: number | null;
+} {
   // Listed without its sizes: the default size's price, "from" when the sizes' prices differ.
   if (product.hasSizes && !product.sizes) {
-    return { price: number(product.price), originalPrice: null, from: Boolean(product.priceRange?.includes(' - ')), packOf: null };
+    return { price: number(product.price), originalPrice: null, from: Boolean(product.priceRange?.includes(' - ')), packOf: null, bulkMin: null };
   }
   const all = variantsOf(product).map((variant) => variant.single ?? variant.pack).filter((entry): entry is Offer => entry !== null);
-  if (all.length === 0) return { price: number(product.price), originalPrice: null, from: false, packOf: null };
+  if (all.length === 0) return { price: number(product.price), originalPrice: null, from: false, packOf: null, bulkMin: null };
   const cheapest = all.reduce((best, entry) => (entry.price < best.price ? entry : best));
   const from = all.some((entry) => entry.price !== cheapest.price || entry.unit !== cheapest.unit);
   return {
@@ -283,7 +310,22 @@ export function listingPrice(product: ProductJson & { priceRange?: string | null
     originalPrice: !from && cheapest.hasDiscount ? cheapest.originalPrice : null,
     from,
     packOf: cheapest.unit === 'pack' ? cheapest.pieces : null,
+    bulkMin: cheapest.unit === 'bulk' ? cheapest.minQuantity : null,
   };
+}
+
+/** What a listed price is for: " / pack of 10", " each, 12 or more" (bulk), or "" (a piece). */
+export function listingUnitText({ packOf, bulkMin }: { packOf: number | null; bulkMin?: number | null }): string {
+  if (packOf) return ` / pack of ${packOf}`;
+  if (bulkMin) return ` each, ${bulkMin} or more`;
+  return '';
+}
+
+/** A way to buy, in words: "Single piece", "Pack of 10", "Bulk (12+)". */
+export function offerName(entry: Offer): string {
+  if (entry.unit === 'pack') return `Pack of ${entry.pieces}`;
+  if (entry.unit === 'bulk') return `Bulk (${entry.minQuantity}+)`;
+  return 'Single piece';
 }
 
 /** The cart entry for a product with its choices (the server prices it again). */
@@ -298,5 +340,6 @@ export function cartItemFor(product: ProductJson, variant: Variant, chosen: Offe
     ...(variant.sizeId !== null && { sizeId: variant.sizeId, sizeName: variant.sizeName ?? undefined, sizeCode: variant.sizeCode ?? undefined }),
     ...(color && { color }),
     ...(chosen.unit === 'pack' && { purchase: 'pack' as const, packSize: chosen.pieces }),
+    ...(chosen.unit === 'bulk' && { purchase: 'bulk' as const, bulkMin: chosen.minQuantity }),
   };
 }

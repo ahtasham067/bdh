@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ProductImage } from '@/components/ink/product-image';
-import { listingPrice, type ProductJson } from '@/lib/client/purchase';
+import { listingPrice, listingUnitText, type ProductJson } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
 
 interface SearchSuggestion extends ProductJson {
@@ -16,8 +16,8 @@ interface SearchSuggestion extends ProductJson {
 
 /** "₨20", "From ₨45", "₨170 / pack of 10" */
 function priceLabel(suggestion: SearchSuggestion): string {
-  const { price, from, packOf } = listingPrice(suggestion);
-  return `${from ? 'From ' : ''}${formatCurrency(price)}${packOf ? ` / pack of ${packOf}` : ''}`;
+  const display = listingPrice(suggestion);
+  return `${display.from ? 'From ' : ''}${formatCurrency(display.price)}${listingUnitText(display)}`;
 }
 
 interface SearchAutocompleteProps {

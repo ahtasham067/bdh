@@ -6,11 +6,13 @@ export interface ItemChoices {
   sizeName: string | null;
   packSize: number | null;
   color: string | null;
+  /** Bulk pieces (added after the port): "Bulk" in the name. */
+  bulk?: boolean;
 }
 
-/** " (Small, Pack of 10, Blue)", or "" when nothing was chosen. */
-export function titleDetails({ sizeName, packSize, color }: ItemChoices): string {
-  const details = [sizeName, packSize ? `Pack of ${packSize}` : null, color].filter(Boolean);
+/** " (Small, Pack of 10, Blue)", " (Bulk)", or "" when nothing was chosen. */
+export function titleDetails({ sizeName, packSize, color, bulk }: ItemChoices): string {
+  const details = [sizeName, packSize ? `Pack of ${packSize}` : bulk ? 'Bulk' : null, color].filter(Boolean);
   return details.length > 0 ? ` (${details.join(', ')})` : '';
 }
 

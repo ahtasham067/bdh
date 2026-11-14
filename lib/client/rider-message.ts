@@ -15,7 +15,7 @@ export interface RiderOrder {
   deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null } | null;
   /** The customer's instructions ("call before coming"), when they gave any. */
   instructions?: string | null;
-  items: { name: string; quantity: number; purchase: 'single' | 'pack'; packSize: number | null; color: string | null }[];
+  items: { name: string; quantity: number; purchase: 'single' | 'pack' | 'bulk'; packSize: number | null; color: string | null }[];
 }
 
 /** The full address on one line. */

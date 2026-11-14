@@ -158,3 +158,16 @@ describe('percentage discounts (added after the port)', () => {
     expect(assignProduct(NEW_PRODUCT, { ...base, discounted_price: '40', discount_percent: '' }).attributes).toMatchObject({ discount_percent: null, discounted_price: '40' });
   });
 });
+
+describe('bulk (added after the port)', () => {
+  const base = { name: 'Notebook', category_id: '1', purchasing_price: '10', selling_price: '120', sell_single: 'true' };
+  test('a bulk product: minimum quantity and price per piece, in their own words', () => {
+    expect(messages({ ...base, sell_pack: 'true', pack_mode: 'bulk', pack_size: '12', pack_price: '100' })).toEqual([]);
+    expect(messages({ ...base, sell_pack: 'true', pack_mode: 'bulk', pack_size: '1', pack_price: '' })).toEqual([
+      'Bulk minimum quantity must be greater than 1',
+      "Bulk price can't be blank",
+    ]);
+    expect(messages({ ...base, sell_pack: 'true', pack_mode: 'crate', pack_size: '12', pack_price: '100' })).toEqual(['Pack mode must be pack or bulk']);
+    expect(assignProduct(NEW_PRODUCT, { ...base, pack_mode: '' }).attributes.pack_mode).toBe('pack');
+  });
+});

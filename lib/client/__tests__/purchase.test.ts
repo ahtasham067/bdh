@@ -15,6 +15,8 @@ import {
   unitsAvailable,
   variantsOf,
   type ProductJson,
+  listingUnitText,
+  offerName,
 } from '../purchase';
 
 const pencil: ProductJson = {
@@ -52,8 +54,8 @@ const markers: ProductJson = {
 test('reads a product without sizes as one variant sold as pieces and packs', () => {
   const [variant] = variantsOf(pencil);
   expect(variant).toMatchObject({ sizeId: null, stock: 15, tracked: true });
-  expect(variant.single).toEqual({ unit: 'single', price: 20, originalPrice: 20, hasDiscount: false, pieces: 1 });
-  expect(variant.pack).toEqual({ unit: 'pack', price: 170, originalPrice: 180, hasDiscount: true, pieces: 10 });
+  expect(variant.single).toEqual({ unit: 'single', price: 20, originalPrice: 20, hasDiscount: false, pieces: 1, minQuantity: 1 });
+  expect(variant.pack).toEqual({ unit: 'pack', price: 170, originalPrice: 180, hasDiscount: true, pieces: 10, minQuantity: 1 });
   expect(needsChoice(pencil)).toBe(true);
   expect(needsChoice({ ...pencil, sellPack: false })).toBe(false);
 });
@@ -165,10 +167,10 @@ test('the cart takes stock per size, across colors and units', () => {
 });
 
 test('the card price is the cheapest way in', () => {
-  expect(listingPrice(pencil)).toEqual({ price: 20, originalPrice: null, from: false, packOf: null });
-  expect(listingPrice({ ...pencil, sellPack: false, price: '15.0', hasDiscount: true })).toEqual({ price: 15, originalPrice: 20, from: false, packOf: null });
-  expect(listingPrice({ ...pencil, sellSingle: false })).toEqual({ price: 170, originalPrice: 180, from: false, packOf: 10 });
-  expect(listingPrice(markers)).toEqual({ price: 45, originalPrice: null, from: true, packOf: null });
+  expect(listingPrice(pencil)).toEqual({ price: 20, originalPrice: null, from: false, packOf: null, bulkMin: null });
+  expect(listingPrice({ ...pencil, sellPack: false, price: '15.0', hasDiscount: true })).toEqual({ price: 15, originalPrice: 20, from: false, packOf: null, bulkMin: null });
+  expect(listingPrice({ ...pencil, sellSingle: false })).toEqual({ price: 170, originalPrice: 180, from: false, packOf: 10, bulkMin: null });
+  expect(listingPrice(markers)).toEqual({ price: 45, originalPrice: null, from: true, packOf: null, bulkMin: null });
 });
 
 test('builds the cart entry with the size, color and unit', () => {
@@ -186,5 +188,52 @@ test('builds the cart entry with the size, color and unit', () => {
     color: 'Red',
     purchase: 'pack',
     packSize: 12,
+  });
+});
+
+describe('bulk (added after the port)', () => {
+  const notebook = {
+    id: 6,
+    name: 'Notebook',
+    price: '120.0',
+    sellingPrice: '120.0',
+    stock: 20,
+    trackStockQuantity: true,
+    sellSingle: true,
+    sellPack: true,
+    packMode: 'bulk' as const,
+    packSize: 12,
+    packPrice: '90.0',
+    packSellingPrice: '100.0',
+    packHasDiscount: true,
+  };
+  const bulkOnly = { ...notebook, sellSingle: false };
+
+  test('the bulk offer: a piece at the bulk price, from the minimum up', () => {
+    const [variant] = variantsOf(notebook);
+    expect(variant.pack).toEqual({ unit: 'bulk', price: 90, originalPrice: 100, hasDiscount: true, pieces: 1, minQuantity: 12 });
+    expect(offerName(variant.pack!)).toBe('Bulk (12+)');
+    expect(variant.single?.minQuantity).toBe(1);
+  });
+
+  test('cards open the dialog for bulk; a bulk-only listing says it is per piece from the minimum', () => {
+    expect(needsChoice(notebook)).toBe(true);
+    expect(needsChoice(bulkOnly)).toBe(true);
+    expect(choiceLabel(bulkOnly)).toBe('Choose options');
+    const display = listingPrice(bulkOnly);
+    expect(display).toMatchObject({ price: 90, packOf: null, bulkMin: 12 });
+    expect(listingUnitText(display)).toBe(' each, 12 or more');
+    expect(listingUnitText({ packOf: 10, bulkMin: null })).toBe(' / pack of 10');
+  });
+
+  test('a bulk cart line, its stock and messages', () => {
+    const [variant] = variantsOf(notebook);
+    const item = cartItemFor(notebook, variant, variant.pack!, null);
+    expect(item).toMatchObject({ purchase: 'bulk', bulkMin: 12, price: 90 });
+    expect(item).not.toHaveProperty('packSize');
+    const lines: CartLine[] = [{ ...item, quantity: 13 }];
+    expect(piecesInCart(lines, 6, null)).toBe(13);
+    expect(stockText({ ...variant, stock: 8 }, variant.pack!)).toBe('Not enough pieces for bulk (12 or more)');
+    expect(stockLimitMessage({ ...variant, stock: 8 }, variant.pack!, 0)).toBe('Only 8 pieces are available: bulk orders start at 12 pieces.');
   });
 });

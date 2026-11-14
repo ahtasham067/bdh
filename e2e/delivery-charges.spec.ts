@@ -138,7 +138,8 @@ test.describe('distance-based delivery charges', () => {
     await expect(SAVED(page)).toHaveText(
       'Saved. Delivery is charged by road distance: ₨25/km, minimum ₨70, within 9 km. Delivery is free on orders of ₨4,000 or more.',
     );
-    expect(await (await request.get('/api/settings')).json()).toEqual({
+    // The delivery settings (the response also carries the store hours and later settings).
+    expect(await (await request.get('/api/settings')).json()).toMatchObject({
       deliveryCharge: 150,
       freeDeliveryThreshold: 4000,
       deliveryPricing: 'distance',

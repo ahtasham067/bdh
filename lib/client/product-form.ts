@@ -18,12 +18,16 @@ export interface SellingDraft {
   discountMode: DiscountMode;
   discountPercent: string;
   sellPack: boolean;
+  /** Pack: a box of packSize pieces at packPrice. Bulk: pieces at packPrice each, from packSize up. */
+  packMode: PackMode;
   packSize: string;
   packPrice: string;
   packDiscount: string;
   packDiscountMode: DiscountMode;
   packDiscountPercent: string;
 }
+
+export type PackMode = 'pack' | 'bulk';
 
 export type DiscountMode = 'price' | 'percent';
 
@@ -74,6 +78,7 @@ export const EMPTY_SELLING: SellingDraft = {
   discountMode: 'price',
   discountPercent: '',
   sellPack: false,
+  packMode: 'pack',
   packSize: '',
   packPrice: '',
   packDiscount: '',
@@ -125,6 +130,8 @@ interface SellingJson {
   packPrice?: Decimal;
   packSellingPrice?: Decimal;
   packHasDiscount?: boolean;
+  /** Only for bulk. */
+  packMode?: 'bulk';
   /** Sent to admins only, and only when the discount is a percentage. */
   discountPercent?: number;
   packDiscountPercent?: number;
@@ -139,6 +146,7 @@ function sellingFrom(json: SellingJson): SellingDraft {
     discountMode: json.discountPercent ? 'percent' : 'price',
     discountPercent: json.discountPercent ? String(json.discountPercent) : '',
     sellPack: json.sellPack === true,
+    packMode: json.packMode === 'bulk' ? 'bulk' : 'pack',
     packSize: json.packSize ? String(json.packSize) : '',
     packPrice: text(json.packSellingPrice ?? json.packPrice),
     packDiscount: json.packHasDiscount ? text(json.packPrice) : '',
@@ -234,17 +242,22 @@ export function sellingProblems(selling: SellingDraft): string[] {
     }
   }
   if (selling.sellPack) {
-    if (isBlank(selling.packSize)) problems.push('enter how many pieces are in a pack');
-    else if (!(Number.isInteger(amount(selling.packSize)) && amount(selling.packSize) >= 2)) problems.push('a pack must hold a whole number of at least 2 pieces');
-    if (isBlank(selling.packPrice)) problems.push('enter the pack price');
-    else if (!(amount(selling.packPrice) > 0)) problems.push('the pack price must be more than 0');
+    // The server's sentences (lib/server/backend/size-config.ts), for packs and for bulk.
+    const bulk = selling.packMode === 'bulk';
+    const what = bulk ? 'bulk' : 'pack';
+    if (isBlank(selling.packSize)) problems.push(bulk ? 'enter the bulk minimum quantity' : 'enter how many pieces are in a pack');
+    else if (!(Number.isInteger(amount(selling.packSize)) && amount(selling.packSize) >= 2)) {
+      problems.push(bulk ? 'the bulk minimum quantity must be a whole number of at least 2' : 'a pack must hold a whole number of at least 2 pieces');
+    }
+    if (isBlank(selling.packPrice)) problems.push(bulk ? 'enter the bulk price per piece' : 'enter the pack price');
+    else if (!(amount(selling.packPrice) > 0)) problems.push(`the ${what} price must be more than 0`);
     if (selling.packDiscountMode === 'percent') {
       const problem = percentProblem(parsePercent(selling.packDiscountPercent), amount(selling.packPrice) > 0 ? amount(selling.packPrice) : null);
-      if (problem) problems.push(`the pack % off ${problem}`);
+      if (problem) problems.push(`the ${what} % off ${problem}`);
     } else if (!isBlank(selling.packDiscount) && amount(selling.packDiscount) !== 0) {
-      if (!(amount(selling.packDiscount) > 0)) problems.push('the pack discounted price must be more than 0 (or empty for no discount)');
+      if (!(amount(selling.packDiscount) > 0)) problems.push(`the ${what} discounted price must be more than 0 (or empty for no discount)`);
       else if (amount(selling.packPrice) > 0 && !(amount(selling.packDiscount) < amount(selling.packPrice))) {
-        problems.push('the pack discounted price must be less than the pack price');
+        problems.push(`the ${what} discounted price must be less than the ${what} price`);
       }
     }
   }
@@ -282,7 +295,8 @@ export function stockAndPricesSummary(draft: SellingDraft & { stock: string }, t
   if (trackStock && !isBlank(draft.stock)) parts.push(`${draft.stock.trim()} ${amount(draft.stock) === 1 ? 'piece' : 'pieces'}`);
   if (draft.sellSingle && !isBlank(draft.price)) parts.push(`single ${priced(draft.price, effectiveDiscount(draft.price, draft.discount, draft.discountMode, draft.discountPercent))}`);
   if (draft.sellPack && !isBlank(draft.packSize) && !isBlank(draft.packPrice)) {
-    parts.push(`pack of ${draft.packSize.trim()} ${priced(draft.packPrice, effectiveDiscount(draft.packPrice, draft.packDiscount, draft.packDiscountMode, draft.packDiscountPercent))}`);
+    const packPriced = priced(draft.packPrice, effectiveDiscount(draft.packPrice, draft.packDiscount, draft.packDiscountMode, draft.packDiscountPercent));
+    parts.push(draft.packMode === 'bulk' ? `bulk ${draft.packSize.trim()}+ ${packPriced} each` : `pack of ${draft.packSize.trim()} ${packPriced}`);
   }
   return parts.length > 0 ? parts.join(' · ') : 'Not set up yet';
 }
@@ -354,6 +368,7 @@ export function sizesPayload(sizes: SizeDraft[]) {
     discounted_price: size.discountMode === 'percent' ? '' : number(size.discount),
     discount_percent: size.discountMode === 'percent' ? number(size.discountPercent) : '',
     sell_pack: size.sellPack,
+    pack_mode: size.packMode,
     pack_size: number(size.packSize),
     pack_price: number(size.packPrice),
     pack_discounted_price: size.packDiscountMode === 'percent' ? '' : number(size.packDiscount),
@@ -402,6 +417,7 @@ export function productFormFields(form: ProductFormState): [string, string][] {
     ['product[discounted_price]', selling.discountMode === 'percent' ? '' : number(selling.discount)],
     ['product[discount_percent]', selling.discountMode === 'percent' ? number(selling.discountPercent) : ''],
     ['product[sell_pack]', String(selling.sellPack)],
+    ['product[pack_mode]', selling.packMode],
     ['product[pack_size]', number(selling.packSize)],
     ['product[pack_price]', number(selling.packPrice)],
     ['product[pack_discounted_price]', selling.packDiscountMode === 'percent' ? '' : number(selling.packDiscount)],

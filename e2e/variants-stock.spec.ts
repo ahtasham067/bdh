@@ -57,11 +57,11 @@ test('the admin creates a product with sizes, each sold its own way', async ({ p
   await expect(small).toHaveAccessibleName('Stock and prices of Size "Small"');
   await small.getByLabel('Stock (pieces)').fill('15');
   await small.getByLabel('Cost per piece (₨)').fill('10');
-  await small.getByLabel('Discounted price (₨)', { exact: true }).fill('18');
-  await small.getByRole('checkbox', { name: 'Sell packs' }).check();
+  await small.getByLabel('Discount (₨)', { exact: true }).fill('18');
+  await small.getByRole('checkbox', { name: 'Pack/Bulk' }).check();
   await small.getByLabel('Pieces per pack').fill('10');
   await small.getByLabel('Pack price (₨)', { exact: true }).fill('180');
-  await small.getByLabel('Pack discounted price (₨)').fill('170');
+  await small.getByLabel('Pack discount (₨)').fill('170');
   await expect(small).toContainText('15 pieces · single ₨18 (was ₨20) · pack of 10 ₨170 (was ₨180)');
 
   await page.getByRole('button', { name: 'Add size' }).click();
@@ -77,7 +77,7 @@ test('the admin creates a product with sizes, each sold its own way', async ({ p
   await expect(page.locator('main').getByRole('alert')).toHaveText('Size "Medium": enter the pack price.');
   await expect(medium).toHaveClass(/border-sale/);
   await medium.getByLabel('Pack price (₨)', { exact: true }).fill('250');
-  await medium.getByLabel('Pack discounted price (₨)').fill('0');
+  await medium.getByLabel('Pack discount (₨)').fill('0');
 
   await page.getByRole('button', { name: 'Add color' }).click();
   await page.getByRole('textbox', { name: 'Name of color 1' }).fill('Yellow');
@@ -93,8 +93,8 @@ test('the admin creates a product with sizes, each sold its own way', async ({ p
 
   // The edit form loads the same, discounts only where there are some.
   await page.goto(`/admin/products/${product.id}`);
-  await expect(cards.nth(0).getByLabel('Discounted price (₨)', { exact: true })).toHaveValue('18');
-  await expect(cards.nth(1).getByLabel('Pack discounted price (₨)')).toHaveValue('');
+  await expect(cards.nth(0).getByLabel('Discount (₨)', { exact: true })).toHaveValue('18');
+  await expect(cards.nth(1).getByLabel('Pack discount (₨)')).toHaveValue('');
   await expect(cards.nth(1).getByRole('checkbox', { name: 'Sell single pieces' })).not.toBeChecked();
 });
 
@@ -261,7 +261,8 @@ test('checkout places the cart; free delivery follows the amount set in Settings
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.locator('main').getByRole('status').filter({ hasText: 'Saved' })).toHaveText('Saved. Delivery is a fixed ₨89. Free delivery is off.');
   const settings = await (await page.request.get('/api/settings')).json();
-  expect(settings).toEqual({
+  // The delivery settings (the response also carries the store hours and later settings).
+  expect(settings).toMatchObject({
     deliveryCharge: 89,
     freeDeliveryThreshold: 0,
     deliveryPricing: 'flat',
@@ -271,6 +272,7 @@ test('checkout places the cart; free delivery follows the amount set in Settings
     deliveryMaxKm: null,
     minimumOrderAmount: 0,
   });
+  expect(settings.storeHours).toHaveLength(7);
 });
 
 test('the listing adds simple products with a stepper and opens options for the rest', async ({ page }) => {
