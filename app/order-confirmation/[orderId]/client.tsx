@@ -7,7 +7,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { CheckIcon } from '@/components/ink/icons';
 import { Notice } from '@/components/ink/notice';
-import { OrderStatusPill } from '@/components/ink/pill';
+import { OrderStatusPill, PaymentStatusPill } from '@/components/ink/pill';
+import { goToPayment } from '@/lib/client/payments';
+import { paymentMethodLabel } from '@/lib/client/orders';
+import { RELEASED_PAYMENT_STATUSES } from '@/lib/payments';
+
+const RELEASED: readonly string[] = RELEASED_PAYMENT_STATUSES;
 import { RoundingRow } from '@/components/ink/rounding-row';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { useStoreSettings } from '@/hooks/use-store-settings';
@@ -54,6 +59,8 @@ interface Order {
   createdAt: string;
   /** Placed without an account (only on a guest's own order). */
   guest?: boolean;
+  /** An online payment's status (lib/payments.ts); absent for cash on delivery. */
+  paymentStatus?: string;
 }
 
 /** The token of a guest's order link (/order-confirmation/<id>#t=<token>); fragments never reach a server. */
@@ -71,6 +78,19 @@ export default function OrderConfirmationPage() {
   const settings = useStoreSettings();
   const [attempt, setAttempt] = useState(0);
   const [guest, setGuest] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState('');
+
+  // An order still awaiting its online payment: off to PayFast again (a new attempt).
+  const payNow = async () => {
+    setPaying(true);
+    setPayError('');
+    const problem = await goToPayment({ orderId, guestToken: guestToken() ?? undefined });
+    if (problem) {
+      setPayError(problem);
+      setPaying(false);
+    }
+  };
 
   useEffect(() => {
     const loadOrder = { action: 'see this order' };
@@ -178,15 +198,32 @@ export default function OrderConfirmationPage() {
               <span className="flex size-14 items-center justify-center rounded-full bg-surface text-tint-green-ink">
                 <CheckIcon size={28} />
               </span>
-              <h1 className="font-display text-[28px] font-black leading-[1.1] tracking-[-0.02em] sm:text-[36px]">Order confirmed!</h1>
-              <p className="text-[17px] text-ink-soft">Thank you for your order</p>
+              <h1 className="font-display text-[28px] font-black leading-[1.1] tracking-[-0.02em] sm:text-[36px]">
+                {order.paymentStatus === 'pending_payment' ? 'Order awaiting payment' : RELEASED.includes(order.paymentStatus ?? '') ? 'Order cancelled' : 'Order confirmed!'}
+              </h1>
+              <p className="text-[17px] text-ink-soft">
+                {order.paymentStatus === 'pending_payment'
+                  ? 'Pay online to confirm it: the order is held for you for a short while.'
+                  : RELEASED.includes(order.paymentStatus ?? '')
+                    ? 'It was not paid online in time, so nothing was charged.'
+                    : 'Thank you for your order'}
+              </p>
               <div className="flex flex-wrap items-center gap-3 text-[16px] text-ink-soft">
                 <span>
                   Order ID: <span className="font-bold text-ink">{order.id}</span>
                 </span>
                 <OrderStatusPill status={order.status} />
+                <PaymentStatusPill status={order.paymentStatus} />
               </div>
-              {settings?.whatsappConfirmation && order.status === 'pending' && (
+              {order.paymentStatus === 'pending_payment' && (
+                <div className="flex flex-col gap-2 print:hidden">
+                  <button type="button" onClick={payNow} disabled={paying} className={inkButton({ tone: 'solid', size: 'lg' })}>
+                    {paying ? 'Opening PayFast…' : `Pay ${formatCurrency(order.total)} now`}
+                  </button>
+                  {payError && <Notice tone="error">{payError}</Notice>}
+                </div>
+              )}
+              {settings?.whatsappConfirmation && order.status === 'pending' && !order.paymentStatus && (
                 <p className="max-w-[60ch] text-[16px] text-ink">
                   We&apos;ll send you a WhatsApp message to confirm your order. Tap <span className="font-bold">Confirm</span> and we&apos;ll get it
                   ready.
@@ -286,7 +323,7 @@ export default function OrderConfirmationPage() {
               <dl className="flex flex-col gap-3 text-[15px]">
                 <div className="flex flex-col gap-0.5 rounded-[14px] bg-tint-blue px-4 py-3">
                   <dt className="font-bold">Payment method</dt>
-                  <dd className="text-ink-soft">{order.paymentMethod}</dd>
+                  <dd className="text-ink-soft">{paymentMethodLabel(order.paymentMethod)}</dd>
                 </div>
                 {order.deliverySlot && (
                   <div className="flex flex-col gap-0.5 rounded-[14px] bg-tint-violet px-4 py-3">
@@ -318,7 +355,11 @@ export default function OrderConfirmationPage() {
                 order.guest ? "Keep this page's link: it is how you can see your order again" : 'You will receive a confirmation email shortly',
                 'Our team will prepare your order for delivery',
                 "You'll receive delivery updates via SMS or email",
-                `Pay via ${order.paymentMethod} when your order arrives`,
+                order.paymentStatus === 'paid'
+                  ? 'Your payment was received online: nothing to pay on delivery'
+                  : order.paymentStatus
+                    ? 'Pay online to confirm the order'
+                    : `Pay via ${paymentMethodLabel(order.paymentMethod).toLowerCase()} when your order arrives`,
               ].map((step) => (
                 <li key={step} className="flex items-start gap-3">
                   <span className="mt-0.5 flex size-[22px] shrink-0 items-center justify-center rounded-full bg-pastel-butter text-pastel-navy">

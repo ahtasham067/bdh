@@ -20,6 +20,8 @@ export interface RiderOrder {
   deliveryPlace?: string | null;
   /** The customer's instructions ("call before coming"), when they gave any. */
   instructions?: string | null;
+  /** An online payment (PayFast): its status; absent for cash on delivery. */
+  payment?: { status: string } | null;
   items: { name: string; quantity: number; purchase: 'single' | 'pack' | 'bulk'; packSize: number | null; color: string | null }[];
 }
 
@@ -62,7 +64,10 @@ export function riderMessage(order: RiderOrder, shop: LatLng): string {
     lines.push(`- ${item.quantity} × ${item.name}${color}${pack}`);
   }
   lines.push('');
-  lines.push(order.paymentMethod === 'cod' ? `Collect: ${formatCurrency(order.total)} (cash on delivery)` : `Total: ${formatCurrency(order.total)} (already paid)`);
+  // Cash to collect, or nothing to collect once paid online; an online order not (yet) paid is said so.
+  if (order.paymentMethod === 'cod') lines.push(`Collect: ${formatCurrency(order.total)} (cash on delivery)`);
+  else if (order.payment && order.payment.status !== 'paid') lines.push(`Total: ${formatCurrency(order.total)} (NOT PAID YET: do not deliver)`);
+  else lines.push(`Total: ${formatCurrency(order.total)} (${order.payment ? 'paid online' : 'already paid'})`);
   return lines.join('\n');
 }
 

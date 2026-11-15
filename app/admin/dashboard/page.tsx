@@ -13,6 +13,9 @@ import { authFetch } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { formatCurrency } from '@/lib/currency';
 import { sumMoney } from '@/lib/money';
+
+/** An online order not paid (awaiting payment, or released): no sale yet. */
+const unpaidOnline = (order: { paymentStatus?: string | null }) => Boolean(order.paymentStatus) && order.paymentStatus !== 'paid';
 import { cn } from '@/lib/utils';
 
 const LOAD_DASHBOARD = { action: 'load the dashboard' };
@@ -25,6 +28,8 @@ interface Order {
   userPhoneNumber?: string | null;
   shippingAddress?: { name?: string } | null;
   total: number | string;
+  /** An online payment's status; absent for cash on delivery. */
+  paymentStatus?: string | null;
   createdAt: string;
   items: { name?: string; quantity?: number }[];
   status?: string;
@@ -106,8 +111,9 @@ export default function AdminDashboardPage() {
           lowStock: lowStockRows(low.products ?? []),
           lowStockProducts: low.pagination?.totalCount ?? 0,
           orders: ordersRes ? orders.length : null,
-          pending: ordersRes ? orders.filter((order) => (order.status ?? 'pending') === 'pending').length : null,
-          sales: ordersRes ? sumMoney(orders.map((order) => Number(order.total) || 0)) : null,
+          // Online orders count once paid (one awaiting payment, or released unpaid, is no sale).
+          pending: ordersRes ? orders.filter((order) => !unpaidOnline(order) && (order.status ?? 'pending') === 'pending').length : null,
+          sales: ordersRes ? sumMoney(orders.filter((order) => !unpaidOnline(order)).map((order) => Number(order.total) || 0)) : null,
           recent: orders.slice(0, 6),
         });
       } catch (failure) {

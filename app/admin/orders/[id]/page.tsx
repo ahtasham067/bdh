@@ -9,7 +9,7 @@ import { inkButton, inkLink } from '@/components/ink/button';
 import { WhatsAppIcon } from '@/components/ink/icons';
 import { NativeSelect } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
-import { InkPill, OrderStatusPill } from '@/components/ink/pill';
+import { InkPill, OrderStatusPill, PaymentStatusPill } from '@/components/ink/pill';
 import { ProductImage } from '@/components/ink/product-image';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { authFetch } from '@/lib/client/auth-session';
@@ -87,8 +87,33 @@ interface OrderDetail {
   whatsapp?: { status: 'sent' | 'failed' | 'confirmed' | 'declined'; confirmedAt: string | null } | null;
   /** The customer's instructions for the order, as plain text; null when none were given. */
   instructions?: string | null;
+  /** An online payment (PayFast): its status, when it was paid, and each attempt; null for cash on delivery. */
+  payment?: {
+    status: string;
+    paidAt: string | null;
+    attempts?: {
+      reference: string;
+      method: string;
+      amount: number;
+      status: string;
+      providerReference: string | null;
+      paidWith: string | null;
+      startedAt: string;
+      completedAt: string | null;
+    }[];
+  } | null;
   items: OrderItem[];
 }
+
+const ATTEMPT_LABELS: Record<string, string> = {
+  initiated: 'Started',
+  paid: 'Paid',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  expired: 'Expired',
+  paid_duplicate: 'Paid twice: refund it in the PayFast portal',
+  paid_late: 'Paid after the order was cancelled: refund it, or call the customer',
+};
 
 const card = 'flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-5';
 
@@ -284,6 +309,8 @@ export default function AdminOrderPage() {
           order && (
             <div className="flex items-center gap-3">
               <OrderStatusPill status={normalizeOrderStatus(order.status)} />
+              {/* An online order moves along once paid (the backend refuses otherwise). */}
+              {order.payment && order.payment.status !== 'paid' ? null : (
               <NativeSelect
                 aria-label={`Status of order ${order.id}`}
                 value={normalizeOrderStatus(order.status)}
@@ -297,6 +324,7 @@ export default function AdminOrderPage() {
                   </option>
                 ))}
               </NativeSelect>
+              )}
             </div>
           )
         }
@@ -376,7 +404,13 @@ export default function AdminOrderPage() {
                   <p className="text-[13px] text-ink-muted">The subtotal already has the discount taken off.</p>
                 )}
                 <dl className="grid grid-cols-1 gap-3 border-t border-line pt-4 min-[480px]:grid-cols-2 lg:grid-cols-1">
-                  <Detail label="Payment">{paymentMethodLabel(order.paymentMethod)}</Detail>
+                  <Detail label="Payment">
+                    <span className="flex flex-wrap items-center gap-2">
+                      {paymentMethodLabel(order.paymentMethod)}
+                      <PaymentStatusPill status={order.payment?.status} />
+                    </span>
+                  </Detail>
+                  {order.payment?.paidAt && <Detail label="Paid">{formatOrderTime(order.payment.paidAt)}</Detail>}
                   {order.whatsapp && <Detail label="WhatsApp confirmation">{whatsappLabel(order.whatsapp)}</Detail>}
                   {order.deliveryOption && (
                     <Detail label="Delivery">
@@ -387,6 +421,27 @@ export default function AdminOrderPage() {
                   <Detail label={order.deliveryOption === 'normal' ? 'Delivery time' : 'Delivery slot'}>{formatDeliverySlot(order.deliverySlot)}</Detail>
                   {order.updatedAt !== order.createdAt && <Detail label="Last updated">{formatOrderTime(order.updatedAt)}</Detail>}
                 </dl>
+                {order.payment?.attempts && order.payment.attempts.length > 0 && (
+                  <div className="flex flex-col gap-2 border-t border-line pt-4">
+                    <h3 className="text-[14px] font-bold text-ink">PayFast attempts</h3>
+                    <ul aria-label="PayFast attempts" className="flex flex-col gap-2 text-[14px]">
+                      {order.payment.attempts.map((attempt) => (
+                        <li key={attempt.reference} className="flex flex-col gap-0.5 rounded-[8px] bg-paper px-3 py-2">
+                          <span className="font-bold text-ink">{ATTEMPT_LABELS[attempt.status] ?? attempt.status}</span>
+                          <span className="break-all text-ink-soft">
+                            {attempt.reference}
+                            {attempt.providerReference ? ` · PayFast ${attempt.providerReference}` : ''}
+                            {attempt.paidWith ? ` · ${attempt.paidWith}` : ''}
+                          </span>
+                          <span className="text-ink-muted">
+                            {formatCurrency(attempt.amount)} · started {formatOrderTime(attempt.startedAt)}
+                            {attempt.completedAt ? `, ended ${formatOrderTime(attempt.completedAt)}` : ''}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </section>
 
               <section aria-labelledby="customer-heading" className={card}>

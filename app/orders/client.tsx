@@ -7,7 +7,7 @@ import { ArrowRight, Package } from 'lucide-react';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Notice } from '@/components/ink/notice';
 import { PageHead } from '@/components/ink/page-head';
-import { InkPill, OrderStatusPill } from '@/components/ink/pill';
+import { InkPill, OrderStatusPill, PaymentStatusPill } from '@/components/ink/pill';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { formatCurrency } from '@/lib/currency';
 import { authFetch, getAccessToken, readSession } from '@/lib/client/auth-session';
@@ -22,6 +22,8 @@ interface Order {
   total: number;
   createdAt: string;
   paymentMethod: string;
+  /** An online payment's status; absent for cash on delivery. */
+  paymentStatus?: string;
   status?: string;
 }
 
@@ -119,6 +121,7 @@ export default function OrdersPage() {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h2 className="font-display text-[18px] font-black">Order #{String(order.id).substring(0, 8)}</h2>
                     <OrderStatusPill status={order.status} />
+                    <PaymentStatusPill status={order.paymentStatus} />
                     <InkPill tone="stone">COD</InkPill>
                   </div>
                   <p className="text-[15px] text-ink-soft">

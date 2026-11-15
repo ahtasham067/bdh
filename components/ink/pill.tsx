@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { paymentStatusLabel } from '@/lib/payments';
 import { cn } from '@/lib/utils';
 
 // Status pills (DESIGN.md §7 "Pills"): a pale tint with ink text and a dot in the tint's stroke
@@ -48,6 +49,25 @@ export function OrderStatusPill({ status, className }: { status?: string | null;
   return (
     <InkPill tone={known?.tone ?? 'stone'} className={className}>
       {known?.label ?? status}
+    </InkPill>
+  );
+}
+
+const PAYMENT_STATUS: Record<string, PillTone> = {
+  pending_payment: 'amber',
+  paid: 'green',
+  failed: 'rose',
+  cancelled: 'rose',
+  expired: 'stone',
+};
+
+/** An online payment's status (lib/payments.ts): awaiting payment, paid, failed, cancelled, expired. */
+export function PaymentStatusPill({ status, className }: { status?: string | null; className?: string }) {
+  const label = paymentStatusLabel(status);
+  if (!label || !status) return null;
+  return (
+    <InkPill tone={PAYMENT_STATUS[status] ?? 'stone'} className={className}>
+      {label}
     </InkPill>
   );
 }
