@@ -87,7 +87,7 @@ export const storeSettings = cache(async (): Promise<FaqSettings | null> => {
   const data = await json<Record<string, unknown>>('/settings');
   if (!data || !Number.isFinite(Number(data.deliveryCharge))) return null;
   return {
-    deliveryPricing: data.deliveryPricing === 'distance' ? 'distance' : 'flat',
+    deliveryPricing: data.deliveryPricing === 'distance' ? 'distance' : data.deliveryPricing === 'zones' ? 'zones' : 'flat',
     deliveryCharge: Number(data.deliveryCharge),
     freeDeliveryThreshold: Number(data.freeDeliveryThreshold) || 0,
     deliveryRatePerKm: numberOrNull(data.deliveryRatePerKm),
@@ -95,6 +95,10 @@ export const storeSettings = cache(async (): Promise<FaqSettings | null> => {
     deliveryMaxKm: numberOrNull(data.deliveryMaxKm),
     minimumOrderAmount: Number(data.minimumOrderAmount) || 0,
     storeHours: storedStoreHours(data.storeHours),
+    withinCityCharge: numberOrNull(data.withinCityCharge),
+    outsideCityCharge: numberOrNull(data.outsideCityCharge),
+    urgentEnabled: data.urgentEnabled === true,
+    urgentCharge: numberOrNull(data.urgentCharge),
   };
 });
 

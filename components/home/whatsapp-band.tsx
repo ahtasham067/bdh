@@ -22,7 +22,7 @@ export function WhatsAppBand() {
             Short on time? Send us your list and we&apos;ll pack it.
           </h2>
           <p className="max-w-[600px] leading-[1.55] text-ink-soft">
-            Type it out or send a photo of the list on WhatsApp. We&apos;ll reply with the total and deliver the same day.
+            Type it out or send a photo of the list on WhatsApp. We&apos;ll reply with the total and deliver it to your door.
           </p>
         </div>
         <div className="flex w-full flex-col items-stretch gap-2.5 md:ml-auto md:w-auto md:items-center">

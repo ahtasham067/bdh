@@ -33,7 +33,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8">
     <span class="tile" style="position:relative;display:block">${markTile(112)}</span>
     <h1>${BRAND.name}</h1>
     <p>${BRAND.tagline}</p>
-    <div class="chips"><span>Same-day delivery</span><span>Cash on delivery</span><span>WhatsApp orders</span></div>
+    <div class="chips"><span>Home delivery</span><span>Cash on delivery</span><span>WhatsApp orders</span></div>
   </div>
 </body></html>`;
 

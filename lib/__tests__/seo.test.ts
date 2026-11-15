@@ -28,14 +28,14 @@ describe('metadata', () => {
   test('without a photo, the default share image; without a description, one is written', () => {
     const metadata = generateMetadata(pageSEO.product({ id: 7, name: 'Eraser', image: '/products/eraser.jpg' }));
     expect(metadata.openGraph?.images).toEqual([{ url: 'https://www.example.com/og-default-image.jpg', width: 1200, height: 630, alt: 'Eraser' }]);
-    expect(metadata.description).toBe('Buy Eraser at Bharawan Di Hatti, Sahiwal. Same-day delivery in Sahiwal, cash on delivery.');
+    expect(metadata.description).toBe('Buy Eraser at Bharawan Di Hatti, Sahiwal. Home delivery, cash on delivery.');
     expect(productPath({ id: 7 })).toBe('/products/7');
   });
 
   test('a product without a real description: its price and stock, then any short note of its own', () => {
     const pen = { id: 1, name: 'Blue Ball Pen', price: '45.0', inStock: true, description: 'Multi Color' };
     expect(pageSEO.product(pen).description).toBe(
-      'Buy Blue Ball Pen for ₨45 at Bharawan Di Hatti, Sahiwal. Same-day delivery in Sahiwal, cash on delivery. Multi Color',
+      'Buy Blue Ball Pen for ₨45 at Bharawan Di Hatti, Sahiwal. Home delivery, cash on delivery. Multi Color',
     );
     const sizes = [
       { id: 1, sizeName: 'Small', price: '200.0', stock: 3 },

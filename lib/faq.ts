@@ -26,7 +26,7 @@ export interface FaqEntry {
 
 /** The admin's delivery rule and minimum order (GET /settings); null when they couldn't be loaded. */
 export interface FaqSettings {
-  deliveryPricing: 'flat' | 'distance';
+  deliveryPricing: 'flat' | 'distance' | 'zones';
   deliveryCharge: number;
   freeDeliveryThreshold: number;
   deliveryRatePerKm: number | null;
@@ -35,6 +35,32 @@ export interface FaqSettings {
   minimumOrderAmount: number;
   /** The opening hours the admin set (Store → Store hours); the defaults when not given. */
   storeHours?: StoreHours;
+  /** City zones: the charges within the city (Sahiwal) and anywhere else in Pakistan. */
+  withinCityCharge?: number | null;
+  outsideCityCharge?: number | null;
+  /** Urgent delivery in the city, at a chosen time, and its charge. */
+  urgentEnabled?: boolean;
+  urgentCharge?: number | null;
+}
+
+/** Whether city zones have both charges (delivery across Pakistan). */
+const zonesSet = (settings: FaqSettings | null | undefined): settings is FaqSettings & { withinCityCharge: number; outsideCityCharge: number } =>
+  settings?.deliveryPricing === 'zones' && typeof settings.withinCityCharge === 'number' && typeof settings.outsideCityCharge === 'number';
+
+/** Whether urgent delivery is offered, with its charge. */
+const urgentSet = (settings: FaqSettings | null | undefined): settings is FaqSettings & { urgentCharge: number } =>
+  settings?.urgentEnabled === true && typeof settings.urgentCharge === 'number';
+
+/** "How fast": normal delivery within 7 days; urgent delivery in Sahiwal when offered. */
+function deliverySpeed(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
+  const answer = `Normal delivery arrives within 7 days${zonesSet(settings) ? ', anywhere in Pakistan' : ''}.`;
+  if (urgentSet(settings)) {
+    return {
+      answer,
+      more: `Need it sooner in Sahiwal? Choose urgent delivery (${formatCurrency(settings.urgentCharge)}) and a delivery time at checkout, today or on the next open day.`,
+    };
+  }
+  return { answer, more: 'You can also pick up your order from one of our outlets.' };
 }
 
 export interface FaqFacts {
@@ -62,24 +88,37 @@ function outletsSentence(): string {
 function deliveryCharge(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
   if (!settings) return { answer: 'The cart and checkout show the delivery charge for your address before you place your order.' };
   const free = positive(settings.freeDeliveryThreshold) ? ` Orders of ${formatCurrency(settings.freeDeliveryThreshold)} or more are delivered free.` : '';
+  const urgent = urgentSet(settings) ? ` Urgent delivery in Sahiwal is ${formatCurrency(settings.urgentCharge)}.` : '';
+  if (zonesSet(settings)) {
+    return {
+      answer: `${formatCurrency(settings.withinCityCharge)} within Sahiwal and ${formatCurrency(settings.outsideCityCharge)} anywhere else in Pakistan.`,
+      more: `The checkout works it out from your location.${free}${urgent}`,
+    };
+  }
   if (settings.deliveryPricing === 'distance' && positive(settings.deliveryRatePerKm)) {
     const minimum = positive(settings.deliveryMinCharge) ? `, at least ${formatCurrency(settings.deliveryMinCharge)}` : '';
     return {
       answer: `It depends on the road distance from our shop: ${formatCurrency(settings.deliveryRatePerKm)} per km${minimum}.`,
-      more: `The checkout works it out from your map pin before you order.${free}`,
+      more: `The checkout works it out from your map pin before you order.${free}${urgent}`,
     };
   }
   if (settings.deliveryPricing === 'flat' && settings.deliveryCharge >= 0) {
     return {
       answer:
         settings.deliveryCharge === 0 ? 'Delivery is free.' : `A fixed ${formatCurrency(settings.deliveryCharge)} per order, anywhere we deliver in Sahiwal.`,
-      ...(free && { more: free.trim() }),
+      ...((free || urgent) && { more: `${free}${urgent}`.trim() }),
     };
   }
   return { answer: 'The cart and checkout show the delivery charge for your address before you place your order.' };
 }
 
 function deliveryArea(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
+  if (zonesSet(settings)) {
+    return {
+      answer: 'Anywhere in Pakistan: homes, schools and offices in Sahiwal and every other city.',
+      more: 'At checkout, search your area or pin your location and the site shows your delivery charge.',
+    };
+  }
   if (settings?.deliveryPricing === 'distance' && positive(settings.deliveryMaxKm)) {
     return {
       answer: `Anywhere within ${settings.deliveryMaxKm} km by road of our shop in Sahiwal.`,
@@ -135,14 +174,13 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
       ...(note && { more: note }),
     },
     {
-      id: 'same-day-delivery',
-      question: 'Do you deliver stationery to homes in Sahiwal the same day?',
-      answer: 'Yes. Pick one of today’s delivery times at checkout and we deliver your order the same day.',
-      more: 'After the day’s last delivery time, the next open day’s times are offered. You can also pick up your order from the shop.',
+      id: 'delivery-speed',
+      question: 'How fast do you deliver stationery to homes in Sahiwal?',
+      ...deliverySpeed(settings),
     },
     {
       id: 'delivery-area',
-      question: 'Which areas of Sahiwal do you deliver to?',
+      question: 'Where do you deliver? Do you deliver outside Sahiwal?',
       ...deliveryArea(settings),
     },
     {
@@ -165,7 +203,7 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
       id: 'whatsapp',
       question: 'Can I order stationery on WhatsApp?',
       answer: `Yes. Send your list, or a photo of your school’s list, to ${STORE_CONTACT.phoneDisplay} on WhatsApp and we reply with the total.`,
-      more: 'We deliver it the same day, cash on delivery.',
+      more: 'We deliver it to your door and you pay cash on delivery.',
       link: { href: STORE_CONTACT.whatsappUrl, label: 'Chat on WhatsApp', external: true },
     },
     {
@@ -177,8 +215,15 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
     {
       id: 'delivery-time',
       question: 'Can I choose a delivery time?',
-      answer: 'Yes. At checkout you choose one of the delivery times we offer, today or on the next open day.',
-      more: `${cutoff}On the shop’s days off, the website shows a notice and takes no orders.`,
+      ...(urgentSet(settings)
+        ? {
+            answer: 'Yes, with urgent delivery in Sahiwal: at checkout you choose one of the delivery times we offer, today or on the next open day.',
+            more: `${cutoff}On the shop’s days off, the website shows a notice and takes no orders.`,
+          }
+        : {
+            answer: settings ? 'Not online: normal delivery arrives within 7 days.' : 'The checkout shows the delivery options we offer, with their delivery times.',
+            more: 'On the shop’s days off, the website shows a notice and takes no orders.',
+          }),
     },
     {
       id: 'products',
@@ -213,4 +258,4 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
 export const faqText = (entry: FaqEntry) => (entry.more ? `${entry.answer} ${entry.more}` : entry.answer);
 
 /** The questions the contact page shows, with a link to the rest. */
-export const CONTACT_FAQ_IDS = ['buy-online', 'payment', 'same-day-delivery', 'out-of-stock'];
+export const CONTACT_FAQ_IDS = ['buy-online', 'payment', 'delivery-speed', 'out-of-stock'];

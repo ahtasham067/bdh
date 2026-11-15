@@ -37,7 +37,7 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
               WhatsApp.
             </p>
             <ul className="flex flex-wrap gap-2 text-[13px]">
-              {['Cash on delivery', 'Same-day delivery', 'WhatsApp orders'].map((chip) => (
+              {['Cash on delivery', 'Home delivery', 'WhatsApp orders'].map((chip) => (
                 <li key={chip} className="rounded-[6px] border border-white/25 px-2.5 py-1.5 pastel:rounded-full pastel:px-3">
                   {chip}
                 </li>

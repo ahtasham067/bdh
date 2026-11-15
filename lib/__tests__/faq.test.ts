@@ -70,15 +70,39 @@ describe('the FAQ', () => {
     expect(answer('minimum-order', { settings: flat }).answer).toBe('No. You can order any amount online.');
   });
 
+  test('city zones and urgent delivery: across Pakistan within 7 days, urgent in Sahiwal at its charge', () => {
+    const zones: FaqSettings = { ...flat, deliveryPricing: 'zones', withinCityCharge: 150, outsideCityCharge: 400, urgentEnabled: true, urgentCharge: 300 };
+    expect(answer('delivery-speed', { settings: zones })).toMatchObject({
+      answer: 'Normal delivery arrives within 7 days, anywhere in Pakistan.',
+      more: 'Need it sooner in Sahiwal? Choose urgent delivery (₨300) and a delivery time at checkout, today or on the next open day.',
+    });
+    expect(answer('delivery-charge', { settings: zones })).toMatchObject({
+      answer: '₨150 within Sahiwal and ₨400 anywhere else in Pakistan.',
+      more: 'The checkout works it out from your location. Orders of ₨3,000 or more are delivered free. Urgent delivery in Sahiwal is ₨300.',
+    });
+    expect(answer('delivery-area', { settings: zones }).answer).toBe('Anywhere in Pakistan: homes, schools and offices in Sahiwal and every other city.');
+    expect(answer('delivery-time', { settings: zones }).answer).toContain('Yes, with urgent delivery in Sahiwal');
+  });
+
+  test('no same-day promise: normal delivery is within 7 days', () => {
+    expect(answer('delivery-speed', { settings: flat })).toMatchObject({
+      answer: 'Normal delivery arrives within 7 days.',
+      more: 'You can also pick up your order from one of our outlets.',
+    });
+    for (const entry of faqEntries({ settings: flat })) expect(faqText(entry)).not.toMatch(/same day|same-day/i);
+  });
+
   test('settings that could not be loaded: no made-up numbers', () => {
     for (const id of ['delivery-charge', 'delivery-area', 'minimum-order']) expect(faqText(answer(id))).not.toMatch(/₨|\d+ km/);
   });
 
-  test('the order cutoff and the live categories when they are known', () => {
-    expect(answer('delivery-time', { leadMinutes: 60 }).more).toBe(
+  test('the order cutoff (with urgent delivery) and the live categories when they are known', () => {
+    const urgent: FaqSettings = { ...flat, urgentEnabled: true, urgentCharge: 300 };
+    expect(answer('delivery-time', { settings: urgent, leadMinutes: 60 }).more).toBe(
       'Each delivery time stops taking orders 60 minutes before it starts. On the shop’s days off, the website shows a notice and takes no orders.',
     );
-    expect(answer('delivery-time').more).toBe('On the shop’s days off, the website shows a notice and takes no orders.');
+    expect(answer('delivery-time', { settings: urgent }).more).toBe('On the shop’s days off, the website shows a notice and takes no orders.');
+    expect(answer('delivery-time', { settings: flat }).answer).toBe('Not online: normal delivery arrives within 7 days.');
     expect(answer('products', { categories: ['Stationery', ' Art Supplies '] }).more).toBe('Our categories: Stationery, Art Supplies.');
     expect(answer('products').more).toBeUndefined();
   });

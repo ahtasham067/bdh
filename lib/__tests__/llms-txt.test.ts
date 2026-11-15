@@ -66,3 +66,25 @@ describe('/llms.txt', () => {
     expect(bare).not.toMatch(/per km/);
   });
 });
+
+describe('/llms.txt delivery and brands', () => {
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://www.example.com';
+  });
+
+  test('city zones: home delivery across Pakistan, normal within 7 days, urgent in Sahiwal', () => {
+    const zones = { ...settings, deliveryPricing: 'zones' as const, withinCityCharge: 150, outsideCityCharge: 400, urgentEnabled: true, urgentCharge: 300 };
+    const text = llmsTxt({ settings: zones, categories });
+    expect(text).toContain('home delivery across Pakistan, cash on delivery.');
+    expect(text).toContain('- Delivery: Normal delivery arrives within 7 days, anywhere in Pakistan.');
+    expect(text).toContain('₨150 within Sahiwal and ₨400 anywhere else in Pakistan.');
+    expect(text).not.toMatch(/same day|same-day/i);
+  });
+
+  test('the brands with products on sale are linked', () => {
+    const text = llmsTxt({ settings, categories, brands: [{ name: 'Dollar', slug: 'dollar', productCount: 2 }, { name: 'Piano', slug: 'piano', productCount: 0 }] });
+    expect(text).toContain('- [Brands](https://www.example.com/brands): every brand, with its products by category');
+    expect(text).toContain('- [Dollar](https://www.example.com/brands/dollar)');
+    expect(text).not.toContain('/brands/piano');
+  });
+});

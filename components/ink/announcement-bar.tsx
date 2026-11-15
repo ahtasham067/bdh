@@ -14,6 +14,8 @@ export function AnnouncementBar() {
   const item = 'flex items-center gap-[7px] whitespace-nowrap';
   const icon = 'text-on-deep-icon';
   const freeFrom = settings?.freeDeliveryThreshold ?? 0;
+  // What delivery the shop offers now (Settings): urgent delivery in Sahiwal, delivery across Pakistan, or home delivery.
+  const delivery = settings?.urgentEnabled ? 'Urgent delivery in Sahiwal' : settings?.deliveryPricing === 'zones' ? 'Delivery across Pakistan' : 'Home delivery';
   // The bar's full height to tap (tablets show these links too).
   const link = 'flex h-9 items-center text-on-deep no-underline transition-colors hover:text-white hover:underline';
   return (
@@ -27,7 +29,7 @@ export function AnnouncementBar() {
           </span>
           <span className={`${item} max-md:hidden`}>
             <ClockIcon size={15} strokeWidth={2} className={icon} />
-            Same-day delivery
+            {delivery}
           </span>
           {freeFrom > 0 && (
             <span className={`${item} max-lg:hidden`}>

@@ -14,7 +14,11 @@ export function TrustRow() {
   const freeFrom = settings?.freeDeliveryThreshold ?? 0;
   const items = [
     { icon: CashIcon, title: 'Cash on delivery', text: 'Pay when it arrives' },
-    { icon: TruckIcon, title: 'Same-day delivery', text: 'Across Sahiwal' },
+    {
+      icon: TruckIcon,
+      title: settings?.deliveryPricing === 'zones' ? 'Delivery across Pakistan' : 'Home delivery',
+      text: settings?.urgentEnabled ? 'Urgent in Sahiwal, at your time' : 'Within 7 days',
+    },
     freeFrom > 0
       ? { icon: TagIcon, title: 'Free delivery', text: `On orders of ${formatCurrency(freeFrom)} or more` }
       : { icon: TagIcon, title: 'Fair prices', text: 'Discounts on everyday items' },

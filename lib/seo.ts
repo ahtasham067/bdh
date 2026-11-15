@@ -105,7 +105,7 @@ function productDescription(product: ProductForSEO): string {
   if (own.length >= DESCRIBED) return metaDescription(own);
   const { price, from } = listingPrice({ ...product, price: product.price ?? null });
   const priced = price > 0 ? ` ${from ? 'from' : 'for'} ${formatCurrency(price)}` : '';
-  const availability = product.inStock === false ? 'Out of stock at the moment.' : 'Same-day delivery in Sahiwal, cash on delivery.';
+  const availability = product.inStock === false ? 'Out of stock at the moment.' : 'Home delivery, cash on delivery.';
   return metaDescription([`Buy ${product.name}${priced} at ${BRAND.name}, Sahiwal. ${availability}`, own].filter(Boolean).join(' '));
 }
 
@@ -114,7 +114,7 @@ export const pageSEO = {
   home: (): SEOData => ({
     absoluteTitle: `Stationery Shop in Sahiwal | ${BRAND.name}`,
     description:
-      'Stationery shop in Sahiwal: pens, notebooks, school, office and art supplies. Order online or on WhatsApp, same-day delivery.',
+      'Stationery shop in Sahiwal: pens, notebooks, school, office and art supplies. Order online or on WhatsApp, home delivery, cash on delivery.',
     path: '/',
     keywords: ['stationery shop Sahiwal', 'school supplies Sahiwal', 'office supplies', BRAND.name],
   }),
@@ -186,13 +186,13 @@ export const pageSEO = {
 
   faq: (): SEOData => ({
     title: 'FAQ: Buying Stationery in Sahiwal',
-    description: `Buying stationery in Sahiwal from ${BRAND.name}: same-day delivery, delivery charges, cash on delivery, WhatsApp orders, shop timings and returns.`,
+    description: `Buying stationery in Sahiwal from ${BRAND.name}: delivery times and charges, cash on delivery, WhatsApp orders, shop timings and returns.`,
     path: FAQ_PATH,
   }),
 
   returnPolicy: (): SEOData => ({
     title: 'Return Policy',
-    description: `Return eligible items to ${BRAND.name}, Sahiwal within 14 days: unused, in the original packaging, with your order number or receipt. Choose an exchange or a refund.`,
+    description: `Return items to ${BRAND.name}, Sahiwal within 14 days: unused, in the original packaging, with your order number or receipt. Exchange or refund.`,
     path: '/return-policy',
   }),
 

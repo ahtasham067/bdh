@@ -1,4 +1,5 @@
 import { FAQ_PATH, faqEntries, faqText, type FaqSettings } from '@/lib/faq';
+import { BRANDS_PATH, brandPath } from '@/lib/brands';
 import { categoryPath } from '@/lib/categories';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
@@ -14,6 +15,8 @@ import { DEFAULT_STORE_HOURS, hoursNote, hoursRows } from '@/lib/store-hours';
 
 interface LlmsTxtFacts {
   categories?: { name: string; description?: string | null }[] | null;
+  /** The brands with products on sale. */
+  brands?: { name: string; slug: string; productCount?: number }[] | null;
   settings?: FaqSettings | null;
 }
 
@@ -25,10 +28,12 @@ function oneLine(text: string | null | undefined): string | null {
   return sentence.length > 160 ? `${sentence.slice(0, 159).trimEnd()}…` : sentence;
 }
 
-export function llmsTxt({ categories, settings }: LlmsTxtFacts = {}): string {
+export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): string {
   const entries = faqEntries({ settings });
   const faq = Object.fromEntries(entries.map((entry) => [entry.id, faqText(entry)]));
   const area = entries.find((entry) => entry.id === 'delivery-area')?.answer;
+  const across = settings?.deliveryPricing === 'zones' && settings.withinCityCharge != null && settings.outsideCityCharge != null;
+  const onSale = (brands ?? []).filter((brand) => (brand.productCount ?? 1) > 0);
   const site = new URL(siteUrl()).host.replace(/^www\./, '');
   const storeHours = settings?.storeHours ?? DEFAULT_STORE_HOURS;
   const hours = hoursRows(storeHours).map(({ label, value }) => `${label} ${value}`).join('; ');
@@ -38,14 +43,14 @@ export function llmsTxt({ categories, settings }: LlmsTxtFacts = {}): string {
   return [
     `# ${SITE_CONFIG.name}`,
     '',
-    `> Stationery, school, office and art supplies and everyday essentials from a neighbourhood shop in Sahiwal, Punjab, Pakistan. Order online at ${site} or on WhatsApp; same-day delivery in Sahiwal, cash on delivery.`,
+    `> Stationery, school, office and art supplies and everyday essentials from a neighbourhood shop in Sahiwal, Punjab, Pakistan. Order online at ${site} or on WhatsApp; home delivery ${across ? 'across Pakistan' : 'in Sahiwal'}, cash on delivery.`,
     '',
     '## Key facts',
     '',
     `- Outlets: ${STORE_CONTACT.outlets.map(outletLine).join('; ')} (all in Sahiwal, Punjab, Pakistan)`,
     `- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`,
     `- Shop timings: ${hours}.${note ? ` ${note}` : ''}`,
-    `- Delivery: same day in Sahiwal. ${area} ${faq['delivery-charge']}`,
+    `- Delivery: ${faq['delivery-speed']} ${area} ${faq['delivery-charge']}`,
     `- Minimum order: ${faq['minimum-order']}`,
     `- Payment: ${faq.payment}`,
     `- Returns: ${faq.returns}`,
@@ -56,6 +61,7 @@ export function llmsTxt({ categories, settings }: LlmsTxtFacts = {}): string {
     '',
     link('All products', '/products', 'every product with its price, sizes, packs and stock'),
     ...(categories ?? []).map((category) => link(category.name, categoryPath(category.name), oneLine(category.description) ?? undefined)),
+    ...(onSale.length > 0 ? [link('Brands', BRANDS_PATH, 'every brand, with its products by category'), ...onSale.map((brand) => link(brand.name, brandPath(brand.slug)))] : []),
     '',
     '## Help',
     '',

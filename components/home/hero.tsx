@@ -220,7 +220,7 @@ function Banner({ showcase }: { showcase: InkProduct[] }) {
       </h1>
       <p className="mt-3.5 max-w-[380px] text-[15px] leading-[1.6] text-ink-soft md:text-[16px] xl:max-w-[440px]">
         Everything on your school and office list, in one place: pens, paper, files, art supplies and everyday essentials from your
-        neighbourhood store. Get it delivered the same day, or send us your list on WhatsApp.
+        neighbourhood store. Get it delivered to your door, or send us your list on WhatsApp.
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
         <a
@@ -287,7 +287,7 @@ function WhatsAppPromo() {
     <a href={STORE_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className={cn(promo, 'bg-pastel-mint-soft')}>
       <span className={promoTag}>WhatsApp orders</span>
       <p className={promoTitle}>Send your list, we&apos;ll pack it</p>
-      <p className={promoText}>Reply with the total, delivered the same day.</p>
+      <p className={promoText}>We reply with the total and deliver it.</p>
       <span aria-hidden="true" className="absolute bottom-3.5 right-3.5 flex size-[52px] items-center justify-center rounded-full bg-brand text-on-brand">
         <WhatsAppIcon size={30} />
       </span>
@@ -327,9 +327,11 @@ function DeliveryPromo() {
   const freeFrom = settings?.freeDeliveryThreshold ?? 0;
   return (
     <Link href="/products" className={cn(promo, 'bg-pastel-lilac-soft')}>
-      <span className={promoTag}>{freeFrom > 0 ? 'Free delivery' : 'Same-day delivery'}</span>
-      <p className={promoTitle}>{freeFrom > 0 ? `On orders of ${formatCurrency(freeFrom)} or more` : 'Delivered across Sahiwal'}</p>
-      <p className={promoText}>Cash on delivery, the same day.</p>
+      <span className={promoTag}>{freeFrom > 0 ? 'Free delivery' : 'Home delivery'}</span>
+      <p className={promoTitle}>
+        {freeFrom > 0 ? `On orders of ${formatCurrency(freeFrom)} or more` : settings?.deliveryPricing === 'zones' ? 'Delivered across Pakistan' : 'Delivered to your door'}
+      </p>
+      <p className={promoText}>{settings?.urgentEnabled ? 'Cash on delivery. Urgent delivery in Sahiwal.' : 'Cash on delivery, within 7 days.'}</p>
       <span className="mt-auto flex items-center gap-1.5 pt-3 font-extrabold text-brand-strong">
         Shop now <ArrowRightIcon size={16} />
       </span>
