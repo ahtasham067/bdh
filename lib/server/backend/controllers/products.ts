@@ -18,6 +18,7 @@ import {
 import { castSizes, defaultSize, sizeConfigErrors, syncPayload, type SizeInput } from '../size-config';
 import type { ActionContext } from '../router';
 import { productJson, type ProductRow, type SizeRow } from '../serializers';
+import { listingSortColumn, parseListingSort, parsePriceRange } from '@/lib/listing-filters';
 
 /** `params[:page].to_i > 0 ? ... : default`. */
 export function positiveInt(value: unknown, fallback: number): number {
@@ -91,14 +92,21 @@ export async function index(ctx: ActionContext): Promise<Response> {
   if (present(params.search)) {
     const search = stringParam(params.search) ?? '';
     // A product also matches by its brand's name (added after the port): "dollar" finds Dollar's pens.
-    const brandIds = (check(await db().from('brands').select('id').ilike('name', `%${search}%`).limit(50)) as { id: number }[]).map((row) => row.id);
+    // Only an active brand's: a switched-off brand is not searched.
+    const brandIds = (check(await db().from('brands').select('id').eq('active', true).ilike('name', `%${search}%`).limit(50)) as { id: number }[]).map(
+      (row) => row.id,
+    );
     if (brandIds.length === 0) filters.push((query) => query.ilike('name', `%${search}%`));
     else filters.push((query) => query.or(`name.ilike.${postgrestQuoted(`%${search}%`)},brand_id.in.(${brandIds.join(',')})`));
   }
-  // A brand's products (added after the port): `brand` is its slug; an unknown one lists nothing.
+  // A brand's products (added after the port): `brand` is its slug; an unknown one lists nothing, and
+  // so does an inactive one, except for admins.
+  const admin = await ctx.auth.currentAdmin();
   if (present(params.brand)) {
     const slug = (stringParam(params.brand) ?? '').toLowerCase();
-    const brand = check(await db().from('brands').select('id').eq('slug', slug).limit(1)) as { id: number }[];
+    let lookup = db().from('brands').select('id').eq('slug', slug);
+    if (!admin) lookup = lookup.eq('active', true);
+    const brand = check(await lookup.limit(1)) as { id: number }[];
     const brandId = brand[0]?.id ?? -1;
     filters.push((query) => query.eq('brand_id', brandId));
   }
@@ -110,14 +118,21 @@ export async function index(ctx: ActionContext): Promise<Response> {
     const ids = idListParam(params.ids, MAX_IDS);
     filters.push((query) => query.in('id', ids));
   }
-  const admin = await ctx.auth.currentAdmin();
+  // The storefront's price range (added after the port), on the price each card shows.
+  const price = parsePriceRange(params.minPrice, params.maxPrice);
+  if (price.min !== null) filters.push((query) => query.gte('listing_price', price.min));
+  if (price.max !== null) filters.push((query) => query.lte('listing_price', price.max));
   // The admin products list (added after the port): low stock counted per size.
   if (admin && params.stockFilter === 'low_variants') filters.push((query) => query.eq('low_stock', true));
   if (!admin) filters.push((query) => query.neq('status', 'draft'));
   else if (params.status === 'published' || params.status === 'draft') filters.push((query) => query.eq('status', params.status));
-  // The admin products page sorts (added after the port); the storefront keeps the newest first.
-  const sortColumn = admin ? SORTS[stringParam(params.sort) ?? ''] : undefined;
-  const ascending = params.direction === 'asc';
+  // The admin products page sorts (added after the port); the storefront keeps the newest first unless
+  // the customer picks another order (lib/listing-filters.ts).
+  // The admin's own sorts (with `direction`) come first, so its `name` keeps its direction.
+  const adminSort = admin ? SORTS[stringParam(params.sort) ?? ''] : undefined;
+  const listingSort = adminSort ? null : listingSortColumn(parseListingSort(params.sort));
+  const sortColumn = adminSort ?? listingSort?.column;
+  const ascending = listingSort ? listingSort.ascending : params.direction === 'asc';
 
   const filtered = (query: any) => filters.reduce((current, apply) => apply(current), query);
   const page = positiveInt(params.page, 1);

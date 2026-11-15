@@ -71,6 +71,8 @@ export interface ProductRow {
   brand_id: number | null;
   brand_name?: string | null;
   brand_slug?: string | null;
+  /** Whether the brand is on (products_api, 20261115000009); null without a brand. */
+  brand_active?: boolean | null;
   /** Discounts as a percentage off (added after the port); null: none. */
   discount_percent: number | null;
   pack_discount_percent: number | null;
@@ -223,8 +225,12 @@ export function productJson(row: ProductRow, sizes?: SizeRow[], withCost = false
   }
   Object.assign(json, sellingJson(row));
   if (withCost) Object.assign(json, percentJson(row));
-  // The brand, only on products that have one (added after the port).
-  if (row.brand_id && row.brand_name && row.brand_slug) json.brand = { id: row.brand_id, name: row.brand_name, slug: row.brand_slug };
+  // The brand, only on products that have one (added after the port). A switched-off brand is the
+  // admin's only (the product form keeps it); customers see the product without a brand.
+  if (row.brand_id && row.brand_name && row.brand_slug) {
+    if (row.brand_active !== false) json.brand = { id: row.brand_id, name: row.brand_name, slug: row.brand_slug };
+    else if (withCost) json.brand = { id: row.brand_id, name: row.brand_name, slug: row.brand_slug, active: false };
+  }
   // The admin's marker for prices that move often: never sent to customers, and only when it is on.
   if (withCost && row.rate_changes_frequently === true) json.rateChangesFrequently = true;
   // Only admins see drafts, and a product without `status` is published.
