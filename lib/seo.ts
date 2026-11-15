@@ -208,6 +208,7 @@ export const pageSEO = {
   checkout: (): SEOData => ({ title: 'Checkout', path: '/checkout', noIndex: true }),
   orders: (): SEOData => ({ title: 'Your Orders', path: '/orders', noIndex: true }),
   orderConfirmation: (): SEOData => ({ title: 'Order Confirmed', noIndex: true }),
+  paymentResult: (): SEOData => ({ title: 'Payment', noIndex: true }),
   login: (): SEOData => ({ title: 'Log In', path: '/login', noIndex: true }),
   register: (): SEOData => ({ title: 'Create an Account', path: '/register', noIndex: true }),
   forgotPassword: (): SEOData => ({ title: 'Forgot Password', path: '/forgot-password', noIndex: true }),

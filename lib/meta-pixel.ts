@@ -51,6 +51,16 @@ export function hasPrivateFragment(hash: string): boolean {
   return new URLSearchParams(hash.replace(/^#/, '')).has('t');
 }
 
+/**
+ * Whether the address's query holds a payment's references: PayFast's return to /payment/... carries the
+ * basket, its transaction and a validation hash. The result page removes them at once; until then
+ * nothing is sent to Meta, which records each event's page address.
+ */
+export function hasPrivateQuery(search: string | undefined): boolean {
+  const query = new URLSearchParams((search ?? '').replace(/^\?/, ''));
+  return ['basket_id', 'validation_hash', 'transaction_id', 'BASKET_ID', 'VALIDATION_HASH', 'TRANSACTION_ID'].some((name) => query.has(name));
+}
+
 /** How a link reaches the shop, for Meta's Contact event: WhatsApp, a phone call, or neither (null). */
 export function contactMethod(href: string | null | undefined): 'whatsapp' | 'phone' | null {
   if (!href) return null;

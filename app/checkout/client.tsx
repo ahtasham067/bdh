@@ -40,6 +40,8 @@ import { STORE_CONTACT, STORE_PIN } from '@/lib/store-contact';
 import { fetchCartQuote, useCartQuote, type CartQuote } from '@/hooks/use-cart-quote';
 import { useOrdering } from '@/hooks/use-ordering';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { COD, isOnlineMethod, ONLINE_METHODS } from '@/lib/payments';
+import { goToPayment, rememberPayment, type PendingPayment } from '@/lib/client/payments';
 
 const PLACE_ORDER = { action: 'place your order' };
 const PLACE_GUEST_ORDER = {
@@ -87,7 +89,12 @@ export default function CheckoutPage() {
     address: '',
   });
 
-  const [paymentMethod, setPaymentMethod] = useState('cod');
+  const [pickedPayment, setPaymentMethod] = useState<string>(COD);
+  // The online ways to pay the shop offers (PayFast; none while online payment is off).
+  const onlineMethods = ONLINE_METHODS.filter((entry) => settings?.onlinePaymentMethods?.includes(entry.value));
+  // A choice no longer offered falls back to cash on delivery.
+  const paymentMethod = pickedPayment === COD || onlineMethods.some((entry) => entry.value === pickedPayment) ? pickedPayment : COD;
+  const payingOnline = isOnlineMethod(paymentMethod);
   const [pickedSlot, setDeliverySlot] = useState('');
   const [slotTouched, setSlotTouched] = useState(false);
   // The delivery times on offer and whether the shop takes orders today, from the server's clock (asked
@@ -189,6 +196,23 @@ export default function CheckoutPage() {
     if (data.code === 'slot_unavailable') setDeliverySlot('');
     void refreshOrdering();
     return true;
+  };
+
+  /**
+   * An order to pay online is placed (its stock held for it): the customer goes to PayFast's page. The
+   * Purchase is sent once the payment is confirmed (the result page), not now. If PayFast can't be
+   * reached, the result page offers another try or cancelling the order.
+   */
+  const payOnline = async (order: Pick<PendingPayment, 'orderId' | 'guestToken'>, latest: CartQuote) => {
+    const payment: PendingPayment = {
+      ...order,
+      purchase: { lines: latest.lines.map((line) => ({ productId: line.productId, unitPrice: line.unitPrice, quantity: line.quantity })), subtotal: latest.subtotal, deliveryCharges: latest.deliveryCharges, total: latest.total },
+      cart,
+    };
+    rememberPayment(payment);
+    clearCart();
+    const problem = await goToPayment(payment);
+    if (problem) router.push('/payment/failed');
   };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
@@ -298,6 +322,10 @@ export default function CheckoutPage() {
           return;
         }
         saveGuestDetails(formData);
+        if (payingOnline) {
+          await payOnline({ orderId: String(data.orderId), guestToken: data.guestToken }, latest);
+          return;
+        }
         clearCart();
         trackPurchase(data.orderId, latest);
         router.push(`/order-confirmation/${data.orderId}#t=${data.guestToken}`);
@@ -358,6 +386,10 @@ export default function CheckoutPage() {
       // "Save this address to my account": after the order, and never in its way.
       if (saveThisAddress && savedAddressId === null) {
         await saveAddress({ label: addressLabel.trim() || 'Home', address: formData.address, place, location }).catch(() => null);
+      }
+      if (payingOnline) {
+        await payOnline({ orderId: String(data.orderId) }, latest);
+        return;
       }
       clearCart();
       trackPurchase(data.orderId, latest);
@@ -611,7 +643,7 @@ export default function CheckoutPage() {
                 <CardTitle>Payment method</CardTitle>
               </CardHeader>
               <CardContent>
-                <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod}>
+                <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod} className="gap-4">
                   <div className="flex items-start gap-3">
                     <RadioGroupItem value="cod" id="cod" className="mt-0.5" />
                     <div className="flex flex-col gap-1">
@@ -621,7 +653,25 @@ export default function CheckoutPage() {
                       <p className="text-[15px] text-ink-muted">Pay when your order is delivered</p>
                     </div>
                   </div>
+                  {onlineMethods.map((entry) => (
+                    <div key={entry.value} className="flex items-start gap-3">
+                      <RadioGroupItem value={entry.value} id={entry.value} className="mt-0.5" />
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={entry.value} className="cursor-pointer">
+                          {entry.label}
+                        </Label>
+                        <p className="text-[15px] text-ink-muted">{entry.hint}</p>
+                      </div>
+                    </div>
+                  ))}
                 </RadioGroup>
+                {payingOnline && (
+                  <Notice tone="info" className="mt-4">
+                    After you place the order you go to PayFast to pay {formatCurrency(total)}. Your card, bank or wallet details are entered
+                    there, never on this site. The order is held for you for {settings?.onlinePaymentsTimeout ?? 30} minutes while you pay.
+                    {settings?.onlinePaymentsMode === 'sandbox' && ' (Test mode: no real money is taken.)'}
+                  </Notice>
+                )}
               </CardContent>
             </Card>
 
@@ -677,7 +727,7 @@ export default function CheckoutPage() {
               className={inkButton({ tone: 'solid', size: 'xl', className: 'w-full' })}
               disabled={submitting || closed || slotMissing || unpriced || shortfall > 0}
             >
-              {submitting ? 'Placing order...' : 'Place order'}
+              {submitting ? 'Placing order...' : payingOnline ? 'Place order and pay' : 'Place order'}
             </button>
           </form>
 

@@ -32,6 +32,12 @@ export interface StoreSettings {
   placesEnabled?: boolean;
   /** Whether checkout orders are confirmed on WhatsApp (lib/server/whatsapp.ts). */
   whatsappConfirmation?: boolean;
+  /** The online ways to pay offered at checkout (lib/payments.ts); empty when online payment is off. */
+  onlinePaymentMethods?: string[];
+  /** PayFast's sandbox (test payments only) or live. */
+  onlinePaymentsMode?: 'sandbox' | 'live' | null;
+  /** How long an order waits for its online payment (minutes). */
+  onlinePaymentsTimeout?: number | null;
 }
 
 const numberOrNull = (value: unknown) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
@@ -62,6 +68,12 @@ function loadSettings(): Promise<StoreSettings | null> {
             urgentCharge: numberOrNull(data.urgentCharge),
             placesEnabled: data.placesEnabled === true,
             whatsappConfirmation: data.whatsappConfirmation === true,
+            onlinePaymentMethods:
+              data.onlinePayments?.enabled === true && Array.isArray(data.onlinePayments.methods)
+                ? (data.onlinePayments.methods as unknown[]).filter((entry): entry is string => typeof entry === 'string')
+                : [],
+            onlinePaymentsTimeout: numberOrNull(data.onlinePayments?.timeoutMinutes),
+            onlinePaymentsMode: data.onlinePayments?.mode === 'live' ? ('live' as const) : data.onlinePayments?.mode === 'sandbox' ? ('sandbox' as const) : null,
           }
         : null,
     )

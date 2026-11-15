@@ -172,6 +172,16 @@ export function clearCart(): void {
   writeCart([]);
 }
 
+/**
+ * Puts back a cart saved earlier (an online order cancelled before it was paid, lib/client/payments.ts):
+ * the lines it held, in the current shape, added to anything put in the cart since.
+ */
+export function restoreCart(lines: unknown[]): void {
+  const restored = lines.filter((line): line is CartLine => Boolean(line) && typeof line === 'object' && typeof (line as CartLine).quantity === 'number').map(normalize);
+  const current = readCart();
+  writeCart([...current, ...restored.filter((line) => !current.some((entry) => isSameLine(entry, line)))]);
+}
+
 /** The choices of a line, for display: "Small", "Pack of 10", "Blue". */
 export function lineDetails(line: CartLine): string[] {
   const details: string[] = [];
