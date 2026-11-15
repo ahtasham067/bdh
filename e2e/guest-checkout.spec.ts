@@ -115,7 +115,9 @@ test('the server checks every detail and prices the order itself', async ({ requ
     'Please enter a valid email address, or leave it empty.',
     'Please enter your full address: house number, street, area and a nearby landmark.',
     'Please choose a delivery time slot.',
-    'Cash on delivery is the only payment method for now.',
+    // The test stack has online payment (PayFast's mock) on; without it the message is
+    // "Cash on delivery is the only payment method for now."
+    'Please choose a payment method we offer: cash on delivery or an online payment.',
   ]);
 
   // Tampered prices and totals: a changed item price is refused, totals are recomputed.
