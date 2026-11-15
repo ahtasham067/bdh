@@ -91,8 +91,7 @@ const RULES: { message: string; test: (statement: string) => RegExpExecArray | n
   {
     message: 'DROP COLUMN removes a column the live app may still use',
     // ALTER TABLE … DROP [COLUMN] name; not DROP CONSTRAINT, nor ALTER COLUMN … DROP DEFAULT / NOT NULL / IDENTITY / EXPRESSION.
-    test: (s) =>
-      /\balter\s+table\b/i.test(s) ? /\bdrop\s+(?:column\b|(?!constraint\b|default\b|not\b|identity\b|expression\b)\w)/i.exec(s) : null,
+    test: (s) => (/\balter\s+table\b/i.test(s) ? /\bdrop\s+(?:column\b|(?!constraint\b|default\b|not\b|identity\b|expression\b)\w)/i.exec(s) : null),
   },
   { message: 'TRUNCATE deletes every row of a table', test: (s) => /\btruncate\s+(?:table\s+)?(?:only\s+)?[\w"]/i.exec(s) },
   {
@@ -162,7 +161,11 @@ export function checkMigrationChanges(input: {
       findings.push({ file: change.path, line: 1, message: `the timestamp ${version} is already used by another migration` });
     } else {
       if (newest && version < newest) {
-        findings.push({ file: change.path, line: 1, message: `this migration sorts before ${newest}, the newest on the base branch: give it a later timestamp` });
+        findings.push({
+          file: change.path,
+          line: 1,
+          message: `this migration sorts before ${newest}, the newest on the base branch: give it a later timestamp`,
+        });
       }
       taken.add(version);
     }
@@ -215,7 +218,9 @@ function main(): void {
     console.log(`::${level} file=${finding.file},line=${finding.line},title=Migration safety::${escapeData(finding.message)}`);
   }
   if (approved) {
-    console.log(`::warning::${findings.length} unsafe migration change(s) allowed by the "${OVERRIDE_LABEL}" label. Make sure the live app no longer needs what they remove.`);
+    console.log(
+      `::warning::${findings.length} unsafe migration change(s) allowed by the "${OVERRIDE_LABEL}" label. Make sure the live app no longer needs what they remove.`,
+    );
     return;
   }
   console.log(

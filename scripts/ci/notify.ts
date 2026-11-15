@@ -103,7 +103,9 @@ async function sendEmail(info: RunInfo, dryRun: boolean): Promise<void> {
     return;
   }
   if (!key || !from || !to) {
-    console.log('::warning::No deploy email sent: set the secret RESEND_API_KEY and the variables NOTIFY_EMAIL_FROM and NOTIFY_EMAIL_TO (docs/CICD.md, "Notifications").');
+    console.log(
+      '::warning::No deploy email sent: set the secret RESEND_API_KEY and the variables NOTIFY_EMAIL_FROM and NOTIFY_EMAIL_TO (docs/CICD.md, "Notifications").',
+    );
     return;
   }
   try {

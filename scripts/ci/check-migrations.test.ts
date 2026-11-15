@@ -84,7 +84,9 @@ describe('migration changes', () => {
     ]);
     assert.match(check('', 'supabase/migrations/20261115000008_order_rounding.sql', 'D')[0], /deleted/);
     const renamed = checkMigrationChanges({
-      changes: [{ status: 'R100', from: 'supabase/migrations/20261115000008_order_rounding.sql', path: 'supabase/migrations/20261115000009_order_rounding.sql' }],
+      changes: [
+        { status: 'R100', from: 'supabase/migrations/20261115000008_order_rounding.sql', path: 'supabase/migrations/20261115000009_order_rounding.sql' },
+      ],
       baseFiles: BASE,
       readFile: () => '',
     });
