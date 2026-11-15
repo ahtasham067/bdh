@@ -297,11 +297,62 @@ run again on the local and test stacks (nothing was tried against production).
 - **Tokens in `localStorage`** (S12) stay accepted; S14 now limits what a stolen refresh token is worth
   after logout.
 
+## Re-audit, 2026-11-15
+
+A delta audit of what changed since 2026-10-10: brands, percentage discounts, Pack/Bulk, store hours,
+Approved orders and manual-order extra discounts, city zones with normal and urgent delivery, the
+Google Places search, saved addresses, and WhatsApp order confirmation. Checked on the local and test
+stacks only (nothing was tried against production).
+
+| Severity | Found | Fixed | Remaining |
+|---|---|---|---|
+| Critical / High | 0 | – | 0 |
+| Medium | 0 | – | 0 |
+| Low | 0 | – | 0 |
+| Info | 1 (S18) | 1 | 0 |
+
+### What was checked
+
+- **Authorization of every new endpoint.** Brand writes (`brand.*`), store hours and the delivery
+  settings (`settings.update`) are admin-only in `RULES` (stock managers 403, visitors 401; e2e
+  `brands.spec.ts`). An extra discount on an order line is refused (422) unless an admin sends a
+  manual order (`manual-order-extras.spec.ts`). Saved addresses (`/addresses`) are customers' own:
+  another customer's id is a 404, an admin token or none is a 401, at most five each
+  (`delivery-zones.spec.ts`).
+- **Database.** `brands` and `user_addresses` have RLS on and no grants to `anon` / `authenticated`
+  (`security_baseline.test.sql` checks every table; the new pgTAP files check them by name). New
+  order columns have check constraints (option, zone, place length, WhatsApp status).
+- **Input.** The place search caps the text and validates session tokens and place ids before calling
+  Google; the place kept with an order is cut to 300 characters and only ever rendered as text, like
+  brand names and descriptions (JSON-LD escapes `<`). Delivery options other than normal / urgent are
+  refused; urgent delivery outside the city or without a time is refused server-side.
+- **Google Places.** `GOOGLE_MAPS_API_KEY` is server-only (the browser calls `/api/places/*`); searches
+  are limited to Pakistan and rate-limited per network (`places-ip`). Residual: quota use is bounded
+  by that limit; also set a daily quota and a budget alert on the Google Cloud project.
+- **WhatsApp webhook.** POSTs need Meta's `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the
+  app secret, compared in constant time; 401 otherwise), the body is capped at 256 KB, each button
+  payload carries its own HMAC (key derived from the app secret) so order ids can't be forged, and a
+  tap only counts from the order's own phone number; repeats change nothing. Without the WhatsApp
+  settings the webhook is a 404 and nothing is sent. Outbound calls send the token in a header, never
+  in a URL; staff's phone orders never trigger a message (`whatsapp.spec.ts`).
+- **Dependencies and secrets.** `npm audit --omit=dev`: 0 vulnerabilities (dev tooling: 10 low and 8
+  moderate, not shipped). `gitleaks git`: no leaks in 26 commits; `gitleaks dir` on the source
+  folders: none. The CSP needs no change: Google and Meta are called from the server; the maps are
+  OpenStreetMap as before.
+
+### S18 — Info — Webhook verify token compared with `!==` (fixed)
+
+- **Where:** `GET /api/whatsapp/webhook` (Meta's set-up check).
+- **Risk:** negligible (the verify token only lets someone read back their own challenge), but a plain
+  comparison can leak timing.
+- **Fix:** `sameText()` (constant-time) in `lib/server/whatsapp.ts`, as for the signatures.
+
 ## How to re-check
 
 ```bash
 npm audit --omit=dev --audit-level=high       # dependencies
 gitleaks git . --log-opts="--all" --redact     # history
 supabase test db                              # RLS, grants, function privileges
-E2E_BASE_URL=http://127.0.0.1:3100 npx playwright test e2e/security-seo.spec.ts e2e/soft-delete.spec.ts e2e/minimum-order.spec.ts
+E2E_BASE_URL=http://127.0.0.1:3100 npx playwright test e2e/security-seo.spec.ts e2e/soft-delete.spec.ts e2e/minimum-order.spec.ts \
+  e2e/brands.spec.ts e2e/manual-order-extras.spec.ts e2e/delivery-zones.spec.ts e2e/whatsapp.spec.ts
 ```
