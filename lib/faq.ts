@@ -41,6 +41,22 @@ export interface FaqSettings {
   /** Urgent delivery in the city, at a chosen time, and its charge. */
   urgentEnabled?: boolean;
   urgentCharge?: number | null;
+  /** Online payment at checkout (PayFast: card or bank account, Easypaisa, JazzCash) is set up. */
+  onlinePayments?: boolean;
+}
+
+/** How customers can pay: cash on delivery, and online too while the shop has PayFast set up. */
+function payment(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
+  if (settings?.onlinePayments) {
+    return {
+      answer: 'Yes. Pay cash on delivery, or pay online at checkout with a bank card or bank account, Easypaisa or JazzCash.',
+      more: 'Online payments go through PayFast’s secure page: your card and wallet details are never entered on our site.',
+    };
+  }
+  return {
+    answer: 'Yes. Online orders are cash on delivery: you pay when your order arrives.',
+    more: 'For WhatsApp and phone orders, and in the shop, you can also pay with Easypaisa or JazzCash.',
+  };
 }
 
 /** Whether city zones have both charges (delivery across Pakistan). */
@@ -196,8 +212,7 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
     {
       id: 'payment',
       question: 'Can I pay cash on delivery?',
-      answer: 'Yes. Online orders are cash on delivery: you pay when your order arrives.',
-      more: 'For WhatsApp and phone orders, and in the shop, you can also pay with Easypaisa or JazzCash.',
+      ...payment(settings),
     },
     {
       id: 'whatsapp',

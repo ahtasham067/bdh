@@ -118,4 +118,12 @@ describe('the FAQ', () => {
     expect(faqText({ id: 'x', question: 'Q?', answer: 'Yes.', more: 'Detail.' })).toBe('Yes. Detail.');
     expect(faqText({ id: 'x', question: 'Q?', answer: 'Yes.' })).toBe('Yes.');
   });
+  test('payment: cash on delivery, and online only while PayFast is set up', () => {
+    const answer = (settings: FaqSettings) => faqEntries({ settings }).find((entry) => entry.id === 'payment')!;
+    expect(answer(distance).answer).toBe('Yes. Online orders are cash on delivery: you pay when your order arrives.');
+    expect(answer({ ...distance, onlinePayments: true }).answer).toBe(
+      'Yes. Pay cash on delivery, or pay online at checkout with a bank card or bank account, Easypaisa or JazzCash.',
+    );
+    expect(answer({ ...distance, onlinePayments: true }).more).toContain('never entered on our site');
+  });
 });

@@ -108,6 +108,7 @@ export const storeSettings = cache(async (): Promise<FaqSettings | null> => {
     outsideCityCharge: numberOrNull(data.outsideCityCharge),
     urgentEnabled: data.urgentEnabled === true,
     urgentCharge: numberOrNull(data.urgentCharge),
+    onlinePayments: (data.onlinePayments as { enabled?: unknown } | undefined)?.enabled === true,
   };
 });
 

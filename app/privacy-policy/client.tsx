@@ -64,6 +64,11 @@ export default function PrivacyPolicyPage() {
                 and the road distance to it.
               </li>
               <li>
+                <span className={strong}>When you pay online:</span> the way you chose (card or bank account, Easypaisa or JazzCash), whether
+                and when the payment went through, and PayFast’s reference for it. Never your card number, security code, bank login or
+                wallet PIN: you enter those on PayFast’s page, not ours.
+              </li>
+              <li>
                 <span className={strong}>Saved addresses</span>, only if you tick “Save this address to my account” at checkout: the name
                 you give it, the address, the area and the pin, kept with your account until you remove them (at most five).
               </li>
@@ -136,7 +141,9 @@ export default function PrivacyPolicyPage() {
                 (only the coordinates of the delivery pin, to work out the road distance), Google Maps Platform (only the words you type
                 in the place search and the place you pick, to suggest places and find them on the map), Meta (as above) and, when we confirm orders on WhatsApp, Meta’s WhatsApp
                 (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm or
-                Cancel reply). Cloudinary stores our
+                Cancel reply). When you pay online, PayFast (our payment provider) receives the order number, the amount, and your
+                email address and phone number, and you enter your card, bank or wallet details on PayFast’s own page: we never see or
+                keep them; PayFast tells us only whether the payment went through, its reference and the way you paid. Cloudinary stores our
                 product photos and receives none of your details.
               </li>
               <li>Anyone the law requires us to give them to.</li>
