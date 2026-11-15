@@ -99,7 +99,6 @@ jobs:
           mkdir backup
           supabase db dump --linked -f backup/schema.sql
           supabase db dump --linked --data-only --use-copy -f backup/data.sql
-          supabase db dump --linked --data-only --use-copy --schema auth -f backup/auth-data.sql
           cp migrations-before.txt backup/
       # AES-256 with the BACKUP_PASSPHRASE secret: customer details never sit unencrypted on GitHub.
       - name: Encrypt the backup
