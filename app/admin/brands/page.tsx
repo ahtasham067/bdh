@@ -13,6 +13,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
@@ -85,7 +86,8 @@ export default function AdminBrandsPage() {
     let active = true;
     (async () => {
       try {
-        const response = await fetch('/api/brands', { cache: 'no-store' });
+        // With the admin's session: switched-off brands are listed too.
+        const response = await authFetch('admin', '/api/brands', { cache: 'no-store' });
         if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, LOAD));
         const data: BrandSummary[] = await response.json();
         if (active) setBrands(data);
@@ -152,6 +154,32 @@ export default function AdminBrandsPage() {
       setMessage({ tone: 'success', text: `${saved.name} saved.` });
     } catch (failure) {
       setEditProblems([thrownErrorMessage(failure, { action: 'save the brand' })]);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // On: the brand's page, its tile, its links and its search come back. Off: hidden from customers,
+  // its products sell on without a brand; nothing else changes.
+  const toggleActive = async (brand: BrandSummary) => {
+    const active = brand.active === false;
+    setMessage(null);
+    setBusyId(brand.id);
+    try {
+      const response = await authFetch('admin', `/api/brands/${brand.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: { active } }),
+      });
+      if (!response.ok) throw new UserFacingError((await problemsOf(response, { action: 'save the brand' })).join(' '));
+      const saved: BrandSummary = await response.json();
+      setBrands((current) => byName((current ?? []).map((entry) => (entry.id === saved.id ? saved : entry))));
+      setMessage({
+        tone: 'success',
+        text: active ? `${saved.name} is on: customers see its page again.` : `${saved.name} is off: customers no longer see it. Its products stay on sale.`,
+      });
+    } catch (failure) {
+      setMessage({ tone: 'error', text: thrownErrorMessage(failure, { action: 'save the brand' }) });
     } finally {
       setBusyId(null);
     }
@@ -243,17 +271,33 @@ export default function AdminBrandsPage() {
             ) : (
               <li key={brand.id} className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-4">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <h2 className="font-display text-[17px] font-bold">{brand.name}</h2>
+                  <h2 className="flex flex-wrap items-center gap-2 font-display text-[17px] font-bold">
+                    {brand.name}
+                    {brand.active === false && (
+                      <span className="rounded-full bg-paper-hover px-2.5 py-[3px] font-sans text-[12px] font-bold text-ink-soft">Inactive</span>
+                    )}
+                  </h2>
                   <p className="text-[14px] text-ink-muted">
                     {brand.productCount} product{brand.productCount === 1 ? '' : 's'} on sale
                   </p>
                   {brand.description && <p className="text-[15px] text-ink-soft">{brand.description}</p>}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Link href={brandPath(brand.slug)} target="_blank" className={inkButton({ tone: 'control', size: 'card', className: 'px-3' })}>
-                    <ExternalLink size={16} aria-hidden="true" />
-                    View page
-                  </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 pr-1 text-[14px] font-bold text-ink-soft">
+                    <Switch
+                      checked={brand.active !== false}
+                      disabled={busyId === brand.id}
+                      onCheckedChange={() => toggleActive(brand)}
+                      aria-label={`${brand.name} shown to customers`}
+                    />
+                    Active
+                  </label>
+                  {brand.active !== false && (
+                    <Link href={brandPath(brand.slug)} target="_blank" className={inkButton({ tone: 'control', size: 'card', className: 'px-3' })}>
+                      <ExternalLink size={16} aria-hidden="true" />
+                      View page
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

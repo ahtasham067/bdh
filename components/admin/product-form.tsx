@@ -500,7 +500,8 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
   const savedSizes = initial.sizes.filter((size) => size.id !== null).length;
 
   const update = (patch: Partial<ProductFormState>) => setForm((current) => ({ ...current, ...patch }));
-  const brands = useBrands();
+  // Every brand, switched-off ones too (named as such), so saving never drops a product's brand.
+  const brands = useBrands(0, { admin: true }).map((brand) => (brand.active === false ? { ...brand, name: `${brand.name} (inactive)` } : brand));
   const updateSelling = (patch: Partial<SellingDraft>) => setForm((current) => ({ ...current, selling: { ...current.selling, ...patch } }));
   const updateSize = (key: string, patch: Partial<SizeDraft>) =>
     setForm((current) => ({ ...current, sizes: current.sizes.map((size) => (size.key === key ? { ...size, ...patch } : size)) }));

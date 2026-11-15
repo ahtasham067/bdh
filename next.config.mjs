@@ -65,6 +65,13 @@ const nextConfig = {
     // (lib/images.ts), so no Vercel image optimization quota is used.
     unoptimized: true,
   },
+  // Brand pages live at /brands/<slug>; the singular form people type (and older links) lands there.
+  async redirects() {
+    return [
+      { source: '/brand', destination: '/brands', permanent: true },
+      { source: '/brand/:slug', destination: '/brands/:slug', permanent: true },
+    ];
+  },
   async headers() {
     // Later entries win for the same header: the worker gets its own policy and is never cached by
     // the browser's HTTP cache, so a new deployment's worker is found at once.

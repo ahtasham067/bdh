@@ -29,6 +29,7 @@ import {
 } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
 import { descriptionSummary } from '@/lib/description';
+import { brandPath } from '@/lib/brands';
 import type { ProductView } from '@/lib/product-view';
 import { cn } from '@/lib/utils';
 
@@ -45,6 +46,8 @@ export interface InkProduct extends ProductJson {
   priceRange?: string | null;
   /** Shown in the home page's featured rail. */
   featured?: boolean;
+  /** Its brand (added after the port; only an active brand reaches customers), linked to its page. */
+  brand?: { id: number; name: string; slug: string } | null;
 }
 
 interface InkProductCardProps extends InkProduct {
@@ -75,7 +78,16 @@ const noCartOnServer = () => '';
  * choice is its color goes straight into the cart in it, and the dialog of any other starts with it.
  */
 export function InkProductCard({ index = 0, layout = 'grid', details, secondaryAction, ...product }: InkProductCardProps) {
-  const { id, name, slug, category, description, image } = product;
+  const { id, name, slug, category, description, image, brand } = product;
+  // The category, and the brand linked to its page (when the product has one).
+  const brandLink = brand ? (
+    <Link
+      href={brandPath(brand.slug)}
+      className="relative z-[1] shrink-0 truncate font-bold text-ink-soft no-underline underline-offset-2 transition-colors hover:text-brand-strong hover:underline"
+    >
+      {brand.name}
+    </Link>
+  ) : null;
   const choice = needsChoice(product);
   const [variant] = variantsOf(product);
   const offer = variant ? offersOf(variant)[0] : undefined;
@@ -272,7 +284,11 @@ export function InkProductCard({ index = 0, layout = 'grid', details, secondaryA
         <div className="flex min-w-0 grow flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
           <div className="flex min-w-0 grow flex-col gap-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="truncate text-[12px] font-medium text-ink-muted">{category || 'General'}</span>
+              <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-ink-muted">
+                <span className="truncate">{category || 'General'}</span>
+                {brandLink && <span aria-hidden="true">·</span>}
+                {brandLink}
+              </span>
               {!soldOut && choice && inCartUnits > 0 && (
                 <span className="rounded-full bg-brand px-2.5 py-[3px] text-[12px] font-bold text-on-brand">{inCartUnits} in cart</span>
               )}
@@ -328,7 +344,11 @@ export function InkProductCard({ index = 0, layout = 'grid', details, secondaryA
       <div className="absolute right-1 top-1 z-10 pastel:right-2.5 pastel:top-2.5 pastel:sm:right-[18px] pastel:sm:top-[18px]">{heart}</div>
 
       <div className="flex grow flex-col gap-1 p-2.5 sm:px-3.5 sm:pb-3.5 sm:pt-3 pastel:sm:px-5 pastel:sm:pb-[18px] pastel:sm:pt-3.5">
-        <span className="truncate text-[12px] font-medium text-ink-muted pastel:font-extrabold pastel:uppercase pastel:tracking-[0.06em]">{category || 'General'}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-ink-muted pastel:font-extrabold pastel:uppercase pastel:tracking-[0.06em]">
+          <span className="truncate">{category || 'General'}</span>
+          {brandLink && <span aria-hidden="true">·</span>}
+          {brandLink}
+        </span>
         <Link href={href} className="text-ink no-underline transition-colors hover:text-brand-strong">
           <h3 className="line-clamp-2 min-h-[40px] text-[14px] font-semibold leading-[1.35] sm:text-[15px] pastel:font-extrabold pastel:sm:min-h-[43px] pastel:sm:text-[16px]">{name}</h3>
         </Link>

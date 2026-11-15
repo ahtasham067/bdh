@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 
 const MENU = [
   { href: '/products', label: 'Shop all products' },
+  { href: BRANDS_PATH, label: 'Shop by brand' },
   { href: ORDER_TUTORIAL_PATH, label: 'How to order' },
   { href: '/orders', label: 'Track order' },
   { href: '/contact', label: 'Contact' },
