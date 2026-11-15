@@ -65,7 +65,8 @@ export function nextEnv(): NodeJS.ProcessEnv {
     PAYFAST_API_BASE: PAYFAST_URL,
     PAYFAST_STATUS_API_BASE: `${PAYFAST_URL}/status`,
     PAYMENT_TIMEOUT_MINUTES: '30',
-    CRON_SECRET: 'cron-parity-secret-0123456789abcdef',
+    // A fake value for the test stack only (gitleaks would take any long value named *SECRET for a key).
+    CRON_SECRET: 'cron-parity-secret-0123456789abcdef', // gitleaks:allow
     CLOUDINARY_URL: `cloudinary://parity-key:parity-secret@${MOCK_CLOUD}?upload_prefix=${encodeURIComponent(CLOUDINARY_URL)}`,
     CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',
