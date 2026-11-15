@@ -1,5 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { backendFetch } from '@/lib/server/backend';
+import type { BrandMatch } from '@/lib/brands';
+
+/** The active brands with products on sale whose name holds the query, for the suggestions; none on failure. */
+async function matchingBrands(query: string): Promise<{ name: string; slug: string; productCount: number; categories: string[] }[]> {
+  if (query.trim().length < 2) return [];
+  try {
+    const response = await backendFetch(`/brands?search=${encodeURIComponent(query)}`);
+    if (!response.ok) return [];
+    const data: unknown = await response.json();
+    if (!Array.isArray(data)) return [];
+    return (data as BrandMatch[]).map((brand) => ({
+      name: brand.name,
+      slug: brand.slug,
+      productCount: brand.productCount,
+      categories: brand.categories.slice(0, 4).map((category) => category.name),
+    }));
+  } catch {
+    return [];
+  }
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -21,13 +41,16 @@ export async function GET(request: NextRequest) {
     const searchUrl = `/products?search=${encodeURIComponent(query)}&perPage=${limit}`;
     
     try {
-      const response = await backendFetch(searchUrl, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      });
+      const [response, brandMatches] = await Promise.all([
+        backendFetch(searchUrl, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+        }),
+        matchingBrands(query),
+      ]);
 
       if (!response.ok) {
         throw new Error(`Backend responded with status: ${response.status}`);
@@ -63,6 +86,8 @@ export async function GET(request: NextRequest) {
         success: true,
         query: query,
         products: products,
+        // Brands whose name holds the query (added after the port), each with its categories.
+        brands: brandMatches,
         total: data.pagination?.totalCount || products.length
       }, {
         status: 200,
