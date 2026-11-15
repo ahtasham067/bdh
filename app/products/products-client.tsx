@@ -7,6 +7,7 @@ import { inkButton, inkLink } from '@/components/ink/button';
 import { Notice } from '@/components/ink/notice';
 import { PageHead } from '@/components/ink/page-head';
 import { InkProductCard, productListing, type InkProduct } from '@/components/ink/product-card';
+import { ListingFilters } from '@/components/ink/listing-filters';
 import { ProductSearchField } from '@/components/ink/product-search-field';
 import { cardFills } from '@/components/ink/section-styles';
 import { StoreShell } from '@/components/ink/store-shell';
@@ -15,12 +16,13 @@ import { useCategories, type LoadedCategory } from '@/hooks/use-categories';
 import { useProductView } from '@/hooks/use-product-view';
 import { useBrands } from '@/hooks/use-brands';
 import { useSearchEvent } from '@/hooks/use-search-event';
-import { brandPath, BRANDS_PATH, type BrandCategory } from '@/lib/brands';
+import { brandCategoryPath, brandPath, BRANDS_PATH, type BrandCategory, type BrandMatch } from '@/lib/brands';
 import { categoryPath } from '@/lib/categories';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import type { ProductView } from '@/lib/product-view';
 import { cn } from '@/lib/utils';
 import { BRAND } from '@/lib/brand';
+import { DEFAULT_SORT, listingFiltersFrom, type ListingSort, type PriceRange } from '@/lib/listing-filters';
 
 const LOAD_PRODUCTS = { action: 'load the products' };
 
@@ -53,8 +55,15 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
   const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>(initial?.products ?? []);
   const { categories, status: categoriesStatus, error: categoriesError, retry: retryCategories } = useCategories(initialCategories);
-  // On a brand's page the category pills filter its products in place.
-  const [brandCategory, setBrandCategory] = useState('All');
+  // On a brand's page the category pills filter its products in place (`?category=` keeps the choice,
+  // so a brand's category can be linked to, e.g. from the header's suggestions).
+  const [brandCategory, setBrandCategory] = useState(() => {
+    const requested = searchParams.get('category');
+    return brand && requested && brand.categories.some((entry) => entry.name === requested) ? requested : 'All';
+  });
+  // The sort and price range (lib/listing-filters.ts), from the address; the server's first page has them.
+  const [sort, setSort] = useState<ListingSort>(() => listingFiltersFrom(searchParams).sort);
+  const [price, setPrice] = useState<PriceRange>(() => listingFiltersFrom(searchParams).price);
   const selectedCategory = brand ? brandCategory : (category?.name ?? 'All');
   // The brands, for "Shop by brand" on the product list and a search that names a brand.
   const brands = useBrands();
@@ -87,6 +96,9 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
     if (searchTerm.trim()) {
       params.append('search', searchTerm.trim());
     }
+    if (sort !== DEFAULT_SORT) params.append('sort', sort);
+    if (price.min !== null) params.append('minPrice', String(price.min));
+    if (price.max !== null) params.append('maxPrice', String(price.max));
 
     const res = await fetch(`/api/products?${params.toString()}`);
     if (!res.ok) throw new UserFacingError(await responseErrorMessage(res, LOAD_PRODUCTS));
@@ -135,7 +147,21 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
 
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, reloadKey, brandCategory]);
+  }, [searchTerm, reloadKey, brandCategory, sort, price.min, price.max]);
+
+  // The filters go into the address (replaced, not pushed: Back leaves the page), so a filtered list
+  // can be shared and survives a reload. The canonical stays the page's own address.
+  useEffect(() => {
+    const next = new URLSearchParams(window.location.search);
+    const set = (name: string, value: string | null) => (value === null ? next.delete(name) : next.set(name, value));
+    set('sort', sort === DEFAULT_SORT ? null : sort);
+    set('min', price.min === null ? null : String(price.min));
+    set('max', price.max === null ? null : String(price.max));
+    if (brand) set('category', brandCategory === 'All' ? null : brandCategory);
+    const query = next.toString();
+    const target = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+    if (target !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', target);
+  }, [sort, price.min, price.max, brandCategory, brand]);
 
   // Category pills are links: each category has its own page (crawlable, shareable).
   const filterPills = [
@@ -158,7 +184,31 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
   // Brands with products on sale: the product list's "Shop by brand" row, and a search that names one.
   const brandsOnSale = brands.filter((entry) => entry.productCount > 0);
   const term = searchTerm.trim().toLowerCase();
-  const namedBrands = !brand && term.length >= 2 ? brandsOnSale.filter((entry) => entry.name.toLowerCase().includes(term)) : [];
+  // A search that names a brand: its page and its categories (GET /api/brands?search=), shortly after
+  // typing rests. The brand list stands in until they arrive.
+  const [brandMatches, setBrandMatches] = useState<{ term: string; brands: BrandMatch[] } | null>(null);
+  useEffect(() => {
+    if (brand || term.length < 2) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      fetch(`/api/brands?search=${encodeURIComponent(term)}`, { cache: 'no-store' })
+        .then((response) => (response.ok ? response.json() : []))
+        .then((data: unknown) => {
+          if (active && Array.isArray(data)) setBrandMatches({ term, brands: data as BrandMatch[] });
+        })
+        .catch(() => {});
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [term, brand]);
+  const namedBrands: Array<BrandMatch | (typeof brandsOnSale)[number]> =
+    !brand && term.length >= 2
+      ? brandMatches?.term === term
+        ? brandMatches.brands
+        : brandsOnSale.filter((entry) => entry.name.toLowerCase().includes(term))
+      : [];
   const pill = (active: boolean) =>
     cn(
       inkButton({ tone: 'control', size: 'pill' }),
@@ -279,18 +329,38 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
           </div>
         </div>
 
+        <ListingFilters sort={sort} price={price} onSortChange={setSort} onPriceChange={setPrice} />
+
         {/* A search that names a brand: its page, with all its categories. */}
         {namedBrands.length > 0 && (
           <Notice tone="info" title={namedBrands.length === 1 ? 'A brand matches your search' : 'Brands match your search'}>
-            {namedBrands.map((entry, index) => (
-              <span key={entry.id}>
-                {index > 0 && ' · '}
-                <Link href={brandPath(entry.slug)} className={inkLink}>
-                  {entry.name}
-                </Link>
-                : see all its categories
-              </span>
-            ))}
+            <ul className="flex flex-col gap-2">
+              {namedBrands.map((entry) => (
+                <li key={entry.id} className="flex flex-col gap-1.5">
+                  <span>
+                    <Link href={brandPath(entry.slug)} className={inkLink}>
+                      {entry.name}
+                    </Link>
+                    : see all its categories
+                  </span>
+                  {'categories' in entry && entry.categories.length > 0 && (
+                    <ul aria-label={`${entry.name} categories`} className="flex flex-wrap gap-1.5">
+                      {entry.categories.map((categoryEntry) => (
+                        <li key={categoryEntry.name}>
+                          <Link
+                            href={brandCategoryPath(entry.slug, categoryEntry.name)}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[14px] font-semibold text-ink-soft no-underline transition-colors hover:border-brand hover:text-ink"
+                          >
+                            {categoryEntry.name}
+                            <span className="opacity-70">{categoryEntry.productCount}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ul>
           </Notice>
         )}
 
@@ -307,7 +377,11 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
           </Notice>
         ) : products.length === 0 ? (
           <p className="py-12 text-center text-[18px] text-ink-muted">
-            {searchTerm.trim() || category ? 'No products found matching your search' : 'No products found'}
+            {price.min !== null || price.max !== null
+              ? 'No products found in this price range'
+              : searchTerm.trim() || category
+                ? 'No products found matching your search'
+                : 'No products found'}
           </p>
         ) : (
           <div data-view={view} className={cn(productListing(view), view === 'grid' && ['xl:gap-5', cardFills])}>

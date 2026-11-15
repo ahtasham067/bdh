@@ -42,18 +42,27 @@ export const liveCategories = cache(async (): Promise<StoreCategory[] | null> =>
   return Array.isArray(data) ? data : null;
 });
 
-/** The first page of products (with their sizes), of one category or all, of one brand or all; null on failure. */
-export const firstProductPage = cache(async (category?: string, brand?: string): Promise<ProductPage | null> => {
+/**
+ * The first page of products (with their sizes), of one category or all, of one brand or all, in the
+ * customer's sort and price range (lib/listing-filters.ts; absent: the newest first, any price); null
+ * on failure.
+ */
+export const firstProductPage = cache(
+  async (category?: string, brand?: string, sort?: string | null, minPrice?: number | null, maxPrice?: number | null): Promise<ProductPage | null> => {
   const query = new URLSearchParams({ page: '1', perPage: String(PRODUCTS_PER_PAGE), include_sizes: 'true' });
   if (category) query.set('category', category);
   if (brand) query.set('brand', brand);
+  if (sort && sort !== 'newest') query.set('sort', sort);
+  if (minPrice !== null && minPrice !== undefined) query.set('minPrice', String(minPrice));
+  if (maxPrice !== null && maxPrice !== undefined) query.set('maxPrice', String(maxPrice));
   const data = await json<{ products?: InkProduct[]; pagination?: ProductPage['pagination'] }>(`/products?${query}`);
   if (!data || !Array.isArray(data.products)) return null;
   return {
     products: data.products,
     pagination: data.pagination ?? { currentPage: 1, totalPages: 1, totalCount: data.products.length },
   };
-});
+  },
+);
 
 /** The brands, by name, with their counts of products on sale; null when they can't be loaded. */
 export const allBrands = cache(async (): Promise<BrandSummary[] | null> => {
