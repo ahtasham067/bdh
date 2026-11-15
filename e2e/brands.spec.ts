@@ -129,8 +129,12 @@ test('a brand on a product is not deleted; stock managers and visitors cannot ma
   // Renamed: a new slug; the products follow.
   const renamed = await request.put(`/api/brands/${dollar}`, { headers: admin, data: { brand: { name: 'Dollar Pens' } } });
   expect(await renamed.json()).toMatchObject({ name: 'Dollar Pens', slug: 'dollar-pens', productCount: 2 });
-  // Taken off its products, it can go.
+  // Taken off its products, it can go. A deleted (archived) product doesn't hold it: it loses the brand.
   await updateProduct(request, 1, { 'product[brand_id]': '' });
-  await updateProduct(request, 7, { 'product[brand_id]': '' });
+  expect((await request.delete('/api/products/7', { headers: admin })).status()).toBe(200);
   expect((await request.delete(`/api/brands/${dollar}`, { headers: admin })).status()).toBe(204);
+  const ownerLogin = await request.post('/api/admin/login', { data: { username: ACCOUNTS.superAdmin.username, password: ACCOUNTS.superAdmin.password } });
+  const owner = { Authorization: `Bearer ${((await ownerLogin.json()) as { token: string }).token}` };
+  expect((await request.post('/api/admin/archive/products/7/restore', { headers: owner })).status()).toBe(200);
+  expect((await (await request.get('/api/products/7')).json()).brand).toBeUndefined();
 });

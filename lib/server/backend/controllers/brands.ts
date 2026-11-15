@@ -130,7 +130,9 @@ export async function destroy(ctx: ActionContext): Promise<Response> {
   if (denied) return denied;
   authorize(await ctx.auth.currentAdmin(), 'brand.destroy');
   const brand = await findBrand(ctx.params.id);
-  const used = await db().from('products').select('id', { count: 'exact', head: true }).eq('brand_id', brand.id);
+  // Only products in the shop or its admin list count: deleted (archived) ones can't be given another
+  // brand, so they don't hold it; the foreign key takes the brand off them (on delete set null).
+  const used = await db().from('products').select('id', { count: 'exact', head: true }).eq('brand_id', brand.id).is('deleted_at', null);
   if (used.error) throw new Error(used.error.message);
   if ((used.count ?? 0) > 0) {
     const count = used.count ?? 0;
