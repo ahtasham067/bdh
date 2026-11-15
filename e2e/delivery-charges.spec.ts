@@ -176,6 +176,8 @@ test.describe('distance-based delivery charges', () => {
     await expect(page.getByText('Location found (accurate to about 20 m).')).toBeVisible();
     await expect(page.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
     await expect(page.locator('aside')).toContainText('₨97.50 (3.9 km)');
+    // ₨200 + ₨97.50: only the total is rounded, the rounding its own line.
+    await expect(page.locator('aside')).toContainText('Rounding adjustment+₨0.50');
     await expect(page.locator('aside')).toContainText('₨298');
     await placeOrder(page).click();
     await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);

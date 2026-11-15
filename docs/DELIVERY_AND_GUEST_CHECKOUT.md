@@ -18,7 +18,7 @@ The admin picks one in Settings; only that one applies, never both.
 road_km = openrouteservice car route on OpenStreetMap roads, km to 2 decimals
 straight-line(shop, pin) > max_km  → outside the area (no route asked for: a road is never shorter)
 road_km > max_km                   → outside the area, refused
-charge = max(min_charge, round(rate_per_km × road_km))        whole rupees
+charge = max(min_charge, rate_per_km × road_km)               to the paisa (only the bill's total is rounded)
 ```
 
 Either way an order of the free-delivery amount or more is delivered free (0 turns that off).

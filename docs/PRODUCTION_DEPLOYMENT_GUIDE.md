@@ -512,7 +512,7 @@ for a day and quotes are rate-limited).
   it, tap the map, paste coordinates or a Google Maps link, or "Use my current location" at the shop),
   the rate per km, the minimum charge and the maximum distance, then **Save settings**. Saving is
   refused while `ORS_API_KEY` is missing. Charge = rate × road km (car route on OpenStreetMap roads),
-  rounded to whole rupees, never below the minimum; beyond the maximum distance customers can't order
+  to the paisa (only the order's total is rounded to whole rupees), never below the minimum; beyond the maximum distance customers can't order
   and are offered WhatsApp.
 - **Turn it off (rollback):** choose "Fixed delivery charges" and save; the distance settings are kept.
 - **Move the shop pin / change the rate:** same page; it applies from the next quote. Orders already

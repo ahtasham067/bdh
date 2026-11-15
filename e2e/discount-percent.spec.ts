@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { ACCOUNTS, adminToken, loginAdmin, resetData } from './support';
 
 // Percentage discounts: in the product form a discount is a discounted price or a "% off". A
-// percentage gives the discounted price in whole rupees, follows the price when it changes, and the
+// percentage gives the discounted price to the paisa, follows the price when it changes, and the
 // storefront, the cart and orders charge it like any discount. Packs take one too.
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(resetData);
