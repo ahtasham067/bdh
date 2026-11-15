@@ -113,7 +113,7 @@ jobs:
       - name: Start the test stack (production build on :3100)
         run: |
           nohup npm run parity:serve > serve.log 2>&1 &
-          for i in $(seq 1 120); do
+          for _ in $(seq 1 120); do
             curl -sf -o /dev/null http://127.0.0.1:3100/api/health && exit 0
             sleep 5
           done
