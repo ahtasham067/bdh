@@ -114,6 +114,142 @@ test('brand pages fit phones and read well', async ({ page }) => {
   }
 });
 
+test('the header search suggests the brand, with its categories', async ({ page }) => {
+  await page.goto('/');
+  const search = page.locator('input[aria-label="Search products"]:visible').first();
+  await search.fill('doll');
+  const brands = page.getByRole('region', { name: 'Brands' });
+  await expect(brands.getByRole('link', { name: 'Dollar' })).toHaveAttribute('href', '/brands/dollar');
+  await expect(brands).toContainText('2 products');
+  const categories = brands.getByRole('list', { name: 'Dollar categories' });
+  await expect(categories.getByRole('link', { name: 'Stationery' })).toHaveAttribute('href', '/brands/dollar?category=Stationery');
+  // A category of the brand opens its page narrowed to that category.
+  await categories.getByRole('link', { name: 'Stationery' }).click();
+  await expect(page).toHaveURL('/brands/dollar?category=Stationery');
+  await expect(page.getByRole('group', { name: 'Dollar by category' }).getByRole('button', { name: /^Stationery/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('main [data-view] article')).toHaveCount(1);
+  // The search results page names the brand's categories too.
+  await page.goto('/products?search=dollar');
+  await expect(page.getByRole('list', { name: 'Dollar categories' }).getByRole('link', { name: /General Store/ })).toHaveAttribute(
+    'href',
+    '/brands/dollar?category=General%20Store',
+  );
+});
+
+test('product cards link to their brand', async ({ page }) => {
+  await page.goto('/categories/stationery');
+  const card = page.locator('main [data-view] article').filter({ hasText: 'Blue Ball Pen' });
+  await expect(card.getByRole('link', { name: 'Dollar', exact: true })).toHaveAttribute('href', '/brands/dollar');
+  // A product without a brand shows none.
+  const other = page.locator('main [data-view] article').filter({ hasNotText: 'Blue Ball Pen' }).first();
+  await expect(other.locator('a[href^="/brands/"]')).toHaveCount(0);
+});
+
+test('sort and price filters narrow a brand page, and stay in the address', async ({ page }) => {
+  await page.goto('/brands/dollar');
+  const grid = page.locator('main [data-view]');
+  await page.getByLabel('Sort by').selectOption('price_asc');
+  await expect(page).toHaveURL('/brands/dollar?sort=price_asc');
+  await expect(grid.locator('article h3').first()).toHaveText('Eraser');
+  await page.getByLabel('Sort by').selectOption('price_desc');
+  await expect(grid.locator('article h3').first()).toHaveText('Blue Ball Pen');
+
+  await page.getByLabel('Lowest price').fill('30');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page).toHaveURL('/brands/dollar?sort=price_desc&min=30');
+  await expect(grid.locator('article')).toHaveCount(1);
+  // The server reads the same address: a reload (or a shared link) shows the same list.
+  await page.reload();
+  await expect(page.getByLabel('Sort by')).toHaveValue('price_desc');
+  await expect(page.getByLabel('Lowest price')).toHaveValue('30');
+  await expect(grid.locator('article')).toHaveCount(1);
+
+  // Given the wrong way round (30 to 25), the range is read as 25 to 30: nothing of Dollar's costs that.
+  await page.getByLabel('Highest price').fill('25');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByText('No products found in this price range')).toBeVisible();
+  await expect(page.getByLabel('Lowest price')).toHaveValue('25');
+  await expect(page.getByLabel('Highest price')).toHaveValue('30');
+  await page.getByRole('button', { name: 'Clear price' }).click();
+  await expect(grid.locator('article')).toHaveCount(2);
+  await page.getByLabel('Lowest price').fill('abc');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Enter prices in rupees, like 50 or 120.50.' })).toBeVisible();
+
+  // A narrowed list isn't indexed; its canonical is the brand's page.
+  await page.goto('/brands/dollar?sort=name');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/brands\/dollar$/);
+  // The same filters on a category page and the full list.
+  await page.goto('/products?sort=price_asc&max=25');
+  await expect(page.getByLabel('Sort by')).toHaveValue('price_asc');
+  for (const price of await page.locator('main [data-view] article').allTextContents()) expect(price).not.toContain('₨50');
+});
+
+test('a switched-off brand disappears from the shop; its products stay on sale', async ({ page, request }) => {
+  const admin = { Authorization: `Bearer ${await adminToken(request)}` };
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto('/admin/brands');
+  await page.getByRole('switch', { name: 'Dollar shown to customers' }).click();
+  await expect(page.getByText('Dollar is off: customers no longer see it.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Brands' })).toContainText('Inactive');
+
+  expect((await request.get('/brands/dollar')).status()).toBe(404);
+  expect((await request.get('/api/brands/dollar')).status()).toBe(404);
+  const listed = (await (await request.get('/api/brands')).json()) as { slug: string }[];
+  expect(listed.map((brand) => brand.slug)).not.toContain('dollar');
+  // Admins still list it, and its products keep it for the product form.
+  const all = (await (await request.get('/api/brands', { headers: admin })).json()) as { slug: string; active: boolean }[];
+  expect(all.find((brand) => brand.slug === 'dollar')?.active).toBe(false);
+  expect((await (await request.get('/api/products/1', { headers: admin })).json()).brand).toMatchObject({ slug: 'dollar', active: false });
+  // Customers see the product without a brand, and searching the brand's name finds nothing of it.
+  expect((await (await request.get('/api/products/1')).json()).brand).toBeUndefined();
+  expect((await (await request.get('/api/products?search=dollar')).json()).products).toEqual([]);
+  expect((await (await request.get('/api/products?brand=dollar')).json()).products).toEqual([]);
+  expect(await (await request.get('/api/brands?search=doll')).json()).toEqual([]);
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap).not.toContain('/brands/dollar');
+  const product = await request.get('/products/blue-ball-pen');
+  expect(product.status()).toBe(200);
+  expect(await product.text()).not.toContain('/brands/dollar');
+
+  // Switched on again: everything is back.
+  await page.getByRole('switch', { name: 'Dollar shown to customers' }).click();
+  await expect(page.getByText('Dollar is on: customers see its page again.')).toBeVisible();
+  expect((await request.get('/brands/dollar')).status()).toBe(200);
+});
+
+test('brand names with special characters get clean addresses; /brand/ redirects', async ({ request }) => {
+  const admin = { Authorization: `Bearer ${await adminToken(request)}` };
+  const made: { name: string; slug: string }[] = [];
+  for (const name of ['M&G', "Dollar's Best", 'قلم ہاؤس', 'Café Crème']) {
+    const response = await request.post('/api/brands', { headers: admin, data: { brand: { name } } });
+    expect(response.status(), name).toBe(201);
+    made.push(await response.json());
+  }
+  expect(made.map((brand) => brand.slug)).toEqual(['m-and-g', 'dollars-best', 'قلم-ہاؤس', 'cafe-creme']);
+  // Each page opens (no products yet: said so, and not indexed).
+  for (const brand of made) {
+    const response = await request.get(`/brands/${encodeURIComponent(brand.slug)}`);
+    expect(response.status(), brand.name).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('noindex');
+    expect(html).toContain('products on sale right now');
+  }
+  // A script tag in a name is stored as text and shown as text.
+  const sneaky = await request.post('/api/brands', { headers: admin, data: { brand: { name: '<script>alert(1)</script>' } } });
+  expect(sneaky.status()).toBe(201);
+  const sneakyBrand = await sneaky.json();
+  const page = await (await request.get(`/brands/${encodeURIComponent(sneakyBrand.slug)}`)).text();
+  expect(page).not.toContain('<script>alert(1)</script>');
+  for (const brand of [...made, sneakyBrand]) expect((await request.delete(`/api/brands/${(brand as { id: number }).id}`, { headers: admin })).status()).toBe(204);
+
+  // The singular address people type lands on the brand's page.
+  const redirect = await request.get('/brand/dollar', { maxRedirects: 0 });
+  expect(redirect.status()).toBe(308);
+  expect(redirect.headers()['location']).toBe('/brands/dollar');
+});
+
 test('a brand on a product is not deleted; stock managers and visitors cannot manage brands', async ({ request }) => {
   const admin = { Authorization: `Bearer ${await adminToken(request)}` };
   const refused = await request.delete(`/api/brands/${dollar}`, { headers: admin });
