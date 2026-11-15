@@ -40,6 +40,12 @@ export class ParameterMissing extends Error {
 /** Pundit::NotAuthorizedError, rescued as JSON 403. */
 export class NotAuthorized extends Error {}
 
+/**
+ * A request that can't be done for a reason the person can act on (added after the port; e.g. a
+ * picture that couldn't be uploaded): JSON 422 with the message, in the shape validation errors use.
+ */
+export class Unprocessable extends Error {}
+
 const STATUS_TEXT: Record<number, string> = {
   400: 'Bad Request',
   404: 'Not Found',
@@ -71,6 +77,7 @@ export function renderError(error: unknown, request: Request): Response {
     return renderJson({ message, errors: [message] }, 422);
   }
   if (error instanceof NotAuthorized) return renderJson({ error: 'Forbidden' }, 403);
+  if (error instanceof Unprocessable) return renderJson({ message: error.message, errors: [error.message] }, 422);
   if (error instanceof HttpException) return renderException(error.status, request);
   console.error('[backend] unhandled error', error);
   return renderException(500, request);

@@ -8,6 +8,7 @@ import {
   readParams,
   RecordNotFound,
   renderError,
+  Unprocessable,
   renderException,
   requireParam,
 } from '../http';
@@ -109,6 +110,10 @@ describe('error rendering (Rails production)', () => {
     expect(forbidden.status).toBe(403);
     expect(await forbidden.json()).toEqual({ error: 'Forbidden' });
     expect(renderError(new RecordNotFound(), request()).status).toBe(404);
+    // Added after the port: a reason the person can act on (a picture that couldn't be uploaded).
+    const refused = renderError(new Unprocessable('The picture couldn’t be uploaded.'), request('text/html'));
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toEqual({ message: 'The picture couldn’t be uploaded.', errors: ['The picture couldn’t be uploaded.'] });
   });
 });
 

@@ -22,6 +22,12 @@ function client() {
   return cloudinary;
 }
 
+/** Whether uploads can work: the three CLOUDINARY_ variables, or the SDK's CLOUDINARY_URL, are set. */
+export function cloudinaryConfigured(): boolean {
+  if (process.env.CLOUDINARY_URL) return true;
+  return Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
+}
+
 /** CLOUDINARY_FOLDER, else bdh/production for production builds and bdh/development otherwise. */
 export const cloudinaryFolder = () =>
   process.env.CLOUDINARY_FOLDER || `bdh/${process.env.NODE_ENV === 'production' ? 'production' : 'development'}`;

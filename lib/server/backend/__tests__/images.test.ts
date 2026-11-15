@@ -1,5 +1,9 @@
-import { attachmentChange, identifyContentType, validateImage } from '../images';
+import { uploadImage } from '@/lib/server/cloudinary';
+import { attachmentChange, identifyContentType, IMAGE_STORAGE_NOT_SET_UP, IMAGE_UPLOAD_FAILED, ImageUploadFailed, storeImage, validateImage } from '../images';
 import { Errors } from '../model';
+
+jest.mock('@/lib/server/cloudinary', () => ({ ...jest.requireActual('@/lib/server/cloudinary'), uploadImage: jest.fn() }));
+const upload = uploadImage as jest.MockedFunction<typeof uploadImage>;
 
 const JPEG = [0xff, 0xd8, 0xff, 0xe0];
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -52,5 +56,47 @@ describe('validateImage', () => {
     validateImage(errors, 'image', await attachmentChange({ image: big }, 'image'), allowed);
     validateImage(errors, 'image', await attachmentChange({ image: file(JPEG, 'ok.jpg') }, 'image'), allowed);
     expect(errors.fullMessages()).toEqual(['Image file JPEG and PNG files can be uploaded', 'Image should be less than 4MB']);
+  });
+});
+
+describe('storeImage (the upload before a save)', () => {
+  const saved = { ...process.env };
+  const KEYS = ['CLOUDINARY_URL', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'];
+  const attach = async () => attachmentChange({ image: file(JPEG, 'a.jpg', 'image/jpeg') }, 'image');
+  beforeEach(() => {
+    for (const key of KEYS) delete process.env[key];
+    upload.mockReset();
+  });
+  afterAll(() => {
+    process.env = saved;
+  });
+
+  test('nothing to upload without a new file', async () => {
+    expect(await storeImage({ kind: 'none' })).toBeNull();
+    expect(await storeImage({ kind: 'remove' })).toBeNull();
+  });
+
+  test('without the Cloudinary keys: a message saying so, and no upload tried', async () => {
+    Object.assign(process.env, { CLOUDINARY_CLOUD_NAME: 'shop', CLOUDINARY_API_KEY: '' });
+    const failure = storeImage(await attach());
+    await expect(failure).rejects.toBeInstanceOf(ImageUploadFailed);
+    await expect(storeImage(await attach())).rejects.toThrow(IMAGE_STORAGE_NOT_SET_UP);
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  test('an upload Cloudinary refuses: a message to try again (the cause is logged)', async () => {
+    Object.assign(process.env, { CLOUDINARY_CLOUD_NAME: 'shop', CLOUDINARY_API_KEY: 'key', CLOUDINARY_API_SECRET: 'secret' });
+    upload.mockRejectedValue(new Error('Must supply api_key'));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(storeImage(await attach())).rejects.toThrow(IMAGE_UPLOAD_FAILED);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  test('set up (the three keys, or CLOUDINARY_URL): the stored picture', async () => {
+    process.env.CLOUDINARY_URL = 'cloudinary://key:secret@shop';
+    upload.mockResolvedValue({ url: 'https://res.cloudinary.com/shop/a.jpg', publicId: 'bdh/a' });
+    expect(await storeImage(await attach())).toEqual({ url: 'https://res.cloudinary.com/shop/a.jpg', publicId: 'bdh/a' });
+    expect(upload).toHaveBeenCalledWith(expect.any(File), 'image/jpeg');
   });
 });

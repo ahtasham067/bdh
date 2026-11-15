@@ -1,8 +1,8 @@
 import 'server-only';
 import { after } from 'next/server';
-import { destroyImage, uploadImage, type StoredImage } from '@/lib/server/cloudinary';
+import { cloudinaryConfigured, destroyImage, uploadImage, type StoredImage } from '@/lib/server/cloudinary';
 import { check, db } from './data';
-import { HttpException, type Params } from './http';
+import { HttpException, Unprocessable, type Params } from './http';
 import type { Errors } from './model';
 
 // has_one_attached as the Rails models use it: validation of the new file, upload on save, and the
@@ -71,8 +71,26 @@ export function validateImage(errors: Errors, attribute: string, change: Attachm
   if (change.file.size > MAX_BYTES) errors.add(attribute, 'should be less than 4MB');
 }
 
+/** A picture that couldn't be uploaded (added after the port): a 422 with a message, not a 500. */
+export class ImageUploadFailed extends Unprocessable {}
+
+export const IMAGE_STORAGE_NOT_SET_UP =
+  "The picture can't be uploaded: picture storage (Cloudinary) isn't set up on this site. Save without the picture, or add the Cloudinary keys and try again.";
+export const IMAGE_UPLOAD_FAILED = "The picture couldn't be uploaded. Please try again, or save without the picture.";
+
+/**
+ * Uploads a new picture before the record is saved, so a failed upload saves nothing; the person is
+ * told why instead of getting a server error.
+ */
 export async function storeImage(change: AttachmentChange): Promise<StoredImage | null> {
-  return change.kind === 'attach' ? uploadImage(change.file, change.contentType) : null;
+  if (change.kind !== 'attach') return null;
+  if (!cloudinaryConfigured()) throw new ImageUploadFailed(IMAGE_STORAGE_NOT_SET_UP);
+  try {
+    return await uploadImage(change.file, change.contentType);
+  } catch (error) {
+    console.error('[images] upload failed:', error);
+    throw new ImageUploadFailed(IMAGE_UPLOAD_FAILED);
+  }
 }
 
 /** Active Storage purged replaced and deleted files after the change; so does this, after the response. */
