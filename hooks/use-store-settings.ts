@@ -30,6 +30,8 @@ export interface StoreSettings {
   urgentCharge?: number | null;
   /** Whether the checkout's place search (Google Places) is set up. */
   placesEnabled?: boolean;
+  /** Whether checkout orders are confirmed on WhatsApp (lib/server/whatsapp.ts). */
+  whatsappConfirmation?: boolean;
 }
 
 const numberOrNull = (value: unknown) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
@@ -59,6 +61,7 @@ function loadSettings(): Promise<StoreSettings | null> {
             urgentEnabled: data.urgentEnabled === true,
             urgentCharge: numberOrNull(data.urgentCharge),
             placesEnabled: data.placesEnabled === true,
+            whatsappConfirmation: data.whatsappConfirmation === true,
           }
         : null,
     )

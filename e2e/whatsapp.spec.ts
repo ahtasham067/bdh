@@ -1,0 +1,169 @@
+import { createHmac } from 'node:crypto';
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import { ACCOUNTS, adminToken, loginAdmin, ordering, resetData } from './support';
+
+// WhatsApp order confirmation: after a checkout order the shop sends a WhatsApp template message with
+// Confirm and Cancel buttons (Meta's Graph API, mocked by the test stack); the customer's tap comes back
+// to /api/whatsapp/webhook signed with the app secret, and Confirm turns the order Approved. Staff's
+// phone orders get no message. Unsigned, forged or other people's taps change nothing.
+test.describe.configure({ mode: 'serial' });
+test.beforeAll(resetData);
+test.afterAll(resetData);
+
+const CONTROL_URL = process.env.E2E_CONTROL_URL ?? 'http://127.0.0.1:4012';
+// The test stack's settings (scripts/parity/lib/mock-routes.ts MOCK_WHATSAPP).
+const APP_SECRET = 'whatsapp-parity-secret';
+const VERIFY_TOKEN = 'whatsapp-parity-verify';
+const GUEST_PHONE = '0300 4567890';
+const GUEST_WA = '923004567890';
+
+interface SentMessage {
+  to: string;
+  type: string;
+  body: { template?: { name: string; components: { type: string; parameters: { text?: string; payload?: string }[] }[] }; text?: { body: string } };
+}
+
+async function sentMessages(): Promise<SentMessage[]> {
+  return (await fetch(`${CONTROL_URL}/whatsapp`)).json();
+}
+
+/** The template message sent for an order, once the app has sent it (after its answer). */
+async function confirmationFor(orderId: string): Promise<SentMessage> {
+  let found: SentMessage | undefined;
+  await expect
+    .poll(async () => {
+      found = (await sentMessages()).find((message) => message.type === 'template' && message.body.template?.components[0].parameters[1].text === `#${orderId}`);
+      return Boolean(found);
+    })
+    .toBe(true);
+  return found!;
+}
+
+const payloadOf = (message: SentMessage, index: 1 | 2) => message.body.template!.components[index].parameters[0].payload!;
+
+/** A webhook call as Meta makes it: the customer tapped a button. */
+function tapEvent(from: string, payload: string) {
+  return {
+    object: 'whatsapp_business_account',
+    entry: [{ id: 'waba', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', messages: [{ from, id: 'wamid.in', type: 'button', button: { payload, text: 'Confirm' } }] } }] }],
+  };
+}
+
+async function webhook(request: APIRequestContext, event: unknown, secret = APP_SECRET) {
+  const body = JSON.stringify(event);
+  const signature = `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+  return request.post('/api/whatsapp/webhook', { headers: { 'content-type': 'application/json', 'x-hub-signature-256': signature }, data: body });
+}
+
+async function orderDetails(request: APIRequestContext, id: string) {
+  return (await request.get(`/api/admin/orders/${id}`, { headers: { Authorization: `Bearer ${await adminToken(request)}` } })).json();
+}
+
+let orderId = '';
+
+test("Meta's set-up check answers only with the verify token", async ({ request }) => {
+  const ok = await request.get(`/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=${VERIFY_TOKEN}&hub.challenge=12345`);
+  expect(ok.status()).toBe(200);
+  expect(await ok.text()).toBe('12345');
+  expect((await request.get('/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=1')).status()).toBe(403);
+});
+
+test('a guest orders; the shop asks them on WhatsApp to confirm', async ({ page, request }) => {
+  await page.goto('/products/geometry-box');
+  await page.locator('main').getByRole('button', { name: 'Add to Cart' }).first().click();
+  await page.goto('/checkout');
+  await page.getByLabel('Full name *').fill('WhatsApp Guest');
+  await page.getByLabel('Phone number *').fill(GUEST_PHONE);
+  await page.getByLabel('Address *').fill('House 3, Street 4, Farid Town, Sahiwal');
+  await page.getByRole('button', { name: 'Place order' }).click();
+  await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
+  orderId = new URL(page.url()).pathname.split('/').pop()!;
+  await expect(page.locator('main')).toContainText("We'll send you a WhatsApp message to confirm your order.");
+
+  const message = await confirmationFor(orderId);
+  expect(message.to).toBe(GUEST_WA);
+  expect(message.body.template?.name).toBe('order_confirmation');
+  expect(message.body.template?.components[0].parameters.map((parameter) => parameter.text)).toEqual(['WhatsApp Guest', `#${orderId}`, expect.stringMatching(/\d/)]);
+  expect(payloadOf(message, 1)).toMatch(new RegExp(`^confirm:${orderId}:`));
+  expect(payloadOf(message, 2)).toMatch(new RegExp(`^cancel:${orderId}:`));
+  await expect.poll(async () => (await orderDetails(request, orderId)).whatsapp?.status).toBe('sent');
+  expect((await orderDetails(request, orderId)).status).toBe('pending');
+});
+
+test('forged, unsigned and other people’s taps change nothing', async ({ request }) => {
+  const message = await confirmationFor(orderId);
+  const confirm = payloadOf(message, 1);
+  // Not signed by Meta (another secret, or no signature at all).
+  expect((await webhook(request, tapEvent(GUEST_WA, confirm), 'not-the-secret')).status()).toBe(401);
+  expect((await request.post('/api/whatsapp/webhook', { data: tapEvent(GUEST_WA, confirm) })).status()).toBe(401);
+  // Signed by Meta, but a payload this shop didn't make, or from another number.
+  expect((await webhook(request, tapEvent(GUEST_WA, `confirm:${orderId}:AAAAAAAAAAAAAAAAAAAAAA`))).status()).toBe(200);
+  expect((await webhook(request, tapEvent('923009999999', confirm))).status()).toBe(200);
+  expect((await orderDetails(request, orderId)).status).toBe('pending');
+});
+
+test('Confirm on WhatsApp approves the order, once; the admin sees it', async ({ page, request }) => {
+  const message = await confirmationFor(orderId);
+  const before = (await sentMessages()).length;
+  expect((await webhook(request, tapEvent(GUEST_WA, payloadOf(message, 1)))).status()).toBe(200);
+  const details = await orderDetails(request, orderId);
+  expect(details.status).toBe('approved');
+  expect(details.whatsapp).toMatchObject({ status: 'confirmed', confirmedAt: expect.any(String) });
+  // The customer is thanked.
+  await expect
+    .poll(async () => (await sentMessages()).slice(before).map((sent) => [sent.to, sent.body.text?.body]))
+    .toEqual([[GUEST_WA, `Thank you! Your order #${orderId} is confirmed. We'll deliver it as planned.`]]);
+
+  // A second tap changes nothing.
+  expect((await webhook(request, tapEvent(GUEST_WA, payloadOf(message, 1)))).status()).toBe(200);
+  expect((await orderDetails(request, orderId)).status).toBe('approved');
+
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto(`/admin/orders/${orderId}`);
+  await expect(page.locator('main')).toContainText('Approved');
+  await expect(page.locator('main')).toContainText('Confirmed by the customer');
+});
+
+test('Cancel keeps the order pending and marks it for a call', async ({ request }) => {
+  const login = await request.post('/api/auth/user-login', { data: { emailOrPhone: ACCOUNTS.sara.email, password: ACCOUNTS.sara.password } });
+  const headers = { Authorization: `Bearer ${((await login.json()) as { token: string }).token}` };
+  const { options } = await ordering(request);
+  const placed = await request.post('/api/orders', {
+    headers,
+    data: {
+      items: [{ id: 3, product_id: 3, quantity: 1 }],
+      shippingAddress: { name: 'Sara Customer', email: ACCOUNTS.sara.email, phone: ACCOUNTS.sara.phone, address: 'Flat 5, Gulberg, Lahore' },
+      paymentMethod: 'cod',
+      deliverySlot: options[0].id,
+    },
+  });
+  expect(placed.status(), await placed.text()).toBe(201);
+  const id = String((await placed.json()).orderId);
+  const message = await confirmationFor(id);
+  expect(message.to).toBe('923007654321');
+  expect((await webhook(request, tapEvent('923007654321', payloadOf(message, 2)))).status()).toBe(200);
+  const details = await orderDetails(request, id);
+  expect(details).toMatchObject({ status: 'pending', whatsapp: { status: 'declined', confirmedAt: null } });
+});
+
+test("staff's phone orders get no WhatsApp message", async ({ request }) => {
+  const before = (await sentMessages()).length;
+  const { options } = await ordering(request);
+  const placed = await request.post('/api/orders', {
+    headers: { Authorization: `Bearer ${await adminToken(request)}` },
+    data: {
+      adminCreated: true,
+      items: [{ id: 3, product_id: 3, quantity: 1 }],
+      shippingAddress: { name: 'Phone Order', email: 'phone.wa@example.com', phone: '03451239876', address: 'Shop 4, Urdu Bazaar, Sahiwal' },
+      paymentMethod: 'cod',
+      deliverySlot: options[0].id,
+    },
+  });
+  expect(placed.status(), await placed.text()).toBe(201);
+  const id = String((await placed.json()).orderId);
+  const details = await orderDetails(request, id);
+  expect(details).toMatchObject({ status: 'approved', whatsapp: null });
+  // Give an after-response send time to show up, if there were one.
+  await new Promise((done) => setTimeout(done, 1500));
+  expect((await sentMessages()).length).toBe(before);
+});

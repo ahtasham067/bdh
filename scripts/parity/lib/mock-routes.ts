@@ -1,8 +1,13 @@
 import { createServer, type Server } from 'node:http';
 
 export interface MockRoutes {
+  /** The WhatsApp Cloud API messages the app sent (order confirmations and replies), oldest first. */
+  whatsapp: { to: string; type: string; body: unknown }[];
   close(): Promise<void>;
 }
+
+/** The test stack's WhatsApp settings (scripts/parity/lib/stack.ts): the tests sign webhook calls with the secret. */
+export const MOCK_WHATSAPP = { token: 'whatsapp-parity-mock', phoneNumberId: '1000001', appSecret: 'whatsapp-parity-secret', verifyToken: 'whatsapp-parity-verify' } as const;
 
 /** A delivery pin whose road distance fails (openrouteservice answers 500), for the error-case tests. */
 export const FAILING_ROUTE_LATITUDE = 30.7;
@@ -66,6 +71,7 @@ function metres([fromLng, fromLat]: [number, number], [toLng, toLat]: [number, n
  * FAILING_ROUTE_LATITUDE gets a 500; one at NO_ROAD_LATITUDE gets "no routable point" (2010).
  */
 export function startMockRoutes(port: number): Promise<MockRoutes> {
+  const whatsapp: MockRoutes['whatsapp'] = [];
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -80,6 +86,16 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
         if (!req.headers['x-goog-api-key']) return reply(403, { error: { code: 403, message: 'API key missing' } });
         const answer = places(req.method, req.url ?? '', Buffer.concat(chunks).toString('utf8'));
         return answer ? reply(answer.status, answer.body) : reply(404, { error: { code: 404, message: `mock places has no ${req.method} ${req.url}` } });
+      }
+      // WhatsApp Cloud API (Graph): messages from the shop's number, with its token.
+      const graph = /^\/v\d+\.\d+\/([^/]+)\/messages$/.exec(req.url ?? '');
+      if (graph) {
+        if (req.method !== 'POST' || graph[1] !== MOCK_WHATSAPP.phoneNumberId || req.headers.authorization !== `Bearer ${MOCK_WHATSAPP.token}`) {
+          return reply(401, { error: { message: 'Invalid OAuth access token.', type: 'OAuthException', code: 190 } });
+        }
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as { to?: unknown; type?: unknown };
+        whatsapp.push({ to: String(body.to), type: String(body.type), body });
+        return reply(200, { messaging_product: 'whatsapp', contacts: [{ input: body.to, wa_id: body.to }], messages: [{ id: `wamid.mock-${whatsapp.length}` }] });
       }
       if (!req.headers.authorization) return reply(403, { error: 'Access to this API has been disallowed' });
       if (req.method !== 'POST' || req.url !== '/v2/directions/driving-car') {
@@ -98,6 +114,6 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => resolve({ close: () => new Promise<void>((done) => server.close(() => done())) }));
+    server.listen(port, '127.0.0.1', () => resolve({ whatsapp, close: () => new Promise<void>((done) => server.close(() => done())) }));
   });
 }

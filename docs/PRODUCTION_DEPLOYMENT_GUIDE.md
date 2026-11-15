@@ -72,6 +72,11 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 | `META_CAPI_TOKEN` | server, **secret**, optional | the Conversions API token | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase |
 | `META_CAPI_TEST_EVENT_CODE` | server, optional | unset | Events Manager → Test Events, only while testing the Conversions API; remove afterwards |
 | `GOOGLE_MAPS_API_KEY` | server, **secret**, optional | a Google Maps Platform key | Google Cloud console (billing on), Places API (New) enabled, key restricted to it. Unset = no place search at checkout (the map still works). Section 38 |
+| `WHATSAPP_TOKEN` | server, **secret**, optional | a permanent System User token | Meta Business Settings → System users. Section 39 |
+| `WHATSAPP_PHONE_NUMBER_ID` | server, optional | digits | Meta app → WhatsApp → API Setup |
+| `WHATSAPP_APP_SECRET` | server, **secret**, optional | the app secret | Meta app → App settings → Basic |
+| `WHATSAPP_VERIFY_TOKEN` | server, **secret**, optional | any long random string | you choose it; the same in the webhook set-up |
+| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG` | server, optional | `order_confirmation` / `en` | the approved template's name and language |
 
 Never set in production: `RATE_LIMIT_IP_SCALE` (tests only), `FRONTEND_URL` (retired). Vercel provides
 `VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` itself. A production server logs the names of missing
@@ -594,3 +599,39 @@ days", no delivery time) and, once turned on, **Urgent delivery**.
   five); they pick or remove them on the next checkout. Stored in `user_addresses` (RLS on, server-only).
 - **Orders** keep the option, the zone and the place searched for; the admin's order page and the
   rider message show them.
+
+## 39. WhatsApp order confirmation
+
+Migration `20261115000006_whatsapp_confirmation.sql` (expand only). After a customer's or a guest's
+order, the server sends a WhatsApp template message to the order's phone number with **Confirm** and
+**Cancel** buttons. Confirm turns the order from Pending to **Approved**; Cancel keeps it Pending and
+marks it "please call them" on the admin's order page. Staff's phone orders are placed as Approved and
+get no message. Until the four `WHATSAPP_*` variables are set nothing is sent and the admin approves
+orders by hand as before.
+
+Set-up (once, by the shop's Meta Business account owner):
+
+1. **Meta Business** account (business.facebook.com) and a **Meta app** of type Business with the
+   **WhatsApp** product (developers.facebook.com).
+2. **Phone number:** add the number that sends the messages (WhatsApp → API Setup) and verify it. A
+   number on the Cloud API can't also be used in the normal WhatsApp app unless WhatsApp Business app
+   "coexistence" is used; a second number is the simple choice. Note its **Phone number ID**.
+3. **Template:** WhatsApp Manager → Message templates → Create: category **Utility**, name
+   `order_confirmation`, language English (`en`). Body, for example: "Hi {{1}}, thank you for your order
+   {{2}} at Bharawan Di Hatti (total {{3}}). Please confirm it so we can prepare it." Add two **Quick
+   reply** buttons in this order: `Confirm`, `Cancel`. Wait for approval.
+4. **Token:** Business Settings → System users → add an admin system user, assign the app and the
+   WhatsApp account, generate a token with `whatsapp_business_messaging` (and
+   `whatsapp_business_management`), no expiry. That is `WHATSAPP_TOKEN`.
+5. **App secret:** App settings → Basic → App secret: `WHATSAPP_APP_SECRET` (the webhook's signatures).
+6. **Webhook:** WhatsApp → Configuration → Edit: callback URL `https://<site>/api/whatsapp/webhook`,
+   verify token = `WHATSAPP_VERIFY_TOKEN` (any long random string you choose). Verify and save, then
+   subscribe to the **messages** field.
+7. Set the variables in Vercel (Production) and redeploy. Place a test order with your own mobile: the
+   message arrives, Confirm makes the order Approved in Admin → Orders.
+
+Notes: Meta charges per template message (utility rates for Pakistan); the replies to a tap are free
+inside the 24-hour window. Each button carries a payload signed with a key derived from the app secret,
+the webhook checks Meta's `X-Hub-Signature-256`, and only a tap from the order's own number counts.
+Admin → Orders → the order shows "WhatsApp confirmation: Sent / Confirmed / Cancel tapped / Couldn't be
+sent". To turn it off, remove `WHATSAPP_TOKEN` and redeploy.

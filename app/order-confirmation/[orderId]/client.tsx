@@ -9,6 +9,7 @@ import { CheckIcon } from '@/components/ink/icons';
 import { Notice } from '@/components/ink/notice';
 import { OrderStatusPill } from '@/components/ink/pill';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 import { formatCurrency } from '@/lib/currency';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
 import { NORMAL_DELIVERY_SLOT } from '@/lib/delivery-options';
@@ -63,6 +64,7 @@ export default function OrderConfirmationPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ message: string; status?: number } | null>(null);
+  const settings = useStoreSettings();
   const [attempt, setAttempt] = useState(0);
   const [guest, setGuest] = useState(false);
 
@@ -180,6 +182,12 @@ export default function OrderConfirmationPage() {
                 </span>
                 <OrderStatusPill status={order.status} />
               </div>
+              {settings?.whatsappConfirmation && order.status === 'pending' && (
+                <p className="max-w-[60ch] text-[16px] text-ink">
+                  We&apos;ll send you a WhatsApp message to confirm your order. Tap <span className="font-bold">Confirm</span> and we&apos;ll get it
+                  ready.
+                </p>
+              )}
             </div>
           </div>
         </section>

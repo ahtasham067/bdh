@@ -79,12 +79,22 @@ interface OrderDetail {
   deliveryOption?: DeliveryOption | null;
   deliveryZone?: 'within' | 'outside' | null;
   deliveryPlace?: string | null;
+  /** The customer's WhatsApp confirmation (newer checkout orders, when WhatsApp is set up). */
+  whatsapp?: { status: 'sent' | 'failed' | 'confirmed' | 'declined'; confirmedAt: string | null } | null;
   /** The customer's instructions for the order, as plain text; null when none were given. */
   instructions?: string | null;
   items: OrderItem[];
 }
 
 const card = 'flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-5';
+
+/** Where the customer's WhatsApp confirmation stands, for the admin. */
+function whatsappLabel(whatsapp: NonNullable<OrderDetail['whatsapp']>): string {
+  if (whatsapp.status === 'confirmed') return `Confirmed by the customer${whatsapp.confirmedAt ? `, ${formatOrderTime(whatsapp.confirmedAt)}` : ''}`;
+  if (whatsapp.status === 'declined') return 'The customer tapped Cancel: please call them';
+  if (whatsapp.status === 'failed') return "Couldn't be sent: please confirm by phone";
+  return 'Sent, waiting for the customer';
+}
 const heading = 'font-display text-[17px] font-semibold leading-tight';
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -360,6 +370,7 @@ export default function AdminOrderPage() {
                 )}
                 <dl className="grid grid-cols-1 gap-3 border-t border-line pt-4 min-[480px]:grid-cols-2 lg:grid-cols-1">
                   <Detail label="Payment">{paymentMethodLabel(order.paymentMethod)}</Detail>
+                  {order.whatsapp && <Detail label="WhatsApp confirmation">{whatsappLabel(order.whatsapp)}</Detail>}
                   {order.deliveryOption && (
                     <Detail label="Delivery">
                       {deliveryOptionLabel(order.deliveryOption)}

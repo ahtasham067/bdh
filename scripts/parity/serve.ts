@@ -3,7 +3,8 @@
 // Next (production build, rebuilt first unless --no-build) on the local Supabase stack, with the
 // Resend, Cloudinary and openrouteservice mocks. A control server on CONTROL_PORT answers POST /reset
 // (back to the seed data), GET /emails (what the Resend mock received), GET /cloudinary (the images
-// the Cloudinary mock stored and deleted), POST /cloudinary/fail ({"destroy": true} makes deletes fail)
+// the Cloudinary mock stored and deleted), GET /whatsapp (the WhatsApp messages the Graph mock received),
+// POST /cloudinary/fail ({"destroy": true} makes deletes fail)
 // and POST /categories ({"names": [...]} makes them the only live categories).
 import { createServer } from 'node:http';
 import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_URL, RESEND_PORT, ROUTES_PORT } from './config.ts';
@@ -32,9 +33,12 @@ const control = createServer((req, res) => {
       await resetData();
       resend.clear();
       cloudinary.failDestroy = false;
+      routes.whatsapp.length = 0;
       res.end(JSON.stringify({ reset: true }));
     } else if (req.method === 'GET' && req.url === '/emails') {
       res.end(JSON.stringify(resend.emails));
+    } else if (req.method === 'GET' && req.url === '/whatsapp') {
+      res.end(JSON.stringify(routes.whatsapp));
     } else if (req.method === 'GET' && req.url === '/cloudinary') {
       res.end(JSON.stringify(cloudinary.calls));
     } else if (req.method === 'POST' && req.url === '/cloudinary/fail') {

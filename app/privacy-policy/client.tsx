@@ -134,8 +134,9 @@ export default function PrivacyPolicyPage() {
                 <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in
                 Mumbai), Vercel (website hosting), Resend (password reset emails, and contact form messages to us), openrouteservice
                 (only the coordinates of the delivery pin, to work out the road distance), Google Maps Platform (only the words you type
-                in the place search and the place you pick, to suggest places and find them on the map) and Meta (as above). Cloudinary
-                stores our
+                in the place search and the place you pick, to suggest places and find them on the map), Meta (as above) and, when we confirm orders on WhatsApp, Meta’s WhatsApp
+                (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm or
+                Cancel reply). Cloudinary stores our
                 product photos and receives none of your details.
               </li>
               <li>Anyone the law requires us to give them to.</li>

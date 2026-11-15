@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { CLOUDINARY_URL, LOG_DIR, NEXT_PORT, NEXT_URL, REPO_ROOT, RESEND_URL, ROUTES_URL, supabaseStack } from '../config.ts';
 import { run } from './exec.ts';
 import { MOCK_CLOUD } from './mock-cloudinary.ts';
+import { MOCK_WHATSAPP } from './mock-routes.ts';
 
 export interface ManagedProcess {
   name: string;
@@ -46,6 +47,14 @@ export function nextEnv(): NodeJS.ProcessEnv {
     // Google Places (the checkout's place search): the same mock server answers it.
     GOOGLE_MAPS_API_KEY: 'places-parity-mock',
     GOOGLE_PLACES_API_BASE: ROUTES_URL,
+    // WhatsApp order confirmation: the same mock server stands in for Meta's Graph API.
+    WHATSAPP_TOKEN: MOCK_WHATSAPP.token,
+    WHATSAPP_PHONE_NUMBER_ID: MOCK_WHATSAPP.phoneNumberId,
+    WHATSAPP_APP_SECRET: MOCK_WHATSAPP.appSecret,
+    WHATSAPP_VERIFY_TOKEN: MOCK_WHATSAPP.verifyToken,
+    WHATSAPP_TEMPLATE_NAME: 'order_confirmation',
+    WHATSAPP_TEMPLATE_LANG: 'en',
+    WHATSAPP_API_BASE: ROUTES_URL,
     CLOUDINARY_URL: `cloudinary://parity-key:parity-secret@${MOCK_CLOUD}?upload_prefix=${encodeURIComponent(CLOUDINARY_URL)}`,
     CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',

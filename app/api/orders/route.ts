@@ -3,6 +3,7 @@ import { backendFetch } from '@/lib/server/backend';
 import { normalizePakistaniMobile } from '@/lib/phone';
 import { browserContext, conversionsApiEnabled, sendPurchaseEvent } from '@/lib/server/meta-capi';
 import { hitRate, isRateBlocked, limitRequest, RATE_RULES, tooManyRequests } from '@/lib/server/rate-limit';
+import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
 
 export async function GET(request: NextRequest) {
   try {
@@ -108,6 +109,11 @@ export async function POST(request: NextRequest) {
     if (conversionsApiEnabled() && body?.adminCreated !== true && data?.orderId) {
       const context = browserContext(request);
       after(() => sendPurchaseEvent(String(data.orderId), context));
+    }
+    // The customer confirms the order on WhatsApp (lib/server/whatsapp.ts): checkout orders only, never
+    // staff's phone orders (placed as Approved).
+    if (whatsappEnabled() && body?.adminCreated !== true && data?.orderId) {
+      after(() => sendOrderConfirmation(String(data.orderId)));
     }
     return NextResponse.json(data, { status: 201 });
   } catch (error) {

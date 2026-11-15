@@ -1,6 +1,7 @@
 import 'server-only';
 import { parseDeliveryOption } from '@/lib/delivery-options';
 import { placesEnabled } from '@/lib/server/places';
+import { whatsappEnabled } from '@/lib/server/whatsapp';
 import { roadDistanceKm, routesConfigured } from '@/lib/server/road-distance';
 import { authorize, requireAdmin } from '../auth';
 import { DELIVERY_MESSAGES, outsideAreaMessage, parseDeliverySettingsUpdate, parseLocation, publicSettings, quoteDelivery, unavailableMessage } from '../delivery';
@@ -65,7 +66,7 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
 // GET /settings: how delivery is charged, the opening hours, and whether the checkout's place search
 // is set up (GOOGLE_MAPS_API_KEY), for every page.
 export async function showSettings(): Promise<Response> {
-  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled() });
+  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled(), whatsappConfirmation: whatsappEnabled() });
 }
 
 // PUT /settings: the admin sets how delivery is charged (fixed, or by distance with the shop's
@@ -78,5 +79,5 @@ export async function updateSettings(ctx: ActionContext): Promise<Response> {
   const { next, errors } = parseDeliverySettingsUpdate(ctx.params, await deliverySettings(), routesConfigured());
   if (errors.length > 0) return renderJson({ message: errors.join(' '), errors }, 422);
   await saveDeliverySettings(next);
-  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled() });
+  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled(), whatsappConfirmation: whatsappEnabled() });
 }
