@@ -91,7 +91,7 @@ jobs:
           supabase migration list --linked | tee migrations-before.txt
           { echo "### Database before this deploy"; echo; echo '```'; cat migrations-before.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       # Schema plus the data of the app's tables and of the logins (auth). Cloudinary pictures are not in
-      # the database: docs/CICD.md, "Backups".
+      # the database: docs/CICD.md, section 8.2.
       - name: Dump the database
         run: |
           set -euo pipefail

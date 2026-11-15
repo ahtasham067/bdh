@@ -1,7 +1,7 @@
 # Rollback of the app (Actions → Rollback → Run workflow, on main): Vercel's Instant Rollback to the
 # previous production deployment, or to the one named in "target"; then the smoke test and the usual
 # notifications. The database is not touched: migrations are additive, so the previous app works on
-# the current schema; damaged data is restored by hand (docs/CICD.md, "Restore the database").
+# the current schema; damaged data is restored by hand (docs/CICD.md, section 8.2).
 #
 # The next successful deploy (deploy.yml) goes live as usual: it promotes its deployment, which also
 # ends the rollback.

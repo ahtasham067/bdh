@@ -1,4 +1,4 @@
-// Post-deploy smoke test (deploy.yml and rollback.yml; docs/CICD.md, "Smoke test"):
+// Post-deploy smoke test (deploy.yml and rollback.yml; docs/CICD.md, section 1):
 //   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/smoke.ts https://<the shop's domain>
 //
 // Read-only GET requests against the live site: the home page, the API health check, the admin login
@@ -77,7 +77,11 @@ export async function smokeTest(site: string, options: { attempts?: number; paus
   }
   if (home) {
     const headers = home.headers;
-    record('Security headers', Boolean(headers.get('content-security-policy') && headers.get('strict-transport-security')) && headers.get('x-frame-options') === 'DENY', 'CSP, HSTS, X-Frame-Options: DENY');
+    record(
+      'Security headers',
+      Boolean(headers.get('content-security-policy') && headers.get('strict-transport-security')) && headers.get('x-frame-options') === 'DENY',
+      'CSP, HSTS, X-Frame-Options: DENY',
+    );
   }
   await check('API health', async () => {
     const page = await get(base, '/api/health');
@@ -91,7 +95,10 @@ export async function smokeTest(site: string, options: { attempts?: number; paus
     const page = await get(base, '/robots.txt');
     // The sitemap line carries NEXT_PUBLIC_SITE_URL: a different address means the site URL is misconfigured.
     const line = `Sitemap: ${base}/sitemap.xml`;
-    return [page.status === 200 && page.body.includes(line), page.body.includes(line) ? `HTTP ${page.status}` : `HTTP ${page.status}, no "${line}" (check NEXT_PUBLIC_SITE_URL)`];
+    return [
+      page.status === 200 && page.body.includes(line),
+      page.body.includes(line) ? `HTTP ${page.status}` : `HTTP ${page.status}, no "${line}" (check NEXT_PUBLIC_SITE_URL)`,
+    ];
   });
 
   let pages: ReturnType<typeof pickPages> = {};
