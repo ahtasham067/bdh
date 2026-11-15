@@ -20,8 +20,11 @@ import { Notice } from '@/components/ink/notice';
 import { OrderInstructionsField } from '@/components/ink/order-instructions-field';
 import { PageHead } from '@/components/ink/page-head';
 import { InkPill } from '@/components/ink/pill';
+import { RoundingRow } from '@/components/ink/rounding-row';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
+import { bill, itemsSubtotal } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
+import { lineTotal } from '@/lib/money';
 import { minimumOrderHint, minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
 import { closedMessage, SLOT_MESSAGES } from '@/lib/delivery-slots';
 import { deliveryOptionLabel, NORMAL_DELIVERY_NOTE, type DeliveryOption } from '@/lib/delivery-options';
@@ -103,9 +106,11 @@ export default function CheckoutPage() {
   const urgent = chosenOption === 'urgent';
   // The server's prices, stock and delivery charge for the cart (at the delivery pin, for the option); it charges exactly these.
   const { quote, error: quoteError, retry: retryQuote } = useCartQuote(loading ? null : cart, location, chosenOption);
-  const subtotal = quote?.subtotal ?? cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const subtotal = quote?.subtotal ?? itemsSubtotal(cart.map((item) => ({ unitPrice: Number(item.price), quantity: item.quantity })));
   const deliveryCharges = quote?.deliveryCharges;
-  const total = subtotal + (deliveryCharges ?? 0);
+  // The bill (lib/bill.ts), as the server totals the order: only the total is rounded to a whole rupee.
+  const totals = bill(subtotal, deliveryCharges ?? null);
+  const total = totals.total ?? totals.subtotal;
   const threshold = quote?.freeDeliveryThreshold ?? 0;
   // Delivery priced by distance or by city zones needs the pin; the quote says so once it answers, the settings before.
   const pricing = quote?.deliveryPricing ?? settings?.deliveryPricing ?? 'flat';
@@ -689,7 +694,7 @@ export default function CheckoutPage() {
                         {lineTitle(item)} × {item.quantity}
                         {item.purchase === 'pack' && item.packSize ? ` (${item.quantity * item.packSize} pieces)` : ''}
                       </span>
-                      <span className="shrink-0 font-bold">{formatCurrency(price * item.quantity)}</span>
+                      <span className="shrink-0 font-bold">{formatCurrency(lineTotal(price, item.quantity))}</span>
                     </div>
                     {quoted && quoted.problems.length > 0 && <span className="text-[14px] font-bold text-sale">{quoted.problems.join(' ')}</span>}
                   </li>
@@ -726,6 +731,7 @@ export default function CheckoutPage() {
                         }`}
                 </dd>
               </div>
+              <RoundingRow amount={totals.roundingAdjustment} />
               <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                 <dt className="font-bold">Total</dt>
                 <dd className="font-display text-[22px] font-black">

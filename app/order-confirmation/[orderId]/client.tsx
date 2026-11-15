@@ -8,9 +8,11 @@ import { inkButton, inkLink } from '@/components/ink/button';
 import { CheckIcon } from '@/components/ink/icons';
 import { Notice } from '@/components/ink/notice';
 import { OrderStatusPill } from '@/components/ink/pill';
+import { RoundingRow } from '@/components/ink/rounding-row';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { formatCurrency } from '@/lib/currency';
+import { lineTotal } from '@/lib/money';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
 import { NORMAL_DELIVERY_SLOT } from '@/lib/delivery-options';
 import { authFetch, getAccessToken } from '@/lib/client/auth-session';
@@ -45,6 +47,8 @@ interface Order {
   total: number;
   subtotal: number;
   deliveryCharges?: number;
+  /** Only when the total was rounded to whole rupees (lib/bill.ts): what was added to or taken off. */
+  roundingAdjustment?: number;
   tax?: number;
   status?: string;
   createdAt: string;
@@ -210,7 +214,7 @@ export default function OrderConfirmationPage() {
                           <p className="text-[16px] font-bold">{item.name}</p>
                           <p className="text-[14px] text-ink-muted">Quantity: {item.quantity}</p>
                         </div>
-                        <p className="shrink-0 font-display text-[17px] font-black">{formatCurrency(item.price * item.quantity)}</p>
+                        <p className="shrink-0 font-display text-[17px] font-black">{formatCurrency(lineTotal(item.price, item.quantity))}</p>
                       </li>
                     ))}
                   </ul>
@@ -273,6 +277,7 @@ export default function OrderConfirmationPage() {
                   <dt className="text-ink-soft">Delivery charges</dt>
                   <dd className="font-bold">{Number(order.deliveryCharges ?? 0) === 0 ? 'Free' : formatCurrency(Number(order.deliveryCharges))}</dd>
                 </div>
+                <RoundingRow amount={order.roundingAdjustment} />
                 <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                   <dt className="font-bold">Total</dt>
                   <dd className="font-display text-[22px] font-black">{formatCurrency(order.total)}</dd>

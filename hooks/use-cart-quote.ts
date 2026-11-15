@@ -31,6 +31,8 @@ export interface CartQuote {
   subtotal: number;
   /** null while delivery by distance isn't priced: no pin yet, outside the area, or no road distance. */
   deliveryCharges: number | null;
+  /** The bill's rounding (lib/bill.ts): the total is whole rupees, the items and delivery to the paisa. null without a charge. */
+  roundingAdjustment: number | null;
   total: number | null;
   deliveryCharge: number;
   freeDeliveryThreshold: number;

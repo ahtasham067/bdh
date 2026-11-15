@@ -12,6 +12,7 @@ import { inkTable } from '@/components/ink/table';
 import { authFetch } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { formatCurrency } from '@/lib/currency';
+import { sumMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
 
 const LOAD_DASHBOARD = { action: 'load the dashboard' };
@@ -106,7 +107,7 @@ export default function AdminDashboardPage() {
           lowStockProducts: low.pagination?.totalCount ?? 0,
           orders: ordersRes ? orders.length : null,
           pending: ordersRes ? orders.filter((order) => (order.status ?? 'pending') === 'pending').length : null,
-          sales: ordersRes ? orders.reduce((sum, order) => sum + (Number(order.total) || 0), 0) : null,
+          sales: ordersRes ? sumMoney(orders.map((order) => Number(order.total) || 0)) : null,
           recent: orders.slice(0, 6),
         });
       } catch (failure) {

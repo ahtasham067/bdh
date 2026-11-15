@@ -17,7 +17,9 @@ import { directionsUrl, formatKm, googleMapsUrl } from '@/lib/client/delivery-lo
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { riderMessage, whatsappShareUrl } from '@/lib/client/rider-message';
 import { formatOrderDay, formatOrderTime, normalizeOrderStatus, ORDER_STATUSES, paymentMethodLabel, saveOrderStatus } from '@/lib/client/orders';
+import { formatAdjustment, ROUNDING_LABEL } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
+import { toPaisa } from '@/lib/money';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
 import { deliveryOptionLabel, type DeliveryOption } from '@/lib/delivery-options';
 import { STORE_PIN } from '@/lib/store-contact';
@@ -66,6 +68,8 @@ interface OrderDetail {
   subtotal: number;
   discount: number | null;
   deliveryCharges: number;
+  /** total − (subtotal + delivery): only the total is rounded to whole rupees (lib/bill.ts). */
+  roundingAdjustment: number;
   total: number;
   itemCount: number;
   pieceCount: number;
@@ -363,6 +367,9 @@ export default function AdminOrderPage() {
                       order.deliveryLocation?.distanceKm != null ? ` (${formatKm(order.deliveryLocation.distanceKm)} km)` : ''
                     }`}
                   />
+                  {toPaisa(order.roundingAdjustment ?? 0) !== 0 && (
+                    <SummaryRow label={ROUNDING_LABEL} value={formatAdjustment(order.roundingAdjustment)} tone="text-ink-muted" />
+                  )}
                   <SummaryRow label="Total" value={formatCurrency(order.total)} strong />
                 </dl>
                 {order.discount !== null && order.discount > 0 && (

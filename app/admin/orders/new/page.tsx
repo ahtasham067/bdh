@@ -19,12 +19,15 @@ import { OrderInstructionsField } from '@/components/ink/order-instructions-fiel
 import { InkPill } from '@/components/ink/pill';
 import type { InkProduct } from '@/components/ink/product-card';
 import { QuantityStepper } from '@/components/ink/quantity-stepper';
+import { RoundingRow } from '@/components/ink/rounding-row';
 import { useCartQuote } from '@/hooks/use-cart-quote';
 import { useOrdering } from '@/hooks/use-ordering';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { billFor, itemsSubtotal } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
 import { extraDiscountProblem, parseExtraDiscount, priceAfterExtraDiscount, type ExtraDiscountType } from '@/lib/extra-discount';
 import { minimumOrderShortfall } from '@/lib/minimum-order';
+import { sumMoney } from '@/lib/money';
 import { parseOrderInstructions } from '@/lib/order-instructions';
 import { closedMessage } from '@/lib/delivery-slots';
 import { authFetch } from '@/lib/client/auth-session';
@@ -193,9 +196,9 @@ export default function AdminManualOrderPage() {
           deliverySlot,
           ...(byDistance && location ? { deliveryLocation: location } : {}),
           ...(note.instructions ? { instructions: note.instructions } : {}),
-          subtotal: quote?.subtotal,
+          subtotal: totals.subtotal,
           deliveryCharges: quote?.deliveryCharges,
-          total: quote?.total,
+          total: totals.total,
         }),
       });
       const data = await response.json().catch(() => null);
@@ -231,9 +234,15 @@ export default function AdminManualOrderPage() {
     const valid = discount && !problem ? discount : null;
     return { line, unit, discount: valid, problem, after: priceAfterExtraDiscount(unit, valid) };
   });
-  const extraOff = priced.reduce((sum, entry) => sum + (entry.unit - entry.after) * entry.line.quantity, 0);
-  const subtotal = (quote?.subtotal ?? cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0)) - extraOff;
   const deliveryCharges = quote?.deliveryCharges;
+  // The bill (lib/bill.ts), exactly as the server will charge it: each line after its extra discount,
+  // to the paisa; only the total is rounded to a whole rupee, the difference its own line.
+  const totals = billFor(
+    priced.map(({ line, unit, discount }) => ({ unitPrice: unit, quantity: line.quantity, extraDiscount: discount })),
+    deliveryCharges ?? null,
+  );
+  const subtotal = totals.subtotal;
+  const extraOff = sumMoney([itemsSubtotal(priced.map(({ line, unit }) => ({ unitPrice: unit, quantity: line.quantity }))), -subtotal]);
 
   if (loading) {
     return (
@@ -480,7 +489,7 @@ export default function AdminManualOrderPage() {
                       ) : (
                         entry?.discount && (
                           <p className="text-[14px] font-bold text-brand-strong">
-                            {formatCurrency(entry.after)} each after the extra discount ({formatCurrency(entry.unit - entry.after)} off)
+                            {formatCurrency(entry.after)} each after the extra discount ({formatCurrency(sumMoney([entry.unit, -entry.after]))} off)
                           </p>
                         )
                       )}
@@ -513,9 +522,10 @@ export default function AdminManualOrderPage() {
                           : formatCurrency(deliveryCharges)}
                   </dd>
                 </div>
+                <RoundingRow amount={totals.roundingAdjustment} />
                 <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                   <dt className="font-bold">Total</dt>
-                  <dd className="font-display text-[22px] font-bold">{formatCurrency(subtotal + (deliveryCharges ?? 0))}</dd>
+                  <dd className="font-display text-[22px] font-bold">{formatCurrency(totals.total ?? subtotal)}</dd>
                 </div>
               </dl>
 

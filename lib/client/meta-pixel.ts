@@ -3,8 +3,10 @@
 // events with the parameters built here from the real product, cart and order. Nothing is sent
 // without a Pixel ID (lib/meta-pixel.ts), on admin pages, or from a guest's order link (its token).
 
+import { bill } from '@/lib/bill';
 import type { CartItem, CartLine } from '@/lib/client/cart';
 import { listingPrice, type ProductJson } from '@/lib/client/purchase';
+import { lineTotal } from '@/lib/money';
 import {
   contentIds,
   hasPrivateFragment,
@@ -101,7 +103,7 @@ export function addToCartParams(item: CartItem, quantity: number) {
     ...(item.name && { content_name: item.name }),
     content_type: 'product',
     contents: [{ id, quantity, item_price: price }],
-    value: price * quantity,
+    value: lineTotal(price, quantity),
     currency: PIXEL_CURRENCY,
     quantity,
   };
@@ -142,7 +144,8 @@ interface PlacedQuote {
 export function trackPurchase(orderId: string | number, quote: PlacedQuote): void {
   const order: PixelOrder = {
     id: orderId,
-    total: quote.total ?? quote.subtotal + (quote.deliveryCharges ?? 0),
+    // The bill's total (whole rupees, lib/bill.ts), as the server charged it.
+    total: quote.total ?? bill(quote.subtotal, quote.deliveryCharges ?? 0).total ?? quote.subtotal,
     items: quote.lines.map((line) => ({ id: line.productId, price: line.unitPrice, quantity: line.quantity })),
   };
   trackPixel('Purchase', purchaseParams(order), purchaseEventId(orderId));

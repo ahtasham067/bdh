@@ -31,6 +31,7 @@ import {
   variantsOf,
 } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
+import { lineTotal, sumMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
 
 export const COLOR_DISCLAIMER =
@@ -243,7 +244,7 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
             {offer.hasDiscount && <s className={cn('text-ink-muted', page ? 'text-[19px]' : 'text-[16px]')}>{formatCurrency(offer.originalPrice)}</s>}
             {offer.hasDiscount && (
               <InkPill tone="highlight" className="self-center">
-                Save {formatCurrency(offer.originalPrice - offer.price)}
+                Save {formatCurrency(sumMoney([offer.originalPrice, -offer.price]))}
               </InkPill>
             )}
           </div>
@@ -411,7 +412,7 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
         {offer && (
           <p className="text-[15px] text-ink-soft">
             {quantity} {unitName(offer.unit, quantity)}
-            {offer.unit === 'pack' && ` = ${quantity * offer.pieces} pieces`} · {formatCurrency(offer.price * quantity)}
+            {offer.unit === 'pack' && ` = ${quantity * offer.pieces} pieces`} · {formatCurrency(lineTotal(offer.price, quantity))}
           </p>
         )}
         {!canAdd && variant && offer && variant.tracked && <p className="text-[15px] text-ink-soft">{stockLimitMessage(variant, offer, inCartPieces)}</p>}

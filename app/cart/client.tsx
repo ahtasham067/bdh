@@ -8,6 +8,7 @@ import { CartIcon } from '@/components/ink/icons';
 import { Notice } from '@/components/ink/notice';
 import { PageHead } from '@/components/ink/page-head';
 import { ProductImage } from '@/components/ink/product-image';
+import { RoundingRow } from '@/components/ink/rounding-row';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { useCartQuote, type QuotedLine } from '@/hooks/use-cart-quote';
 import { useOrdering } from '@/hooks/use-ordering';
@@ -24,7 +25,9 @@ import {
   subscribeCart,
 } from '@/lib/client/cart';
 import { unitName } from '@/lib/client/purchase';
+import { bill, itemsSubtotal } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
+import { lineTotal } from '@/lib/money';
 import { NORMAL_DELIVERY_NOTE } from '@/lib/delivery-options';
 import { closedMessage } from '@/lib/delivery-slots';
 import { minimumOrderHint, minimumOrderShortfall } from '@/lib/minimum-order';
@@ -65,9 +68,11 @@ export default function CartPage() {
   }
 
   const quotedFor = (index: number): QuotedLine | undefined => quote?.lines[index];
-  const localSubtotal = cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const localSubtotal = itemsSubtotal(cart.map((item) => ({ unitPrice: Number(item.price), quantity: item.quantity })));
   const subtotal = quote?.subtotal ?? localSubtotal;
   const deliveryCharges = quote?.deliveryCharges;
+  // The bill (lib/bill.ts), as the server totals the order: only the total is rounded to a whole rupee.
+  const totals = bill(subtotal, deliveryCharges ?? null);
   const threshold = quote?.freeDeliveryThreshold ?? 0;
   const problemCount = quote ? quote.lines.filter((line) => line.problems.length > 0).length : 0;
   // The minimum order (items, before delivery), against the server's subtotal once it answers.
@@ -220,7 +225,7 @@ export default function CartPage() {
                             +
                           </button>
                         </div>
-                        <p className="font-display text-[17px] font-black">{formatCurrency(price * item.quantity)}</p>
+                        <p className="font-display text-[17px] font-black">{formatCurrency(lineTotal(price, item.quantity))}</p>
                       </div>
                       {available !== null && available > 0 && item.quantity >= available && problems.length === 0 && (
                         <p className="text-[14px] text-ink-muted sm:pl-28">
@@ -252,10 +257,11 @@ export default function CartPage() {
                     {deliveryCharges === undefined ? '…' : deliveryCharges === null ? 'At checkout' : deliveryCharges === 0 ? 'Free' : formatCurrency(deliveryCharges)}
                   </dd>
                 </div>
+                <RoundingRow amount={totals.roundingAdjustment} />
                 <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                   <dt className="font-bold">Total</dt>
                   <dd className="font-display text-[22px] font-black">
-                    {formatCurrency(subtotal + (deliveryCharges ?? 0))}
+                    {formatCurrency(totals.total ?? totals.subtotal)}
                     {deliveryCharges === null && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
                   </dd>
                 </div>

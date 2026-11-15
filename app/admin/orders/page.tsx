@@ -14,6 +14,7 @@ import { authFetch } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { normalizeOrderStatus, ORDER_STATUSES, saveOrderStatus } from '@/lib/client/orders';
 import { formatCurrency } from '@/lib/currency';
+import { sumMoney } from '@/lib/money';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
 import { cn } from '@/lib/utils';
 
@@ -134,7 +135,8 @@ export default function AdminOrdersPage() {
     }
   };
 
-  const revenue = (wanted?: string) => inRange.filter((order) => !wanted || statusOf(order) === wanted).reduce((sum, order) => sum + totalOf(order), 0);
+  // Added up in paisa (lib/money.ts), never as floating-point rupees.
+  const revenue = (wanted?: string) => sumMoney(inRange.filter((order) => !wanted || statusOf(order) === wanted).map(totalOf));
   const filtered = status !== 'all' || Boolean(startDate) || Boolean(endDate);
 
   const statusSelect = (order: Order) => (
