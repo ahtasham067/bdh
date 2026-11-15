@@ -78,7 +78,7 @@ function PriceInput({ id, value, onChange, placeholder }: { id: string; value: s
 
 /**
  * A discount (added after the port): a discounted price, or a percentage off whose price is shown
- * below it (the server works it out the same way, in whole rupees).
+ * below it (the server works it out the same way, to the paisa).
  */
 function DiscountField({
   id,

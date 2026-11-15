@@ -1,10 +1,16 @@
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, priceAfterExtraDiscount } from '../extra-discount';
 
 describe("a manual order's extra discount", () => {
-  test('flat rupees off each unit, or a percentage in whole rupees; never below 0', () => {
+  test('flat rupees off each unit, or a percentage to the paisa; never below 0', () => {
     expect(extraDiscountAmount(100, { type: 'flat', value: 15 })).toBe(15);
-    expect(extraDiscountAmount(100, { type: 'percent', value: 12.5 })).toBe(13); // 12.5 rounds up
-    expect(extraDiscountAmount(45, { type: 'percent', value: 10 })).toBe(5); // 4.5
+    expect(extraDiscountAmount(100, { type: 'percent', value: 12.5 })).toBe(12.5);
+    expect(extraDiscountAmount(45, { type: 'percent', value: 10 })).toBe(4.5);
+    expect(extraDiscountAmount(50, { type: 'percent', value: 12.5 })).toBe(6.25);
+    expect(extraDiscountAmount(7.6, { type: 'percent', value: 33.33 })).toBe(2.53); // 2.53308
+    expect(extraDiscountAmount(0.45, { type: 'percent', value: 10 })).toBe(0.05); // 4.5 paisa rounds up
+    expect(extraDiscountAmount(100, { type: 'flat', value: 0.3 })).toBe(0.3);
+    expect(priceAfterExtraDiscount(50, { type: 'percent', value: 12.5 })).toBe(43.75);
+    expect(priceAfterExtraDiscount(0.3, { type: 'flat', value: 0.1 })).toBe(0.2); // not 0.19999999999999998
     expect(extraDiscountAmount(20, { type: 'flat', value: 50 })).toBe(20);
     expect(priceAfterExtraDiscount(100, { type: 'percent', value: 10 })).toBe(90);
     expect(priceAfterExtraDiscount(100, null)).toBe(100);

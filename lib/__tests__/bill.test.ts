@@ -1,4 +1,5 @@
 import { bill, billFor, formatAdjustment, itemsSubtotal, unitPriceAfterDiscounts } from '../bill';
+import { percentOffPrice } from '../discount';
 
 describe('the bill: exact to the paisa, only the total rounded to a whole rupee', () => {
   test('the final total, nearest rupee with .50 up, and the adjustment that makes it add up', () => {
@@ -42,6 +43,20 @@ describe('the bill: exact to the paisa, only the total rounded to a whole rupee'
     ];
     expect(itemsSubtotal(lines)).toBe(1235.2);
     expect(billFor(lines, 89)).toMatchObject({ exactTotal: 1324.2, roundingAdjustment: -0.2, total: 1324 });
+  });
+
+  test('percentage discounts apply in full, to the paisa: never limited, never rounded per line', () => {
+    // The product's own % off (₨8 at 5% off is ₨7.60, which used to be refused).
+    const unit = percentOffPrice(8, 5);
+    expect(unit).toBe(7.6);
+    expect(billFor([{ unitPrice: unit, quantity: 1 }], 0)).toMatchObject({ subtotal: 7.6, roundingAdjustment: 0.4, total: 8 });
+    expect(billFor([{ unitPrice: unit, quantity: 5 }], 0)).toMatchObject({ subtotal: 38, roundingAdjustment: 0, total: 38 });
+    // Staff's extra % off on top: 12.5% of ₨50 is ₨6.25 off each.
+    const lines = [{ unitPrice: 50, quantity: 3, extraDiscount: { type: 'percent' as const, value: 12.5 } }];
+    expect(unitPriceAfterDiscounts(lines[0])).toBe(43.75);
+    expect(billFor(lines, 89)).toMatchObject({ subtotal: 131.25, exactTotal: 220.25, roundingAdjustment: -0.25, total: 220 });
+    // A 0% discount changes nothing.
+    expect(billFor([{ unitPrice: percentOffPrice(95, 0), quantity: 1 }], 0)).toMatchObject({ subtotal: 95, total: 95 });
   });
 
   test('flat extra discounts with paisa, and none, and all of it', () => {

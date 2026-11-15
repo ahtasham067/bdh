@@ -174,18 +174,18 @@ test.describe('distance-based delivery charges', () => {
 
     await deliveryCard(page).getByRole('button', { name: 'Use my current location' }).click();
     await expect(page.getByText('Location found (accurate to about 20 m).')).toBeVisible();
-    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨98')).toBeVisible();
-    await expect(page.locator('aside')).toContainText('₨98 (3.9 km)');
+    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
+    await expect(page.locator('aside')).toContainText('₨97.50 (3.9 km)');
     await expect(page.locator('aside')).toContainText('₨298');
     await placeOrder(page).click();
     await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
     const orderId = new URL(page.url()).pathname.split('/').pop()!;
-    await expect(page.locator('main')).toContainText('₨98');
+    await expect(page.locator('main')).toContainText('₨97.50');
 
     await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
     await page.goto(`/admin/orders/${orderId}`);
     const main = page.locator('main');
-    await expect(main).toContainText('₨98 (3.9 km)');
+    await expect(main).toContainText('₨97.50 (3.9 km)');
     await expect(main).toContainText('3.9 km by road from the shop');
     const mapLink = `https://www.google.com/maps/search/?api=1&query=${NEAR.lat},${NEAR.lng}`;
     await expect(main.getByRole('link', { name: 'Open in Google Maps' })).toHaveAttribute('href', mapLink);
@@ -271,12 +271,12 @@ test.describe('distance-based delivery charges', () => {
     await expect(deliveryCard(page)).toContainText('Enter the location as "latitude, longitude"');
     await typed.fill(`https://www.google.com/maps/@${NEAR.lat},${NEAR.lng},17z`);
     await page.getByRole('button', { name: 'Use this location' }).click();
-    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨98')).toBeVisible();
+    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
 
     // A reload keeps the cart and the pin (remembered on this device), priced again by the server.
     await page.reload();
     await expect(page.getByText('Using your last delivery location on this device.', { exact: false })).toBeVisible();
-    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨98')).toBeVisible();
+    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
   });
 
   test('blocked location permission and a rough GPS fix leave the customer to place the pin', async ({ page, context }) => {
@@ -336,14 +336,14 @@ test.describe('distance-based delivery charges', () => {
     expect(await errors({ deliveryLocation: NO_ROAD })).toEqual(["We couldn't find a road to this location. Please move the pin onto the nearest street."]);
     expect(await errors({ deliveryLocation: ROUTE_FAILS })).toEqual(["We couldn't work out the road distance to your location right now. Please try again in a moment."]);
     expect(await errors({ deliveryLocation: NEAR, deliveryCharges: 70 })).toEqual([
-      'The delivery charge for your location is now ₨98. Please check your order and place it again.',
+      'The delivery charge for your location is now ₨97.50. Please check your order and place it again.',
     ]);
     // Without a charge from the browser, the server's is used.
-    expect(await placedCharge(request, await guestOrder(request, { deliveryLocation: NEAR }))).toBe('98.0');
+    expect(await placedCharge(request, await guestOrder(request, { deliveryLocation: NEAR }))).toBe('97.5');
 
     // The quote: priced at the pin, free from the threshold (never combined with the fixed charge).
     const quote = async () => (await request.post('/api/cart/quote', { data: { items: [{ id: 3, quantity: 1 }], deliveryLocation: NEAR } })).json();
-    expect(await quote()).toMatchObject({ deliveryCharges: 98, total: 198, delivery: { status: 'priced', distanceKm: 3.9, maxKm: 9 } });
+    expect(await quote()).toMatchObject({ deliveryCharges: 97.5, roundingAdjustment: 0.5, total: 198, delivery: { status: 'priced', distanceKm: 3.9, maxKm: 9 } });
     await putSettings(request, { freeDeliveryThreshold: 100 });
     expect(await quote()).toMatchObject({ deliveryCharges: 0, total: 100, delivery: { status: 'priced', distanceKm: 3.9 } });
     await putSettings(request, { freeDeliveryThreshold: 4000 });
@@ -373,13 +373,13 @@ test.describe('distance-based delivery charges', () => {
     await page.getByRole('button', { name: 'Add Geometry Box' }).click();
     await page.getByRole('button', { name: /Today|Tomorrow/ }).first().click();
     await page.getByRole('button', { name: 'Use my current location' }).click();
-    await expect(page.getByText('3.9 km by road from the shop · Delivery ₨98')).toBeVisible();
+    await expect(page.getByText('3.9 km by road from the shop · Delivery ₨97.50')).toBeVisible();
     const created = page.waitForResponse((r) => r.url().endsWith('/api/orders') && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Create order' }).click();
     const { orderId } = await (await created).json();
 
     const details = await request.get(`/api/admin/orders/${orderId}`, { headers: { Authorization: `Bearer ${await adminToken(request)}` } });
-    expect(await details.json()).toMatchObject({ deliveryCharges: 98, deliveryLocation: { latitude: NEAR.lat, longitude: NEAR.lng, distanceKm: 3.9 } });
+    expect(await details.json()).toMatchObject({ deliveryCharges: 97.5, roundingAdjustment: 0.5, total: 198, deliveryLocation: { latitude: NEAR.lat, longitude: NEAR.lng, distanceKm: 3.9 } });
   });
 
   test('on a phone: the settings and checkout fit the screen, and the map expands to fill it', async ({ page }) => {
@@ -397,7 +397,7 @@ test.describe('distance-based delivery charges', () => {
 
     await checkoutAsGuest(page);
     await deliveryCard(page).getByRole('button', { name: 'Use my current location' }).click();
-    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨98')).toBeVisible();
+    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
     expect(await fitsWidth(page)).toBe(true);
   });
 

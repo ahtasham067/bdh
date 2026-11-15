@@ -216,7 +216,7 @@ export function defaultSize(sizes: SizeInput[]): SizeInput | undefined {
   return sizes.find((size) => size.is_default) ?? sizes.find((size) => size.status === 'active') ?? sizes[0];
 }
 
-/** A discounted price: from the percentage when there is one (whole rupees), else as given. */
+/** A discounted price: from the percentage when there is one (to the paisa), else as given. */
 export function discountedFor(price: string | number | null, discounted: string | null, percent: number | null): string | null {
   if (percent === null || price === null || !(Number(price) > 0)) return discounted;
   return String(percentOffPrice(Number(price), percent));

@@ -178,7 +178,7 @@ export function assignProduct(current: ProductAttributes, permitted: Params): Pr
   if ('pack_discounted_price' in raw) {
     attributes.pack_discounted_price = discountOrNull(attributes.pack_discounted_price === null ? null : String(attributes.pack_discounted_price));
   }
-  // A percentage off sets the discounted price (whole rupees); the database keeps it in step after.
+  // A percentage off sets the discounted price (to the paisa); the database keeps it in step after.
   const percentOf = (value: number | null) => (value !== null && Number.isFinite(value) ? value : null);
   // The worked-out price replaces what was sent for it (the form sends it empty), for the checks too.
   if (percentOf(attributes.discount_percent) !== null) {

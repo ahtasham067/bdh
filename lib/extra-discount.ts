@@ -1,7 +1,10 @@
 // A manual (phone) order's extra discount on a line (added after the port): staff may take rupees off
 // each unit, or a percentage, on top of the product's own discount. Only the admin's manual order page
 // offers it and only the admin's order page shows it; the price customers see on their order is the
-// one charged. Shared by that page and the server, which checks and applies it again.
+// one charged. Shared by that page and the server, which checks and applies it again. Worked out to the
+// paisa (12.5% of ₨50 is ₨6.25 off); only the order's final total is rounded (lib/bill.ts).
+
+import { fromPaisa, percentOf, toPaisa } from './money';
 
 export type ExtraDiscountType = 'flat' | 'percent';
 
@@ -14,15 +17,16 @@ export interface ExtraDiscount {
 const DECIMALS = 2;
 const roundTo = (value: number, decimals: number) => Math.round(value * 10 ** decimals) / 10 ** decimals;
 
-/** The rupees the discount takes off one unit of `unitPrice`: flat as given, a percentage in whole rupees; never more than the price. */
+/** The rupees the discount takes off one unit of `unitPrice`: flat as given, a percentage to the paisa (half up); never more than the price. */
 export function extraDiscountAmount(unitPrice: number, discount: ExtraDiscount): number {
-  const amount = discount.type === 'flat' ? discount.value : Math.round(Number(((unitPrice * discount.value) / 100).toFixed(6)));
-  return roundTo(Math.min(unitPrice, Math.max(0, amount)), DECIMALS);
+  const price = toPaisa(unitPrice);
+  const amount = discount.type === 'flat' ? toPaisa(discount.value) : percentOf(price, discount.value);
+  return fromPaisa(Math.min(price, Math.max(0, amount)));
 }
 
-/** What one unit costs after the discount. */
+/** What one unit costs after the discount, to the paisa. */
 export function priceAfterExtraDiscount(unitPrice: number, discount: ExtraDiscount | null): number {
-  return discount ? roundTo(unitPrice - extraDiscountAmount(unitPrice, discount), DECIMALS) : unitPrice;
+  return discount ? fromPaisa(toPaisa(unitPrice) - toPaisa(extraDiscountAmount(unitPrice, discount))) : unitPrice;
 }
 
 /** The problem with a discount (a sentence without its line), or null: more than 0, at most the price or 100%, 2 decimals. */

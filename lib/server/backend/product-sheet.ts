@@ -79,7 +79,7 @@ export const INSTRUCTIONS = [
   'Rate Changes Frequently: Yes puts the product in the Frequently Changing Rates List (downloaded on the Import / Export page), to update its prices quickly. It never changes a price by itself.',
   'A discounted price must be lower than its price; leave it empty (or 0) for no discount.',
   'Pack Or Bulk: Pack sells a box of "Pieces Per Pack" pieces at "Pack Price". Bulk sells single pieces at "Pack Price" each, from a minimum of "Pieces Per Pack" pieces (customers may order any number above it). An empty cell keeps how the product sells now.',
-  'Single Discount % and Pack Discount %: a discount as a percentage off (e.g. 10 or 12.5). The discounted price is then worked out from it, in whole rupees, and follows the price when it changes. Leave it empty to use the discounted price column instead (or no discount).',
+  'Single Discount % and Pack Discount %: a discount as a percentage off (e.g. 10 or 12.5). The discounted price is then worked out from it, to the paisa (e.g. 7.60), and follows the price when it changes. Leave it empty to use the discounted price column instead (or no discount).',
   'Colors: a name and a hex code each, separated by semicolons, e.g. "Red #D32F2F; Blue #1565C0".',
   'Pictures: the Picture column shows each product\'s picture (for viewing only) and Image URL holds its link. A product has one picture.',
   'To replace a picture, put the link to the new one in Image URL (a JPG, PNG, GIF or WebP picture on the web, starting with https://) and set Image Changed to Yes. With Image Changed No or empty, the picture stays as it is, whatever Image URL says. A new product row takes the picture in Image URL when Image Changed is Yes.',
@@ -792,7 +792,7 @@ function sameProduct(stored: ProductRow, storedSizes: SizeRow[], change: Product
   });
 }
 
-/** A row's discounted price: from its percentage when it has one (whole rupees), else the cell's (0: none). */
+/** A row's discounted price: from its percentage when it has one (to the paisa), else the cell's (0: none). */
 function discountedNumber(price: number | null, discounted: number | null, percent: number | null | undefined): number | null {
   if (percent !== null && percent !== undefined && price !== null && price > 0) return percentOffPrice(price, percent);
   return discounted ? discounted : null;

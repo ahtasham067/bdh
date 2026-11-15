@@ -139,7 +139,7 @@ test('changedAttributes compares colors and the pack price by value', () => {
 describe('percentage discounts (added after the port)', () => {
   const base = { name: 'Pen', category_id: '1', purchasing_price: '10', selling_price: '50', sell_single: 'true', sell_pack: 'false' };
 
-  test('a percentage sets the discounted price in whole rupees; an empty discounted price field is no problem', () => {
+  test('a percentage sets the discounted price to the paisa; an empty discounted price field is no problem', () => {
     const draft = assignProduct(NEW_PRODUCT, { ...base, discounted_price: '', discount_percent: '10' });
     expect(draft.attributes).toMatchObject({ discount_percent: 10, discounted_price: '45' });
     expect(draft.raw.discounted_price).toBe('45');
@@ -148,10 +148,13 @@ describe('percentage discounts (added after the port)', () => {
 
   test('the pack too; bad percentages are refused', () => {
     const pack = assignProduct(NEW_PRODUCT, { ...base, sell_pack: 'true', pack_size: '10', pack_price: '900', pack_discount_percent: '12.5' });
-    expect(pack.attributes.pack_discounted_price).toBe('788');
+    expect(pack.attributes.pack_discounted_price).toBe('787.5');
     expect(messages({ ...base, discount_percent: '100' })).toEqual(['Discount percent must be more than 0 and less than 100']);
     expect(messages({ ...base, discount_percent: 'abc' })).toEqual(['Discount percent must be a number']);
-    expect(messages({ ...base, selling_price: '5', discount_percent: '5' })).toEqual(['Discount percent is too small to lower the price (prices are in whole rupees)']);
+    // Less than a rupee off is a discount like any other (₨8 at 5% off: ₨7.60); only a few paisa can't be.
+    expect(messages({ ...base, selling_price: '5', discount_percent: '5' })).toEqual([]);
+    expect(assignProduct(NEW_PRODUCT, { ...base, selling_price: '8', discounted_price: '', discount_percent: '5' }).attributes.discounted_price).toBe('7.6');
+    expect(messages({ ...base, purchasing_price: '0.1', selling_price: '0.5', discount_percent: '0.5' })).toEqual(['Discount percent is too small to lower the price']);
   });
 
   test('without a percentage the discounted price is as typed', () => {

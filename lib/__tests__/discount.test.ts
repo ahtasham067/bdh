@@ -1,12 +1,18 @@
 import { parsePercent, percentOffPrice, percentProblem } from '../discount';
 
 describe('percentage discounts', () => {
-  test('the price after the percentage, in whole rupees, rounded half up', () => {
+  test('the price after the percentage, to the paisa, rounded half up', () => {
     expect(percentOffPrice(100, 10)).toBe(90);
     expect(percentOffPrice(1800, 12.5)).toBe(1575);
-    expect(percentOffPrice(55, 10)).toBe(50); // 49.5 rounds up
+    expect(percentOffPrice(55, 10)).toBe(49.5);
     expect(percentOffPrice(99, 33.33)).toBe(66); // 66.00327
-    expect(percentOffPrice(45, 50)).toBe(23); // 22.5
+    expect(percentOffPrice(45, 50)).toBe(22.5);
+    expect(percentOffPrice(8, 5)).toBe(7.6); // less than a rupee off
+    expect(percentOffPrice(95, 10)).toBe(85.5);
+    expect(percentOffPrice(900, 12.5)).toBe(787.5);
+    expect(percentOffPrice(7, 33.33)).toBe(4.67); // 4.6669
+    expect(percentOffPrice(0.45, 10)).toBe(0.41); // 40.5 paisa rounds up
+    expect(percentOffPrice(89.99, 0.01)).toBe(89.98); // 89.981
   });
 
   test('a percentage as typed', () => {
@@ -24,6 +30,10 @@ describe('percentage discounts', () => {
     expect(percentProblem(0)).toBe('must be more than 0 and less than 100');
     expect(percentProblem(100)).toBe('must be more than 0 and less than 100');
     expect(percentProblem(12.345)).toBe('can have at most 2 decimal places');
-    expect(percentProblem(1, 20)).toBe('is too small to lower the price (prices are in whole rupees)');
+    // Less than a rupee off is fine (₨20 at 1% is ₨19.80); only a cut of under half a paisa is refused.
+    expect(percentProblem(1, 20)).toBeNull();
+    expect(percentProblem(5, 8)).toBeNull();
+    expect(percentProblem(0.01, 1)).toBe('is too small to lower the price');
+    expect(percentProblem(0.5, 0.5)).toBe('is too small to lower the price');
   });
 });

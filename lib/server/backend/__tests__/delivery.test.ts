@@ -57,15 +57,16 @@ describe('distanceKm', () => {
 });
 
 describe('distanceCharge', () => {
-  test('the rate per km in whole rupees, never below the minimum', () => {
+  test('the rate per km to the paisa (only the bill total is rounded), never below the minimum', () => {
     expect(distanceCharge(3.2, 25, 70)).toBe(80);
     expect(distanceCharge(1, 25, 70)).toBe(70);
-    expect(distanceCharge(4.42, 25, 70)).toBe(111);
+    expect(distanceCharge(4.42, 25, 70)).toBe(110.5);
     expect(distanceCharge(0, 25, 0)).toBe(0);
-    // Half rupees round up, without floating-point surprises (15 × 4.1 is 61.4999… in floating point).
+    // Exact, without floating-point surprises (15 × 4.1 is 61.4999… in floating point).
     expect(15 * 4.1).toBeLessThan(61.5);
-    expect(distanceCharge(4.1, 15, 0)).toBe(62);
-    expect(distanceCharge(2.26, 25, 0)).toBe(57);
+    expect(distanceCharge(4.1, 15, 0)).toBe(61.5);
+    expect(distanceCharge(2.26, 25, 0)).toBe(56.5);
+    expect(distanceCharge(4.4249, 25, 0)).toBe(110.5); // the km to a hundredth first
   });
 });
 
@@ -88,7 +89,7 @@ describe('quoteDelivery', () => {
 
   test('by distance: no pin, the road distance priced, beyond the maximum', async () => {
     expect(await quoteDelivery(100, null, byDistance, road(3))).toMatchObject({ pricing: 'distance', status: 'needs_location', charge: null, maxKm: 9 });
-    expect(await quoteDelivery(100, RAILWAY_STATION, byDistance, road(4.42))).toMatchObject({ status: 'priced', charge: 111, distanceKm: 4.42, location: RAILWAY_STATION });
+    expect(await quoteDelivery(100, RAILWAY_STATION, byDistance, road(4.42))).toMatchObject({ status: 'priced', charge: 110.5, distanceKm: 4.42, location: RAILWAY_STATION });
     expect(await quoteDelivery(100, RAILWAY_STATION, byDistance, road(1.2))).toMatchObject({ status: 'priced', charge: 70, distanceKm: 1.2 });
     // A pin within reach in a straight line but beyond the maximum by road.
     expect(await quoteDelivery(100, FARID_TOWN, byDistance, road(9.5))).toMatchObject({ status: 'outside_area', charge: null, distanceKm: 9.5, maxKm: 9 });

@@ -303,7 +303,7 @@ export function stockAndPricesSummary(draft: SellingDraft & { stock: string }, t
 
 /**
  * The discounted price a discount gives, as text: the typed one, or the price less the percentage
- * (whole rupees, as the server works it out); '' for none or while the numbers are incomplete.
+ * (to the paisa, as the server works it out); '' for none or while the numbers are incomplete.
  */
 export function effectiveDiscount(price: string, discount: string, mode: DiscountMode, percentText: string): string {
   if (mode === 'price') return discount;

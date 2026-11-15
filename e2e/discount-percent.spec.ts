@@ -64,8 +64,8 @@ test('a pack takes a percentage too; bad percentages are refused', async ({ requ
     multipart: { 'product[sell_pack]': 'true', 'product[pack_size]': '10', 'product[pack_price]': '900', 'product[pack_discount_percent]': '12.5' },
   });
   expect(saved.ok(), await saved.text()).toBe(true);
-  // 12.5% off 900 is 787.5: whole rupees, rounded up.
-  expect(await api(request, 3)).toMatchObject({ packSize: 10, packSellingPrice: '900.0', packPrice: '788.0', packHasDiscount: true });
+  // 12.5% off 900 is 787.50, to the paisa (only a bill's total is rounded to whole rupees).
+  expect(await api(request, 3)).toMatchObject({ packSize: 10, packSellingPrice: '900.0', packPrice: '787.5', packHasDiscount: true });
 
   const refused = await request.put('/api/products/3', { headers, multipart: { 'product[discount_percent]': '100' } });
   expect(refused.status()).toBe(422);

@@ -414,7 +414,7 @@ export default function AdminSettingsPage() {
                       </Field>
                     </div>
                     <p className="text-[14px] text-ink-muted">
-                      Charge = rate × road km, rounded to whole rupees, never below the minimum. No delivery beyond the maximum distance.
+                      Charge = rate × road km (to the paisa), never below the minimum; only the order's total is rounded to whole rupees. No delivery beyond the maximum distance.
                       {example !== null && ` For example, ${EXAMPLE_KM} km by road → ${formatCurrency(example)}.`}
                     </p>
                   </fieldset>
