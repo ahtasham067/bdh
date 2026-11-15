@@ -1,4 +1,5 @@
 import 'server-only';
+import { fromPaisa, lineTotal, toMoney, toPaisa } from '@/lib/money';
 import { rubyDecimalString, rubyRoundedDecimalString } from '@/lib/server/rails-compat/decimal';
 import { baseItemName, titleDetails } from './item-title';
 
@@ -283,6 +284,8 @@ export interface OrderRow {
   subtotal: Decimal;
   delivery_charges: Decimal;
   total: Decimal;
+  /** total − (subtotal + delivery_charges): only the final total is rounded to whole rupees (20261115000008). */
+  rounding_adjustment?: Decimal;
   created_at: string;
   /** The customer's instructions (added after the port); null when none were given. */
   instructions: string | null;
@@ -292,7 +295,7 @@ export interface OrderRow {
 }
 
 export const ORDER_SELECT =
-  'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, created_at, instructions, ' +
+  'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, instructions, ' +
   'users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
 
@@ -332,6 +335,9 @@ export function orderJson(row: OrderRow) {
     ...(row.user_id === null ? { guest: true } : {}),
     // Added after the port, and only when the customer gave some (the order's owner and admins see it).
     ...(row.instructions ? { instructions: row.instructions } : {}),
+    // Added after the port, and only when the total was rounded (an order with paisa in its items or
+    // delivery): what was added to (or taken off) the exact total to make it whole rupees.
+    ...(toPaisa(row.rounding_adjustment ?? 0) !== 0 ? { roundingAdjustment: toMoney(row.rounding_adjustment ?? 0) } : {}),
   };
 }
 
@@ -346,6 +352,8 @@ export interface OrderDetailRow {
   subtotal: Decimal;
   delivery_charges: Decimal;
   total: Decimal;
+  /** total − (subtotal + delivery_charges): only the final total is rounded to whole rupees (20261115000008). */
+  rounding_adjustment?: Decimal;
   created_at: string;
   updated_at: string;
   delivery_latitude: Decimal;
@@ -382,7 +390,7 @@ export interface OrderDetailRow {
 }
 
 export const ORDER_DETAIL_SELECT =
-  'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, created_at, updated_at, ' +
+  'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, updated_at, ' +
   'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, instructions, ' +
   'users(name, email, phone_number, address, created_at), ' +
   'order_items(id, product_id, product_size_id, name, price, image, quantity, pack_size, size_name, color, original_price, sku, ' +
@@ -399,7 +407,6 @@ export interface OrderedProductRow {
 }
 
 const amount = (value: Decimal) => (value === null ? null : Number(value));
-const cents = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * An order as it was placed, for the admin's order page: names, choices and prices come from the
@@ -431,7 +438,7 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
         pieces: item.quantity * (item.pack_size ?? 1),
         unitPrice,
         originalPrice,
-        lineTotal: cents(unitPrice * item.quantity),
+        lineTotal: lineTotal(unitPrice, item.quantity),
         sku: item.sku,
         image: item.image || product?.image_file_url || product?.image || null,
         product: { exists: Boolean(product), archived: Boolean(product?.deleted_at), slug: product?.slug ?? null },
@@ -443,7 +450,7 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
     });
   const recorded = items.filter((item) => item.originalPrice !== null);
   const discount =
-    recorded.length > 0 ? cents(recorded.reduce((sum, item) => sum + Math.max(0, item.originalPrice! - item.unitPrice) * item.quantity, 0)) : null;
+    recorded.length > 0 ? fromPaisa(recorded.reduce((sum, item) => sum + Math.max(0, toPaisa(item.originalPrice!) - toPaisa(item.unitPrice)) * item.quantity, 0)) : null;
 
   return {
     id: row.id,
@@ -455,6 +462,7 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
     subtotal: amount(row.subtotal),
     discount,
     deliveryCharges: amount(row.delivery_charges),
+    roundingAdjustment: toMoney(row.rounding_adjustment ?? 0),
     total: amount(row.total),
     itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
     pieceCount: items.reduce((sum, item) => sum + item.pieces, 0),

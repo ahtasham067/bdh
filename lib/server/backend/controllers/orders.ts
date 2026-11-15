@@ -26,10 +26,12 @@ import {
   type OrderedProductRow,
   type OrderRow,
 } from '../serializers';
+import { billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
 import { MAX_PLACE_LENGTH, NORMAL_DELIVERY_SLOT, parseDeliveryOption, type DeliveryOption } from '@/lib/delivery-options';
 import { validateGuestContact } from '@/lib/guest-checkout';
 import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
+import { toMoney } from '@/lib/money';
 import { parseOrderInstructions } from '@/lib/order-instructions';
 import { roadDistanceKm } from '@/lib/server/road-distance';
 import {
@@ -43,7 +45,7 @@ import {
   type DeliverySettings,
 } from '../delivery';
 import { createGuestToken, GUEST_TOKEN_PATTERN, guestTokenMatches } from '../guest-token';
-import { quoteItems, type QuoteItemInput } from '../pricing';
+import { quoteItems, type QuoteItemInput, type QuotedLine } from '../pricing';
 import { closedToday, loadSchedule, storeNow, unavailableSlot, type OrderRefusal } from '../schedule';
 import { deliverySettings } from '../settings';
 import { positiveInt } from './products';
@@ -303,7 +305,7 @@ function asksExtraDiscount(items: unknown): boolean {
 }
 
 /** Each manual order line's extra discount, checked against its catalog price; the problems by line title. */
-function extraDiscounts(items: unknown, lines: Awaited<ReturnType<typeof quoteItems>>['lines']): { discounts: LineDiscount[]; problems: string[] } {
+function extraDiscounts(items: unknown, lines: QuotedLine[]): { discounts: LineDiscount[]; problems: string[] } {
   const entries = Array.isArray(items) ? items : [];
   const problems: string[] = [];
   const discounts = lines.map((line, index): LineDiscount => {
@@ -316,25 +318,46 @@ function extraDiscounts(items: unknown, lines: Awaited<ReturnType<typeof quoteIt
   return { discounts, problems };
 }
 
-function orderItems(lines: Awaited<ReturnType<typeof quoteItems>>['lines'], discounts: LineDiscount[] = []) {
+/** An amount as create_order takes it: rupees to the paisa, as text ("7.60"). */
+const money = (value: number) => toMoney(value).toFixed(2);
+
+/** A quoted line as the bill sees it: its catalog unit price and any extra discount (a manual order's). */
+function billLine(line: QuotedLine, discount: LineDiscount): BillLine {
+  return { unitPrice: line.unitPrice, quantity: line.quantity, extraDiscount: discount ? { type: discount.type, value: discount.value } : null };
+}
+
+/** The order's bill: the lines after their extra discounts, plus delivery; only the total is rounded. */
+function orderBill(lines: QuotedLine[], discounts: LineDiscount[], deliveryCharges: number): Bill {
+  return billFor(
+    lines.map((line, index) => billLine(line, discounts[index] ?? null)),
+    deliveryCharges,
+  );
+}
+
+/** The order's money columns from its bill. */
+function billColumns(totals: Bill): Pick<OrderAttributes, 'subtotal' | 'delivery_charges' | 'total'> {
+  return { subtotal: money(totals.subtotal), delivery_charges: money(totals.deliveryCharges ?? 0), total: money(totals.total ?? 0) };
+}
+
+function orderItems(lines: QuotedLine[], discounts: LineDiscount[] = []) {
   return lines.map((line, index) => ({
     product_id: line.productId,
     product_size_id: line.sizeId,
     size_name: line.sizeName,
     name: line.title,
     // What is charged: the catalog price less any extra discount (a manual order's).
-    price: (line.unitPrice - (discounts[index]?.amount ?? 0)).toFixed(2),
+    price: money(unitPriceAfterDiscounts(billLine(line, discounts[index] ?? null))),
     ...(discounts[index] && {
       extra_discount_type: discounts[index]!.type,
-      extra_discount_value: discounts[index]!.value.toFixed(2),
-      extra_discount_amount: discounts[index]!.amount.toFixed(2),
+      extra_discount_value: money(discounts[index]!.value),
+      extra_discount_amount: money(discounts[index]!.amount),
     }),
     image: line.image,
     quantity: line.quantity,
     pack_size: line.packSize,
     color: line.color,
     // Snapshots for the admin's order details (20261002000001).
-    original_price: line.originalPrice.toFixed(2),
+    original_price: money(line.originalPrice),
     sku: line.sku,
   }));
 }
@@ -381,16 +404,13 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   if (short) return invalidOrder([short]);
   const delivery = await orderDelivery(params, quote.subtotal, settings, option);
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
-  const deliveryCharges = delivery.quote.charge ?? 0;
-
-  const money = (value: number) => value.toFixed(2);
+  // The bill (lib/bill.ts): exact to the paisa, only the total rounded to a whole rupee.
+  const totals = orderBill(quote.lines, [], delivery.quote.charge ?? 0);
   const order: OrderAttributes = {
     status: 'pending',
     payment_method: 'cod',
     delivery_slot: slot,
-    subtotal: money(quote.subtotal),
-    delivery_charges: money(deliveryCharges),
-    total: money(quote.subtotal + deliveryCharges),
+    ...billColumns(totals),
   };
   const orderErrorsFound = orderErrors(order, { subtotal: order.subtotal, delivery_charges: order.delivery_charges, total: order.total });
   if (!orderErrorsFound.empty) return renderJson({ errors: orderErrorsFound.fullMessages() }, 422);
@@ -399,7 +419,13 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const result = check(
     await db().rpc('create_order', {
       p_user_id: null,
-      p_order: { ...order, ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)), guest_token_hash: hash, instructions },
+      p_order: {
+        ...order,
+        rounding_adjustment: money(totals.roundingAdjustment ?? 0),
+        ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)),
+        guest_token_hash: hash,
+        instructions,
+      },
       p_items: orderItems(quote.lines),
       p_address: { name: contact.name, email: contact.email, phone: contact.phone, address: contact.address, city: null, zip_code: null },
     }),
@@ -482,26 +508,23 @@ export async function create(ctx: ActionContext): Promise<Response> {
   if (!quote.ok) return invalidOrder(quote.lines.flatMap((line) => line.problems));
   const extras = manual ? extraDiscounts(params.items, quote.lines) : { discounts: [], problems: [] };
   if (extras.problems.length > 0) return invalidOrder(extras.problems);
-  // The items' total once the extra discounts are off (the quote's own when there are none).
-  const itemsTotal = extras.discounts.some(Boolean)
-    ? Math.round(quote.lines.reduce((sum, line, index) => sum + (line.unitPrice - (extras.discounts[index]?.amount ?? 0)) * line.quantity, 0) * 100) / 100
-    : quote.subtotal;
+  // The items' total once the extra discounts are off (the quote's own when there are none), to the paisa.
+  const itemsTotal = extras.discounts.some(Boolean) ? orderBill(quote.lines, extras.discounts, 0).subtotal : quote.subtotal;
   const settings = await deliverySettings();
   // The minimum order is for online orders; staff entering a phone order may go below it.
   const short = manual ? null : belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
   const delivery = await orderDelivery(params, itemsTotal, settings, option);
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
-  const deliveryCharges = delivery.quote.charge ?? 0;
-  const money = (value: number) => value.toFixed(2);
+  // The bill (lib/bill.ts), as the cart, checkout and manual order page show it: exact to the paisa,
+  // only the total rounded to a whole rupee, the difference stored as the rounding adjustment.
+  const totals = orderBill(quote.lines, extras.discounts, delivery.quote.charge ?? 0);
   const order: OrderAttributes = {
     // Staff take phone orders already agreed with the customer: Approved (added after the port).
     status: manual ? 'approved' : 'pending',
     payment_method: castString(params.paymentMethod),
     delivery_slot: option === 'normal' ? NORMAL_DELIVERY_SLOT : castString(params.deliverySlot),
-    subtotal: money(itemsTotal),
-    delivery_charges: money(deliveryCharges),
-    total: money(itemsTotal + deliveryCharges),
+    ...billColumns(totals),
   };
   const raw = { subtotal: order.subtotal, delivery_charges: order.delivery_charges, total: order.total };
 
@@ -530,7 +553,12 @@ export async function create(ctx: ActionContext): Promise<Response> {
   const result = check(
     await db().rpc('create_order', {
       p_user_id: user!.id,
-      p_order: { ...order, ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)), instructions },
+      p_order: {
+        ...order,
+        rounding_adjustment: money(totals.roundingAdjustment ?? 0),
+        ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)),
+        instructions,
+      },
       p_items: orderItems(quote.lines, extras.discounts),
       p_address: address,
     }),

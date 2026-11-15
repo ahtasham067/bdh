@@ -1,6 +1,7 @@
 import 'server-only';
 import { formatCurrency } from '@/lib/currency';
 import { distanceCharge } from '@/lib/delivery-pricing';
+import { toPaisa } from '@/lib/money';
 import type { DeliveryOption } from '@/lib/delivery-options';
 import type { RoadDistance } from '@/lib/server/road-distance';
 import type { ParamValue } from './http';
@@ -209,7 +210,8 @@ export async function quoteDelivery(
 
 /** What delivery costs in the admin's mode: the normal (or an older page's) delivery. */
 async function modeQuote(subtotal: number, location: LatLng | null, settings: DeliverySettings, roadDistance: RoadDistanceFn, option: DeliveryOption | null): Promise<DeliveryQuote> {
-  const free = settings.freeDeliveryThreshold > 0 && subtotal >= settings.freeDeliveryThreshold;
+  // Compared in paisa, never as floating-point rupees (the subtotal may have paisa).
+  const free = settings.freeDeliveryThreshold > 0 && toPaisa(subtotal) >= toPaisa(settings.freeDeliveryThreshold);
   if (settings.deliveryPricing === 'zones') {
     const none = { distanceKm: null, maxKm: null };
     if (!zonesReady(settings)) return { pricing: 'zones', status: 'unavailable', charge: null, ...none, location, problem: 'not_configured', zone: null };

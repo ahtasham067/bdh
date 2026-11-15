@@ -1,5 +1,7 @@
 import 'server-only';
+import { itemsSubtotal } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
+import { toMoney } from '@/lib/money';
 import { check, db } from './data';
 import { titleDetails } from './item-title';
 import type { ProductRow, SizeRow } from './serializers';
@@ -48,7 +50,8 @@ export interface QuotedLine {
   priceChanged: boolean;
 }
 
-const money = (value: unknown) => Math.round(Number(value) * 100) / 100;
+/** A price to the paisa (the catalog's numeric(10,2) as a number). */
+const money = (value: unknown) => toMoney(value as number | string | null);
 const quoted = (text: string) => `“${text}”`;
 
 export async function quoteItems(items: QuoteItemInput[]): Promise<{ lines: QuotedLine[]; subtotal: number; ok: boolean }> {
@@ -182,6 +185,7 @@ export async function quoteItems(items: QuoteItemInput[]): Promise<{ lines: Quot
     }
   }
 
-  const subtotal = money(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0));
+  // To the paisa, in integers (lib/bill.ts): only the bill's final total is ever rounded to whole rupees.
+  const subtotal = toMoney(itemsSubtotal(lines));
   return { lines, subtotal, ok: lines.every((line) => line.problems.length === 0) };
 }

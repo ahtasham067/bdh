@@ -410,3 +410,37 @@ describe('brands (added after the port)', () => {
     expect(productJson({ ...product, brand_id: 4, brand_name: 'Dollar', brand_slug: 'dollar' }).brand).toEqual({ id: 4, name: 'Dollar', slug: 'dollar' });
   });
 });
+
+describe('bill rounding (added after the port)', () => {
+  const base = {
+    id: 1, user_id: 3, status: 'pending', payment_method: 'cod', delivery_slot: 'x', subtotal: '256.50', delivery_charges: '89.00', total: '346.00',
+    created_at: '2026-11-15T05:00:00', instructions: null, users: null, shipping_addresses: [],
+    order_items: [{ id: 1, product_id: 5, name: 'Pen', price: '85.50', image: null, quantity: 3 }],
+  };
+
+  test('orderJson has the rounding adjustment only when the total was rounded, so older orders keep their shape', () => {
+    expect(orderJson({ ...base, subtotal: '256.00', total: '345.00', rounding_adjustment: '0.00' })).not.toHaveProperty('roundingAdjustment');
+    expect(orderJson({ ...base, subtotal: '256.00', total: '345.00' })).not.toHaveProperty('roundingAdjustment');
+    expect(orderJson({ ...base, rounding_adjustment: '0.50' })).toMatchObject({ subtotal: '256.5', deliveryCharges: '89.0', roundingAdjustment: 0.5, total: 346 });
+    expect(orderJson({ ...base, rounding_adjustment: '-0.30' })).toMatchObject({ roundingAdjustment: -0.3 });
+  });
+
+  test("the admin's order details always carry it, and line totals to the paisa", () => {
+    const detail = {
+      ...base,
+      updated_at: base.created_at,
+      delivery_latitude: null,
+      delivery_longitude: null,
+      delivery_distance_km: null,
+      order_items: [
+        { id: 1, product_id: 5, product_size_id: null, name: 'Eraser (Bulk)', price: '7.60', image: null, quantity: 12, pack_size: null, size_name: null, color: null, original_price: '8.00', sku: null },
+        { id: 2, product_id: 6, product_size_id: null, name: 'Clip', price: '0.10', image: null, quantity: 3, pack_size: null, size_name: null, color: null, original_price: '0.20', sku: null },
+      ],
+    };
+    const json = adminOrderDetailJson({ ...detail, rounding_adjustment: '0.50' }, new Map());
+    expect(json).toMatchObject({ roundingAdjustment: 0.5, total: 346 });
+    expect(json.items.map((item) => item.lineTotal)).toEqual([91.2, 0.3]);
+    expect(json.discount).toBe(5.1); // 0.40 × 12 + 0.10 × 3
+    expect(adminOrderDetailJson({ ...detail }, new Map()).roundingAdjustment).toBe(0);
+  });
+});

@@ -16,6 +16,11 @@ const tables: Record<string, Record<string, unknown>[]> = {
     // Bulk: pieces at 90 each (100 before its discount), 12 or more.
     { id: 6, name: 'Notebook', status: 'published', sizes_active: false, track_stock_quantity: true, stock: 20, colors: [], image: null, image_file_url: null,
       sell_single: true, selling_price: '120.0', effective_price: '120.0', sell_pack: true, pack_mode: 'bulk', pack_size: 12, pack_price: '100.0', pack_effective_price: '90.0' },
+    // Paisa prices (a % off): 5% off ₨8 each in bulk is ₨7.60; 10% off ₨95 is ₨85.50; a ₨0.10 clip.
+    { id: 7, name: 'Eraser', status: 'published', sizes_active: false, track_stock_quantity: false, stock: 0, colors: [], image: null, image_file_url: null,
+      sell_single: true, selling_price: '95.0', effective_price: '85.5', sell_pack: true, pack_mode: 'bulk', pack_size: 12, pack_price: '8.0', pack_effective_price: '7.6' },
+    { id: 8, name: 'Clip', status: 'published', sizes_active: false, track_stock_quantity: false, stock: 0, colors: [], image: null, image_file_url: null,
+      sell_single: true, selling_price: '0.1', effective_price: '0.1', sell_pack: false },
   ],
   product_sizes_api: [
     { id: 21, product_id: 2, size_name: 'Small', status: 'active', stock: 4, sell_single: true, selling_price: '50.0', effective_price: '45.0', sell_pack: false },
@@ -132,5 +137,25 @@ describe('bulk (added after the port)', () => {
     const shared = await quoteItems([item({ productId: 6, purchase: 'bulk', quantity: 12 }), item({ productId: 6, quantity: 8 })]);
     expect(shared.ok).toBe(true);
     expect((await quoteItems([item({ productId: 6, purchase: 'bulk', quantity: 12 }), item({ productId: 6, quantity: 9 })])).ok).toBe(false);
+  });
+});
+
+describe('paisa prices (a % off)', () => {
+  test('lines and the subtotal to the paisa, never rounded to whole rupees, without floating-point drift', async () => {
+    const { lines, subtotal, ok } = await quoteItems([
+      item({ productId: 7, purchase: 'bulk', quantity: 12 }),
+      item({ productId: 7, quantity: 3 }),
+      item({ productId: 8, quantity: 3 }),
+    ]);
+    expect(ok).toBe(true);
+    expect(lines.map((line) => line.unitPrice)).toEqual([7.6, 85.5, 0.1]);
+    expect(subtotal).toBe(348); // 91.20 + 256.50 + 0.30
+    expect((await quoteItems([item({ productId: 8, quantity: 3 })])).subtotal).toBe(0.3); // not 0.30000000000000004
+  });
+
+  test('the price the customer saw is compared to the paisa', async () => {
+    expect((await quoteItems([item({ productId: 7, quantity: 1, price: 85.5 })])).ok).toBe(true);
+    const changed = await quoteItems([item({ productId: 7, quantity: 1, price: 86 })]);
+    expect(changed.lines[0].problems).toEqual(['The price of “Eraser” has changed to ₨85.50.']);
   });
 });

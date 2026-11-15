@@ -1,4 +1,5 @@
 import 'server-only';
+import { bill } from '@/lib/bill';
 import { parseDeliveryOption } from '@/lib/delivery-options';
 import { placesEnabled } from '@/lib/server/places';
 import { whatsappEnabled } from '@/lib/server/whatsapp';
@@ -31,12 +32,16 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
       ? await quoteDelivery(quote.subtotal, parseLocation(ctx.params.deliveryLocation).location, settings, roadDistanceKm, option)
       : null;
   const deliveryCharges = delivery ? delivery.charge : 0;
+  // The bill (lib/bill.ts): exact to the paisa, only the total rounded to a whole rupee, the difference
+  // its own line. No total (nor adjustment) while the delivery charge isn't known.
+  const totals = bill(quote.subtotal, deliveryCharges);
   return renderJson({
     ok: quote.ok,
     lines: quote.lines,
-    subtotal: quote.subtotal,
+    subtotal: totals.subtotal,
     deliveryCharges,
-    total: deliveryCharges === null ? null : quote.subtotal + deliveryCharges,
+    roundingAdjustment: totals.roundingAdjustment,
+    total: totals.total,
     ...publicSettings(settings),
     delivery: delivery
       ? {
