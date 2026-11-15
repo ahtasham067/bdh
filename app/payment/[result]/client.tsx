@@ -55,7 +55,8 @@ const orderLink = (state: PaymentState, payment: PendingPayment | null) =>
 
 export default function PaymentResultPage({ result }: { result: Result }) {
   const [state, setState] = useState<PaymentState | null>(null);
-  const [payment, setPayment] = useState<PendingPayment | null>(null);
+  // This tab's payment (sessionStorage; none while rendering on the server, where nothing shows it yet).
+  const [payment] = useState<PendingPayment | null>(() => (typeof window === 'undefined' ? null : pendingPayment()));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -64,8 +65,7 @@ export default function PaymentResultPage({ result }: { result: Result }) {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const pending = pendingPayment();
-    setPayment(pending);
+    const pending = payment;
     const fields = returnedFields();
     // PayFast's fields leave the address at once (they stay out of history, shares and analytics).
     if (window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -80,7 +80,8 @@ export default function PaymentResultPage({ result }: { result: Result }) {
         return;
       }
       // Still awaiting payment and no failure reported: PayFast's confirmation may still be on its way.
-      const waiting = next.paymentStatus === 'pending_payment' && next.lastAttempt?.status === 'initiated' && result === 'success';
+      // A notice the server refused (it doesn't match PayFast's own record) is not waited for.
+      const waiting = next.paymentStatus === 'pending_payment' && next.lastAttempt?.status === 'initiated' && result === 'success' && next.outcome !== 'rejected';
       if (waiting && pending && polls < POLLS) {
         polls += 1;
         timer = setTimeout(() => {
@@ -90,17 +91,13 @@ export default function PaymentResultPage({ result }: { result: Result }) {
         setChecking(false);
       }
     };
-    const first = fields.basket_id || fields.BASKET_ID ? confirmReturn(fields, pending) : pending ? paymentStatus(pending) : null;
-    if (!first) {
-      setChecking(false);
-      return;
-    }
-    first.then(show, (failure: unknown) => {
+    const first = fields.basket_id || fields.BASKET_ID ? confirmReturn(fields, pending) : pending ? paymentStatus(pending) : Promise.resolve(null);
+    first.then((next) => (next ? show(next) : setChecking(false)), (failure: unknown) => {
       setError(failure instanceof Error ? failure.message : 'We could not check your payment. Please try again.');
       setChecking(false);
     });
     return () => clearTimeout(timer);
-  }, [result]);
+  }, [result, payment]);
 
   const retry = async () => {
     if (!payment) return;
@@ -195,8 +192,13 @@ export default function PaymentResultPage({ result }: { result: Result }) {
 
         {view === 'retry' && state && (
           <>
+            {state.outcome === 'rejected' && (
+              <Notice tone="error">
+                We could not confirm this payment with PayFast. If money left your account, contact us with your order number before paying again.
+              </Notice>
+            )}
             <p className="text-[17px] text-ink-soft">
-              No money was taken for this attempt. Your order is still held for you
+              {state.outcome === 'rejected' ? 'Nothing is recorded as paid for this order yet.' : 'No money was taken for this attempt.'} Your order is still held for you
               {state.expiresAt ? ` until ${new Date(state.expiresAt).toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Karachi' })}` : ''}: try
               again, or cancel it.
             </p>
