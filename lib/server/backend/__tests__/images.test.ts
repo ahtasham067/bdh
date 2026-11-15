@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/client/errors';
 import { uploadImage } from '@/lib/server/cloudinary';
 import { attachmentChange, identifyContentType, IMAGE_STORAGE_NOT_SET_UP, IMAGE_UPLOAD_FAILED, ImageUploadFailed, storeImage, validateImage } from '../images';
 import { Errors } from '../model';
@@ -78,10 +79,19 @@ describe('storeImage (the upload before a save)', () => {
 
   test('without the Cloudinary keys: a message saying so, and no upload tried', async () => {
     Object.assign(process.env, { CLOUDINARY_CLOUD_NAME: 'shop', CLOUDINARY_API_KEY: '' });
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
     const failure = storeImage(await attach());
     await expect(failure).rejects.toBeInstanceOf(ImageUploadFailed);
     await expect(storeImage(await attach())).rejects.toThrow(IMAGE_STORAGE_NOT_SET_UP);
     expect(upload).not.toHaveBeenCalled();
+    expect(log.mock.calls[0][0]).toContain('CLOUDINARY_');
+    log.mockRestore();
+  });
+
+  test('the product and category forms show both messages as they are', () => {
+    for (const message of [IMAGE_STORAGE_NOT_SET_UP, IMAGE_UPLOAD_FAILED]) {
+      expect(errorMessage(422, { message, errors: [message] }, { action: 'create this product' })).toBe(message);
+    }
   });
 
   test('an upload Cloudinary refuses: a message to try again (the cause is logged)', async () => {

@@ -74,8 +74,10 @@ export function validateImage(errors: Errors, attribute: string, change: Attachm
 /** A picture that couldn't be uploaded (added after the port): a 422 with a message, not a 500. */
 export class ImageUploadFailed extends Unprocessable {}
 
+// Written for the admin: lib/client/errors.ts passes it through as it is (no service names, which it
+// treats as technical). The server log says what is missing (the CLOUDINARY_ variables).
 export const IMAGE_STORAGE_NOT_SET_UP =
-  "The picture can't be uploaded: picture storage (Cloudinary) isn't set up on this site. Save without the picture, or add the Cloudinary keys and try again.";
+  "The picture can't be uploaded: picture storage isn't set up on this site yet. Save without the picture, or ask your developer to set it up.";
 export const IMAGE_UPLOAD_FAILED = "The picture couldn't be uploaded. Please try again, or save without the picture.";
 
 /**
@@ -84,7 +86,10 @@ export const IMAGE_UPLOAD_FAILED = "The picture couldn't be uploaded. Please try
  */
 export async function storeImage(change: AttachmentChange): Promise<StoredImage | null> {
   if (change.kind !== 'attach') return null;
-  if (!cloudinaryConfigured()) throw new ImageUploadFailed(IMAGE_STORAGE_NOT_SET_UP);
+  if (!cloudinaryConfigured()) {
+    console.error('[images] upload refused: CLOUDINARY_CLOUD_NAME / _API_KEY / _API_SECRET (or CLOUDINARY_URL) are not set');
+    throw new ImageUploadFailed(IMAGE_STORAGE_NOT_SET_UP);
+  }
   try {
     return await uploadImage(change.file, change.contentType);
   } catch (error) {
