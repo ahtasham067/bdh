@@ -43,8 +43,8 @@ export function SearchAutocomplete({
   searchTerm,
   onSearchChange,
   onSearchSubmit,
-  placeholder = "Search products...",
-  className = "",
+  placeholder = 'Search products...',
+  className = '',
   ariaLabel,
 }: SearchAutocompleteProps) {
   const router = useRouter();
@@ -69,7 +69,7 @@ export function SearchAutocomplete({
     try {
       const response = await fetch(`/api/products/search?q=${encodeURIComponent(query)}&limit=8`);
       const data = await response.json();
-      
+
       if (data.success && data.products) {
         const brands: BrandSuggestion[] = Array.isArray(data.brands) ? data.brands : [];
         setSuggestions(data.products);
@@ -125,13 +125,11 @@ export function SearchAutocomplete({
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        setSelectedIndex(prev => 
-          prev < suggestions.length - 1 ? prev + 1 : prev
-        );
+        setSelectedIndex((prev) => (prev < suggestions.length - 1 ? prev + 1 : prev));
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setSelectedIndex(prev => prev > 0 ? prev - 1 : -1);
+        setSelectedIndex((prev) => (prev > 0 ? prev - 1 : -1));
         break;
       case 'Escape':
         setIsOpen(false);
@@ -152,11 +150,7 @@ export function SearchAutocomplete({
   // Close suggestions when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        suggestionsRef.current &&
-        !suggestionsRef.current.contains(event.target as Node) &&
-        !inputRef.current?.contains(event.target as Node)
-      ) {
+      if (suggestionsRef.current && !suggestionsRef.current.contains(event.target as Node) && !inputRef.current?.contains(event.target as Node)) {
         setIsOpen(false);
         setSelectedIndex(-1);
       }
@@ -182,9 +176,7 @@ export function SearchAutocomplete({
           aria-label={ariaLabel}
           className={`pl-4 pr-10 ${className}`}
         />
-        {isLoading && (
-          <Loader2 className="absolute right-3.5 top-1/2 size-[18px] -translate-y-1/2 animate-spin text-ink-muted" />
-        )}
+        {isLoading && <Loader2 className="absolute right-3.5 top-1/2 size-[18px] -translate-y-1/2 animate-spin text-ink-muted" />}
       </div>
 
       {/* Suggestions Dropdown */}

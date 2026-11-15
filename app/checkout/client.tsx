@@ -1,6 +1,6 @@
 'use client';
 
-import React from "react"
+import React from 'react';
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -177,7 +177,6 @@ export default function CheckoutPage() {
     setLoading(false);
   }, [router]);
 
-
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({
@@ -206,7 +205,12 @@ export default function CheckoutPage() {
   const payOnline = async (order: Pick<PendingPayment, 'orderId' | 'guestToken'>, latest: CartQuote) => {
     const payment: PendingPayment = {
       ...order,
-      purchase: { lines: latest.lines.map((line) => ({ productId: line.productId, unitPrice: line.unitPrice, quantity: line.quantity })), subtotal: latest.subtotal, deliveryCharges: latest.deliveryCharges, total: latest.total },
+      purchase: {
+        lines: latest.lines.map((line) => ({ productId: line.productId, unitPrice: line.unitPrice, quantity: line.quantity })),
+        subtotal: latest.subtotal,
+        deliveryCharges: latest.deliveryCharges,
+        total: latest.total,
+      },
       cart,
     };
     rememberPayment(payment);
@@ -496,7 +500,12 @@ export default function CheckoutPage() {
                 {!guest && savedAddressId === null && (
                   <div className="flex flex-col gap-3">
                     <label className="flex cursor-pointer items-center gap-2.5 text-[15px] text-ink">
-                      <input type="checkbox" checked={saveThisAddress} onChange={(event) => setSaveThisAddress(event.target.checked)} className="size-5 shrink-0 accent-brand" />
+                      <input
+                        type="checkbox"
+                        checked={saveThisAddress}
+                        onChange={(event) => setSaveThisAddress(event.target.checked)}
+                        className="size-5 shrink-0 accent-brand"
+                      />
                       Save this address to my account
                     </label>
                     {saveThisAddress && (
@@ -513,7 +522,10 @@ export default function CheckoutPage() {
               <Card>
                 <CardHeader>
                   <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    Delivery location <span className="text-sale" aria-hidden="true">*</span>
+                    Delivery location{' '}
+                    <span className="text-sale" aria-hidden="true">
+                      *
+                    </span>
                     {location && deliveryCharges !== null && deliveryCharges !== undefined && <InkPill tone="green">Set</InkPill>}
                   </CardTitle>
                   <CardDescription>
@@ -592,13 +604,14 @@ export default function CheckoutPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  Delivery <span className="text-sale" aria-hidden="true">*</span>
+                  Delivery{' '}
+                  <span className="text-sale" aria-hidden="true">
+                    *
+                  </span>
                   {urgent && deliverySlot && <InkPill tone="green">Time selected</InkPill>}
                 </CardTitle>
                 <CardDescription>
-                  {urgentOffered
-                    ? 'Choose normal delivery, or urgent delivery in the city at a time you pick.'
-                    : `${NORMAL_DELIVERY_NOTE}.`}
+                  {urgentOffered ? 'Choose normal delivery, or urgent delivery in the city at a time you pick.' : `${NORMAL_DELIVERY_NOTE}.`}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -667,8 +680,8 @@ export default function CheckoutPage() {
                 </RadioGroup>
                 {payingOnline && (
                   <Notice tone="info" className="mt-4">
-                    After you place the order you go to PayFast to pay {formatCurrency(total)}. Your card, bank or wallet details are entered
-                    there, never on this site. The order is held for you for {settings?.onlinePaymentsTimeout ?? 30} minutes while you pay.
+                    After you place the order you go to PayFast to pay {formatCurrency(total)}. Your card, bank or wallet details are entered there, never on
+                    this site. The order is held for you for {settings?.onlinePaymentsTimeout ?? 30} minutes while you pay.
                     {settings?.onlinePaymentsMode === 'sandbox' && ' (Test mode: no real money is taken.)'}
                   </Notice>
                 )}
@@ -791,9 +804,7 @@ export default function CheckoutPage() {
               </div>
             </dl>
             {quote && !urgent && threshold > 0 && subtotal < threshold && (
-              <p className="rounded-[14px] bg-tint-green px-3 py-2 text-[14px] text-ink">
-                Add {formatCurrency(threshold - subtotal)} more for free delivery.
-              </p>
+              <p className="rounded-[14px] bg-tint-green px-3 py-2 text-[14px] text-ink">Add {formatCurrency(threshold - subtotal)} more for free delivery.</p>
             )}
             <div className="flex flex-col gap-1 border-t border-line pt-4 text-[14px] text-ink-muted">
               {minimum > 0 && <p>Minimum order: {formatCurrency(minimum)} in items, before delivery</p>}

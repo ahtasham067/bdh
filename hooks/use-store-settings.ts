@@ -53,7 +53,8 @@ function loadSettings(): Promise<StoreSettings | null> {
         ? {
             deliveryCharge: Number(data.deliveryCharge),
             freeDeliveryThreshold: Number(data.freeDeliveryThreshold) || 0,
-            deliveryPricing: data.deliveryPricing === 'distance' ? ('distance' as const) : data.deliveryPricing === 'zones' ? ('zones' as const) : ('flat' as const),
+            deliveryPricing:
+              data.deliveryPricing === 'distance' ? ('distance' as const) : data.deliveryPricing === 'zones' ? ('zones' as const) : ('flat' as const),
             storeLocation: data.storeLocation ?? null,
             deliveryRatePerKm: numberOrNull(data.deliveryRatePerKm),
             deliveryMinCharge: numberOrNull(data.deliveryMinCharge),
@@ -73,7 +74,8 @@ function loadSettings(): Promise<StoreSettings | null> {
                 ? (data.onlinePayments.methods as unknown[]).filter((entry): entry is string => typeof entry === 'string')
                 : [],
             onlinePaymentsTimeout: numberOrNull(data.onlinePayments?.timeoutMinutes),
-            onlinePaymentsMode: data.onlinePayments?.mode === 'live' ? ('live' as const) : data.onlinePayments?.mode === 'sandbox' ? ('sandbox' as const) : null,
+            onlinePaymentsMode:
+              data.onlinePayments?.mode === 'live' ? ('live' as const) : data.onlinePayments?.mode === 'sandbox' ? ('sandbox' as const) : null,
           }
         : null,
     )

@@ -1,4 +1,3 @@
-
 // Brands (added after the port): a product may belong to one; categories stay shared, so a brand's
 // page (/brands/<slug>) lists the categories that hold its products. The slug is stored with the brand
 // (brands.slug), made from its name when the admin saves it.

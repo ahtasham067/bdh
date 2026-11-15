@@ -458,13 +458,19 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
         product: { exists: Boolean(product), archived: Boolean(product?.deleted_at), slug: product?.slug ?? null },
         // Staff's extra discount on a manual order's line: how it was given and the rupees it took off each unit.
         ...(item.extra_discount_type && {
-          extraDiscount: { type: item.extra_discount_type, value: amount(item.extra_discount_value ?? null), amount: amount(item.extra_discount_amount ?? null) },
+          extraDiscount: {
+            type: item.extra_discount_type,
+            value: amount(item.extra_discount_value ?? null),
+            amount: amount(item.extra_discount_amount ?? null),
+          },
         }),
       };
     });
   const recorded = items.filter((item) => item.originalPrice !== null);
   const discount =
-    recorded.length > 0 ? fromPaisa(recorded.reduce((sum, item) => sum + Math.max(0, toPaisa(item.originalPrice!) - toPaisa(item.unitPrice)) * item.quantity, 0)) : null;
+    recorded.length > 0
+      ? fromPaisa(recorded.reduce((sum, item) => sum + Math.max(0, toPaisa(item.originalPrice!) - toPaisa(item.unitPrice)) * item.quantity, 0))
+      : null;
 
   return {
     id: row.id,

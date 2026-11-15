@@ -186,7 +186,9 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
     {
       id: 'timings',
       question: 'What are your shop timings? Are you open on Friday?',
-      answer: `${hoursRows(hours).map((row) => `${row.label}, ${row.value}`).join('. ')}.`,
+      answer: `${hoursRows(hours)
+        .map((row) => `${row.label}, ${row.value}`)
+        .join('. ')}.`,
       ...(note && { more: note }),
     },
     {
@@ -236,7 +238,9 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
             more: `${cutoff}On the shop’s days off, the website shows a notice and takes no orders.`,
           }
         : {
-            answer: settings ? 'Not online: normal delivery arrives within 7 days.' : 'The checkout shows the delivery options we offer, with their delivery times.',
+            answer: settings
+              ? 'Not online: normal delivery arrives within 7 days.'
+              : 'The checkout shows the delivery options we offer, with their delivery times.',
             more: 'On the shop’s days off, the website shows a notice and takes no orders.',
           }),
     },

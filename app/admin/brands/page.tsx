@@ -55,7 +55,13 @@ function BrandFields({
   return (
     <>
       <Field label="Brand name" htmlFor={`${idPrefix}-name`}>
-        <Input id={`${idPrefix}-name`} value={name} maxLength={BRAND_NAME_MAX} onChange={(event) => onChange({ name: event.target.value })} placeholder="e.g. Dollar" />
+        <Input
+          id={`${idPrefix}-name`}
+          value={name}
+          maxLength={BRAND_NAME_MAX}
+          onChange={(event) => onChange({ name: event.target.value })}
+          placeholder="e.g. Dollar"
+        />
       </Field>
       <Field label="Description" htmlFor={`${idPrefix}-description`} hint="Optional. Shown on the brand's page.">
         <Textarea
@@ -206,7 +212,12 @@ export default function AdminBrandsPage() {
 
       <form onSubmit={handleCreate} noValidate className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">
         <h2 className="font-display text-[18px] font-semibold">Add a brand</h2>
-        <BrandFields idPrefix="new-brand" name={draft.name} description={draft.description} onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))} />
+        <BrandFields
+          idPrefix="new-brand"
+          name={draft.name}
+          description={draft.description}
+          onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
+        />
         {createProblems.length > 0 && (
           <Notice tone="error" title="The brand was not added">
             <ul className="list-disc pl-5">

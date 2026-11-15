@@ -21,15 +21,15 @@ No check uses a production secret:
 
 ## The workflows and their jobs
 
-| Workflow / job (the status check's name) | What it runs | Fails when |
-| --- | --- | --- |
-| **CI / Format, lint, typecheck, unit tests, build** | `npm ci` (locked versions, npm cache); Prettier on the changed files; ESLint; `tsc` (app and scripts); Jest with coverage (summary on the run's page, report as an artifact); the parity harness's own tests; `next build`; bundle size | The lockfile is out of date, a changed file is unformatted, a lint **error** (warnings are reported only), a type error, a failing unit test, or a broken build. The bundle size only warns. |
-| **CI / Environment variables and legacy references** | `scripts/ci/check-env.ts` | The code reads a variable that `.env.example` doesn't document, `.env.example` documents one nothing reads, or a tracked file names the old shop, its URLs or its keys. |
-| **CI / Migrations and database tests** | `supabase db reset` on a fresh empty database (every migration in order, then the seed), `supabase test db` (pgTAP), `supabase db lint --level error` | A migration fails to apply, a database test fails, or a SQL function doesn't compile against the schema. |
-| **CI / End-to-end (smoke first), API parity, Lighthouse** | The test stack (production build plus mocks); Playwright `@smoke` (`e2e/smoke.spec.ts`), then the full suite; the API parity check against the Rails golden master; Lighthouse | A smoke or end-to-end test fails, or the API's responses differ from the golden master. Lighthouse only reports. |
-| **CI / Dependency audit and secret scan** | `npm audit --omit=dev --audit-level=high` (plus a full audit, advisory); gitleaks over the whole Git history | A High or Critical advisory in a shipped dependency, or a committed secret. |
-| **CodeQL / CodeQL (javascript-typescript)** | GitHub CodeQL with the `security-extended` queries; also every Monday | A new code-scanning alert, if you require it (below). |
-| **Dependency review / Dependency review** | `actions/dependency-review-action` on the pull request's changed dependencies | A newly added dependency with a High or Critical vulnerability, or a GPL/AGPL license. |
+| Workflow / job (the status check's name)                  | What it runs                                                                                                                                                                                                                            | Fails when                                                                                                                                                                                   |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **CI / Format, lint, typecheck, unit tests, build**       | `npm ci` (locked versions, npm cache); Prettier on the changed files; ESLint; `tsc` (app and scripts); Jest with coverage (summary on the run's page, report as an artifact); the parity harness's own tests; `next build`; bundle size | The lockfile is out of date, a changed file is unformatted, a lint **error** (warnings are reported only), a type error, a failing unit test, or a broken build. The bundle size only warns. |
+| **CI / Environment variables and legacy references**      | `scripts/ci/check-env.ts`                                                                                                                                                                                                               | The code reads a variable that `.env.example` doesn't document, `.env.example` documents one nothing reads, or a tracked file names the old shop, its URLs or its keys.                      |
+| **CI / Migrations and database tests**                    | `supabase db reset` on a fresh empty database (every migration in order, then the seed), `supabase test db` (pgTAP), `supabase db lint --level error`                                                                                   | A migration fails to apply, a database test fails, or a SQL function doesn't compile against the schema.                                                                                     |
+| **CI / End-to-end (smoke first), API parity, Lighthouse** | The test stack (production build plus mocks); Playwright `@smoke` (`e2e/smoke.spec.ts`), then the full suite; the API parity check against the Rails golden master; Lighthouse                                                          | A smoke or end-to-end test fails, or the API's responses differ from the golden master. Lighthouse only reports.                                                                             |
+| **CI / Dependency audit and secret scan**                 | `npm audit --omit=dev --audit-level=high` (plus a full audit, advisory); gitleaks over the whole Git history                                                                                                                            | A High or Critical advisory in a shipped dependency, or a committed secret.                                                                                                                  |
+| **CodeQL / CodeQL (javascript-typescript)**               | GitHub CodeQL with the `security-extended` queries; also every Monday                                                                                                                                                                   | A new code-scanning alert, if you require it (below).                                                                                                                                        |
+| **Dependency review / Dependency review**                 | `actions/dependency-review-action` on the pull request's changed dependencies                                                                                                                                                           | A newly added dependency with a High or Critical vulnerability, or a GPL/AGPL license.                                                                                                       |
 
 Details per check:
 
@@ -44,6 +44,7 @@ Details per check:
   - admin login and adding a product as admin.
 
   They run first, so a broken core path fails in minutes.
+
 - **Lighthouse** scores performance, accessibility, best practices and SEO on `/`, `/products`, a category, `/brands` and a product page (`lighthouserc.json`). The reports are in the run's artifacts. Scores below the targets are warnings.
 - **Bundle size**: the gzipped browser JavaScript, against a budget of 1100 kB in total and 250 kB per file (`BUNDLE_BUDGET_KB`, `BUNDLE_FILE_BUDGET_KB`). Going over shows a warning on the run.
 
@@ -121,7 +122,7 @@ preview URL on every pull request:
    - the PayFast **sandbox** keys;
    - no `META_CAPI_TOKEN`;
    - `CLOUDINARY_FOLDER=bdh/preview`.
-   Preview deployments are `noindex` already (`lib/site.ts`).
+     Preview deployments are `noindex` already (`lib/site.ts`).
 2. Change `vercel.json` to `"git": { "deploymentEnabled": { "main": false } }`. Branches then get previews, and `main` still deploys only through `production.yml`. Vercel's GitHub app comments the preview URL on the pull request.
 3. Keep Vercel's **Deployment Protection** (Vercel Authentication) on for previews.
 

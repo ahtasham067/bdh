@@ -5,16 +5,7 @@ import { authorize, requireAdmin } from '../auth';
 import { check, db, fetchRange, findByOriginalIdOrId } from '../data';
 import { attachmentChange, purgeLater, purgeUnlessShared, storeImage } from '../images';
 import { idListParam, permit, present, RecordNotFound, renderJson, requireParam, stringParam, type Params } from '../http';
-import {
-  assignProduct,
-  changedAttributes,
-  NEW_PRODUCT,
-  PRODUCT_PARAMS,
-  productAttributes,
-  productErrors,
-  withSlug,
-  type ProductDraft,
-} from '../product';
+import { assignProduct, changedAttributes, NEW_PRODUCT, PRODUCT_PARAMS, productAttributes, productErrors, withSlug, type ProductDraft } from '../product';
 import { castSizes, defaultSize, sizeConfigErrors, syncPayload, type SizeInput } from '../size-config';
 import type { ActionContext } from '../router';
 import { productJson, type ProductRow, type SizeRow } from '../serializers';
@@ -41,10 +32,15 @@ async function sizesFor(productIds: number[], inactiveToo: boolean): Promise<Map
  * it. `include_sizes=all` (added after the port, for the admin product form) adds the inactive ones.
  */
 async function productsJson(ctx: ActionContext, rows: ProductRow[], sizes: 'active' | 'all' | null) {
-  const byProduct = sizes ? await sizesFor(rows.map((row) => row.id), sizes === 'all') : undefined;
+  const byProduct = sizes
+    ? await sizesFor(
+        rows.map((row) => row.id),
+        sizes === 'all',
+      )
+    : undefined;
   // Costs are for admins only.
   const withCost = Boolean(await ctx.auth.currentAdmin());
-  return rows.map((row) => productJson(row, byProduct ? byProduct.get(row.id) ?? [] : undefined, withCost));
+  return rows.map((row) => productJson(row, byProduct ? (byProduct.get(row.id) ?? []) : undefined, withCost));
 }
 
 async function includeSizes(ctx: ActionContext): Promise<'active' | 'all' | null> {
@@ -144,7 +140,10 @@ export async function index(ctx: ActionContext): Promise<Response> {
 
   const rows = await fetchRange<ProductRow>(
     (from, to) =>
-      (sortColumn ? filtered(db().from('products_api').select('*')).order(sortColumn, { ascending, nullsFirst: false }) : filtered(db().from('products_api').select('*')))
+      (sortColumn
+        ? filtered(db().from('products_api').select('*')).order(sortColumn, { ascending, nullsFirst: false })
+        : filtered(db().from('products_api').select('*'))
+      )
         .order('created_at', { ascending: false })
         .order('id', { ascending: false })
         .range(from, to),
@@ -191,14 +190,7 @@ export async function showBySlug(ctx: ActionContext): Promise<Response> {
 export async function related(ctx: ActionContext): Promise<Response> {
   const product = await findProduct(ctx.params.id);
   const rows = check(
-    await db()
-      .from('products_api')
-      .select('*')
-      .eq('category_id', product.category_id)
-      .neq('id', product.id)
-      .neq('status', 'draft')
-      .order('id')
-      .limit(12),
+    await db().from('products_api').select('*').eq('category_id', product.category_id).neq('id', product.id).neq('status', 'draft').order('id').limit(12),
   ) as ProductRow[];
   return renderJson({ success: true, data: await productsJson(ctx, rows, await includeSizes(ctx)) });
 }
@@ -222,7 +214,9 @@ async function prepareSizes(permitted: Params, draft: ProductDraft, productId: n
   const storedStock = new Map<number, number>();
   if (ids.length > 0) {
     const stored =
-      productId === null ? [] : (check(await db().from('product_sizes').select('id, stock').eq('product_id', productId).in('id', ids)) as { id: number; stock: number }[]);
+      productId === null
+        ? []
+        : (check(await db().from('product_sizes').select('id, stock').eq('product_id', productId).in('id', ids)) as { id: number; stock: number }[]);
     if (stored.length !== new Set(ids).size) errors.push('One of the sizes was changed or removed meanwhile. Please reload the page and try again.');
     for (const row of stored) storedStock.set(row.id, row.stock);
   }

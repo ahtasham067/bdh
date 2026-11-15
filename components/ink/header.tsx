@@ -59,7 +59,12 @@ function HeaderSearch({ categories, className }: { categories: string[]; classNa
   };
 
   return (
-    <div className={cn('flex h-12 rounded-[8px] bg-surface focus-within:ring-2 focus-within:ring-highlight pastel:rounded-full pastel:focus-within:ring-ink', className)}>
+    <div
+      className={cn(
+        'flex h-12 rounded-[8px] bg-surface focus-within:ring-2 focus-within:ring-highlight pastel:rounded-full pastel:focus-within:ring-ink',
+        className,
+      )}
+    >
       <div className="relative flex shrink-0 items-center rounded-l-[8px] border-r border-line bg-paper text-ink-soft max-lg:hidden pastel:rounded-l-full">
         <select
           aria-label="Search in"

@@ -4,28 +4,10 @@ import { rubyToI } from '@/lib/server/rails-compat/integer';
 import { authorize, requireAdmin, requireUserOrAdmin } from '../auth';
 import { createCustomer, customerErrors, findUserBy, type CustomerAttributes } from '../customers';
 import { check, db, fetchRange, isInvalidLookup } from '../data';
-import {
-  HttpException,
-  permit,
-  present,
-  RecordInvalid,
-  RecordNotFound,
-  renderJson,
-  stringParam,
-  type Params,
-  type ParamValue,
-} from '../http';
+import { HttpException, permit, present, RecordInvalid, RecordNotFound, renderJson, stringParam, type Params, type ParamValue } from '../http';
 import { castDecimal, castInteger, castString, Errors, MESSAGES } from '../model';
 import type { ActionContext } from '../router';
-import {
-  adminOrderDetailJson,
-  ORDER_DETAIL_SELECT,
-  ORDER_SELECT,
-  orderJson,
-  type OrderDetailRow,
-  type OrderedProductRow,
-  type OrderRow,
-} from '../serializers';
+import { adminOrderDetailJson, ORDER_DETAIL_SELECT, ORDER_SELECT, orderJson, type OrderDetailRow, type OrderedProductRow, type OrderRow } from '../serializers';
 import { billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
 import { MAX_PLACE_LENGTH, NORMAL_DELIVERY_SLOT, parseDeliveryOption, type DeliveryOption } from '@/lib/delivery-options';
@@ -266,7 +248,9 @@ async function orderDelivery(
   // Outside the city (urgent delivery), or beyond the furthest distance delivered to.
   if (quote.status === 'outside_area') return { problem: quote.zone === 'outside' ? DELIVERY_MESSAGES.urgentOutside : outsideAreaMessage(quote.maxKm ?? 0) };
   if (quote.status === 'unavailable' || quote.charge === null) {
-    return { problem: quote.pricing === 'zones' && quote.problem === 'not_configured' ? DELIVERY_MESSAGES.zonesNotConfigured : unavailableMessage(quote.problem) };
+    return {
+      problem: quote.pricing === 'zones' && quote.problem === 'not_configured' ? DELIVERY_MESSAGES.zonesNotConfigured : unavailableMessage(quote.problem),
+    };
   }
   const seen = present(params.deliveryCharges) ? Math.round(Number(castDecimal(params.deliveryCharges)) * 100) / 100 : null;
   if (seen !== null && seen !== quote.charge) return { problem: changedChargeMessage(quote.charge ?? 0) };
@@ -314,7 +298,10 @@ const STAFF_ONLY_DISCOUNT = 'An extra discount can only be given on a manual ord
 
 /** Whether any item carries an extra discount (whatever its value). */
 function asksExtraDiscount(items: unknown): boolean {
-  return Array.isArray(items) && items.some((entry) => entry !== null && typeof entry === 'object' && parseExtraDiscount((entry as Record<string, unknown>).extraDiscount).discount !== null);
+  return (
+    Array.isArray(items) &&
+    items.some((entry) => entry !== null && typeof entry === 'object' && parseExtraDiscount((entry as Record<string, unknown>).extraDiscount).discount !== null)
+  );
 }
 
 /** Each manual order line's extra discount, checked against its catalog price; the problems by line title. */
@@ -475,12 +462,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
 export async function guestShow(ctx: ActionContext): Promise<Response> {
   const token = ctx.params.token;
   if (typeof token !== 'string' || !GUEST_TOKEN_PATTERN.test(token)) throw new RecordNotFound('guest order');
-  const { data, error } = await db()
-    .from('orders')
-    .select(`${ORDER_SELECT}, guest_token_hash`)
-    .eq('id', rubyToI(ctx.params.id))
-    .is('user_id', null)
-    .limit(1);
+  const { data, error } = await db().from('orders').select(`${ORDER_SELECT}, guest_token_hash`).eq('id', rubyToI(ctx.params.id)).is('user_id', null).limit(1);
   if (error && !isInvalidLookup(error)) throw new Error(`${error.code} ${error.message}`);
   const row = data?.[0] as unknown as (OrderRow & { guest_token_hash: string | null }) | undefined;
   if (!row || !guestTokenMatches(token, row.guest_token_hash)) throw new RecordNotFound('guest order');
@@ -527,7 +509,8 @@ export async function create(ctx: ActionContext): Promise<Response> {
   if (instructionsError) return invalidOrder([instructionsError]);
   // A checkout order pays cash on delivery or online (added after the port); a missing method still gets
   // Rails' "can't be blank" below. Staff's phone orders keep the method staff chose.
-  const blankMethod = params.paymentMethod === undefined || params.paymentMethod === null || (typeof params.paymentMethod === 'string' && params.paymentMethod.trim() === '');
+  const blankMethod =
+    params.paymentMethod === undefined || params.paymentMethod === null || (typeof params.paymentMethod === 'string' && params.paymentMethod.trim() === '');
   const payment = manual || blankMethod ? {} : await onlinePaymentColumns(params.paymentMethod);
   if (!payment) return invalidOrder([PAYMENT_MESSAGE]);
 
@@ -650,9 +633,14 @@ export async function update(ctx: ActionContext): Promise<Response> {
   // amounts never change here, and it moves along (Approved, On the way...) only once it is paid.
   if (order.payment_status && Object.keys(changes).length > 0) {
     const money = ['payment_method', 'subtotal', 'delivery_charges', 'total'].some((key) => key in changes);
-    if (money) return renderJson({ errors: ["An order paid online keeps its payment method and amounts"] }, 422);
+    if (money) return renderJson({ errors: ['An order paid online keeps its payment method and amounts'] }, 422);
     if (order.payment_status !== 'paid') {
-      return renderJson({ errors: [order.payment_status === 'pending_payment' ? 'This order is still awaiting its online payment' : 'This order was not paid and is cancelled'] }, 422);
+      return renderJson(
+        {
+          errors: [order.payment_status === 'pending_payment' ? 'This order is still awaiting its online payment' : 'This order was not paid and is cancelled'],
+        },
+        422,
+      );
     }
   }
   if (Object.keys(changes).length > 0) check(await db().from('orders').update(changes).eq('id', order.id));

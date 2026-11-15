@@ -124,7 +124,8 @@ async function postForm(url: string, form: Record<string, string>, reason: strin
   }
   // The body may hold a token: it is parsed, never logged.
   const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!response.ok || !data || typeof data !== 'object') throw new PaymentProviderError(`PayFast refused the request (${response.status})`, `${reason}_refused`);
+  if (!response.ok || !data || typeof data !== 'object')
+    throw new PaymentProviderError(`PayFast refused the request (${response.status})`, `${reason}_refused`);
   return data;
 }
 
@@ -206,7 +207,8 @@ export class PayfastProvider implements PaymentProvider {
       throw new PaymentProviderError('PayFast could not be reached', 'status_unreachable');
     }
     const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!response.ok || !data || typeof data !== 'object') throw new PaymentProviderError(`PayFast refused the status query (${response.status})`, 'status_refused');
+    if (!response.ok || !data || typeof data !== 'object')
+      throw new PaymentProviderError(`PayFast refused the status query (${response.status})`, 'status_refused');
     // PayFast answers 200 for an unknown transaction too: its status code says what it is.
     const code = field(data, ['status_code', 'STATUS_CODE', 'err_code', 'ERR_CODE', 'code']);
     const amountText = field(data, ['transaction_amount', 'purchase_amount', 'TXNAMT', 'amount', 'merchant_amount']);

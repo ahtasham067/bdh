@@ -40,7 +40,13 @@ import { formatCurrency, getCurrencySymbol } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 
 const MAX_COLORS = 20;
-const BRAND_WORDS: PickerWords = { choose: 'Choose a brand', noneYet: 'No brands yet (Catalog → Brands)', search: 'Search brands', notFound: 'No brand found.', clear: 'No brand' };
+const BRAND_WORDS: PickerWords = {
+  choose: 'Choose a brand',
+  noneYet: 'No brands yet (Catalog → Brands)',
+  search: 'Search brands',
+  notFound: 'No brand found.',
+  clear: 'No brand',
+};
 const section = 'flex flex-col gap-6 rounded-card border border-line bg-surface p-5 sm:p-7';
 const subsectionTitle = 'text-[17px] font-bold';
 const hint = 'text-[14px] leading-[1.5] text-ink-muted';
@@ -49,12 +55,29 @@ const checkbox = 'size-5 shrink-0 accent-brand';
 const iconButton = inkButton({ tone: 'control', size: 'card', className: 'w-11 px-0' });
 
 /** A numbered step of the form: ① Basic information, ② Variants, ③ Stock & pricing. */
-function FormStep({ step, id, title, lead, aside, children }: { step: number; id: string; title: string; lead?: ReactNode; aside?: ReactNode; children: ReactNode }) {
+function FormStep({
+  step,
+  id,
+  title,
+  lead,
+  aside,
+  children,
+}: {
+  step: number;
+  id: string;
+  title: string;
+  lead?: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className={section} aria-labelledby={id}>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden="true" className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-[14px] font-bold text-on-brand">
+          <span
+            aria-hidden="true"
+            className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-[14px] font-bold text-on-brand"
+          >
             {step}
           </span>
           <div className="flex min-w-0 flex-col gap-1">
@@ -123,23 +146,36 @@ function DiscountField({
         <PriceInput id={id} value={discount} onChange={(value) => onChange({ discount: value })} placeholder="No discount" />
       ) : (
         <div className="relative">
-          <Input id={id} inputMode="decimal" value={percent} onChange={(event) => onChange({ percent: event.target.value })} placeholder="e.g. 10" className="pr-10" />
+          <Input
+            id={id}
+            inputMode="decimal"
+            value={percent}
+            onChange={(event) => onChange({ percent: event.target.value })}
+            placeholder="e.g. 10"
+            className="pr-10"
+          />
           <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 font-bold text-ink-muted">
             %
           </span>
         </div>
       )}
-      {mode === 'percent' && result ? (
-        <p className={hint}>Customers pay {formatCurrency(Number(result))}.</p>
-      ) : (
-        note && <p className={hint}>{note}</p>
-      )}
+      {mode === 'percent' && result ? <p className={hint}>Customers pay {formatCurrency(Number(result))}.</p> : note && <p className={hint}>{note}</p>}
     </div>
   );
 }
 
 /** One way of selling (single pieces, or packs): a switch-like checkbox, and its fields when on. */
-function SellingPanel({ label, checked, onCheckedChange, children }: { label: string; checked: boolean; onCheckedChange: (checked: boolean) => void; children: ReactNode }) {
+function SellingPanel({
+  label,
+  checked,
+  onCheckedChange,
+  children,
+}: {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  children: ReactNode;
+}) {
   return (
     <fieldset className={cn('flex flex-col gap-3 rounded-[8px] border px-4 py-2', checked ? 'border-line-strong bg-surface pb-4' : 'border-line bg-paper')}>
       <label className={checkboxLabel}>
@@ -201,13 +237,21 @@ function StockAndSelling({
           <DiscountField
             id={fieldId('discount')}
             label="Discount"
-            hint={priceInRow ? `Optional. ${value.price.trim() ? `Price ${formatCurrency(Number(value.price.replace(/,/g, '')))}, set` : 'The price is set'} in step 2.` : 'Optional'}
+            hint={
+              priceInRow
+                ? `Optional. ${value.price.trim() ? `Price ${formatCurrency(Number(value.price.replace(/,/g, '')))}, set` : 'The price is set'} in step 2.`
+                : 'Optional'
+            }
             price={value.price}
             mode={value.discountMode}
             discount={value.discount}
             percent={value.discountPercent}
             onChange={({ mode, discount, percent }) =>
-              onChange({ ...(mode && { discountMode: mode }), ...(discount !== undefined && { discount }), ...(percent !== undefined && { discountPercent: percent }) })
+              onChange({
+                ...(mode && { discountMode: mode }),
+                ...(discount !== undefined && { discount }),
+                ...(percent !== undefined && { discountPercent: percent }),
+              })
             }
           />
         </div>
@@ -245,10 +289,21 @@ function StockAndSelling({
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label={bulk ? 'Minimum quantity (pieces)' : 'Pieces per pack'} htmlFor={fieldId('pack-size')}>
-            <Input id={fieldId('pack-size')} inputMode="numeric" value={value.packSize} onChange={(event) => onChange({ packSize: event.target.value })} placeholder={bulk ? 'e.g. 12' : 'e.g. 10'} />
+            <Input
+              id={fieldId('pack-size')}
+              inputMode="numeric"
+              value={value.packSize}
+              onChange={(event) => onChange({ packSize: event.target.value })}
+              placeholder={bulk ? 'e.g. 12' : 'e.g. 10'}
+            />
           </Field>
           <Field label={bulk ? `Bulk price per piece (${symbol})` : `Pack price (${symbol})`} htmlFor={fieldId('pack-price')}>
-            <PriceInput id={fieldId('pack-price')} value={value.packPrice} onChange={(packPrice) => onChange({ packPrice })} placeholder={bulk ? 'Per piece' : 'Whole pack'} />
+            <PriceInput
+              id={fieldId('pack-price')}
+              value={value.packPrice}
+              onChange={(packPrice) => onChange({ packPrice })}
+              placeholder={bulk ? 'Per piece' : 'Whole pack'}
+            />
           </Field>
           <DiscountField
             id={fieldId('pack-discount')}
@@ -321,10 +376,20 @@ function SizeRow({
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Size" htmlFor={`${id}-name`}>
-          <Input id={`${id}-name`} value={size.name} onChange={(event) => onChange({ name: event.target.value })} placeholder="e.g. 50, A4, Small" maxLength={50} />
+          <Input
+            id={`${id}-name`}
+            value={size.name}
+            onChange={(event) => onChange({ name: event.target.value })}
+            placeholder="e.g. 50, A4, Small"
+            maxLength={50}
+          />
         </Field>
         {/* The single piece price; a size sold only in packs has its pack price in ③. */}
-        <Field label={`Price (${getCurrencySymbol()})`} htmlFor={`${id}-price`} hint={size.sellSingle ? undefined : 'Sold in packs: its pack price is in step 3.'}>
+        <Field
+          label={`Price (${getCurrencySymbol()})`}
+          htmlFor={`${id}-price`}
+          hint={size.sellSingle ? undefined : 'Sold in packs: its pack price is in step 3.'}
+        >
           <Input
             id={`${id}-price`}
             inputMode="decimal"
@@ -434,7 +499,12 @@ function ColorsFields({
                 aria-label={`Name of color ${index + 1}`}
                 maxLength={30}
               />
-              <button type="button" className={cn(iconButton, 'shrink-0 text-sale')} aria-label={`Remove ${label(index)}`} onClick={() => onChange(colors.filter((_, i) => i !== index))}>
+              <button
+                type="button"
+                className={cn(iconButton, 'shrink-0 text-sale')}
+                aria-label={`Remove ${label(index)}`}
+                onClick={() => onChange(colors.filter((_, i) => i !== index))}
+              >
                 <Trash2 size={18} aria-hidden="true" />
               </button>
             </li>
@@ -459,8 +529,8 @@ function ColorsFields({
             Show color variation disclaimer
           </label>
           <p className={hint}>
-            Notes on the product page that the colors may vary slightly from the photos. Turn it on where shades vary, such as charts and
-            art supplies; leave it off for products like ballpoint pens.
+            Notes on the product page that the colors may vary slightly from the photos. Turn it on where shades vary, such as charts and art supplies; leave it
+            off for products like ballpoint pens.
           </p>
         </div>
       )}
@@ -519,7 +589,12 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
     setForm((current) => {
       const last = current.sizes[current.sizes.length - 1];
       // A new size sells the way the last one does, with its own name, stock and prices.
-      const next: SizeDraft = { ...newSize(current.sizes.length === 0), sellSingle: last?.sellSingle ?? true, sellPack: last?.sellPack ?? false, packSize: last?.packSize ?? '' };
+      const next: SizeDraft = {
+        ...newSize(current.sizes.length === 0),
+        sellSingle: last?.sellSingle ?? true,
+        sellPack: last?.sellPack ?? false,
+        packSize: last?.packSize ?? '',
+      };
       return { ...current, sizes: [...current.sizes, next] };
     });
 
@@ -661,7 +736,13 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
           </p>
         </div>
         <Field label="Description" htmlFor="description">
-          <Textarea id="description" value={form.description} onChange={(event) => update({ description: event.target.value })} rows={4} className="resize-none" />
+          <Textarea
+            id="description"
+            value={form.description}
+            onChange={(event) => update({ description: event.target.value })}
+            rows={4}
+            className="resize-none"
+          />
         </Field>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-line bg-tint-stone">
@@ -674,7 +755,14 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
           </div>
           <div className="flex min-w-0 grow flex-col gap-2.5">
             <Field label="Product image" htmlFor="image" hint="Optional. JPG, PNG or WebP, up to 4 MB." className="min-w-0">
-              <Input ref={imageInput} id="image" type="file" accept="image/*" onChange={(event) => handleImage(event.target.files?.[0] ?? null)} className="pl-1.5" />
+              <Input
+                ref={imageInput}
+                id="image"
+                type="file"
+                accept="image/*"
+                onChange={(event) => handleImage(event.target.files?.[0] ?? null)}
+                className="pl-1.5"
+              />
             </Field>
             {imageFile ? (
               <button type="button" onClick={() => handleImage(null)} className={cn(inkLink, 'self-start text-[15px]')}>
@@ -748,7 +836,9 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
                     onChange={(patch) => updateSize(size.key, patch)}
                     onMove={(offset) => moveSize(index, offset)}
                     onRemove={() => removeSize(size.key)}
-                    onDefault={() => setForm((current) => ({ ...current, sizes: current.sizes.map((entry) => ({ ...entry, isDefault: entry.key === size.key })) }))}
+                    onDefault={() =>
+                      setForm((current) => ({ ...current, sizes: current.sizes.map((entry) => ({ ...entry, isDefault: entry.key === size.key })) }))
+                    }
                   />
                 ))}
               </ul>
@@ -767,7 +857,11 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
         step={3}
         id="pricing-title"
         title="Stock & pricing"
-        lead={form.hasSizes ? 'For each size: stock, cost, discounts and packs (its price is in step 2). Stock counts pieces: a pack of 10 uses 10 of them. Leave a discounted price empty for no discount.' : 'Stock counts pieces: a pack of 10 uses 10 of them. Leave a discounted price empty for no discount.'}
+        lead={
+          form.hasSizes
+            ? 'For each size: stock, cost, discounts and packs (its price is in step 2). Stock counts pieces: a pack of 10 uses 10 of them. Leave a discounted price empty for no discount.'
+            : 'Stock counts pieces: a pack of 10 uses 10 of them. Leave a discounted price empty for no discount.'
+        }
         aside={
           <label className={checkboxLabel}>
             <input type="checkbox" checked={form.trackStock} onChange={(event) => update({ trackStock: event.target.checked })} className={checkbox} />
@@ -849,7 +943,9 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogTitle>Delete product</AlertDialogTitle>
-              <AlertDialogDescription>Delete {initial.name}? It leaves the shop and the product list; past orders keep their items. The super admin can restore it from Deleted items.</AlertDialogDescription>
+              <AlertDialogDescription>
+                Delete {initial.name}? It leaves the shop and the product list; past orders keep their items. The super admin can restore it from Deleted items.
+              </AlertDialogDescription>
               <div className="flex justify-end gap-3">
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                 <AlertDialogAction onClick={handleDelete} className="bg-sale hover:bg-sale-hover">

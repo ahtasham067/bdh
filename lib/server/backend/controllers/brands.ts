@@ -43,7 +43,9 @@ const summary = (row: BrandRow, count: number): BrandSummary => ({
 
 /** The categories that hold a brand's products on sale, each with its count, most products first. */
 async function brandCategories(brandId: number): Promise<{ total: number; categories: BrandCategory[] }> {
-  const rows = check(await db().from('products_api').select('category_name').eq('brand_id', brandId).eq('status', 'published')) as { category_name: string | null }[];
+  const rows = check(await db().from('products_api').select('category_name').eq('brand_id', brandId).eq('status', 'published')) as {
+    category_name: string | null;
+  }[];
   const byCategory = new Map<string, number>();
   for (const row of rows) if (row.category_name) byCategory.set(row.category_name, (byCategory.get(row.category_name) ?? 0) + 1);
   const categories: BrandCategory[] = [...byCategory.entries()]
@@ -83,7 +85,9 @@ export async function index(ctx: ActionContext): Promise<Response> {
 async function findBrand(key: unknown): Promise<BrandRow> {
   const text = stringParam(key as Params[string]) ?? '';
   const byId = /^\d+$/.test(text);
-  const rows = check(await (byId ? db().from('brands').select(COLUMNS).eq('id', rubyToI(text)) : db().from('brands').select(COLUMNS).eq('slug', text.toLowerCase())).limit(1)) as BrandRow[];
+  const rows = check(
+    await (byId ? db().from('brands').select(COLUMNS).eq('id', rubyToI(text)) : db().from('brands').select(COLUMNS).eq('slug', text.toLowerCase())).limit(1),
+  ) as BrandRow[];
   if (rows.length === 0) throw new RecordNotFound();
   return rows[0];
 }
@@ -132,7 +136,8 @@ async function brandErrors(fields: BrandFields, id: number | null): Promise<stri
       if ([...sameName, ...sameSlug].some((row) => row.id !== id)) errors.push('Name has already been taken');
     }
   }
-  if (fields.description && fields.description.length > BRAND_DESCRIPTION_MAX) errors.push(`Description is too long (at most ${BRAND_DESCRIPTION_MAX} characters)`);
+  if (fields.description && fields.description.length > BRAND_DESCRIPTION_MAX)
+    errors.push(`Description is too long (at most ${BRAND_DESCRIPTION_MAX} characters)`);
   return errors;
 }
 
@@ -187,7 +192,10 @@ export async function destroy(ctx: ActionContext): Promise<Response> {
   if (used.error) throw new Error(used.error.message);
   if ((used.count ?? 0) > 0) {
     const count = used.count ?? 0;
-    return renderJson({ message: `This brand is on ${count} product${count === 1 ? '' : 's'}. Choose another brand for ${count === 1 ? 'it' : 'them'} first.` }, 422);
+    return renderJson(
+      { message: `This brand is on ${count} product${count === 1 ? '' : 's'}. Choose another brand for ${count === 1 ? 'it' : 'them'} first.` },
+      422,
+    );
   }
   check(await db().from('brands').delete().eq('id', brand.id));
   return new Response(null, { status: 204 });

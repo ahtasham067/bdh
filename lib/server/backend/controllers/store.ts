@@ -8,12 +8,28 @@ import { ONLINE_METHODS } from '@/lib/payments';
 /** Online payment (docs/PAYMENTS.md), for the checkout: on or off, sandbox or live, the ways offered. No key. */
 function onlinePaymentsSettings() {
   const provider = paymentProvider();
-  return provider ? { enabled: true, provider: provider.name, mode: provider.mode, methods: ONLINE_METHODS.map((entry) => entry.value), timeoutMinutes: paymentTimeoutMinutes() } : { enabled: false, methods: [] };
+  return provider
+    ? {
+        enabled: true,
+        provider: provider.name,
+        mode: provider.mode,
+        methods: ONLINE_METHODS.map((entry) => entry.value),
+        timeoutMinutes: paymentTimeoutMinutes(),
+      }
+    : { enabled: false, methods: [] };
 }
 import { whatsappEnabled } from '@/lib/server/whatsapp';
 import { roadDistanceKm, routesConfigured } from '@/lib/server/road-distance';
 import { authorize, requireAdmin } from '../auth';
-import { DELIVERY_MESSAGES, outsideAreaMessage, parseDeliverySettingsUpdate, parseLocation, publicSettings, quoteDelivery, unavailableMessage } from '../delivery';
+import {
+  DELIVERY_MESSAGES,
+  outsideAreaMessage,
+  parseDeliverySettingsUpdate,
+  parseLocation,
+  publicSettings,
+  quoteDelivery,
+  unavailableMessage,
+} from '../delivery';
 import { renderJson, type ParamValue } from '../http';
 import { quoteItems } from '../pricing';
 import type { ActionContext } from '../router';
@@ -36,9 +52,7 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
   const option = asked === 'invalid' ? null : asked;
   const settings = await deliverySettings();
   const delivery =
-    entries.length > 0
-      ? await quoteDelivery(quote.subtotal, parseLocation(ctx.params.deliveryLocation).location, settings, roadDistanceKm, option)
-      : null;
+    entries.length > 0 ? await quoteDelivery(quote.subtotal, parseLocation(ctx.params.deliveryLocation).location, settings, roadDistanceKm, option) : null;
   const deliveryCharges = delivery ? delivery.charge : 0;
   // The bill (lib/bill.ts): exact to the paisa, only the total rounded to a whole rupee, the difference
   // its own line. No total (nor adjustment) while the delivery charge isn't known.
@@ -79,7 +93,13 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
 // GET /settings: how delivery is charged, the opening hours, and whether the checkout's place search
 // is set up (GOOGLE_MAPS_API_KEY), for every page.
 export async function showSettings(): Promise<Response> {
-  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled(), whatsappConfirmation: whatsappEnabled(), onlinePayments: onlinePaymentsSettings() });
+  return renderJson({
+    ...publicSettings(await deliverySettings()),
+    storeHours: await loadStoreHours(),
+    placesEnabled: placesEnabled(),
+    whatsappConfirmation: whatsappEnabled(),
+    onlinePayments: onlinePaymentsSettings(),
+  });
 }
 
 // PUT /settings: the admin sets how delivery is charged (fixed, or by distance with the shop's
@@ -92,5 +112,11 @@ export async function updateSettings(ctx: ActionContext): Promise<Response> {
   const { next, errors } = parseDeliverySettingsUpdate(ctx.params, await deliverySettings(), routesConfigured());
   if (errors.length > 0) return renderJson({ message: errors.join(' '), errors }, 422);
   await saveDeliverySettings(next);
-  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled(), whatsappConfirmation: whatsappEnabled(), onlinePayments: onlinePaymentsSettings() });
+  return renderJson({
+    ...publicSettings(await deliverySettings()),
+    storeHours: await loadStoreHours(),
+    placesEnabled: placesEnabled(),
+    whatsappConfirmation: whatsappEnabled(),
+    onlinePayments: onlinePaymentsSettings(),
+  });
 }

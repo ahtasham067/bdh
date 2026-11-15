@@ -62,11 +62,26 @@ const utc = (value: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? val
 const utcNow = () => new Date().toISOString().replace('Z', '');
 
 /** One line per payment event in the server's log: references and outcomes only, never keys or card data. */
-function logEvent(entry: { orderId: number | null; reference?: string | null; source: string; outcome: string; providerRef?: string | null; detail?: string | null }) {
+function logEvent(entry: {
+  orderId: number | null;
+  reference?: string | null;
+  source: string;
+  outcome: string;
+  providerRef?: string | null;
+  detail?: string | null;
+}) {
   console.info(JSON.stringify({ event: 'payment', ...entry, at: new Date().toISOString() }));
 }
 
-async function recordEvent(entry: { paymentId?: number | null; orderId: number | null; source: string; outcome: string; providerRef?: string | null; detail?: string | null; reference?: string | null }) {
+async function recordEvent(entry: {
+  paymentId?: number | null;
+  orderId: number | null;
+  source: string;
+  outcome: string;
+  providerRef?: string | null;
+  detail?: string | null;
+  reference?: string | null;
+}) {
   logEvent(entry);
   await db()
     .from('payment_events')
@@ -143,7 +158,11 @@ async function statusJson(order: PayableOrder) {
  * A notice about an attempt (PayFast's own, or the one the customer's browser brings back): believed
  * only when signed, and a payment only once the status API confirms it. Returns what came of it.
  */
-async function processNotice(provider: PaymentProvider, notice: PaymentNotice, source: 'notify' | 'return'): Promise<{ outcome: string; orderId: number | null }> {
+async function processNotice(
+  provider: PaymentProvider,
+  notice: PaymentNotice,
+  source: 'notify' | 'return',
+): Promise<{ outcome: string; orderId: number | null }> {
   const rows = check(await db().from('payments').select(PAYMENT_COLUMNS).eq('basket_id', notice.reference).limit(1)) as PaymentRow[];
   const payment = rows[0];
   if (!payment) {
@@ -227,7 +246,11 @@ export async function start(ctx: ActionContext): Promise<Response> {
 
   const reference = `BDH-${order.id}-${randomBytes(5).toString('hex').toUpperCase()}`;
   const payment = check(
-    await db().from('payments').insert({ order_id: order.id, provider: provider.name, method, basket_id: reference, amount, currency: 'PKR' }).select('id').single(),
+    await db()
+      .from('payments')
+      .insert({ order_id: order.id, provider: provider.name, method, basket_id: reference, amount, currency: 'PKR' })
+      .select('id')
+      .single(),
   ) as { id: number };
   const contact = order.shipping_addresses[0] ?? { email: null, phone: null };
   try {
@@ -247,7 +270,12 @@ export async function start(ctx: ActionContext): Promise<Response> {
     return renderJson({ action: form.action, fields: form.fields, reference });
   } catch (error) {
     const reason = error instanceof PaymentProviderError ? error.reason : 'start_failed';
-    check(await db().from('payments').update({ status: 'failed', provider_code: reason.slice(0, 20), completed_at: utcNow(), updated_at: utcNow() }).eq('id', payment.id));
+    check(
+      await db()
+        .from('payments')
+        .update({ status: 'failed', provider_code: reason.slice(0, 20), completed_at: utcNow(), updated_at: utcNow() })
+        .eq('id', payment.id),
+    );
     await recordEvent({ paymentId: payment.id, orderId: order.id, source: 'start', outcome: 'error', detail: reason, reference });
     return renderJson({ message: MESSAGES.unavailable, code: 'provider_unavailable' }, 502);
   }
@@ -319,7 +347,13 @@ function cronAuthorized(request: Request): boolean {
 /** Releases up to `limit` orders past their payment deadline; how many. */
 export async function releaseOverdue(limit = 25): Promise<number> {
   const rows = check(
-    await db().from('orders').select(ORDER_COLUMNS).eq('payment_status', 'pending_payment').lt('payment_expires_at', utcNow()).order('payment_expires_at').limit(limit),
+    await db()
+      .from('orders')
+      .select(ORDER_COLUMNS)
+      .eq('payment_status', 'pending_payment')
+      .lt('payment_expires_at', utcNow())
+      .order('payment_expires_at')
+      .limit(limit),
   ) as PayableOrder[];
   for (const order of rows) await expireIfOverdue(order);
   return rows.length;
@@ -334,7 +368,11 @@ export async function expire(ctx: ActionContext): Promise<Response> {
 /** For the admin's order page: the attempts, newest first (references and outcomes only). */
 export async function paymentAttempts(orderId: number) {
   const rows = check(
-    await db().from('payments').select('basket_id, method, amount, status, provider_txn_id, provider_payment_name, created_at, completed_at').eq('order_id', orderId).order('id', { ascending: false }),
+    await db()
+      .from('payments')
+      .select('basket_id, method, amount, status, provider_txn_id, provider_payment_name, created_at, completed_at')
+      .eq('order_id', orderId)
+      .order('id', { ascending: false }),
   ) as Array<{
     basket_id: string;
     method: string;
@@ -356,4 +394,3 @@ export async function paymentAttempts(orderId: number) {
     completedAt: row.completed_at ? utc(row.completed_at).toISOString() : null,
   }));
 }
-

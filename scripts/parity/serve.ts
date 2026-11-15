@@ -56,7 +56,10 @@ const control = createServer((req, res) => {
         res.end(JSON.stringify({ error: 'orderId: an order id' }));
         return;
       }
-      psql(supabaseStack().DB_URL, `update public.orders set payment_expires_at = (now() at time zone 'utc') - interval '1 minute' where id = ${orderId} and payment_status = 'pending_payment'`);
+      psql(
+        supabaseStack().DB_URL,
+        `update public.orders set payment_expires_at = (now() at time zone 'utc') - interval '1 minute' where id = ${orderId} and payment_status = 'pending_payment'`,
+      );
       res.end(JSON.stringify({ overdue: orderId }));
     } else if (req.method === 'GET' && req.url === '/whatsapp') {
       res.end(JSON.stringify(routes.whatsapp));

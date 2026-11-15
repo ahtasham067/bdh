@@ -29,7 +29,11 @@ describe('payfastConfig', () => {
 
   it('uses the sandbox or live host of its mode, with the status API on port 8443', () => {
     expect(payfastConfig(SANDBOX)).toMatchObject({ mode: 'sandbox', apiBase: 'https://ipguat.apps.net.pk', statusBase: 'https://ipguat.apps.net.pk:8443' });
-    expect(payfastConfig({ ...SANDBOX, PAYFAST_MODE: 'live' })).toMatchObject({ mode: 'live', apiBase: 'https://ipg1.apps.net.pk', statusBase: 'https://ipg1.apps.net.pk:8443' });
+    expect(payfastConfig({ ...SANDBOX, PAYFAST_MODE: 'live' })).toMatchObject({
+      mode: 'live',
+      apiBase: 'https://ipg1.apps.net.pk',
+      statusBase: 'https://ipg1.apps.net.pk:8443',
+    });
   });
 
   it('refuses live keys outside Vercel production, and sandbox keys inside it', () => {
@@ -79,7 +83,13 @@ describe('PayfastProvider.readNotice', () => {
 
   it('believes the basket and code only with the right hash', () => {
     const notice = provider.readNotice(
-      new URLSearchParams({ basket_id: 'BDH-1-AB12CD34EF', err_code: '000', transaction_id: 'TX9', validation_hash: signed('BDH-1-AB12CD34EF', '000'), PaymentName: 'Card' }),
+      new URLSearchParams({
+        basket_id: 'BDH-1-AB12CD34EF',
+        err_code: '000',
+        transaction_id: 'TX9',
+        validation_hash: signed('BDH-1-AB12CD34EF', '000'),
+        PaymentName: 'Card',
+      }),
     );
     expect(notice).toEqual({ reference: 'BDH-1-AB12CD34EF', transactionId: 'TX9', code: '000', paymentName: 'Card', signed: true, saysPaid: true });
   });
@@ -98,7 +108,9 @@ describe('PayfastProvider.readNotice', () => {
   });
 
   it('reads a failure as not paid', () => {
-    const notice = provider.readNotice(new URLSearchParams({ basket_id: 'BDH-1-AB12CD34EF', err_code: '97', validation_hash: signed('BDH-1-AB12CD34EF', '97') }));
+    const notice = provider.readNotice(
+      new URLSearchParams({ basket_id: 'BDH-1-AB12CD34EF', err_code: '97', validation_hash: signed('BDH-1-AB12CD34EF', '97') }),
+    );
     expect(notice).toMatchObject({ signed: true, saysPaid: false, code: '97' });
   });
 });
@@ -113,13 +125,23 @@ describe('PayfastProvider.start', () => {
       description: 'Bharawan Di Hatti order #7',
       method: 'easypaisa',
       customer: { email: 'ali@example.com', phone: '03001234567' },
-      urls: { success: 'https://shop.test/payment/success', failure: 'https://shop.test/payment/failed', notify: 'https://shop.test/api/payments/payfast/notify' },
+      urls: {
+        success: 'https://shop.test/payment/success',
+        failure: 'https://shop.test/payment/failed',
+        notify: 'https://shop.test/api/payments/payfast/notify',
+      },
     });
 
     const [url, init] = fetched.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://ipguat.apps.net.pk/Ecommerce/api/Transaction/GetAccessToken');
     const sent = new URLSearchParams(init.body as URLSearchParams);
-    expect(Object.fromEntries(sent)).toEqual({ MERCHANT_ID: '102', SECURED_KEY: 'test-secured-key', BASKET_ID: 'BDH-7-0A1B2C3D4E', TXNAMT: '1250', CURRENCY_CODE: 'PKR' });
+    expect(Object.fromEntries(sent)).toEqual({
+      MERCHANT_ID: '102',
+      SECURED_KEY: 'test-secured-key',
+      BASKET_ID: 'BDH-7-0A1B2C3D4E',
+      TXNAMT: '1250',
+      CURRENCY_CODE: 'PKR',
+    });
 
     expect(form.action).toBe('https://ipguat.apps.net.pk/Ecommerce/api/Transaction/PostTransaction');
     expect(form.fields).toMatchObject({
@@ -165,7 +187,9 @@ describe('PayfastProvider.fetchTransaction', () => {
     const fetched = jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(json({ token: 'status-token' }) as never)
-      .mockResolvedValueOnce(json({ basket_id: 'BDH-7-0A1B2C3D4E', status_code: '000', transaction_amount: '1250.00', transaction_id: 'TX1', PaymentName: 'Easypaisa' }) as never);
+      .mockResolvedValueOnce(
+        json({ basket_id: 'BDH-7-0A1B2C3D4E', status_code: '000', transaction_amount: '1250.00', transaction_id: 'TX1', PaymentName: 'Easypaisa' }) as never,
+      );
     const transaction = await new PayfastProvider(config()).fetchTransaction('TX1');
     expect(transaction).toEqual({
       found: true,

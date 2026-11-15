@@ -9,7 +9,16 @@ import { StoreShell } from '@/components/ink/store-shell';
 import { formatCurrency } from '@/lib/currency';
 import { restoreCart } from '@/lib/client/cart';
 import { trackPurchase } from '@/lib/client/meta-pixel';
-import { cancelPayment, confirmReturn, forgetPayment, goToPayment, paymentStatus, pendingPayment, type PaymentState, type PendingPayment } from '@/lib/client/payments';
+import {
+  cancelPayment,
+  confirmReturn,
+  forgetPayment,
+  goToPayment,
+  paymentStatus,
+  pendingPayment,
+  type PaymentState,
+  type PendingPayment,
+} from '@/lib/client/payments';
 import { RELEASED_PAYMENT_STATUSES } from '@/lib/payments';
 import { cn } from '@/lib/utils';
 
@@ -81,7 +90,8 @@ export default function PaymentResultPage({ result }: { result: Result }) {
       }
       // Still awaiting payment and no failure reported: PayFast's confirmation may still be on its way.
       // A notice the server refused (it doesn't match PayFast's own record) is not waited for.
-      const waiting = next.paymentStatus === 'pending_payment' && next.lastAttempt?.status === 'initiated' && result === 'success' && next.outcome !== 'rejected';
+      const waiting =
+        next.paymentStatus === 'pending_payment' && next.lastAttempt?.status === 'initiated' && result === 'success' && next.outcome !== 'rejected';
       if (waiting && pending && polls < POLLS) {
         polls += 1;
         timer = setTimeout(() => {
@@ -92,10 +102,13 @@ export default function PaymentResultPage({ result }: { result: Result }) {
       }
     };
     const first = fields.basket_id || fields.BASKET_ID ? confirmReturn(fields, pending) : pending ? paymentStatus(pending) : Promise.resolve(null);
-    first.then((next) => (next ? show(next) : setChecking(false)), (failure: unknown) => {
-      setError(failure instanceof Error ? failure.message : 'We could not check your payment. Please try again.');
-      setChecking(false);
-    });
+    first.then(
+      (next) => (next ? show(next) : setChecking(false)),
+      (failure: unknown) => {
+        setError(failure instanceof Error ? failure.message : 'We could not check your payment. Please try again.');
+        setChecking(false);
+      },
+    );
     return () => clearTimeout(timer);
   }, [result, payment]);
 
@@ -158,7 +171,10 @@ export default function PaymentResultPage({ result }: { result: Result }) {
           <div
             role="status"
             aria-live="polite"
-            className={cn('flex flex-col items-start gap-3 rounded-panel px-5 py-8 shadow-(--shadow-card) sm:px-8 lg:py-10 xl:rounded-[30px] xl:px-12', tone.box)}
+            className={cn(
+              'flex flex-col items-start gap-3 rounded-panel px-5 py-8 shadow-(--shadow-card) sm:px-8 lg:py-10 xl:rounded-[30px] xl:px-12',
+              tone.box,
+            )}
           >
             <span className="flex size-14 items-center justify-center rounded-full bg-surface text-ink">{tone.icon}</span>
             <h1 className="font-display text-[28px] font-black leading-[1.1] tracking-[-0.02em] sm:text-[36px]">{tone.title}</h1>
@@ -172,7 +188,9 @@ export default function PaymentResultPage({ result }: { result: Result }) {
       </section>
 
       <div className="ink-container flex max-w-3xl flex-col gap-6 pb-20 pt-10">
-        {view === 'checking' && <p className="text-[17px] text-ink-soft">We are confirming your payment with PayFast. This takes a few seconds; please keep this page open.</p>}
+        {view === 'checking' && (
+          <p className="text-[17px] text-ink-soft">We are confirming your payment with PayFast. This takes a few seconds; please keep this page open.</p>
+        )}
 
         {view === 'paid' && state && (
           <>
@@ -198,9 +216,12 @@ export default function PaymentResultPage({ result }: { result: Result }) {
               </Notice>
             )}
             <p className="text-[17px] text-ink-soft">
-              {state.outcome === 'rejected' ? 'Nothing is recorded as paid for this order yet.' : 'No money was taken for this attempt.'} Your order is still held for you
-              {state.expiresAt ? ` until ${new Date(state.expiresAt).toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Karachi' })}` : ''}: try
-              again, or cancel it.
+              {state.outcome === 'rejected' ? 'Nothing is recorded as paid for this order yet.' : 'No money was taken for this attempt.'} Your order is still
+              held for you
+              {state.expiresAt
+                ? ` until ${new Date(state.expiresAt).toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Karachi' })}`
+                : ''}
+              : try again, or cancel it.
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
               {state.canRetry && payment ? (

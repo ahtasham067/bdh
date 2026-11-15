@@ -152,7 +152,12 @@ export function InkProductCard({ index = 0, layout = 'grid', details, secondaryA
   const price = (
     <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
       {display.from && <span className="text-[13px] text-ink-muted">From</span>}
-      <span className={cn('font-display text-[18px] font-bold leading-tight sm:text-[20px] pastel:font-black pastel:sm:text-[22px]', onSale ? 'text-brand-strong' : 'text-ink')}>
+      <span
+        className={cn(
+          'font-display text-[18px] font-bold leading-tight sm:text-[20px] pastel:font-black pastel:sm:text-[22px]',
+          onSale ? 'text-brand-strong' : 'text-ink',
+        )}
+      >
         {formatCurrency(display.price)}
       </span>
       {onSale && <s className="text-[13px] text-ink-muted">{formatCurrency(display.originalPrice!)}</s>}
@@ -179,7 +184,15 @@ export function InkProductCard({ index = 0, layout = 'grid', details, secondaryA
         type="button"
         onClick={opensDialog ? () => setChoosing(true) : addOne}
         disabled={soldOut}
-        aria-label={soldOut ? `Out of stock: ${name}` : chooseLabel ? `${chooseLabel} for ${name}` : choice && color ? `Add ${name} in ${color} to cart` : `Add ${name} to cart`}
+        aria-label={
+          soldOut
+            ? `Out of stock: ${name}`
+            : chooseLabel
+              ? `${chooseLabel} for ${name}`
+              : choice && color
+                ? `Add ${name} in ${color} to cart`
+                : `Add ${name} to cart`
+        }
         aria-haspopup={opensDialog ? 'dialog' : undefined}
         className={inkButton({
           tone: 'solid',
@@ -243,7 +256,9 @@ export function InkProductCard({ index = 0, layout = 'grid', details, secondaryA
   const heart = <WishlistButton product={{ id, name, slug, image }} />;
 
   const percentTag = onSale && (
-    <span className="absolute left-2 top-2 rounded-[5px] bg-highlight px-[7px] py-[3px] text-[12px] font-bold text-on-highlight pastel:rounded-full pastel:px-2.5">-{percentOff}%</span>
+    <span className="absolute left-2 top-2 rounded-[5px] bg-highlight px-[7px] py-[3px] text-[12px] font-bold text-on-highlight pastel:rounded-full pastel:px-2.5">
+      -{percentOff}%
+    </span>
   );
   const inCartTag = !soldOut && choice && inCartUnits > 0 && (
     <span className="absolute bottom-2 left-2 rounded-full bg-brand px-2.5 py-[3px] text-[12px] font-bold text-on-brand">{inCartUnits} in cart</span>
@@ -350,7 +365,9 @@ export function InkProductCard({ index = 0, layout = 'grid', details, secondaryA
           {brandLink}
         </span>
         <Link href={href} className="text-ink no-underline transition-colors hover:text-brand-strong">
-          <h3 className="line-clamp-2 min-h-[40px] text-[14px] font-semibold leading-[1.35] sm:text-[15px] pastel:font-extrabold pastel:sm:min-h-[43px] pastel:sm:text-[16px]">{name}</h3>
+          <h3 className="line-clamp-2 min-h-[40px] text-[14px] font-semibold leading-[1.35] sm:text-[15px] pastel:font-extrabold pastel:sm:min-h-[43px] pastel:sm:text-[16px]">
+            {name}
+          </h3>
         </Link>
         {/* Always a line, so the price rows of a grid row line up. */}
         <span className="truncate text-[13px] text-ink-muted max-sm:hidden" aria-hidden={summary ? undefined : true}>

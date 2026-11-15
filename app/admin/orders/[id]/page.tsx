@@ -198,7 +198,9 @@ function ItemRow({ item, index }: { item: OrderItem; index: number }) {
                 View product
               </Link>
             ) : (
-              <span className="text-[14px] text-ink-muted">{item.product.archived ? 'This product was deleted (archived).' : 'This product no longer exists.'}</span>
+              <span className="text-[14px] text-ink-muted">
+                {item.product.archived ? 'This product was deleted (archived).' : 'This product no longer exists.'}
+              </span>
             )}
           </div>
           <span className="font-display text-[17px] font-bold" aria-label={`Line total ${formatCurrency(item.lineTotal)}`}>
@@ -231,7 +233,8 @@ function ItemRow({ item, index }: { item: OrderItem; index: number }) {
 
         <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] text-ink-soft">
           <span>
-            {item.quantity} × <span className={cn('font-bold', discounted ? 'text-brand-strong' : 'text-ink')}>{formatCurrency(item.unitPrice)}</span> per {unit}
+            {item.quantity} × <span className={cn('font-bold', discounted ? 'text-brand-strong' : 'text-ink')}>{formatCurrency(item.unitPrice)}</span> per{' '}
+            {unit}
           </span>
           {discounted && (
             <span>
@@ -246,8 +249,8 @@ function ItemRow({ item, index }: { item: OrderItem; index: number }) {
         </p>
         {item.extraDiscount && (
           <p className="text-[14px] font-bold text-brand-strong">
-            Extra discount: {item.extraDiscount.type === 'percent' ? `${item.extraDiscount.value}%` : formatCurrency(item.extraDiscount.value)} ({formatCurrency(item.extraDiscount.amount)} off
-            each {unit})
+            Extra discount: {item.extraDiscount.type === 'percent' ? `${item.extraDiscount.value}%` : formatCurrency(item.extraDiscount.value)} (
+            {formatCurrency(item.extraDiscount.amount)} off each {unit})
           </p>
         )}
       </div>
@@ -311,19 +314,19 @@ export default function AdminOrderPage() {
               <OrderStatusPill status={normalizeOrderStatus(order.status)} />
               {/* An online order moves along once paid (the backend refuses otherwise). */}
               {order.payment && order.payment.status !== 'paid' ? null : (
-              <NativeSelect
-                aria-label={`Status of order ${order.id}`}
-                value={normalizeOrderStatus(order.status)}
-                onChange={(event) => changeStatus(event.target.value)}
-                disabled={savingStatus}
-                className="min-w-[150px]"
-              >
-                {ORDER_STATUSES.map((entry) => (
-                  <option key={entry.value} value={entry.value}>
-                    {entry.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <NativeSelect
+                  aria-label={`Status of order ${order.id}`}
+                  value={normalizeOrderStatus(order.status)}
+                  onChange={(event) => changeStatus(event.target.value)}
+                  disabled={savingStatus}
+                  className="min-w-[150px]"
+                >
+                  {ORDER_STATUSES.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </NativeSelect>
               )}
             </div>
           )
@@ -546,10 +549,7 @@ export default function AdminOrderPage() {
                   <p className="text-ink-muted">No delivery address was saved with this order.</p>
                 )}
                 <RiderShare
-                  message={riderMessage(
-                    { ...order, deliverySlot: formatDeliverySlot(order.deliverySlot), shippingAddress: address ?? null },
-                    shop,
-                  )}
+                  message={riderMessage({ ...order, deliverySlot: formatDeliverySlot(order.deliverySlot), shippingAddress: address ?? null }, shop)}
                 />
               </section>
             </div>

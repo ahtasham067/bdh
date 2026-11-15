@@ -90,7 +90,11 @@ export async function startMockPayfast(port: number, appOrigin: string): Promise
 
   const sendNotice = async (notifyUrl: string, params: Record<string, string>) => {
     const url = `${onApp(notifyUrl, appOrigin)}`;
-    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) }).catch(() => null);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(params),
+    }).catch(() => null);
     state.notices.push({ url, status: response?.status ?? 0, params });
     return response?.status ?? 0;
   };
@@ -106,7 +110,8 @@ export async function startMockPayfast(port: number, appOrigin: string): Promise
 
       if (req.method === 'POST' && url.pathname === '/Ecommerce/api/Transaction/GetAccessToken') {
         const form = new URLSearchParams(await readBody(req));
-        if (form.get('MERCHANT_ID') !== MOCK_PAYFAST.merchantId || form.get('SECURED_KEY') !== MOCK_PAYFAST.securedKey) return json(401, { message: 'Invalid merchant' });
+        if (form.get('MERCHANT_ID') !== MOCK_PAYFAST.merchantId || form.get('SECURED_KEY') !== MOCK_PAYFAST.securedKey)
+          return json(401, { message: 'Invalid merchant' });
         if (form.get('CURRENCY_CODE') !== 'PKR' || !/^\d+$/.test(form.get('TXNAMT') ?? '')) return json(400, { message: 'Invalid amount or currency' });
         const token = randomBytes(12).toString('hex');
         state.baskets.set(form.get('BASKET_ID') ?? '', { amount: form.get('TXNAMT') ?? '', token });
@@ -153,7 +158,8 @@ export async function startMockPayfast(port: number, appOrigin: string): Promise
 
       if (req.method === 'POST' && url.pathname === '/status/api/token') {
         const form = new URLSearchParams(await readBody(req));
-        if (form.get('merchant_id') !== MOCK_PAYFAST.merchantId || form.get('secured_key') !== MOCK_PAYFAST.securedKey) return json(401, { message: 'Invalid merchant' });
+        if (form.get('merchant_id') !== MOCK_PAYFAST.merchantId || form.get('secured_key') !== MOCK_PAYFAST.securedKey)
+          return json(401, { message: 'Invalid merchant' });
         const token = randomBytes(12).toString('hex');
         statusTokens.add(token);
         return json(200, { token, expiry: 3600 });

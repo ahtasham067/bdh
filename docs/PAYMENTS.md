@@ -32,6 +32,7 @@ BDH never sees, collects, logs or stores a card number, a CVV or a wallet PIN: t
    - JazzCash.
 
    Each may need its own activation.
+
 4. **Fees and settlement.** Not published. A third-party review reports settlement on T+1 to T+2 and a fee (MDR) quoted per merchant. Get both in writing, per method.
 
 ## Setup: who does what
@@ -89,13 +90,13 @@ Checkout ──POST /api/orders (paymentMethod payfast_*)──▶ order: paymen
 
 `orders.payment_status`, null for cash on delivery:
 
-| Status | Meaning | Order |
-| --- | --- | --- |
-| `pending_payment` | Placed, waiting for PayFast. Stock held. | Pending; staff can't move it along. |
-| `paid` | Confirmed by PayFast's status API. | **Approved** automatically. |
-| `failed` | The deadline passed after a failed attempt. | Cancelled; stock and revenue released. |
-| `cancelled` | The customer cancelled. | Cancelled; stock and revenue released. |
-| `expired` | The deadline passed with no payment. | Cancelled; stock and revenue released. |
+| Status            | Meaning                                     | Order                                  |
+| ----------------- | ------------------------------------------- | -------------------------------------- |
+| `pending_payment` | Placed, waiting for PayFast. Stock held.    | Pending; staff can't move it along.    |
+| `paid`            | Confirmed by PayFast's status API.          | **Approved** automatically.            |
+| `failed`          | The deadline passed after a failed attempt. | Cancelled; stock and revenue released. |
+| `cancelled`       | The customer cancelled.                     | Cancelled; stock and revenue released. |
+| `expired`         | The deadline passed with no payment.        | Cancelled; stock and revenue released. |
 
 Each attempt is a row of `payments`, with status `initiated`, `paid`, `failed`, `cancelled` or `expired`, plus two flags:
 
@@ -132,15 +133,16 @@ The admin's order page lists the attempts with PayFast's references. `payment_ev
 
 ## Testing
 
-| Where | What |
-| --- | --- |
-| Automated (CI and local) | `lib/server/__tests__/payfast.test.ts` (hash, config guards, form, status parsing); `supabase/tests/database/online_payments.test.sql` (idempotency, duplicates, late captures, release); `e2e/payments.spec.ts` against the PayFast mock (`scripts/parity/lib/mock-payfast.ts`). The e2e suite covers each method, decline, cancel, a closed tab and the deadline, retry, an already-paid order, forged, unsigned, tampered and replayed notices, another customer's order, return-URL-only, no key in the bundle, and the CSP. |
-| Your sandbox run (before going live) | With the sandbox keys on a preview or local build:
-  1. Pay by card, by Easypaisa and by JazzCash with PayFast's test accounts.
-  2. Decline once, and cancel once.
-  3. Close the tab on PayFast's page, then wait for the deadline.
-  4. Check each order and its attempts on the admin's order page.
-  5. In PayFast's portal, confirm each transaction and its amount. |
+| Where                                | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Automated (CI and local)             | `lib/server/__tests__/payfast.test.ts` (hash, config guards, form, status parsing); `supabase/tests/database/online_payments.test.sql` (idempotency, duplicates, late captures, release); `e2e/payments.spec.ts` against the PayFast mock (`scripts/parity/lib/mock-payfast.ts`). The e2e suite covers each method, decline, cancel, a closed tab and the deadline, retry, an already-paid order, forged, unsigned, tampered and replayed notices, another customer's order, return-URL-only, no key in the bundle, and the CSP. |
+| Your sandbox run (before going live) | With the sandbox keys on a preview or local build:                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+1. Pay by card, by Easypaisa and by JazzCash with PayFast's test accounts.
+2. Decline once, and cancel once.
+3. Close the tab on PayFast's page, then wait for the deadline.
+4. Check each order and its attempts on the admin's order page.
+5. In PayFast's portal, confirm each transaction and its amount. |
 
 ## Going live checklist
 

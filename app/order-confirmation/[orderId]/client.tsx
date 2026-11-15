@@ -38,7 +38,6 @@ const printStyles = `
   }
 `;
 
-
 interface Order {
   id: string;
   userId: number;
@@ -199,7 +198,11 @@ export default function OrderConfirmationPage() {
                 <CheckIcon size={28} />
               </span>
               <h1 className="font-display text-[28px] font-black leading-[1.1] tracking-[-0.02em] sm:text-[36px]">
-                {order.paymentStatus === 'pending_payment' ? 'Order awaiting payment' : RELEASED.includes(order.paymentStatus ?? '') ? 'Order cancelled' : 'Order confirmed!'}
+                {order.paymentStatus === 'pending_payment'
+                  ? 'Order awaiting payment'
+                  : RELEASED.includes(order.paymentStatus ?? '')
+                    ? 'Order cancelled'
+                    : 'Order confirmed!'}
               </h1>
               <p className="text-[17px] text-ink-soft">
                 {order.paymentStatus === 'pending_payment'
@@ -225,8 +228,7 @@ export default function OrderConfirmationPage() {
               )}
               {settings?.whatsappConfirmation && order.status === 'pending' && !order.paymentStatus && (
                 <p className="max-w-[60ch] text-[16px] text-ink">
-                  We&apos;ll send you a WhatsApp message to confirm your order. Tap <span className="font-bold">Confirm</span> and we&apos;ll get it
-                  ready.
+                  We&apos;ll send you a WhatsApp message to confirm your order. Tap <span className="font-bold">Confirm</span> and we&apos;ll get it ready.
                 </p>
               )}
             </div>

@@ -9,18 +9,18 @@ import { isOnlineMethod } from '@/lib/payments';
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    
+
     // Build query parameters
     const params = new URLSearchParams();
-    
+
     if (searchParams.get('userId')) {
       params.append('userId', searchParams.get('userId')!);
     }
-    
+
     if (searchParams.get('status')) {
       params.append('status', searchParams.get('status')!);
     }
-    
+
     if (searchParams.get('paymentStatus')) {
       params.append('paymentStatus', searchParams.get('paymentStatus')!);
     }
@@ -28,50 +28,44 @@ export async function GET(request: NextRequest) {
     if (searchParams.get('startDate')) {
       params.append('startDate', searchParams.get('startDate')!);
     }
-    
+
     if (searchParams.get('endDate')) {
       params.append('endDate', searchParams.get('endDate')!);
     }
-    
+
     if (searchParams.get('page')) {
       params.append('page', searchParams.get('page')!);
     }
-    
+
     if (searchParams.get('perPage')) {
       params.append('perPage', searchParams.get('perPage')!);
     }
-    
+
     const url = `/orders${params.toString() ? `?${params.toString()}` : ''}`;
-    
+
     const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
-    
+
     const headers: HeadersInit = {
       'Content-Type': 'application/json',
     };
-    
+
     if (authHeader) {
       headers['Authorization'] = authHeader;
     }
-    
+
     const response = await backendFetch(url, {
       method: 'GET',
       headers,
     });
 
     if (!response.ok) {
-      return NextResponse.json(
-        { message: 'Failed to fetch orders' },
-        { status: response.status }
-      );
+      return NextResponse.json({ message: 'Failed to fetch orders' }, { status: response.status });
     }
 
     const data = await response.json();
     return NextResponse.json(data);
   } catch (error) {
-    return NextResponse.json(
-      { message: 'An error occurred while fetching orders' },
-      { status: 500 }
-    );
+    return NextResponse.json({ message: 'An error occurred while fetching orders' }, { status: 500 });
   }
 }
 
@@ -82,8 +76,7 @@ export async function POST(request: NextRequest) {
     // manual (phone) orders aren't counted: the backend refuses adminCreated from anyone else.
     if (body?.adminCreated !== true) {
       const token = request.headers.get('Authorization') || '';
-      const limited =
-        (await limitRequest(request, RATE_RULES.orderIp)) || (token ? await limitRequest(request, RATE_RULES.orderSession, token) : null);
+      const limited = (await limitRequest(request, RATE_RULES.orderIp)) || (token ? await limitRequest(request, RATE_RULES.orderSession, token) : null);
       if (limited) return limited;
     }
     // Guest orders (no account): fewer per address, and at most a few placed per phone number a day.
@@ -98,7 +91,7 @@ export async function POST(request: NextRequest) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': request.headers.get('Authorization') || '',
+        Authorization: request.headers.get('Authorization') || '',
       },
       body: JSON.stringify(body),
     });
@@ -125,9 +118,6 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json(data, { status: 201 });
   } catch (error) {
-    return NextResponse.json(
-      { message: 'An error occurred while creating the order' },
-      { status: 500 }
-    );
+    return NextResponse.json({ message: 'An error occurred while creating the order' }, { status: 500 });
   }
 }

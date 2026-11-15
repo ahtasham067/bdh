@@ -177,7 +177,9 @@ export function clearCart(): void {
  * the lines it held, in the current shape, added to anything put in the cart since.
  */
 export function restoreCart(lines: unknown[]): void {
-  const restored = lines.filter((line): line is CartLine => Boolean(line) && typeof line === 'object' && typeof (line as CartLine).quantity === 'number').map(normalize);
+  const restored = lines
+    .filter((line): line is CartLine => Boolean(line) && typeof line === 'object' && typeof (line as CartLine).quantity === 'number')
+    .map(normalize);
   const current = readCart();
   writeCart([...current, ...restored.filter((line) => !current.some((entry) => isSameLine(entry, line)))]);
 }

@@ -60,11 +60,7 @@ export default function OrdersPage() {
         if (response.ok) {
           const data = await response.json();
           // Handle both paginated format and array format
-          const ordersArray = data.orders && Array.isArray(data.orders)
-            ? data.orders
-            : Array.isArray(data)
-            ? data
-            : [];
+          const ordersArray = data.orders && Array.isArray(data.orders) ? data.orders : Array.isArray(data) ? data : [];
           setOrders(ordersArray);
         } else {
           setLoadError(await responseErrorMessage(response, LOAD_ORDERS));

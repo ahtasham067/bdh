@@ -191,7 +191,11 @@ test('security: forged, unsigned, tampered and replayed notices change nothing',
   const basket = form.fields.BASKET_ID;
   expect(form.fields.TXNAMT).toBe('189');
   const status = async () =>
-    ((await (await request.post('/api/payments/status', { headers: { Authorization: `Bearer ${token}` }, data: { orderId } })).json()) as { paymentStatus: string }).paymentStatus;
+    (
+      (await (await request.post('/api/payments/status', { headers: { Authorization: `Bearer ${token}` }, data: { orderId } })).json()) as {
+        paymentStatus: string;
+      }
+    ).paymentStatus;
 
   // Unsigned, and signed with another key.
   expect(await sendNotice({ basket_id: basket, err_code: '000', transaction_id: 'X1' })).toBe(400);
@@ -199,7 +203,9 @@ test('security: forged, unsigned, tampered and replayed notices change nothing',
   // Correctly signed, but PayFast has no such transaction.
   expect(await sendNotice({ basket_id: basket, err_code: '000', transaction_id: 'NO-SUCH-TX', validation_hash: hash(basket, '000') })).toBe(400);
   // An unknown basket.
-  expect(await sendNotice({ basket_id: 'BDH-1-FFFFFFFFFF', err_code: '000', transaction_id: 'X1', validation_hash: hash('BDH-1-FFFFFFFFFF', '000') })).toBe(400);
+  expect(await sendNotice({ basket_id: 'BDH-1-FFFFFFFFFF', err_code: '000', transaction_id: 'X1', validation_hash: hash('BDH-1-FFFFFFFFFF', '000') })).toBe(
+    400,
+  );
   expect(await status()).toBe('pending_payment');
 
   // A tampered amount: PayFast's record says ₨1 was paid for this basket.
@@ -276,23 +282,20 @@ test('security: the return address alone never pays; with PayFast’s confirmati
   await payfastOptions({ skipNotice: true });
   const started = await page.request.post('/api/payments/start', { headers: { Authorization: `Bearer ${token}` }, data: { orderId } });
   const form = (await started.json()) as { action: string; fields: Record<string, string> };
-  await page.evaluate(
-    ({ action, fields }) => {
-      const element = document.createElement('form');
-      element.method = 'POST';
-      element.action = action;
-      for (const [name, value] of Object.entries(fields)) {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = name;
-        input.value = value;
-        element.appendChild(input);
-      }
-      document.body.appendChild(element);
-      element.submit();
-    },
-    form,
-  );
+  await page.evaluate(({ action, fields }) => {
+    const element = document.createElement('form');
+    element.method = 'POST';
+    element.action = action;
+    for (const [name, value] of Object.entries(fields)) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      element.appendChild(input);
+    }
+    document.body.appendChild(element);
+    element.submit();
+  }, form);
   await page.getByRole('button', { name: 'Pay' }).click();
   await expect(page.getByRole('heading', { name: 'Payment received' })).toBeVisible();
   expect((await payfastState()).notices.filter((notice) => notice.params.basket_id === form.fields.BASKET_ID)).toHaveLength(0);
@@ -333,7 +336,10 @@ test('the admin sees each order’s payment, filters by it, and the attempts', a
   await page.getByLabel('Payment').selectOption('cod');
   await expect(table.locator('tbody tr').first()).toContainText('Cash on delivery');
   await page.getByLabel('Payment').selectOption('paid');
-  await table.getByRole('link', { name: /^View order/ }).first().click();
+  await table
+    .getByRole('link', { name: /^View order/ })
+    .first()
+    .click();
   await expect(page.getByRole('list', { name: 'PayFast attempts' })).toContainText('Paid');
   expect(await fitsWidth(page)).toBe(true);
 });

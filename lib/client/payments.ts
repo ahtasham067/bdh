@@ -15,7 +15,12 @@ export interface PendingPayment {
   /** A guest's order: the token of their order link. */
   guestToken?: string;
   /** The order's lines and total as the server priced them (for the Purchase event, sent once paid). */
-  purchase?: { lines: { productId: number | null; unitPrice: number; quantity: number }[]; subtotal: number; deliveryCharges: number | null; total: number | null };
+  purchase?: {
+    lines: { productId: number | null; unitPrice: number; quantity: number }[];
+    subtotal: number;
+    deliveryCharges: number | null;
+    total: number | null;
+  };
   /** The cart before checkout cleared it: given back if the customer cancels the order. */
   cart?: unknown[];
 }
@@ -92,7 +97,8 @@ export async function goToPayment(payment: PendingPayment): Promise<string | nul
   const response = await paymentCall('/api/payments/start', { orderId: payment.orderId, guestToken: payment.guestToken });
   if (!response.ok) return responseErrorMessage(response, { action: 'start the payment' });
   const { action, fields } = (await response.json()) as { action?: unknown; fields?: unknown };
-  if (typeof action !== 'string' || !/^https?:\/\//.test(action) || !fields || typeof fields !== 'object') return 'The payment page could not be opened. Please try again.';
+  if (typeof action !== 'string' || !/^https?:\/\//.test(action) || !fields || typeof fields !== 'object')
+    return 'The payment page could not be opened. Please try again.';
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = action;

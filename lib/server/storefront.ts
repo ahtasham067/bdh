@@ -49,18 +49,18 @@ export const liveCategories = cache(async (): Promise<StoreCategory[] | null> =>
  */
 export const firstProductPage = cache(
   async (category?: string, brand?: string, sort?: string | null, minPrice?: number | null, maxPrice?: number | null): Promise<ProductPage | null> => {
-  const query = new URLSearchParams({ page: '1', perPage: String(PRODUCTS_PER_PAGE), include_sizes: 'true' });
-  if (category) query.set('category', category);
-  if (brand) query.set('brand', brand);
-  if (sort && sort !== 'newest') query.set('sort', sort);
-  if (minPrice !== null && minPrice !== undefined) query.set('minPrice', String(minPrice));
-  if (maxPrice !== null && maxPrice !== undefined) query.set('maxPrice', String(maxPrice));
-  const data = await json<{ products?: InkProduct[]; pagination?: ProductPage['pagination'] }>(`/products?${query}`);
-  if (!data || !Array.isArray(data.products)) return null;
-  return {
-    products: data.products,
-    pagination: data.pagination ?? { currentPage: 1, totalPages: 1, totalCount: data.products.length },
-  };
+    const query = new URLSearchParams({ page: '1', perPage: String(PRODUCTS_PER_PAGE), include_sizes: 'true' });
+    if (category) query.set('category', category);
+    if (brand) query.set('brand', brand);
+    if (sort && sort !== 'newest') query.set('sort', sort);
+    if (minPrice !== null && minPrice !== undefined) query.set('minPrice', String(minPrice));
+    if (maxPrice !== null && maxPrice !== undefined) query.set('maxPrice', String(maxPrice));
+    const data = await json<{ products?: InkProduct[]; pagination?: ProductPage['pagination'] }>(`/products?${query}`);
+    if (!data || !Array.isArray(data.products)) return null;
+    return {
+      products: data.products,
+      pagination: data.pagination ?? { currentPage: 1, totalPages: 1, totalCount: data.products.length },
+    };
   },
 );
 

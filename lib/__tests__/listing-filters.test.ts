@@ -7,7 +7,7 @@ describe('listing sort', () => {
     expect(parseListingSort('name')).toBe('name');
     expect(parseListingSort('newest')).toBe('newest');
     expect(parseListingSort('stock')).toBeNull();
-    expect(parseListingSort("name; drop table products")).toBeNull();
+    expect(parseListingSort('name; drop table products')).toBeNull();
     expect(parseListingSort(undefined)).toBeNull();
     expect(parseListingSort(['price_asc'])).toBeNull();
   });

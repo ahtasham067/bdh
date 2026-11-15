@@ -242,7 +242,8 @@ test('brand names with special characters get clean addresses; /brand/ redirects
   const sneakyBrand = await sneaky.json();
   const page = await (await request.get(`/brands/${encodeURIComponent(sneakyBrand.slug)}`)).text();
   expect(page).not.toContain('<script>alert(1)</script>');
-  for (const brand of [...made, sneakyBrand]) expect((await request.delete(`/api/brands/${(brand as { id: number }).id}`, { headers: admin })).status()).toBe(204);
+  for (const brand of [...made, sneakyBrand])
+    expect((await request.delete(`/api/brands/${(brand as { id: number }).id}`, { headers: admin })).status()).toBe(204);
 
   // The singular address people type lands on the brand's page.
   const redirect = await request.get('/brand/dollar', { maxRedirects: 0 });

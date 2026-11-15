@@ -21,8 +21,7 @@ const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const GUEST_ORDERS_MESSAGE =
-  'Too many orders from this phone number or network. Please try again later, or call or WhatsApp us to order.';
+const GUEST_ORDERS_MESSAGE = 'Too many orders from this phone number or network. Please try again later, or call or WhatsApp us to order.';
 
 export const RATE_RULES = {
   /** Login attempts from one address (customer and admin logins). */

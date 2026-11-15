@@ -18,6 +18,7 @@ npm run dev             # http://localhost:3000 (admin at /admin/login)
 ```
 
 Env lives in `.env.local` (template and descriptions: `.env.example`). Only the `NEXT_PUBLIC_` variables reach the browser; everything else is server-side only:
+
 - `NEXT_PUBLIC_SITE_URL`: the site's address (canonical URLs, sitemap, robots, reset links), read through `lib/site.ts`.
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, from `supabase status -o env`.
 - `CLOUDINARY_CLOUD_NAME`, `_API_KEY`, `_API_SECRET`, and `CLOUDINARY_FOLDER` (`bdh/development` locally).
@@ -28,6 +29,7 @@ Env lives in `.env.local` (template and descriptions: `.env.example`). Only the 
 Production runs on Vercel (region `bom1`) and a Supabase project in Mumbai; `docs/PRODUCTION_DEPLOYMENT_GUIDE.md` has the setup, the CI/CD flow and the runbooks.
 
 Seeded logins:
+
 - Customers: `ali@example.com` (or phone `03001234567`) / `password123`, and `sara@example.com` / `password456`.
 - Admins: `superadmin` / `superadmin123` (admin), `stockmanager` / `stockmanager123` (stock_manager) and `owner` / `owner12345` (super_admin).
 - More admins: `ADMIN_PASSWORD=… npm run admin:create -- --username x --email x@y [--role super_admin|admin|stock_manager]` (`admin:create:production` reads `.env.production.local`). Passwords need 8+ characters (`lib/password-policy.ts`).
@@ -39,6 +41,7 @@ Seeded logins:
 The browser only calls same-origin Next route handlers: `fetch('/api/...')`, or `authFetch` for logged-in calls. The handlers in `app/api/**/route.ts` call the backend with `backendFetch(path, init)` or `passThrough(request, path)` from `@/lib/server/backend`. These dispatch in process through `lib/server/backend/router.ts` (the old Rails routes), with no HTTP hop. The server-rendered product page calls `backendFetch` directly.
 
 When adding an endpoint, the usual change set is:
+
 1. Route and controller in `lib/server/backend/`, plus a policy rule in `auth.ts`.
 2. The Next route handler that calls it.
 3. The client component that calls `/api/...`.

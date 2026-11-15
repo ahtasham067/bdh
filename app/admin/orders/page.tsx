@@ -166,8 +166,7 @@ export default function AdminOrdersPage() {
 
   // Added up in paisa (lib/money.ts), never as floating-point rupees. Online orders count once paid:
   // one awaiting payment, or released unpaid, is no sale.
-  const revenue = (wanted?: string) =>
-    sumMoney(inRange.filter((order) => !unpaidOnline(order) && (!wanted || statusOf(order) === wanted)).map(totalOf));
+  const revenue = (wanted?: string) => sumMoney(inRange.filter((order) => !unpaidOnline(order) && (!wanted || statusOf(order) === wanted)).map(totalOf));
   const filtered = status !== 'all' || payment !== 'all' || Boolean(startDate) || Boolean(endDate);
 
   // An online order moves along only once it is paid (the backend refuses otherwise): until then, or

@@ -1,4 +1,14 @@
-import { contactMethod, hasPrivateFragment, hasPrivateQuery, isAdminPath, META_PIXEL_ID, pixelIdFrom, pixelMoney, purchaseEventId, purchaseParams } from '../meta-pixel';
+import {
+  contactMethod,
+  hasPrivateFragment,
+  hasPrivateQuery,
+  isAdminPath,
+  META_PIXEL_ID,
+  pixelIdFrom,
+  pixelMoney,
+  purchaseEventId,
+  purchaseParams,
+} from '../meta-pixel';
 
 test('without NEXT_PUBLIC_META_PIXEL_ID the Pixel is off', () => {
   expect(META_PIXEL_ID).toBe('');

@@ -249,52 +249,48 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
             )}
           </div>
         ) : (
-        <div className="flex flex-col gap-3">
-          <p id="category-filter" className="text-[16px] font-extrabold">
-            Filter by category
-          </p>
-          {/* One scrolling row on narrow screens, wrapping on wide ones (as on the home page). */}
-          <nav
-            aria-labelledby="category-filter"
-            className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
-          >
-            {filterPills.map(({ key, name, label, href }) => {
-              const active = selectedCategory === name;
-              return (
-                <Link
-                  key={key}
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  // White pills without a rim on the blue, the chosen one navy (as on the home page).
-                  className={cn(
-                    inkButton({ tone: 'control', size: 'pill' }),
-                    'shrink-0 border-transparent font-extrabold no-underline',
-                    active && 'bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand',
-                  )}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-            {categoriesStatus === 'loading' &&
-              Array.from({ length: 3 }, (_, index) => (
-                <span key={index} aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />
-              ))}
-          </nav>
-          {categoriesStatus === 'error' && (
-            <Notice tone="error">
-              {categoriesError}{' '}
-              <button type="button" onClick={retryCategories} className={inkLink}>
-                Try again
-              </button>
-            </Notice>
-          )}
-          {missingCategory && (
-            <Notice tone="info">
-              The category &ldquo;{missingCategory}&rdquo; is no longer available. Showing all products.
-            </Notice>
-          )}
-        </div>
+          <div className="flex flex-col gap-3">
+            <p id="category-filter" className="text-[16px] font-extrabold">
+              Filter by category
+            </p>
+            {/* One scrolling row on narrow screens, wrapping on wide ones (as on the home page). */}
+            <nav
+              aria-labelledby="category-filter"
+              className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+            >
+              {filterPills.map(({ key, name, label, href }) => {
+                const active = selectedCategory === name;
+                return (
+                  <Link
+                    key={key}
+                    href={href}
+                    aria-current={active ? 'page' : undefined}
+                    // White pills without a rim on the blue, the chosen one navy (as on the home page).
+                    className={cn(
+                      inkButton({ tone: 'control', size: 'pill' }),
+                      'shrink-0 border-transparent font-extrabold no-underline',
+                      active && 'bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand',
+                    )}
+                  >
+                    {label}
+                  </Link>
+                );
+              })}
+              {categoriesStatus === 'loading' &&
+                Array.from({ length: 3 }, (_, index) => (
+                  <span key={index} aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />
+                ))}
+            </nav>
+            {categoriesStatus === 'error' && (
+              <Notice tone="error">
+                {categoriesError}{' '}
+                <button type="button" onClick={retryCategories} className={inkLink}>
+                  Try again
+                </button>
+              </Notice>
+            )}
+            {missingCategory && <Notice tone="info">The category &ldquo;{missingCategory}&rdquo; is no longer available. Showing all products.</Notice>}
+          </div>
         )}
 
         {/* Shop by brand: on the full product list, when the shop has brands. */}
@@ -303,7 +299,10 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
             <p id="brand-filter" className="text-[16px] font-extrabold">
               Shop by brand
             </p>
-            <nav aria-labelledby="brand-filter" className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
+            <nav
+              aria-labelledby="brand-filter"
+              className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+            >
               {brandsOnSale.map((entry) => (
                 <Link key={entry.id} href={brandPath(entry.slug)} className={pill(false)}>
                   {entry.name}

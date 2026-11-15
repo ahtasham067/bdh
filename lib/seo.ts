@@ -113,8 +113,7 @@ function productDescription(product: ProductForSEO): string {
 export const pageSEO = {
   home: (): SEOData => ({
     absoluteTitle: `Stationery Shop in Sahiwal | ${BRAND.name}`,
-    description:
-      'Stationery shop in Sahiwal: pens, notebooks, school, office and art supplies. Order online or on WhatsApp, home delivery, cash on delivery.',
+    description: 'Stationery shop in Sahiwal: pens, notebooks, school, office and art supplies. Order online or on WhatsApp, home delivery, cash on delivery.',
     path: '/',
     keywords: ['stationery shop Sahiwal', 'school supplies Sahiwal', 'office supplies', BRAND.name],
   }),
