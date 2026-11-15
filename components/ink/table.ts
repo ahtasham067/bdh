@@ -2,8 +2,8 @@
 // 15px cells. Use inside a Card or a `rounded-card border border-line bg-surface` box.
 
 export const inkTable = {
-  /** Scroll wrapper, so wide tables scroll inside their card instead of the page. */
-  wrap: 'overflow-x-auto',
+  /** Scroll wrapper, so wide tables scroll inside their card instead of the page (relative: screen-reader-only text, absolutely placed, stays inside it too). */
+  wrap: 'relative overflow-x-auto',
   table: 'w-full border-collapse text-left text-[15px] text-ink',
   headRow: 'border-b border-line',
   th: 'whitespace-nowrap px-3 py-3 text-[14px] font-bold text-ink-muted',
