@@ -93,8 +93,9 @@ export async function GET(request: NextRequest) {
           success: true,
           query: query,
           products: products,
-          // Brands whose name holds the query (added after the port), each with its categories.
-          brands: brandMatches,
+          // Brands whose name holds the query (added after the port), each with its categories; only when
+          // there are some, so a search without one keeps the API's shape.
+          ...(brandMatches.length > 0 && { brands: brandMatches }),
           total: data.pagination?.totalCount || products.length,
         },
         {
