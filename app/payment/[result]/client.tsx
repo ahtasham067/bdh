@@ -31,7 +31,7 @@ type Result = 'success' | 'failed' | 'cancelled';
 
 /** How often, and how many times, an unconfirmed payment is asked about again (PayFast's notice may lag). */
 const POLL_MS = 3000;
-const POLLS = 20;
+const POLLS = 10;
 
 const PURCHASE_SENT = 'bdhPurchaseSent';
 
