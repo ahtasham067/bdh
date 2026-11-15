@@ -3,7 +3,8 @@ import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { CLOUDINARY_URL, LOG_DIR, NEXT_PORT, NEXT_URL, REPO_ROOT, RESEND_URL, ROUTES_URL, supabaseStack } from '../config.ts';
+import { CLOUDINARY_URL, LOG_DIR, NEXT_PORT, NEXT_URL, PAYFAST_URL, REPO_ROOT, RESEND_URL, ROUTES_URL, supabaseStack } from '../config.ts';
+import { MOCK_PAYFAST } from './mock-payfast.ts';
 import { run } from './exec.ts';
 import { MOCK_CLOUD } from './mock-cloudinary.ts';
 import { MOCK_WHATSAPP } from './mock-routes.ts';
@@ -55,6 +56,16 @@ export function nextEnv(): NodeJS.ProcessEnv {
     WHATSAPP_TEMPLATE_NAME: 'order_confirmation',
     WHATSAPP_TEMPLATE_LANG: 'en',
     WHATSAPP_API_BASE: ROUTES_URL,
+    // Online payment: PayFast's sandbox, played by a mock (lib/mock-payfast.ts), with its fake keys. Its
+    // origin is also the CSP's form-action, so the build must see it too.
+    PAYFAST_MODE: 'sandbox',
+    PAYFAST_MERCHANT_ID: MOCK_PAYFAST.merchantId,
+    PAYFAST_SECURED_KEY: MOCK_PAYFAST.securedKey,
+    PAYFAST_MERCHANT_NAME: 'Bharawan Di Hatti (test)',
+    PAYFAST_API_BASE: PAYFAST_URL,
+    PAYFAST_STATUS_API_BASE: `${PAYFAST_URL}/status`,
+    PAYMENT_TIMEOUT_MINUTES: '30',
+    CRON_SECRET: 'cron-parity-secret-0123456789abcdef',
     CLOUDINARY_URL: `cloudinary://parity-key:parity-secret@${MOCK_CLOUD}?upload_prefix=${encodeURIComponent(CLOUDINARY_URL)}`,
     CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',

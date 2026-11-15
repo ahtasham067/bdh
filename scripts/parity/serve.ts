@@ -4,12 +4,15 @@
 // Resend, Cloudinary and openrouteservice mocks. A control server on CONTROL_PORT answers POST /reset
 // (back to the seed data), GET /emails (what the Resend mock received), GET /cloudinary (the images
 // the Cloudinary mock stored and deleted), GET /whatsapp (the WhatsApp messages the Graph mock received),
-// POST /cloudinary/fail ({"destroy": true} makes deletes fail)
-// and POST /categories ({"names": [...]} makes them the only live categories).
+// POST /cloudinary/fail ({"destroy": true} makes deletes fail),
+// POST /categories ({"names": [...]} makes them the only live categories)
+// and POST /payments/overdue ({"orderId": n} puts an order awaiting its online payment past its deadline).
+// The PayFast mock (lib/mock-payfast.ts) has its own test controls on PAYFAST_PORT.
 import { createServer } from 'node:http';
-import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_URL, RESEND_PORT, ROUTES_PORT } from './config.ts';
+import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_URL, PAYFAST_PORT, RESEND_PORT, ROUTES_PORT, supabaseStack } from './config.ts';
+import { startMockPayfast } from './lib/mock-payfast.ts';
 import { writeAssets } from './lib/assets.ts';
-import { resetData, showOnlyCategories } from './lib/db.ts';
+import { psql, resetData, showOnlyCategories } from './lib/db.ts';
 import { startMockCloudinary } from './lib/mock-cloudinary.ts';
 import { startMockResend } from './lib/mock-resend.ts';
 import { startMockRoutes } from './lib/mock-routes.ts';
@@ -24,6 +27,7 @@ await resetData();
 const resend = await startMockResend(RESEND_PORT);
 const cloudinary = await startMockCloudinary(CLOUDINARY_PORT);
 const routes = await startMockRoutes(ROUTES_PORT);
+const payfast = await startMockPayfast(PAYFAST_PORT, NEXT_URL);
 const processes: ManagedProcess[] = [];
 
 const control = createServer((req, res) => {
@@ -34,9 +38,26 @@ const control = createServer((req, res) => {
       resend.clear();
       cloudinary.failDestroy = false;
       routes.whatsapp.length = 0;
+      payfast.baskets.clear();
+      payfast.transactions.length = 0;
+      payfast.notices.length = 0;
+      payfast.options = { skipNotice: false, statusAmount: null };
       res.end(JSON.stringify({ reset: true }));
     } else if (req.method === 'GET' && req.url === '/emails') {
       res.end(JSON.stringify(resend.emails));
+    } else if (req.method === 'POST' && req.url === '/payments/overdue') {
+      // An order awaiting its online payment, put past its deadline (as if 30 minutes had gone by).
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { orderId?: unknown };
+      const orderId = Number(body.orderId);
+      if (!Number.isInteger(orderId) || orderId <= 0) {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ error: 'orderId: an order id' }));
+        return;
+      }
+      psql(supabaseStack().DB_URL, `update public.orders set payment_expires_at = (now() at time zone 'utc') - interval '1 minute' where id = ${orderId} and payment_status = 'pending_payment'`);
+      res.end(JSON.stringify({ overdue: orderId }));
     } else if (req.method === 'GET' && req.url === '/whatsapp') {
       res.end(JSON.stringify(routes.whatsapp));
     } else if (req.method === 'GET' && req.url === '/cloudinary') {
@@ -74,6 +95,7 @@ const shutdown = async () => {
   await resend.close();
   await cloudinary.close();
   await routes.close();
+  await payfast.close();
   control.close();
   process.exit(0);
 };

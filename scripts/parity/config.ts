@@ -25,7 +25,10 @@ export const CLOUDINARY_PORT = port('PARITY_CLOUDINARY_PORT', 4011);
 export const CONTROL_PORT = port('PARITY_CONTROL_PORT', 4012);
 /** Stands in for openrouteservice (road distances for delivery by distance). */
 export const ROUTES_PORT = port('PARITY_ROUTES_PORT', 4013);
+/** Stands in for PayFast (online payment): its payment API, hosted page and status API. */
+export const PAYFAST_PORT = port('PARITY_PAYFAST_PORT', 4014);
 export const NEXT_URL = `http://127.0.0.1:${NEXT_PORT}`;
+export const PAYFAST_URL = `http://127.0.0.1:${PAYFAST_PORT}`;
 export const RESEND_URL = `http://127.0.0.1:${RESEND_PORT}`;
 export const CLOUDINARY_URL = `http://127.0.0.1:${CLOUDINARY_PORT}`;
 export const ROUTES_URL = `http://127.0.0.1:${ROUTES_PORT}`;
