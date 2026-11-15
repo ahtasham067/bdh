@@ -1,8 +1,10 @@
 # Checks every pull request into main must pass before it is merged (once per pull request update;
-# pushing a branch without a pull request runs nothing). docs/PRODUCTION_DEPLOYMENT_GUIDE.md,
-# "CI/CD", explains each job and the branch protection that requires them. Nothing here deploys, and
-# no production secret is used: the database and end-to-end jobs run on a local Supabase stack with
-# mocked Cloudinary and Resend.
+# pushing a branch without a pull request runs nothing). docs/CICD.md explains each job and the
+# branch protection that requires them. Nothing here deploys, and no secret is used, so pull requests
+# from forks get nothing either: the database and end-to-end jobs run on a local Supabase stack with
+# mocked Cloudinary and Resend, and migrations are never applied to production from a pull request.
+#
+# Actions are pinned to commit SHAs (the version in the comment); Dependabot keeps them current.
 name: CI
 
 on:
@@ -25,8 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -36,17 +40,52 @@ jobs:
       - run: npm run lint
       - run: npm test -- --ci
       - run: npm run parity:test
+      - run: npm run ci:test
       - run: npm run build
         env:
           NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
+
+  migrations:
+    name: Migration safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # The labels are read now, not from the event, so adding "allow-destructive-migration" and
+      # re-running this job is enough.
+      - name: Pull request labels
+        id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: echo "names=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[].name] | join(",")')" >> "$GITHUB_OUTPUT"
+      # Applied migrations stay as they are; new ones are backward compatible (no DROP TABLE, DROP
+      # COLUMN, TRUNCATE, DELETE without WHERE or renames) unless the label approves them.
+      - name: Check the migrations
+        env:
+          PR_LABELS: ${{ steps.labels.outputs.names }}
+          BASE_REF: ${{ github.base_ref }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/check-migrations.ts --base "origin/$BASE_REF"
 
   database:
     name: Migrations and database tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       # Every migration applied to an empty database, then the pgTAP suite (RLS, grants, functions).
@@ -59,13 +98,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - run: supabase start
@@ -93,7 +134,7 @@ jobs:
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/parity/compare.ts
         env:
           PARITY_NEXT_PORT: 3100
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: e2e-and-parity-reports
@@ -108,14 +149,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       # Fails on High or Critical advisories in production dependencies.
       - run: npm audit --omit=dev --audit-level=high
       - name: gitleaks (the whole history)
+        # zricethezav/gitleaks:v8.24.2, pinned by digest.
         run: |
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.2 git /repo --redact --no-banner --log-opts="--all"
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks@sha256:b5918eb91b8d2473cec722f066abb4352e4ffdc4ec9f4283ec143aba9ec9ebc4 git /repo --redact --no-banner --log-opts="--all"
