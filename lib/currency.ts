@@ -1,3 +1,5 @@
+import { hasPaisa, toMoney } from './money';
+
 /**
  * Global Currency Configuration
  * 
@@ -21,7 +23,8 @@ export const CURRENCY_CONFIG = {
   // Whether to include space between symbol and amount
   spaceBefore: false,
   
-  // Decimal places (0 for rupees, 2 for currencies with cents)
+  // Decimal places of a whole amount (0: ₨76). An amount with paisa (a % off can leave some, ₨7.60)
+  // always shows them, 2 places; only a bill's final total is rounded to whole rupees (lib/bill.ts).
   decimals: 0,
 };
 
@@ -41,7 +44,7 @@ export function formatCurrency(
 ): string {
   const format = options?.format ?? CURRENCY_CONFIG.format;
   const spaceBefore = options?.spaceBefore ?? CURRENCY_CONFIG.spaceBefore;
-  const decimals = options?.decimals ?? CURRENCY_CONFIG.decimals;
+  const decimals = options?.decimals ?? (hasPaisa(amount) ? 2 : CURRENCY_CONFIG.decimals);
   
   // Handle zero and negative amounts
   if (amount === 0 || isNaN(amount) || !isFinite(amount)) {
@@ -59,10 +62,10 @@ export function formatCurrency(
     }
   }
   
-  // Round to specified decimal places
-  const roundedAmount = decimals === 0 
-    ? Math.round(amount) 
-    : Number(amount.toFixed(decimals));
+  // Round to specified decimal places (to the paisa exactly: 1.005 is 1.01, not 1.00)
+  const roundedAmount = decimals === 0
+    ? Math.round(amount)
+    : decimals === 2 ? toMoney(amount) : Number(amount.toFixed(decimals));
   
   // Format number with commas for thousands
   const formattedAmount = roundedAmount.toLocaleString('en-PK', {
