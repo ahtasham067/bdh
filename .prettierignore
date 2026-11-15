@@ -1,0 +1,15 @@
+# Generated, vendored or recorded files: never formatted (docs/CI.md, "Formatting").
+.next/
+node_modules/
+coverage/
+.lighthouseci/
+tmp/
+test-results/
+public/
+package-lock.json
+next-env.d.ts
+supabase/
+scripts/parity/golden/
+scripts/parity/fixtures/
+components/ui/
+*.sql
