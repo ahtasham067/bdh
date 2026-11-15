@@ -4,5 +4,11 @@
   "regions": ["bom1"],
   "git": {
     "deploymentEnabled": false
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/payments-expire",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

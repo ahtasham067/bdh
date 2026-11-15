@@ -54,6 +54,10 @@ export const RATE_RULES = {
     perIp: true,
     message: 'Too many place searches. Please wait a few minutes, or set your location on the map.',
   },
+  /** Online payments (docs/PAYMENTS.md): attempts started, results and statuses asked for, from one address. */
+  paymentIp: { name: 'payment-ip', limit: 60, windowSeconds: HOUR, perIp: true },
+  /** PayFast's notices, per sending address: generous (one shop's traffic), but not a flood. */
+  paymentNotifyIp: { name: 'payment-notify-ip', limit: 600, windowSeconds: HOUR, perIp: true },
   /** A customer's saved addresses: added and removed. */
   addressesIp: { name: 'addresses-ip', limit: 60, windowSeconds: HOUR, perIp: true },
   /** Cart quotes priced at a delivery pin: each may ask openrouteservice for a road distance (a daily quota). */

@@ -295,13 +295,15 @@ export interface OrderRow {
   created_at: string;
   /** The customer's instructions (added after the port); null when none were given. */
   instructions: string | null;
+  /** An online payment's status (added after the port; null for cash on delivery). */
+  payment_status?: string | null;
   users: { phone_number: string | null } | null;
   order_items: Array<{ id: number; product_id: number | null; name: string; price: Decimal; image: string | null; quantity: number }>;
   shipping_addresses: Array<{ id: number; name: string; email: string | null; phone: string; address: string; city: string | null; zip_code: string | null }>;
 }
 
 export const ORDER_SELECT =
-  'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, instructions, ' +
+  'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, instructions, payment_status, ' +
   'users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
 
@@ -344,6 +346,9 @@ export function orderJson(row: OrderRow) {
     // Added after the port, and only when the total was rounded (an order with paisa in its items or
     // delivery): what was added to (or taken off) the exact total to make it whole rupees.
     ...(toPaisa(row.rounding_adjustment ?? 0) !== 0 ? { roundingAdjustment: toMoney(row.rounding_adjustment ?? 0) } : {}),
+    // Added after the port, and only on an order paid online: awaiting payment, paid, failed, cancelled
+    // or expired. Cash on delivery orders keep the Rails shape.
+    ...(row.payment_status ? { paymentStatus: row.payment_status } : {}),
   };
 }
 
@@ -373,6 +378,9 @@ export interface OrderDetailRow {
   whatsapp_status?: string | null;
   whatsapp_confirmed_at?: string | null;
   instructions: string | null;
+  /** An online payment (added after the port): its status, when it was paid; null for cash on delivery. */
+  payment_status?: string | null;
+  paid_at?: string | null;
   users: { name: string | null; email: string | null; phone_number: string | null; address: string | null; created_at: string } | null;
   order_items: Array<{
     id: number;
@@ -397,7 +405,7 @@ export interface OrderDetailRow {
 
 export const ORDER_DETAIL_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, updated_at, ' +
-  'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, instructions, ' +
+  'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, instructions, payment_status, paid_at, ' +
   'users(name, email, phone_number, address, created_at), ' +
   'order_items(id, product_id, product_size_id, name, price, image, quantity, pack_size, size_name, color, original_price, sku, ' +
   'extra_discount_type, extra_discount_value, extra_discount_amount), ' +
@@ -502,6 +510,9 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
     whatsapp: row.whatsapp_status
       ? { status: row.whatsapp_status, confirmedAt: row.whatsapp_confirmed_at ? railsIso8601(row.whatsapp_confirmed_at) : null }
       : null,
+    // An online payment: its status and when it was paid (the attempts are added by the controller);
+    // null for cash on delivery and phone orders.
+    payment: row.payment_status ? { status: row.payment_status, paidAt: row.paid_at ? railsIso8601(row.paid_at) : null } : null,
     items,
   };
 }

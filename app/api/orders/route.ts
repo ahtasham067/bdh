@@ -4,6 +4,7 @@ import { normalizePakistaniMobile } from '@/lib/phone';
 import { browserContext, conversionsApiEnabled, sendPurchaseEvent } from '@/lib/server/meta-capi';
 import { hitRate, isRateBlocked, limitRequest, RATE_RULES, tooManyRequests } from '@/lib/server/rate-limit';
 import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
+import { isOnlineMethod } from '@/lib/payments';
 
 export async function GET(request: NextRequest) {
   try {
@@ -20,6 +21,10 @@ export async function GET(request: NextRequest) {
       params.append('status', searchParams.get('status')!);
     }
     
+    if (searchParams.get('paymentStatus')) {
+      params.append('paymentStatus', searchParams.get('paymentStatus')!);
+    }
+
     if (searchParams.get('startDate')) {
       params.append('startDate', searchParams.get('startDate')!);
     }
@@ -105,14 +110,17 @@ export async function POST(request: NextRequest) {
 
     const data = await response.json();
     if (guestPhone) await hitRate(RATE_RULES.guestOrderPhone, guestPhone);
+    // An order paid online (docs/PAYMENTS.md) is confirmed by its payment: its Purchase goes once PayFast
+    // confirms it (app/api/payments/...), and it gets no WhatsApp Confirm / Cancel (it is Approved when paid).
+    const online = isOnlineMethod(body?.paymentMethod) && body?.adminCreated !== true;
     // Meta's server copy of the Purchase, after answering: checkout orders only, not staff's phone orders.
-    if (conversionsApiEnabled() && body?.adminCreated !== true && data?.orderId) {
+    if (!online && conversionsApiEnabled() && body?.adminCreated !== true && data?.orderId) {
       const context = browserContext(request);
       after(() => sendPurchaseEvent(String(data.orderId), context));
     }
     // The customer confirms the order on WhatsApp (lib/server/whatsapp.ts): checkout orders only, never
     // staff's phone orders (placed as Approved).
-    if (whatsappEnabled() && body?.adminCreated !== true && data?.orderId) {
+    if (!online && whatsappEnabled() && body?.adminCreated !== true && data?.orderId) {
       after(() => sendOrderConfirmation(String(data.orderId)));
     }
     return NextResponse.json(data, { status: 201 });

@@ -27,8 +27,8 @@ const PLATFORM = new Set([
   'ADMIN_PASSWORD', // npm run admin:create reads it for one run (CLAUDE.md)
   'CLOUDINARY_DELIVERY_ORIGIN', // the test stack's Cloudinary mock
   'STORE_CLOCK_TIME', // the test stack's fixed clock
-  'PAYFAST_API_BASE', // the test stack's PayFast mock
-  'PAYFAST_STATUS_API_BASE', // the test stack's PayFast mock (status API)
+  'BUNDLE_BUDGET_KB', // scripts/ci/bundle-size.ts, CI only
+  'BUNDLE_FILE_BUDGET_KB',
 ]);
 
 /** Prefixes of the end-to-end and parity harness's own variables. */

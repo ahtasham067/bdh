@@ -8,6 +8,21 @@
 // The Meta Pixel (components/analytics/meta-pixel.tsx) loads its script from connect.facebook.net and
 // sends events to www.facebook.com (an image, or a beacon / fetch).
 const development = process.env.NODE_ENV !== 'production';
+
+// Online payment (docs/PAYMENTS.md): checkout posts a form to PayFast's hosted page, so form-action
+// allows that one origin, and only while PayFast is configured (lib/server/payments/payfast.ts picks the
+// same host: PAYFAST_API_BASE, else the sandbox or live host of PAYFAST_MODE).
+function paymentFormOrigin() {
+  const mode = process.env.PAYFAST_MODE?.trim();
+  if (mode !== 'sandbox' && mode !== 'live') return '';
+  const base = process.env.PAYFAST_API_BASE?.trim() || (mode === 'live' ? 'https://ipg1.apps.net.pk' : 'https://ipguat.apps.net.pk');
+  try {
+    return new URL(base).origin;
+  } catch {
+    return '';
+  }
+}
+const paymentOrigin = paymentFormOrigin();
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://connect.facebook.net${development ? " 'unsafe-eval'" : ''}`,
@@ -19,7 +34,7 @@ const contentSecurityPolicy = [
   'frame-src https://www.google.com https://www.youtube-nocookie.com',
   "frame-ancestors 'none'",
   "base-uri 'self'",
-  "form-action 'self'",
+  `form-action 'self'${paymentOrigin ? ` ${paymentOrigin}` : ''}`,
   "object-src 'none'",
 ].join('; ');
 

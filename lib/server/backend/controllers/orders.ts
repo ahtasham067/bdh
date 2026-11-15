@@ -50,6 +50,9 @@ import { closedToday, loadSchedule, storeNow, unavailableSlot, type OrderRefusal
 import { deliverySettings } from '../settings';
 import { positiveInt } from './products';
 import { parseDate } from './revenues';
+import { paymentAttempts, releaseOverdue } from './payments';
+import { COD, isOnlineMethod } from '@/lib/payments';
+import { onlinePaymentsEnabled, paymentTimeoutMinutes } from '@/lib/server/payments';
 
 // Api::OrdersController and the Order, OrderItem and ShippingAddress models.
 
@@ -91,6 +94,13 @@ export async function index(ctx: ActionContext): Promise<Response> {
     if (present(params.status) && params.status !== 'all') {
       const status = stringParam(params.status);
       filters.push((query) => query.eq('status', status));
+    }
+    // By payment (added after the port): cash on delivery, online (any), or one online payment status.
+    const paymentStatus = stringParam(params.paymentStatus);
+    if (paymentStatus === 'cod') filters.push((query) => query.is('payment_status', null));
+    else if (paymentStatus === 'online') filters.push((query) => query.not('payment_status', 'is', null));
+    else if (paymentStatus && ['pending_payment', 'paid', 'failed', 'cancelled', 'expired'].includes(paymentStatus)) {
+      filters.push((query) => query.eq('payment_status', paymentStatus));
     }
     // Date.parse(...).beginning_of_day / end_of_day, in UTC.
     const start = present(params.startDate) ? parseDate(params.startDate) : null;
@@ -158,7 +168,10 @@ export async function details(ctx: ActionContext): Promise<Response> {
     const rows = check(await db().from('products').select('id, slug, image, image_file_url, deleted_at').in('id', productIds)) as OrderedProductRow[];
     for (const row of rows) products.set(row.id, row);
   }
-  return renderJson(adminOrderDetailJson(order, products));
+  const json = adminOrderDetailJson(order, products);
+  // An online payment's attempts at PayFast (added after the port): references and outcomes only.
+  if (json.payment) Object.assign(json.payment, { attempts: await paymentAttempts(order.id) });
+  return renderJson(json);
 }
 
 /** A manual order's customer: found by email, else by phone; otherwise a guest account is created. */
@@ -367,6 +380,22 @@ const GUEST_MESSAGES = {
   payment: 'Cash on delivery is the only payment method for now.',
 } as const;
 
+const PAYMENT_MESSAGE = 'Please choose a payment method we offer: cash on delivery or an online payment.';
+
+/**
+ * Online payment (added after the port; docs/PAYMENTS.md): an online way to pay, while it is on, is
+ * accepted for checkout orders, and such an order awaits its payment until the deadline. Returns the
+ * columns create_order stores, or null when the method isn't accepted. Cash on delivery: no columns.
+ */
+async function onlinePaymentColumns(method: unknown): Promise<{ payment_status?: string; payment_expires_at?: string } | null> {
+  if (method === COD) return {};
+  if (!isOnlineMethod(method) || !onlinePaymentsEnabled()) return null;
+  // Orders left unpaid past their deadline give their stock back before this one takes some.
+  await releaseOverdue(10);
+  const deadline = new Date(Date.now() + paymentTimeoutMinutes() * 60_000).toISOString().replace('Z', '');
+  return { payment_status: 'pending_payment', payment_expires_at: deadline };
+}
+
 /**
  * POST /orders by a guest (added after the port): `guest: true` and no session. The contact details
  * are checked (lib/guest-checkout.ts), items and delivery priced exactly like a customer's order, and
@@ -383,7 +412,8 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   if (option === 'invalid') errors.push(DELIVERY_MESSAGES.invalidOption);
   const slot = option === 'normal' ? NORMAL_DELIVERY_SLOT : typeof params.deliverySlot === 'string' ? params.deliverySlot.trim() : '';
   if (option !== 'invalid' && (!slot || slot.length > 100)) errors.push(GUEST_MESSAGES.slot);
-  if (params.paymentMethod !== 'cod') errors.push(GUEST_MESSAGES.payment);
+  const payment = await onlinePaymentColumns(params.paymentMethod);
+  if (!payment) errors.push(onlinePaymentsEnabled() ? PAYMENT_MESSAGE : GUEST_MESSAGES.payment);
   const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
   if (instructionsError) errors.push(instructionsError);
   if (errors.length > 0 || !contact || option === 'invalid') return invalidOrder(errors);
@@ -408,7 +438,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const totals = orderBill(quote.lines, [], delivery.quote.charge ?? 0);
   const order: OrderAttributes = {
     status: 'pending',
-    payment_method: 'cod',
+    payment_method: payment && 'payment_status' in payment ? String(params.paymentMethod) : COD,
     delivery_slot: slot,
     ...billColumns(totals),
   };
@@ -425,6 +455,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
         ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)),
         guest_token_hash: hash,
         instructions,
+        ...payment,
       },
       p_items: orderItems(quote.lines),
       p_address: { name: contact.name, email: contact.email, phone: contact.phone, address: contact.address, city: null, zip_code: null },
@@ -494,6 +525,11 @@ export async function create(ctx: ActionContext): Promise<Response> {
   // The customer's instructions (added after the port): optional plain text, checked before pricing.
   const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
   if (instructionsError) return invalidOrder([instructionsError]);
+  // A checkout order pays cash on delivery or online (added after the port); a missing method still gets
+  // Rails' "can't be blank" below. Staff's phone orders keep the method staff chose.
+  const blankMethod = params.paymentMethod === undefined || params.paymentMethod === null || (typeof params.paymentMethod === 'string' && params.paymentMethod.trim() === '');
+  const payment = manual || blankMethod ? {} : await onlinePaymentColumns(params.paymentMethod);
+  if (!payment) return invalidOrder([PAYMENT_MESSAGE]);
 
   // Prices, totals and stock come from the catalog, never from the request (F-9).
   const inputs: QuoteItemInput[] = [];
@@ -558,6 +594,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
         rounding_adjustment: money(totals.roundingAdjustment ?? 0),
         ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)),
         instructions,
+        ...payment,
       },
       p_items: orderItems(quote.lines, extras.discounts),
       p_address: address,
@@ -608,6 +645,15 @@ export async function update(ctx: ActionContext): Promise<Response> {
     const decimal = key === 'subtotal' || key === 'delivery_charges' || key === 'total';
     const same = decimal ? Number(current[key]) === Number(next[key]) : current[key] === next[key];
     if (!same) changes[key] = next[key];
+  }
+  // An order paid online (added after the port): its money is PayFast's record, so its method and
+  // amounts never change here, and it moves along (Approved, On the way...) only once it is paid.
+  if (order.payment_status && Object.keys(changes).length > 0) {
+    const money = ['payment_method', 'subtotal', 'delivery_charges', 'total'].some((key) => key in changes);
+    if (money) return renderJson({ errors: ["An order paid online keeps its payment method and amounts"] }, 422);
+    if (order.payment_status !== 'paid') {
+      return renderJson({ errors: [order.payment_status === 'pending_payment' ? 'This order is still awaiting its online payment' : 'This order was not paid and is cancelled'] }, 422);
+    }
   }
   if (Object.keys(changes).length > 0) check(await db().from('orders').update(changes).eq('id', order.id));
   return renderJson(orderJson(await findOrder(order.id)));

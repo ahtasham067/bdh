@@ -10,6 +10,7 @@ import * as revenues from './controllers/revenues';
 import * as schedule from './controllers/schedule';
 import * as brands from './controllers/brands';
 import * as addresses from './controllers/addresses';
+import * as payments from './controllers/payments';
 import * as sizes from './controllers/sizes';
 import * as store from './controllers/store';
 import { readParams, renderError, renderException, type Params, type ParamsWrapper } from './http';
@@ -140,6 +141,14 @@ route('GET', '/orders/:id/details', orders.details);
 
 // Added after the port: a guest's own order, with the token of its link in the body.
 route('POST', '/orders/:id/guest', orders.guestShow);
+
+// Added after the port: online payments (PayFast hosted checkout; docs/PAYMENTS.md).
+route('POST', '/payments/start', payments.start);
+route('POST', '/payments/notify', payments.notify);
+route('POST', '/payments/return', payments.returned);
+route('POST', '/payments/status', payments.status);
+route('POST', '/payments/cancel', payments.cancel);
+route('POST', '/payments/expire', payments.expire);
 
 // Added after the port: archived (soft-deleted) products and categories, for the super admin only.
 route('GET', '/archive/products', archive.archivedProducts);

@@ -2,6 +2,14 @@ import 'server-only';
 import { bill } from '@/lib/bill';
 import { parseDeliveryOption } from '@/lib/delivery-options';
 import { placesEnabled } from '@/lib/server/places';
+import { paymentProvider, paymentTimeoutMinutes } from '@/lib/server/payments';
+import { ONLINE_METHODS } from '@/lib/payments';
+
+/** Online payment (docs/PAYMENTS.md), for the checkout: on or off, sandbox or live, the ways offered. No key. */
+function onlinePaymentsSettings() {
+  const provider = paymentProvider();
+  return provider ? { enabled: true, provider: provider.name, mode: provider.mode, methods: ONLINE_METHODS.map((entry) => entry.value), timeoutMinutes: paymentTimeoutMinutes() } : { enabled: false, methods: [] };
+}
 import { whatsappEnabled } from '@/lib/server/whatsapp';
 import { roadDistanceKm, routesConfigured } from '@/lib/server/road-distance';
 import { authorize, requireAdmin } from '../auth';
@@ -71,7 +79,7 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
 // GET /settings: how delivery is charged, the opening hours, and whether the checkout's place search
 // is set up (GOOGLE_MAPS_API_KEY), for every page.
 export async function showSettings(): Promise<Response> {
-  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled(), whatsappConfirmation: whatsappEnabled() });
+  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled(), whatsappConfirmation: whatsappEnabled(), onlinePayments: onlinePaymentsSettings() });
 }
 
 // PUT /settings: the admin sets how delivery is charged (fixed, or by distance with the shop's
@@ -84,5 +92,5 @@ export async function updateSettings(ctx: ActionContext): Promise<Response> {
   const { next, errors } = parseDeliverySettingsUpdate(ctx.params, await deliverySettings(), routesConfigured());
   if (errors.length > 0) return renderJson({ message: errors.join(' '), errors }, 422);
   await saveDeliverySettings(next);
-  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled(), whatsappConfirmation: whatsappEnabled() });
+  return renderJson({ ...publicSettings(await deliverySettings()), storeHours: await loadStoreHours(), placesEnabled: placesEnabled(), whatsappConfirmation: whatsappEnabled(), onlinePayments: onlinePaymentsSettings() });
 }
