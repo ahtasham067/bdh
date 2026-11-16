@@ -1,13 +1,13 @@
 # Testing
 
-| Layer | What it covers | Command | Needs |
-|---|---|---|---|
-| Type checks | the app, the tests and the scripts | `npm run typecheck`, `npm run parity:typecheck` | — |
-| Unit tests (Jest) | backend helpers (params, casting, validation messages, serializers, images, routing), Rails-behaviour helpers, the browser session helper, delivery slots | `npm test` | — |
-| Database tests (pgTAP) | security (RLS, grants), pricing views, the order/product/size functions, the schema | `supabase test db` | local Supabase |
-| API parity | every API call the frontend makes (317 scenarios), compared with recordings of the old Rails API: responses with exact JSON types, error bodies, the role matrix, database state after writes, emails, CSV bytes | `npm run parity:check` | local Supabase, Chrome not needed |
-| Lint | ESLint (Next Core Web Vitals + TypeScript), errors fail | `npm run lint` | — |
-| End-to-end (Playwright) | real pages in Chrome: browsing, cart, checkout, accounts, password reset, contact form, admin (every role), the admin's order page, the home page's featured row and the header's category search, dark mode (with axe color-contrast checks), card and list views | `npm run parity:serve`, then `npm run test:e2e` | local Supabase, Chrome |
+| Layer                   | What it covers                                                                                                                                                                                                                                                     | Command                                         | Needs                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- | --------------------------------- |
+| Type checks             | the app, the tests and the scripts                                                                                                                                                                                                                                 | `npm run typecheck`, `npm run parity:typecheck` | —                                 |
+| Unit tests (Jest)       | backend helpers (params, casting, validation messages, serializers, images, routing), Rails-behaviour helpers, the browser session helper, delivery slots                                                                                                          | `npm test`                                      | —                                 |
+| Database tests (pgTAP)  | security (RLS, grants), pricing views, the order/product/size functions, the schema                                                                                                                                                                                | `supabase test db`                              | local Supabase                    |
+| API parity              | every API call the frontend makes (317 scenarios), compared with recordings of the old Rails API: responses with exact JSON types, error bodies, the role matrix, database state after writes, emails, CSV bytes                                                   | `npm run parity:check`                          | local Supabase, Chrome not needed |
+| Lint                    | ESLint (Next Core Web Vitals + TypeScript), errors fail                                                                                                                                                                                                            | `npm run lint`                                  | —                                 |
+| End-to-end (Playwright) | real pages in Chrome: browsing, cart, checkout, accounts, password reset, contact form, admin (every role), the admin's order page, the home page's featured row and the header's category search, dark mode (with axe color-contrast checks), card and list views | `npm run parity:serve`, then `npm run test:e2e` | local Supabase, Chrome            |
 
 `./run-tests.sh` runs the fast layers: both type checks, Jest, the parity harness's own unit tests,
 and pgTAP when the local Supabase is running. The pre-commit hook (`.husky/pre-commit`) calls it.
@@ -75,4 +75,4 @@ none, in both themes.
 `.github/workflows/ci.yml` runs every layer above on each pull request (typecheck, ESLint, Jest,
 harness tests, build; migrations from scratch and pgTAP; the Playwright suite and the parity check on
 the local stack), plus `npm audit --omit=dev --audit-level=high` and a gitleaks scan of the history.
-See `docs/PRODUCTION_DEPLOYMENT_GUIDE.md`, "CI/CD".
+See `docs/CICD.md`.

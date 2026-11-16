@@ -28,9 +28,11 @@ Browser ──HTTPS──▶ Vercel (Next.js 16, region bom1 / Mumbai)
 - **Images:** Cloudinary (not Supabase Storage). **Email:** Resend.
 - **Roles:** customers (`public.users`); staff (`public.admin_users`) with `super_admin`, `admin`,
   `stock_manager`.
-- **Deployment:** GitHub Actions (`.github/workflows/production.yml`) deploys `main` after every merge:
-  checks → Supabase migrations → Vercel production. It is the only way production changes: Vercel
-  builds no branch by itself (`vercel.json` → `git.deploymentEnabled: false`).
+- **Deployment:** GitHub Actions (`.github/workflows/deploy.yml`) deploys `main` after every merge:
+  checks → encrypted database backup → Supabase migrations → Vercel production → smoke test →
+  notification. It is the only way production changes: Vercel's Git integration builds previews of
+  other branches but never `main` (`vercel.json` → `git.deploymentEnabled.main: false`). The full
+  pipeline manual is `docs/CICD.md`.
 
 ## 2. Local development setup
 
@@ -52,31 +54,31 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 
 ## 3. Required environment variables
 
-| Variable | Scope | Production value | Where it comes from |
-|---|---|---|---|
-| `NEXT_PUBLIC_SITE_URL` | public | `https://www.example.com` | the domain |
-| `SUPABASE_URL` | server | `https://<project-ref>.supabase.co` | Supabase → Project Settings → Data API |
-| `SUPABASE_PUBLISHABLE_KEY` | server | `sb_publishable_…` | Supabase → Project Settings → API Keys |
-| `SUPABASE_SECRET_KEY` | server, **secret** | `sb_secret_…` | Supabase → Project Settings → API Keys (the eye icon shows the whole key; from the CLI, `supabase projects api-keys --reveal`, since without `--reveal` it prints a masked value that the API refuses) |
-| `CLOUDINARY_CLOUD_NAME` | server | the cloud name | Cloudinary console → Settings → API Keys |
-| `CLOUDINARY_API_KEY` | server | the key | same |
-| `CLOUDINARY_API_SECRET` | server, **secret** | the secret | same |
-| `CLOUDINARY_FOLDER` | server | `bdh/production` | fixed |
-| `RESEND_API_KEY` | server, **secret** | `re_…` | Resend → API Keys |
-| `EMAIL_FROM` | server | `Bharawan Di Hatti <no-reply@example.com>` | a sender on the domain verified in Resend |
-| `CONTACT_EMAIL_TO` | server | the shop's inbox | the owner |
-| `DELIVERY_STANDARD_CHARGE` | server | `89` | the shop (the fixed delivery charge until the admin saves one in Settings) |
-| `ORS_API_KEY` | server, **secret** | the openrouteservice key | https://account.heigit.org (free Standard plan, email signup, no card). Needed only for distance-based delivery charges |
-| `AUTH_INTERNAL_EMAIL_DOMAIN` | server, optional | `accounts.example.com` (default) | – |
-| `NEXT_PUBLIC_META_PIXEL_ID` | public, optional | the Pixel ID (digits) | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the production workflow. Unset = no Meta Pixel |
-| `META_CAPI_TOKEN` | server, **secret**, optional | the Conversions API token | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase |
-| `META_CAPI_TEST_EVENT_CODE` | server, optional | unset | Events Manager → Test Events, only while testing the Conversions API; remove afterwards |
-| `GOOGLE_MAPS_API_KEY` | server, **secret**, optional | a Google Maps Platform key | Google Cloud console (billing on), Places API (New) enabled, key restricted to it. Unset = no place search at checkout (the map still works). Section 38 |
-| `WHATSAPP_TOKEN` | server, **secret**, optional | a permanent System User token | Meta Business Settings → System users. Section 39 |
-| `WHATSAPP_PHONE_NUMBER_ID` | server, optional | digits | Meta app → WhatsApp → API Setup |
-| `WHATSAPP_APP_SECRET` | server, **secret**, optional | the app secret | Meta app → App settings → Basic |
-| `WHATSAPP_VERIFY_TOKEN` | server, **secret**, optional | any long random string | you choose it; the same in the webhook set-up |
-| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG` | server, optional | `order_confirmation` / `en` | the approved template's name and language |
+| Variable                                            | Scope                        | Production value                           | Where it comes from                                                                                                                                                                                    |
+| --------------------------------------------------- | ---------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_SITE_URL`                              | public                       | `https://www.example.com`                  | the domain                                                                                                                                                                                             |
+| `SUPABASE_URL`                                      | server                       | `https://<project-ref>.supabase.co`        | Supabase → Project Settings → Data API                                                                                                                                                                 |
+| `SUPABASE_PUBLISHABLE_KEY`                          | server                       | `sb_publishable_…`                         | Supabase → Project Settings → API Keys                                                                                                                                                                 |
+| `SUPABASE_SECRET_KEY`                               | server, **secret**           | `sb_secret_…`                              | Supabase → Project Settings → API Keys (the eye icon shows the whole key; from the CLI, `supabase projects api-keys --reveal`, since without `--reveal` it prints a masked value that the API refuses) |
+| `CLOUDINARY_CLOUD_NAME`                             | server                       | the cloud name                             | Cloudinary console → Settings → API Keys                                                                                                                                                               |
+| `CLOUDINARY_API_KEY`                                | server                       | the key                                    | same                                                                                                                                                                                                   |
+| `CLOUDINARY_API_SECRET`                             | server, **secret**           | the secret                                 | same                                                                                                                                                                                                   |
+| `CLOUDINARY_FOLDER`                                 | server                       | `bdh/production`                           | fixed                                                                                                                                                                                                  |
+| `RESEND_API_KEY`                                    | server, **secret**           | `re_…`                                     | Resend → API Keys                                                                                                                                                                                      |
+| `EMAIL_FROM`                                        | server                       | `Bharawan Di Hatti <no-reply@example.com>` | a sender on the domain verified in Resend                                                                                                                                                              |
+| `CONTACT_EMAIL_TO`                                  | server                       | the shop's inbox                           | the owner                                                                                                                                                                                              |
+| `DELIVERY_STANDARD_CHARGE`                          | server                       | `89`                                       | the shop (the fixed delivery charge until the admin saves one in Settings)                                                                                                                             |
+| `ORS_API_KEY`                                       | server, **secret**           | the openrouteservice key                   | https://account.heigit.org (free Standard plan, email signup, no card). Needed only for distance-based delivery charges                                                                                |
+| `AUTH_INTERNAL_EMAIL_DOMAIN`                        | server, optional             | `accounts.example.com` (default)           | –                                                                                                                                                                                                      |
+| `NEXT_PUBLIC_META_PIXEL_ID`                         | public, optional             | the Pixel ID (digits)                      | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the Deploy workflow. Unset = no Meta Pixel                                                   |
+| `META_CAPI_TOKEN`                                   | server, **secret**, optional | the Conversions API token                  | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase                                                                                       |
+| `META_CAPI_TEST_EVENT_CODE`                         | server, optional             | unset                                      | Events Manager → Test Events, only while testing the Conversions API; remove afterwards                                                                                                                |
+| `GOOGLE_MAPS_API_KEY`                               | server, **secret**, optional | a Google Maps Platform key                 | Google Cloud console (billing on), Places API (New) enabled, key restricted to it. Unset = no place search at checkout (the map still works). Section 38                                               |
+| `WHATSAPP_TOKEN`                                    | server, **secret**, optional | a permanent System User token              | Meta Business Settings → System users. Section 39                                                                                                                                                      |
+| `WHATSAPP_PHONE_NUMBER_ID`                          | server, optional             | digits                                     | Meta app → WhatsApp → API Setup                                                                                                                                                                        |
+| `WHATSAPP_APP_SECRET`                               | server, **secret**, optional | the app secret                             | Meta app → App settings → Basic                                                                                                                                                                        |
+| `WHATSAPP_VERIFY_TOKEN`                             | server, **secret**, optional | any long random string                     | you choose it; the same in the webhook set-up                                                                                                                                                          |
+| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG` | server, optional             | `order_confirmation` / `en`                | the approved template's name and language                                                                                                                                                              |
 
 Never set in production: `RATE_LIMIT_IP_SCALE` (tests only), `FRONTEND_URL` (retired). Vercel provides
 `VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` itself. A production server logs the names of missing
@@ -143,16 +145,16 @@ server-side (type by magic bytes, ≤ 4 MB) and named randomly.
 
 Supabase Auth, set through the Management API or Dashboard → Authentication:
 
-| Setting | Value | Why |
-|---|---|---|
-| Site URL | `https://www.example.com` | links |
-| Redirect URLs | `https://www.example.com/reset-password` | the reset page |
-| Allow new users to sign up | **off** | the backend creates accounts with the admin API; nobody may sign up directly with the publishable key |
-| Minimum password length | 8 | matches `lib/password-policy.ts` |
-| Refresh token rotation | on (reuse interval 10 s) | stolen refresh tokens stop working |
-| Email OTP / recovery expiry | 7200 s | the reset email says 2 hours |
-| Access token (JWT) expiry | 3600 s | the browser refreshes before expiry |
-| Email confirmation | off | accounts are created confirmed by the backend |
+| Setting                     | Value                                    | Why                                                                                                   |
+| --------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Site URL                    | `https://www.example.com`                | links                                                                                                 |
+| Redirect URLs               | `https://www.example.com/reset-password` | the reset page                                                                                        |
+| Allow new users to sign up  | **off**                                  | the backend creates accounts with the admin API; nobody may sign up directly with the publishable key |
+| Minimum password length     | 8                                        | matches `lib/password-policy.ts`                                                                      |
+| Refresh token rotation      | on (reuse interval 10 s)                 | stolen refresh tokens stop working                                                                    |
+| Email OTP / recovery expiry | 7200 s                                   | the reset email says 2 hours                                                                          |
+| Access token (JWT) expiry   | 3600 s                                   | the browser refreshes before expiry                                                                   |
+| Email confirmation          | off                                      | accounts are created confirmed by the backend                                                         |
 
 Supabase sends no email: reset links are generated with the admin API and sent through Resend, so no
 SMTP setup is needed in Supabase. Admins log in by username (their Auth email is synthetic,
@@ -160,17 +162,19 @@ SMTP setup is needed in Supabase. Admins log in by username (their Auth email is
 
 ## 10. Vercel setup
 
-- **Project:** a new Vercel project for BDH (TODO(BDH): create it), deployed by `production.yml` (Vercel's own git deploys are off).
+- **Project:** a new Vercel project for BDH (TODO(BDH): create it), deployed to production by `deploy.yml` (Vercel's Git integration only builds previews of branches other than `main`; `docs/CICD.md`).
 - **Framework:** Next.js (auto-detected; `vercel.json` also says so). Root directory: repository root.
   Build: `next build` (default). Install: `npm ci` (default with the lockfile; `.npmrc` sets
   `legacy-peer-deps`). Output: Next.js default. Node.js: 22.x (`package.json` `engines`).
 - **Region:** `bom1` (`vercel.json` `regions`), next to the Supabase database.
-- **Git deployments are off** for every branch (`vercel.json` → `git.deploymentEnabled: false`): the
-  GitHub repository stays connected, but Vercel builds nothing when a branch is pushed. Production is
-  deployed only by GitHub Actions after a merge into `main`, once the migrations are applied. There
-  are no previews to promote; don't use **Promote to Production** or **Redeploy** on the Vercel
-  dashboard to ship code (section 28). Promoting previews of Dependabot and feature branches skipped
-  the migrations once and broke the live order page (validation report).
+- **Git deployments of `main` are off** (`vercel.json` → `git.deploymentEnabled.main: false`): the
+  GitHub repository stays connected and Vercel builds previews of the other branches, but never
+  `main`. Production is deployed only by the Deploy workflow (`deploy.yml`) after a merge into `main`,
+  once the backup and the migrations are done (`docs/CICD.md`). Don't use **Promote to Production**
+  or **Redeploy** on the Vercel dashboard to ship code (section 28): a promoted preview skips the
+  migrations. Promoting previews of Dependabot and feature branches once broke the live order page
+  this way (validation report). To go back to an earlier deployment, use the Rollback workflow
+  (`docs/CICD.md`, section 8).
 - **Deployment protection:** Vercel Authentication on everything except the custom domains (the
   project's current setting): `*.vercel.app` URLs need a Vercel login. The smoke test uses the custom
   domain.
@@ -182,8 +186,9 @@ SMTP setup is needed in Supabase. Admins log in by username (their Auth email is
 Project → Settings → Environment Variables:
 
 - **Production:** every variable of section 3. `NEXT_PUBLIC_SITE_URL` is built into the pages, so
-  after changing it, redeploy (rerun the production workflow).
-- **Preview:** unused (no preview deployments). Never put production secrets there.
+  after changing it, redeploy (rerun the Deploy workflow).
+- **Preview:** pull-request previews run without database keys (there is no staging project;
+  `docs/CICD.md`, section 4). Never put production secrets there.
 - **Development:** not used (local development uses `.env.local`).
 
 Left over from the Rails setup: `RAILS_API_URL` and `NEXT_PUBLIC_API_URL` (the new code reads neither)
@@ -196,81 +201,31 @@ them for a one-off local task (delete the file afterwards).
 
 ## 12. Production deployment steps (CI/CD)
 
-### The flow
+`docs/CICD.md` is the manual: what each workflow does, every GitHub secret and variable, the
+`production` environment, branch protection, the first deployment, how to test the pipeline, migration
+safety, rollback and restore, and notifications. In short:
 
 ```
-feature branch ──pull request──▶ CI (ci.yml) ──review──▶ merge into main
-                                                            │
-                                   production.yml: verify ─▶ migrate (supabase db push) ─▶ deploy (Vercel) ─▶ smoke test
+feature branch ──pull request──▶ ci.yml (5 checks) + Vercel preview ──merge──▶ main
+                                                                                 │
+     deploy.yml: checks ─▶ backup (encrypted dump) ─▶ migrate (dry run, then push) ─▶ deploy (Vercel) ─▶ smoke ─▶ notify
 ```
 
-Nothing else deploys: pushing a branch runs nothing (CI starts when a pull request into `main` is
-opened or updated), Vercel builds no branch, and `production.yml` has no manual trigger.
-
-### `ci.yml` — required checks on every pull request into `main`
-
-| Job | What |
-|---|---|
-| Typecheck, lint, unit tests, build | `npm ci`, `tsc` (app and scripts), ESLint, Jest, harness tests, `next build` |
-| Migrations and database tests | a fresh local Postgres: every migration from scratch, then pgTAP (RLS, grants, functions) |
-| End-to-end and API parity | local Supabase + the production build with mocked Cloudinary/Resend: the Playwright suite, then the parity check against the Rails golden master |
-| Dependency audit and secret scan | `npm audit --omit=dev --audit-level=high`, gitleaks over the whole history |
-
-No production secret is used by CI.
-
-### `production.yml` — on every push to `main` (a merged pull request), and nothing else
-
-1. **verify:** typecheck, lint, unit tests, build (only on `main`, the other jobs depend on it).
-2. **migrate** (GitHub environment `production`): first a check that the settings below are there
-   (a clear error naming any missing one), then `supabase db push --db-url … --dry-run` (shown in the
-   log) and `supabase db push --db-url …`. The URL is the project's **session pooler**
-   (`postgres.<ref>@aws-0-ap-south-1.pooler.supabase.com:5432`, IPv4), because GitHub's runners have
-   no IPv6 and the database's direct address is IPv6 only; the database password (masked in the log)
-   authorizes it, so no access token or `supabase link` is involved. Each migration runs in a
-   transaction; a failure stops the deploy.
-3. **deploy:** the same settings check, then `vercel pull --environment=production`,
-   `vercel build --prod`, `vercel deploy --prebuilt --prod`. The app's environment variables come from
-   Vercel.
-4. **smoke:** `/api/health`, `/robots.txt`, `/sitemap.xml` and the security headers on
-   `https://www.example.com`.
-
-A failed job marks the run red in GitHub (Actions tab, and an email to the committer); the live site
-stays on the previous deployment.
-
-### One-time GitHub setup
-
-1. **Environment:** GitHub → the repository → Settings → Environments → New environment `production`.
-   - **Deployment branches and tags:** "Selected branches and tags" → add `main`, so nothing but
-     `main` can use these settings.
-   - **Environment secrets** (the workflow reads `secrets.*`):
-     - `SUPABASE_DB_PASSWORD`: the project's database password.
-     - `VERCEL_TOKEN`: Vercel → Account Settings → Tokens → Create (scope: the team).
-   - **Environment variables** (not secret; the workflow reads `vars.*`):
-     - `SUPABASE_PROJECT_REF`: Supabase → Project Settings → General → Reference ID.
-     - `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`: `.vercel/project.json` after `vercel link` (`orgId`,
-       `projectId`), or Vercel → Project → Settings → General → Project ID.
-     - Optional `SUPABASE_POOLER_HOST`, only if the project's session pooler isn't
-       `aws-0-ap-south-1.pooler.supabase.com` (Supabase → Connect → Session pooler).
-   Optionally add yourself as a required reviewer of the `production` environment.
-2. **Branch protection:** Settings → Branches → Add rule for `main`: require a pull request (1
-   approval if a second person reviews), require status checks "Typecheck, lint, unit tests, build",
-   "Migrations and database tests", "End-to-end and API parity", "Dependency audit and secret scan",
-   require branches to be up to date, block force pushes.
-
-### The first production deployment
-
-Done once, in order: create the Supabase project and apply the migrations; configure Auth; create the
-two admin accounts; set the Vercel environment variables and the domain; add the GitHub secrets and
-branch protection; open the pull request of the launch branch; merge it. From then on, merging is the
-deployment.
+- **`ci.yml`** (every pull request into `main`, no secrets): typecheck/lint/unit tests/build, migration
+  safety (`scripts/ci/check-migrations.ts`), every migration on a fresh database with pgTAP, the
+  end-to-end and parity suites, the dependency audit and the secret scan.
+- **`deploy.yml`** (every push to `main`, one at a time): the GitHub secrets `SUPABASE_ACCESS_TOKEN`,
+  `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD`, `BACKUP_PASSPHRASE`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
+  `VERCEL_PROJECT_ID` and `RESEND_API_KEY` (environment `production`), and the repository variables
+  `SITE_URL`, `NOTIFY_EMAIL_FROM` and `NOTIFY_EMAIL_TO`.
+- **`rollback.yml`** (by hand): Vercel back to an earlier production deployment, then the smoke test.
 
 ## 13. Preview deployment steps
 
-There are none: Vercel's Git deployments are off (section 10), so nothing but a merge into `main`
-reaches Vercel. A pull request is checked by CI instead, which builds the app and runs the whole
-browser suite against a local stack. To look at a branch in a browser, run it locally
-(`npm run parity:serve`, then http://127.0.0.1:3100). The site's code still treats any non-production
-deployment as `noindex` with `robots.txt` disallowing everything, should previews be turned back on.
+Vercel's Git integration builds a preview of every branch except `main` once the repository is
+connected (`docs/CICD.md`, section 4). Previews get no production environment variables (there is no
+staging project), so pages that read the catalogue fail there; the pull request's end-to-end check
+covers behaviour. Previews are `noindex` (`lib/site.ts`) and behind Vercel Authentication.
 
 ## 14. Domain configuration
 
@@ -284,10 +239,10 @@ and the GitHub variable `SITE_URL`) and `AUTH_INTERNAL_EMAIL_DOMAIN=accounts.<do
 
 At the domain's DNS host, add the records Vercel shows for the domain:
 
-| Host | Type | Value |
-|---|---|---|
-| `www` | CNAME | the project-specific target Vercel shows |
-| `@` (apex) | A | the IP Vercel shows |
+| Host       | Type  | Value                                    |
+| ---------- | ----- | ---------------------------------------- |
+| `www`      | CNAME | the project-specific target Vercel shows |
+| `@` (apex) | A     | the IP Vercel shows                      |
 
 For email (Resend → Domains → Add domain → `<domain>`), add the records Resend lists: the SPF records
 on `send` (MX and TXT), the DKIM TXT on `resend._domainkey`, and optionally a DMARC TXT on `_dmarc`.
@@ -392,34 +347,35 @@ After each production deployment (the smoke job does the first four):
 
 ## 26. Troubleshooting guide
 
-| Symptom | Check |
-|---|---|
+| Symptom                                                         | Check                                                                                                                   |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Pages load, data calls fail ("Something went wrong on our end") | Vercel → Logs: `[config] Missing environment variables` or Supabase errors; the Supabase variables in Vercel Production |
-| Reset or contact emails never arrive | `RESEND_API_KEY`, `EMAIL_FROM` on a **verified** Resend domain, `CONTACT_EMAIL_TO`; Resend → Logs |
-| Image upload fails | the Cloudinary variables; the file is ≤ 4 MB and JPEG/PNG/GIF/WebP |
-| Everyone gets "Too many attempts" | `RATE_LIMIT_IP_SCALE` must not be set; client IPs in logs; clear with `delete from rate_limits` (SQL editor) if needed |
-| `production.yml` fails at migrate | the migration's error in the job log; nothing was deployed; fix forward in a new PR (section 29) |
-| `production.yml` fails at deploy | Vercel build log in the job; the site stays on the previous deployment |
-| Search results show preview URLs | previews are `noindex`; request removal in Search Console |
-| Admin redirected to login immediately | the token was refused: the account was removed or the Supabase keys changed |
+| Reset or contact emails never arrive                            | `RESEND_API_KEY`, `EMAIL_FROM` on a **verified** Resend domain, `CONTACT_EMAIL_TO`; Resend → Logs                       |
+| Image upload fails                                              | the Cloudinary variables; the file is ≤ 4 MB and JPEG/PNG/GIF/WebP                                                      |
+| Everyone gets "Too many attempts"                               | `RATE_LIMIT_IP_SCALE` must not be set; client IPs in logs; clear with `delete from rate_limits` (SQL editor) if needed  |
+| `deploy.yml` fails at migrate                                   | the migration's error in the job log; nothing was deployed; fix forward in a new PR (section 29)                        |
+| `deploy.yml` fails at deploy                                    | Vercel build log in the job; the site stays on the previous deployment                                                  |
+| Anything else in the pipeline                                   | `docs/CICD.md`, "Troubleshooting"                                                                                       |
+| Search results show preview URLs                                | previews are `noindex`; request removal in Search Console                                                               |
+| Admin redirected to login immediately                           | the token was refused: the account was removed or the Supabase keys changed                                             |
 
 ## 27. Rollback procedure
 
-- **Code:** Vercel → Project → Deployments → the last good **production** deployment (one made by the
-  workflow from `main`) → ⋯ → **Promote to Production** (instant; no rebuild). Or
+- **Code:** GitHub → Actions → **Rollback** → Run workflow (on `main`), or Vercel → Project →
+  Deployments → the last good production deployment → ⋯ → **Instant Rollback**, or
   `vercel rollback <deployment-url>`. Then revert the bad commit in a pull request so `main` matches
-  what runs. This is for emergencies only, and only back to an earlier production deployment.
+  what runs; the next deploy goes live as usual. Details: `docs/CICD.md`, "Rollback".
 - **Database:** migrations are not rolled back automatically. Write a new migration that undoes the
-  change (forward fix) and merge it; for data loss, restore from a backup (section 23). Because
-  migrations are kept backward compatible, the previous code keeps working after a rollback of code
-  alone.
+  change (forward fix) and merge it; for data loss, restore from a backup (section 23, or the
+  encrypted dump each deploy keeps for 14 days: `docs/CICD.md`, section 8.2). Because migrations are
+  kept backward compatible, the previous code keeps working after a rollback of code alone.
 
 ## 28. How to update or redeploy
 
 - **Normal change:** branch → pull request → CI green → merge. That's the deployment.
 - **Redeploy the same code** (e.g. after changing an environment variable in Vercel): GitHub → Actions
-  → Production → the latest run on `main` → **Re-run all jobs** (the migrations step finds nothing to
-  apply). Not Vercel's Redeploy or Promote buttons, which skip the migrations.
+  → **Deploy** → Run workflow (on `main`), or re-run the latest run (the migrations step finds nothing
+  to apply). Not Vercel's Redeploy or Promote buttons, which skip the backup and the migrations.
 - **Dependencies:** Dependabot opens weekly pull requests; merge them when CI is green. That merge,
   like any other, is what deploys them; never promote a Dependabot build by hand.
 
@@ -433,8 +389,9 @@ After each production deployment (the smoke job does the first four):
    PR as the code change.
 4. New tables need `alter table … enable row level security;` (the baseline test fails otherwise) and
    no grants to `anon` / `authenticated`.
-5. Open the PR: CI applies every migration to an empty database. After merge, `production.yml` shows
-   the pending migrations (`--dry-run`) and applies them before deploying the code.
+5. Open the PR: CI checks the migration is backward compatible ("Migration safety") and applies every
+   migration to an empty database. After merge, `deploy.yml` backs up the database, shows the pending
+   migrations (`--dry-run`) and applies them before deploying the code.
 6. For large data changes, take a backup first (section 23).
 
 ## 30. How to verify Supabase RLS after changes
@@ -453,15 +410,15 @@ curl -s -X POST "https://<ref>.supabase.co/rest/v1/rpc/create_order" -H "apikey:
 
 ## 31. How to rotate credentials and secrets
 
-| Secret | Rotate at | Then update |
-|---|---|---|
-| Supabase secret key | Supabase → Project Settings → API Keys → create a new secret key, then delete the old one | Vercel `SUPABASE_SECRET_KEY` → redeploy |
-| Supabase DB password | Supabase → Project Settings → Database → Reset password | GitHub secret `SUPABASE_DB_PASSWORD` |
-| Supabase access token (the maintainer's CLI only; CI doesn't use one) | Supabase → Account → Access Tokens: a scoped token with Project Settings, API Keys and API Key Secrets on Read is enough for `supabase link` | Wherever it is used (`supabase login`) |
-| Cloudinary | Cloudinary → Settings → API Keys → Generate; delete the old key | Vercel `CLOUDINARY_API_KEY` / `_SECRET` → redeploy |
-| Resend | Resend → API Keys → Create; delete the old | Vercel `RESEND_API_KEY` → redeploy |
-| Vercel token | Vercel → Account Settings → Tokens | GitHub secret `VERCEL_TOKEN` |
-| Admin passwords | the Change password page, or Supabase → Authentication → Users | – |
+| Secret                                                                | Rotate at                                                                                                                                    | Then update                                        |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Supabase secret key                                                   | Supabase → Project Settings → API Keys → create a new secret key, then delete the old one                                                    | Vercel `SUPABASE_SECRET_KEY` → redeploy            |
+| Supabase DB password                                                  | Supabase → Project Settings → Database → Reset password                                                                                      | GitHub secret `SUPABASE_DB_PASSWORD`               |
+| Supabase access token (the maintainer's CLI only; CI doesn't use one) | Supabase → Account → Access Tokens: a scoped token with Project Settings, API Keys and API Key Secrets on Read is enough for `supabase link` | Wherever it is used (`supabase login`)             |
+| Cloudinary                                                            | Cloudinary → Settings → API Keys → Generate; delete the old key                                                                              | Vercel `CLOUDINARY_API_KEY` / `_SECRET` → redeploy |
+| Resend                                                                | Resend → API Keys → Create; delete the old                                                                                                   | Vercel `RESEND_API_KEY` → redeploy                 |
+| Vercel token                                                          | Vercel → Account Settings → Tokens                                                                                                           | GitHub secret `VERCEL_TOKEN`                       |
+| Admin passwords                                                       | the Change password page, or Supabase → Authentication → Users                                                                               | –                                                  |
 
 Rotate immediately if a secret may have leaked (a commit, a log, a screenshot, someone leaving). CI's
 gitleaks scan fails a PR that contains a secret.
@@ -481,7 +438,7 @@ gitleaks scan fails a PR that contains a secret.
 
 - Locally: `npm run build` (type-checks; fails on type errors), then `npm run start` with production
   variables in `.env.production.local` only if needed.
-- In CI: the "verify" job of `production.yml` and the Vercel build log.
+- In CI: the "Typecheck, lint, unit tests, build" job of `deploy.yml` and the Vercel build log.
 - The deployed build: Vercel → Deployments → the deployment → "Source" matches the `main` commit, and
   the smoke job is green.
 
