@@ -28,7 +28,7 @@ migrations go to production after their dry run.
 something Claude Code can run for you. **Verify:** says how to check that a step worked.
 
 > **Accounts:** use only BDH's own GitHub, Vercel, Supabase, Cloudinary and Resend accounts. Nothing
-> here may use, link to or copy from a Naeem Shop account, project, token or database.
+> here may use, link to or copy from another shop's accounts, projects, tokens, keys or database.
 > **Secrets** (tokens, keys, passwords, the backup passphrase) are typed only into GitHub or Vercel,
 > never into a file, a commit, a chat or a terminal command that stays in your shell history.
 
