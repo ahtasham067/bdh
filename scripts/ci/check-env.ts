@@ -29,6 +29,19 @@ const PLATFORM = new Set([
   'STORE_CLOCK_TIME', // the test stack's fixed clock
   'BUNDLE_BUDGET_KB', // scripts/ci/bundle-size.ts, CI only
   'BUNDLE_FILE_BUDGET_KB',
+  // The pipeline's own scripts (scripts/ci/*.ts), set by deploy.yml, rollback.yml and ci.yml from
+  // GitHub variables and run data (docs/CICD.md); never the app's settings.
+  'SITE_URL',
+  'DEPLOY_URL',
+  'NEEDS',
+  'WORKFLOW',
+  'ROLLBACK_REASON',
+  'PR_LABELS',
+  'GITHUB_ACTOR',
+  'GITHUB_REPOSITORY',
+  'GITHUB_RUN_ID',
+  'GITHUB_SERVER_URL',
+  'GITHUB_STEP_SUMMARY',
 ]);
 
 /** Prefixes of the end-to-end and parity harness's own variables. */

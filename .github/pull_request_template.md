@@ -24,7 +24,7 @@
 ## Rollback plan
 
 <!--
-How to undo this if it misbehaves in production. Usually: revert the merge commit on main (production.yml
-redeploys the previous code). Migrations are expand-only, so the previous code still runs on the new
+How to undo this if it misbehaves in production. Usually: Actions → Rollback for the app, then revert the
+merge commit on main in a pull request (deploy.yml redeploys the previous code; docs/CICD.md, section 8). Migrations are expand-only, so the previous code still runs on the new
 schema; say so, or describe the contract step that must wait. Note any data that would need fixing.
 -->

@@ -38,15 +38,15 @@ something Claude Code can run for you. **Verify:** says how to check that a step
 
 ### Pull request into `main`: `ci.yml`
 
-| Check (job name on GitHub)         | What it does                                                                                                                                         |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Typecheck, lint, unit tests, build | `npm ci`, `typecheck`, `parity:typecheck`, `lint`, `npm test`, `parity:test`, `ci:test`, `build`                                                     |
-| Migration safety                   | `scripts/ci/check-migrations.ts`: applied migrations unchanged, new ones named and ordered right, and no destructive SQL unless labelled (section 7) |
-| Migrations and database tests      | A fresh local Supabase database: every migration, then the pgTAP suite (RLS, grants, functions)                                                      |
-| End-to-end and API parity          | The Playwright suite and the API parity check against the Rails golden master, on a local stack                                                      |
-| Dependency audit and secret scan   | `npm audit --omit=dev --audit-level=high`, and gitleaks over the whole history                                                                       |
+| Check (job name on GitHub)         | What it does                                                                                                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typecheck, lint, unit tests, build | `npm ci`, Prettier on the changed files, the `.env.example` check, `typecheck`, `parity:typecheck`, `lint`, Jest with coverage, `parity:test`, `ci:test`, `build`, a bundle-size warning |
+| Migration safety                   | `scripts/ci/check-migrations.ts`: applied migrations unchanged, new ones named and ordered right, and no destructive SQL unless labelled (section 7)                                     |
+| Migrations and database tests      | A fresh local Supabase database: every migration, then the pgTAP suite (RLS, grants, functions) and `supabase db lint`                                                                   |
+| End-to-end and API parity          | On a local stack: the Playwright `@smoke` tests first, then the rest of the suite, an advisory Lighthouse run, and the API parity check against the Rails golden master                  |
+| Dependency audit and secret scan   | `npm audit --omit=dev --audit-level=high` (plus an advisory audit of the development tools), and gitleaks over the whole history                                                         |
 
-These are the five checks branch protection requires (section 3.12).
+These are the five checks branch protection requires (section 3.12). Two more workflows run beside them, `codeql.yml` (CodeQL) and `dependency-review.yml`; `docs/CI.md` has the details of every check and how to require those two as well.
 
 ### Merge into `main`: `deploy.yml`
 
