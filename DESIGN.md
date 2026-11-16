@@ -323,6 +323,12 @@ weight 900 (`homeHeading` in `components/home/styles.ts`), with a link at the ri
     `/categories`: every category as the same tiles (2 across, 3 from 480, 4 from 768, 6 from 1024)
     with a "Find a category" field past 12 (`components/ink/tile-directory.tsx`). "Browse all
     products" (to `/products`) sits at the heading's right from 1024, under the tiles below.
+- **Brand tiles** (`section` "Shop by brand", `components/home/brand-tiles.tsx`), under the trust
+  row: the category tiles' twin, for up to 12 brands with products on sale (most products first),
+  6 below 1024. The white square holds the brand's logo (`object-contain`, Cloudinary-sized) or its
+  initial (Poppins 20/900, 24 from 1024); under the name, "N products" (12/700 `ink-soft`). "View
+  all" opens `/brands` (the same tiles for every brand with products, "Find a brand" past 12). No
+  brand with products: no section.
   - **Pill rows** (the home page's and `/products`' category filters, the brand filters):
     `components/ink/chip-row.tsx`, one scrolling row below 1024 and wrapping from 1024; past 12 pills
     a "+N more" pill shows the rest (then "Show fewer"), the chosen pill always showing.
