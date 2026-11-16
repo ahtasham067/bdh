@@ -209,12 +209,26 @@ test('the header search can look in one category, on that category page', async 
   await expect(page.getByRole('heading', { name: 'Red Notebook' })).toHaveCount(0);
 });
 
-test('the utility bar links to the contact page and order tracking', async ({ page }) => {
+test('the utility bar links to the contact page', async ({ page }) => {
   await page.goto('/');
   const store = page.locator('[data-announcement]').getByRole('navigation', { name: 'Store' });
   await store.getByRole('link', { name: 'Contact' }).click();
   await expect(page).toHaveURL('/contact');
-  await store.getByRole('link', { name: 'Track order' }).click();
+});
+
+test('no "Track order" link anywhere, and old tracking addresses lead to My orders', async ({ page }) => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: /track (your )?order/i })).toHaveCount(0);
+    if (viewport.width < 1024) {
+      await page.getByRole('button', { name: 'Toggle menu' }).click();
+      const menu = page.getByRole('navigation', { name: 'Mobile' });
+      await expect(menu.getByRole('link', { name: 'Contact' })).toBeVisible();
+      await expect(menu.getByRole('link', { name: /track (your )?order/i })).toHaveCount(0);
+    }
+  }
   // Orders belong to a customer: a guest is asked to log in first.
+  await page.goto('/track-order');
   await expect(page).toHaveURL(/\/login\?redirect=(\/|%2F)orders$/);
 });

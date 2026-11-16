@@ -75,7 +75,7 @@ function RegisterPageContent() {
   return (
     <FormCard
       title="Create your account"
-      description="Join us to shop and track your orders"
+      description="Join us to shop and see your orders"
       footer={
         <>
           <p className="text-center text-[15px] text-ink-muted">Already have an account?</p>

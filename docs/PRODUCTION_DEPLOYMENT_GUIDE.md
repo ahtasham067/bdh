@@ -334,7 +334,7 @@ After each production deployment (the smoke job does the first four):
 ## 25. Post-deployment testing checklist
 
 - [ ] Customer: register, log in, add a simple product and a sized product (modal) to the cart,
-      checkout with cash on delivery, see the order under Track order
+      checkout with cash on delivery, see the order under My orders
 - [ ] Password reset email arrives from `EMAIL_FROM` and the link opens `/reset-password`
 - [ ] Contact form email arrives at `CONTACT_EMAIL_TO`
 - [ ] Admin: create a product with an image (uploads to `bdh/production`), edit it, delete it;

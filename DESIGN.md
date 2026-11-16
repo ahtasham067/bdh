@@ -266,7 +266,7 @@ stroke 1.8–2, in a token colour. Icon-only buttons carry an `aria-label`.
 15px `on-deep-icon` glyph: free delivery from the admin's threshold (or "Cash on delivery available"
 while it loads or when free delivery is off), "Same-day delivery" (from 768), "Cash on delivery"
 (from 1024). Right (from 768): "WhatsApp orders: <number>" (from 1280), then `nav "Store"` with
-How to order (from 1024), Track order and Contact, split by a 16px `white/25` rule. Phones show the
+How to order (from 1024) and Contact, split by a 16px `white/25` rule. Phones show the
 first item only.
 
 ### Header
@@ -285,7 +285,7 @@ the logo, cart and menu button share one row from 320px):
   menu (My orders, Change password, Log out) from 1024, the wishlist (a heart, no label, from 640:
   "Wishlist, N items") and the cart ("N items / Cart", label hidden on phones), each with a 21px
   `highlight-bright` count, and a "Toggle menu" button below 1024.
-- **Mobile menu**: a `surface` panel under the bar with Shop all products, How to order, Track order, Contact,
+- **Mobile menu**: a `surface` panel under the bar with Shop all products, How to order, Contact,
   Cart, Wishlist (with its count: the phone header has no room for the heart), the theme pills
   (phones) and the account links or Log in; 44px rows. It is never taller than the screen below the
   header and scrolls on its own when it would be.
@@ -590,7 +590,7 @@ lines, status tints) stays Emerald & Mint.
 below, the brand and contact columns full width). Brand column: the `deep` logo, a 1.6 blurb (max
 360px) and three chips (13px, 1px `white/25`, radius 6: Cash on delivery, Same-day delivery,
 WhatsApp orders). `nav "Shop"` (All products and up to three categories) and `nav "Help"` (How to
-order, Track order, Contact): Poppins 15/600 `on-deep` h3 titles, links 10px apart (44px rows
+order, Contact): Poppins 15/600 `on-deep` h3 titles, links 10px apart (44px rows
 on touch screens: below 1024, or any coarse pointer such as a tablet held sideways), white and underlined on hover. Contact column: phone, WhatsApp, directions and a 44px
 white "Rate us on Google" button
 (`brand-deep` text, a star, `highlight-bright` on hover, opens in a new tab). Bottom row above a 1px
@@ -625,7 +625,7 @@ matches the mockup.
 
 | Area | < 640 | 640–1023 | ≥ 1024 |
 |---|---|---|---|
-| Utility bar | First item only | Adds Same-day delivery, Track order and Contact from 768 | All promises and How to order; the WhatsApp number from 1280 |
+| Utility bar | First item only | Adds Same-day delivery and Contact from 768 | All promises and How to order; the WhatsApp number from 1280 |
 | Header | Logo (no N mark below 360), cart (no label), menu button in one row; the search as a full-width second row | Adds the theme button and the cart label | One 78px row: logo, "Search in" + search, theme, account, cart |
 | Category row | 46px, scrolls sideways | Same; "Shop all products" from 768 | 50px |
 | Home hero | Banner (collage under the text), then 6 category tiles 3 across, "See all" for more | 6 tiles in a row from 768 | Two rows of 6 tiles above the banner; the promos beside it from 1280 |

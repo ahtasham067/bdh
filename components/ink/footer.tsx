@@ -68,9 +68,6 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
             <Link href={FAQ_PATH} className={link}>
               FAQ
             </Link>
-            <Link href="/orders" className={link}>
-              Track order
-            </Link>
             <Link href={RETURN_POLICY_PATH} className={link}>
               Return policy
             </Link>

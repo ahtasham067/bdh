@@ -87,7 +87,7 @@ export default function OrdersPage() {
 
   return (
     <StoreShell>
-      <PageHead title="My orders" lead="View and track your orders" />
+      <PageHead title="My orders" lead="Your orders and where they are" />
 
       <div className="ink-container pb-20 pt-10">
         {loadError ? (

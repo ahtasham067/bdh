@@ -7,8 +7,8 @@ import { formatCurrency } from '@/lib/currency';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { STORE_CONTACT } from '@/lib/store-contact';
 
-// DESIGN.md §7 "Utility bar": the store's promises on the left, WhatsApp orders, How to order,
-// Track order and Contact on the right. Phones show the first promise only.
+// DESIGN.md §7 "Utility bar": the store's promises on the left, WhatsApp orders, How to order
+// and Contact on the right. Phones show the first promise only.
 export function AnnouncementBar() {
   const settings = useStoreSettings();
   const item = 'flex items-center gap-[7px] whitespace-nowrap';
@@ -49,10 +49,6 @@ export function AnnouncementBar() {
               How to order
             </Link>
             <span aria-hidden="true" className="mx-[22px] h-4 border-l border-white/25 max-lg:hidden" />
-            <Link href="/orders" className={link}>
-              Track order
-            </Link>
-            <span aria-hidden="true" className="mx-[22px] h-4 border-l border-white/25" />
             <Link href="/contact" className={link}>
               Contact
             </Link>

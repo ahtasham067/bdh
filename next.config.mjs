@@ -65,6 +65,14 @@ const nextConfig = {
     // (lib/images.ts), so no Vercel image optimization quota is used.
     unoptimized: true,
   },
+  async redirects() {
+    // There is no order tracking page: a customer's orders are under "My orders" (/orders), so old
+    // links and bookmarks to a tracking address land there.
+    return [
+      { source: '/track-order', destination: '/orders', permanent: true },
+      { source: '/track', destination: '/orders', permanent: true },
+    ];
+  },
   async headers() {
     // Later entries win for the same header: the worker gets its own policy and is never cached by
     // the browser's HTTP cache, so a new deployment's worker is found at once.
