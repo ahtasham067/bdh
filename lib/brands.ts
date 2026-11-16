@@ -24,6 +24,8 @@ export interface BrandSummary {
   description: string | null;
   /** Its products on sale (published, not archived). */
   productCount: number;
+  /** Its logo (Cloudinary), when the admin uploaded one. */
+  image?: string;
 }
 
 /** A category that holds a brand's products, on the brand's page (GET /brands/:slug). */
