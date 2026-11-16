@@ -33,6 +33,7 @@ run_step "TypeScript (app)" npx tsc --noEmit
 run_step "TypeScript (scripts)" npm run --silent parity:typecheck
 run_step "Jest unit tests" npm run --silent test:run
 run_step "Parity harness unit tests" npm run --silent parity:test
+run_step "CI script tests" npm run --silent ci:test
 
 echo ""
 if command -v supabase >/dev/null 2>&1 && supabase status >/dev/null 2>&1; then

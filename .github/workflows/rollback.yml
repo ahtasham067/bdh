@@ -1,0 +1,146 @@
+# Rollback of the app (Actions → Rollback → Run workflow, on main): Vercel's Instant Rollback to the
+# previous production deployment, or to the one named in "target"; then the smoke test and the usual
+# notifications. The database is not touched: migrations are additive, so the previous app works on
+# the current schema; damaged data is restored by hand (docs/CICD.md, section 8.2).
+#
+# The next successful deploy (deploy.yml) goes live as usual: it promotes its deployment, which also
+# ends the rollback.
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment to go back to (https://….vercel.app or dpl_…); empty = the previous production deployment
+        required: false
+        type: string
+      reason:
+        description: Why (shown in the run summary and the email)
+        required: true
+        type: string
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VERCEL_CLI: vercel@61.1.0
+  VERCEL_TELEMETRY_DISABLED: 1
+
+jobs:
+  rollback:
+    name: Roll back Vercel production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      TARGET: ${{ inputs.target }}
+      REASON: ${{ inputs.reason }}
+    steps:
+      - name: Check the settings and the target
+        run: |
+          missing=""
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub secrets (environment \"production\"):$missing. See docs/CICD.md, \"GitHub secrets\"."
+            exit 1
+          fi
+          if [ -n "$TARGET" ] && ! [[ "$TARGET" =~ ^(https://[A-Za-z0-9.-]+\.vercel\.app/?|dpl_[A-Za-z0-9]+)$ ]]; then
+            echo "::error::\"target\" must be a deployment address (https://….vercel.app), a deployment ID (dpl_…), or empty."
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npx --yes "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - name: Roll back
+        run: |
+          set -euo pipefail
+          if [ -n "$TARGET" ]; then
+            npx --yes "$VERCEL_CLI" rollback "$TARGET" --yes --timeout=5m --token="$VERCEL_TOKEN"
+          else
+            npx --yes "$VERCEL_CLI" rollback --yes --timeout=5m --token="$VERCEL_TOKEN"
+          fi
+          {
+            echo "### Rolled back production to ${TARGET:-the previous production deployment}"
+            echo
+            echo "Reason: $REASON"
+            echo
+            echo "The database was not changed. The next deploy from main goes live again as usual."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  smoke:
+    name: Smoke-test production
+    needs: rollback
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/smoke.ts "$SITE_URL"
+
+  notify:
+    name: Notify
+    needs: [rollback, smoke]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    permissions:
+      contents: read
+      issues: write
+    env:
+      NEEDS: ${{ toJSON(needs) }}
+      FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      WORKFLOW: Rollback
+      ROLLBACK_REASON: ${{ inputs.reason }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Failure issue
+        if: env.FAILED == 'true'
+        run: |
+          set -euo pipefail
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/notify.ts issue-body > issue.md
+          gh label create deploy-failure --repo "$GITHUB_REPOSITORY" --color B60205 --description "A production deploy failed" --force
+          open="$(gh issue list --repo "$GITHUB_REPOSITORY" --label deploy-failure --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Production deploy failed" --label deploy-failure --body-file issue.md
+          fi
+      - name: Email
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          NOTIFY_EMAIL_FROM: ${{ vars.NOTIFY_EMAIL_FROM }}
+          NOTIFY_EMAIL_TO: ${{ vars.NOTIFY_EMAIL_TO }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/notify.ts email
+      - name: Result
+        run: |
+          if [ "$FAILED" = "true" ]; then
+            echo "::error::The rollback failed: roll back in Vercel → the project → Deployments → the last good one → Instant Rollback (docs/CICD.md, \"Rollback\")."
+            exit 1
+          fi

@@ -18,6 +18,7 @@ npm run dev             # http://localhost:3000 (admin at /admin/login)
 ```
 
 Env lives in `.env.local` (template and descriptions: `.env.example`). Only the `NEXT_PUBLIC_` variables reach the browser; everything else is server-side only:
+
 - `NEXT_PUBLIC_SITE_URL`: the site's address (canonical URLs, sitemap, robots, reset links), read through `lib/site.ts`.
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, from `supabase status -o env`.
 - `CLOUDINARY_CLOUD_NAME`, `_API_KEY`, `_API_SECRET`, and `CLOUDINARY_FOLDER` (`bdh/development` locally).
@@ -25,9 +26,10 @@ Env lives in `.env.local` (template and descriptions: `.env.example`). Only the 
 - `ORS_API_KEY`: openrouteservice (free, no card) for road distances, needed only for distance-based delivery charges. The maps are OpenStreetMap and need no key.
 - `NEXT_PUBLIC_META_PIXEL_ID` (the Meta Pixel, built into the pages) and `META_CAPI_TOKEN` (its server-side Purchase), both optional: unset, nothing goes to Meta. `META_CAPI_TEST_EVENT_CODE` only while testing.
 
-Production runs on Vercel (region `bom1`) and a Supabase project in Mumbai; `docs/PRODUCTION_DEPLOYMENT_GUIDE.md` has the setup, the CI/CD flow and the runbooks.
+Production runs on Vercel (region `bom1`) and a Supabase project in Mumbai; `docs/PRODUCTION_DEPLOYMENT_GUIDE.md` has the setup and the runbooks, `docs/CICD.md` the CI/CD pipeline.
 
 Seeded logins:
+
 - Customers: `ali@example.com` (or phone `03001234567`) / `password123`, and `sara@example.com` / `password456`.
 - Admins: `superadmin` / `superadmin123` (admin), `stockmanager` / `stockmanager123` (stock_manager) and `owner` / `owner12345` (super_admin).
 - More admins: `ADMIN_PASSWORD=… npm run admin:create -- --username x --email x@y [--role super_admin|admin|stock_manager]` (`admin:create:production` reads `.env.production.local`). Passwords need 8+ characters (`lib/password-policy.ts`).
@@ -39,6 +41,7 @@ Seeded logins:
 The browser only calls same-origin Next route handlers: `fetch('/api/...')`, or `authFetch` for logged-in calls. The handlers in `app/api/**/route.ts` call the backend with `backendFetch(path, init)` or `passThrough(request, path)` from `@/lib/server/backend`. These dispatch in process through `lib/server/backend/router.ts` (the old Rails routes), with no HTTP hop. The server-rendered product page calls `backendFetch` directly.
 
 When adding an endpoint, the usual change set is:
+
 1. Route and controller in `lib/server/backend/`, plus a policy rule in `auth.ts`.
 2. The Next route handler that calls it.
 3. The client component that calls `/api/...`.
@@ -88,7 +91,7 @@ Keep the Next handler a thin pass-through; business logic belongs in the backend
 
 ### Database (`supabase/`)
 
-- **Schema changes** are migrations in `supabase/migrations/`, with pgTAP tests in `supabase/tests/database/` (`supabase test db`). The first migration is the schema Rails left. Merging to `main` applies new migrations to production (`.github/workflows/production.yml`), so keep them backward compatible with the code already live (expand, then contract).
+- **Schema changes** are migrations in `supabase/migrations/`, with pgTAP tests in `supabase/tests/database/` (`supabase test db`). The first migration is the schema Rails left. Merging to `main` applies new migrations to production (`.github/workflows/deploy.yml`; `scripts/ci/check-migrations.ts` blocks destructive ones in pull requests), so keep them backward compatible with the code already live (expand, then contract).
 - **Seed data.** `supabase/seed.sql` is the local and test data, and the fixture set the golden master was recorded on, so keep its ids and values stable. `npm run db:seed` (`scripts/dev/seed.ts`) gives the seeded accounts their Auth logins; the passwords are in `scripts/dev/accounts.ts`.
 - **Tables:** `categories` → `products` → `product_sizes`, and `users` → `orders` → `order_items` / `shipping_addresses`, plus `admin_users` and `revenues`. Timestamps are UTC in `timestamp without time zone`.
 - **Stock** is required only for a product that tracks it (`products.track_stock_quantity`); left empty on one that doesn't, it keeps its count (a new one: 0), and such a product is never limited. The cost per piece (`purchasing_price`, numeric(10,2)) takes at most 2 decimal places (`lib/decimal-places.ts`; a third is refused, not rounded).
@@ -155,7 +158,7 @@ npm run test:e2e        # Playwright flows (resets the local DB)
 - **`lib/server/rails-compat/`** helpers are tested against fixtures Ruby generated before Rails was removed.
 - **Parity:** see `scripts/parity/README.md`. Expect 176 match, 125 expected, 0 diff, 16 skipped.
 - **Pre-commit:** `.husky/pre-commit` runs `./run-tests.sh` when husky's hooks are installed.
-- **CI** (`.github/workflows/ci.yml`) runs all of the above on every pull request into `main`, plus `npm audit` and gitleaks. `production.yml` is the only way production changes: on each merge into `main` it runs checks → `supabase db push` → Vercel. Vercel builds no branch itself (`vercel.json`), and the workflow reads the IDs from GitHub environment variables (`vars.*`) and the credentials from secrets.
+- **CI** (`.github/workflows/ci.yml`) runs all of the above on every pull request into `main`, plus migration safety (`scripts/ci/check-migrations.ts`: applied migrations untouched, no DROP TABLE / DROP COLUMN / TRUNCATE / DELETE without WHERE / renames unless the pull request has the label `allow-destructive-migration`), `npm audit` and gitleaks; it uses no secrets. `deploy.yml` is the only way production changes: on each push to `main` it runs checks → encrypted `supabase db dump` (artifact, 14 days) → `supabase db push` (dry run first) → `vercel deploy --prebuilt --prod --skip-domain` + `vercel promote` → smoke test (`scripts/ci/smoke.ts`) → notify (issue + Resend email, `scripts/ci/notify.ts`); `rollback.yml` rolls Vercel back by hand. Vercel's Git integration builds previews but never `main` (`vercel.json`). Credentials are GitHub secrets (environment `production`), never printed; actions are pinned to SHAs. `npm run ci:test` tests the scripts. Manual: `docs/CICD.md`.
 
 ## Known inconsistencies (don't trust these blindly)
 

@@ -60,10 +60,10 @@ numbers in brackets).
 ## Vercel
 
 - [ ] Project linked to the GitHub repo; framework Next.js; root `./`; Node 22 [10]
-- [ ] Production environment variables set (section 3 list); Preview has no production secrets [11]
-- [ ] `vercel.json` has `git.deploymentEnabled: false`: pushing a branch creates no Vercel deployment [10]
-- [ ] Nobody uses Promote / Redeploy on the Vercel dashboard to ship code; retries are "Re-run all jobs" on the Production workflow [28]
-- [ ] `vercel.json`: region `bom1`; Vercel's own Git deployments off (Actions deploys)
+- [ ] Production environment variables set (section 3 list); Preview has no production secrets or database keys [11]
+- [ ] `vercel.json` has `git.deploymentEnabled.main: false`: pushing a branch makes a preview, merging into `main` makes no Git deployment [10]
+- [ ] Nobody uses Promote / Redeploy on the Vercel dashboard to ship code; retries are "Re-run all jobs" on the Deploy workflow, going back is the Rollback workflow [28]
+- [ ] `vercel.json`: region `bom1`; production comes only from the Deploy workflow (`docs/CICD.md` 3.7)
 - [ ] Production build succeeds [33]
 - [ ] After launch is confirmed: remove `RAILS_API_URL` and `NEXT_PUBLIC_API_URL`, and take `RESEND_API_KEY` off Preview and Development [11]
 
@@ -85,10 +85,11 @@ numbers in brackets).
 
 ## CI/CD and automatic deployment
 
-- [ ] GitHub environment `production`: 2 secrets (`SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`), 3 variables (`SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`), deployment branches limited to `main` [12]
-- [ ] Branch protection on `main`: PR required, the 4 CI checks required
-- [ ] A pull request shows the 4 checks green (no Vercel preview: previews are off)
-- [ ] Merging into `main` runs `production.yml`: verify → migrate → deploy → smoke, all green
+- [ ] GitHub environment `production` limited to `main`, with the 8 secrets of `docs/CICD.md` (3.10); repository variables `SITE_URL`, `NOTIFY_EMAIL_FROM`, `NOTIFY_EMAIL_TO` (3.11)
+- [ ] Branch protection on `main`: PR required, the 5 CI checks required, up to date, no force pushes (`docs/CICD.md` 3.12)
+- [ ] A pull request shows the 5 checks green and a Vercel preview
+- [ ] Merging into `main` runs `deploy.yml`: checks → backup → migrate → deploy → smoke → notify, all green, with the deploy email
+- [ ] One deliberate run of `rollback.yml`, then forward again (`docs/CICD.md`, section 6)
 - [ ] A migration-only change reaches production through the same flow (`supabase db push` in the log)
 
 ## Final production testing
