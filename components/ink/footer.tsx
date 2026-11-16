@@ -4,7 +4,7 @@ import { StoreLogo } from '@/components/ink/logo';
 import { BRAND, SITE_CREDIT } from '@/lib/brand';
 import { STORE_CONTACT } from '@/lib/store-contact';
 import { BRANDS_PATH } from '@/lib/brands';
-import { categoryPath } from '@/lib/categories';
+import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { FAQ_PATH } from '@/lib/faq';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
@@ -49,6 +49,9 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
             <h3 className={title}>Shop</h3>
             <Link href="/products" className={link}>
               All products
+            </Link>
+            <Link href={CATEGORIES_PATH} className={link}>
+              All categories
             </Link>
             <Link href={BRANDS_PATH} className={link}>
               Brands

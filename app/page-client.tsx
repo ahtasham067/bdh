@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { inkButton, inkLink } from '@/components/ink/button';
+import { ChipRow } from '@/components/ink/chip-row';
 import { Notice } from '@/components/ink/notice';
 import { InkProductCard, productListing, type InkProduct } from '@/components/ink/product-card';
 import { ProductSearchField } from '@/components/ink/product-search-field';
@@ -170,27 +171,28 @@ export default function Home({ initial, featured = [], initialCategories, initia
             </div>
           </div>
 
-          {/* Category filter pills: one scrolling row on narrow screens, wrapping on wide ones. */}
-          <div
-            role="group"
-            aria-label="Filter by category"
-            className="scrollbar-hide -mx-4 mb-4 mt-3.5 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:mb-5 lg:mt-[18px] lg:flex-wrap lg:overflow-visible lg:px-0"
-          >
-            {[{ key: 'All', name: 'All' }, ...categories.map((category) => ({ key: `${category.id}-${category.name}`, name: category.name }))].map(
-              ({ key, name }) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={selectedCategory === name}
-                  onClick={() => setSelectedCategory(name)}
-                  // White pills without a rim on the blue; the chosen one navy.
-                  className={inkButton({ tone: 'control', size: 'pill', className: 'border-transparent font-extrabold' })}
-                >
-                  {name}
-                </button>
-              ),
+          {/* Category filter pills: one scrolling row on narrow screens, wrapping on wide ones; past 12, "+N more". */}
+          <ChipRow
+            label="Filter by category"
+            className="mb-4 mt-3.5 lg:mb-5 lg:mt-[18px]"
+            chips={[{ key: 'All', name: 'All' }, ...categories.map((category) => ({ key: `${category.id}-${category.name}`, name: category.name }))].map(
+              ({ key, name }) => ({
+                key,
+                active: selectedCategory === name,
+                node: (
+                  <button
+                    type="button"
+                    aria-pressed={selectedCategory === name}
+                    onClick={() => setSelectedCategory(name)}
+                    // White pills without a rim on the blue; the chosen one navy.
+                    className={inkButton({ tone: 'control', size: 'pill', className: 'shrink-0 border-transparent font-extrabold' })}
+                  >
+                    {name}
+                  </button>
+                ),
+              }),
             )}
-          </div>
+          />
 
           {loading ? (
             <p className="py-12 text-center text-ink-muted">Loading products...</p>

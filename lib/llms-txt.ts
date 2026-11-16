@@ -1,6 +1,6 @@
 import { FAQ_PATH, faqEntries, faqText, type FaqSettings } from '@/lib/faq';
 import { BRANDS_PATH, brandPath } from '@/lib/brands';
-import { categoryPath } from '@/lib/categories';
+import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
@@ -60,6 +60,7 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
     '## Shop',
     '',
     link('All products', '/products', 'every product with its price, sizes, packs and stock'),
+    ...((categories ?? []).length > 0 ? [link('All categories', CATEGORIES_PATH, 'every category the shop sells')] : []),
     ...(categories ?? []).map((category) => link(category.name, categoryPath(category.name), oneLine(category.description) ?? undefined)),
     ...(onSale.length > 0 ? [link('Brands', BRANDS_PATH, 'every brand, with its products by category'), ...onSale.map((brand) => link(brand.name, brandPath(brand.slug)))] : []),
     '',

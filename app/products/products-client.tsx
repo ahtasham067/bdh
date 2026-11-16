@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { inkButton, inkLink } from '@/components/ink/button';
+import { ChipRow } from '@/components/ink/chip-row';
 import { Notice } from '@/components/ink/notice';
 import { PageHead } from '@/components/ink/page-head';
 import { InkProductCard, productListing, type InkProduct } from '@/components/ink/product-card';
@@ -178,24 +179,24 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
               {brand.categories.length > 0 ? `${brand.name} by category` : `No ${brand.name} products on sale right now`}
             </h2>
             {brand.categories.length > 0 && (
-              <div
-                role="group"
-                aria-labelledby="brand-categories"
-                className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
-              >
-                {[{ name: 'All', productCount: brandTotal }, ...brand.categories].map((entry) => (
-                  <button
-                    key={entry.name}
-                    type="button"
-                    aria-pressed={brandCategory === entry.name}
-                    onClick={() => setBrandCategory(entry.name)}
-                    className={pill(brandCategory === entry.name)}
-                  >
-                    {entry.name === 'All' ? 'All categories' : entry.name}
-                    <span className="font-semibold opacity-80">{entry.productCount}</span>
-                  </button>
-                ))}
-              </div>
+              <ChipRow
+                labelledBy="brand-categories"
+                chips={[{ name: 'All', productCount: brandTotal }, ...brand.categories].map((entry) => ({
+                  key: entry.name,
+                  active: brandCategory === entry.name,
+                  node: (
+                    <button
+                      type="button"
+                      aria-pressed={brandCategory === entry.name}
+                      onClick={() => setBrandCategory(entry.name)}
+                      className={pill(brandCategory === entry.name)}
+                    >
+                      {entry.name === 'All' ? 'All categories' : entry.name}
+                      <span className="font-semibold opacity-80">{entry.productCount}</span>
+                    </button>
+                  ),
+                }))}
+              />
             )}
           </div>
         ) : (
@@ -203,34 +204,36 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
           <p id="category-filter" className="text-[16px] font-extrabold">
             Filter by category
           </p>
-          {/* One scrolling row on narrow screens, wrapping on wide ones (as on the home page). */}
-          <nav
-            aria-labelledby="category-filter"
-            className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
-          >
-            {filterPills.map(({ key, name, label, href }) => {
-              const active = selectedCategory === name;
-              return (
-                <Link
-                  key={key}
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  // White pills without a rim on the blue, the chosen one navy (as on the home page).
-                  className={cn(
-                    inkButton({ tone: 'control', size: 'pill' }),
-                    'shrink-0 border-transparent font-extrabold no-underline',
-                    active && 'bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand',
-                  )}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-            {categoriesStatus === 'loading' &&
-              Array.from({ length: 3 }, (_, index) => (
-                <span key={index} aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />
-              ))}
-          </nav>
+          {/* One scrolling row on narrow screens, wrapping on wide ones; past 12, "+N more" (as on the home page). */}
+          <ChipRow
+            as="nav"
+            labelledBy="category-filter"
+            chips={[
+              ...filterPills.map(({ key, name, label, href }) => {
+                const active = selectedCategory === name;
+                return {
+                  key,
+                  active,
+                  node: (
+                    <Link
+                      href={href}
+                      aria-current={active ? 'page' : undefined}
+                      // White pills without a rim on the blue, the chosen one navy (as on the home page).
+                      className={pill(active)}
+                    >
+                      {label}
+                    </Link>
+                  ),
+                };
+              }),
+              ...(categoriesStatus === 'loading'
+                ? Array.from({ length: 3 }, (_, index) => ({
+                    key: `loading-${index}`,
+                    node: <span aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />,
+                  }))
+                : []),
+            ]}
+          />
           {categoriesStatus === 'error' && (
             <Notice tone="error">
               {categoriesError}{' '}
