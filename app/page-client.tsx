@@ -8,6 +8,7 @@ import { InkProductCard, productListing, type InkProduct } from '@/components/in
 import { ProductSearchField } from '@/components/ink/product-search-field';
 import { StoreShell } from '@/components/ink/store-shell';
 import { ViewToggle } from '@/components/ink/view-toggle';
+import { BrandTiles } from '@/components/home/brand-tiles';
 import { FeaturedRail } from '@/components/home/featured-rail';
 import { HomeHero } from '@/components/home/hero';
 import { cardFills, sectionTitle } from '@/components/ink/section-styles';
@@ -20,6 +21,7 @@ import { useSearchEvent } from '@/hooks/use-search-event';
 import { listingPrice } from '@/lib/client/purchase';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { isPlaceholderImage } from '@/lib/images';
+import type { BrandSummary } from '@/lib/brands';
 import type { ProductView } from '@/lib/product-view';
 import type { StoreHours } from '@/lib/store-hours';
 import { cn } from '@/lib/utils';
@@ -41,9 +43,11 @@ interface HomeProps {
   initialView?: ProductView;
   /** The opening hours (the server page loads them with the settings). */
   storeHours?: StoreHours;
+  /** The brands, for "Shop by brand" (null when they couldn't be loaded: no section). */
+  brands?: BrandSummary[] | null;
 }
 
-export default function Home({ initial, featured = [], initialCategories, initialView = 'grid', storeHours }: HomeProps) {
+export default function Home({ initial, featured = [], initialCategories, initialView = 'grid', storeHours, brands = null }: HomeProps) {
   const [view, setView] = useProductView(initialView);
   const { categories, status: categoriesStatus, error: categoriesError, retry: retryCategories } = useCategories(initialCategories);
   const [loading, setLoading] = useState(!initial);
@@ -150,6 +154,7 @@ export default function Home({ initial, featured = [], initialCategories, initia
         deal={deal}
       />
       <TrustRow />
+      <BrandTiles brands={brands} />
       <FeaturedRail products={featured} />
 
       {/* On the page's blue like the sections around it (DESIGN.md §12): no panel. */}
