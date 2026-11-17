@@ -58,6 +58,7 @@ export function nextEnv(): NodeJS.ProcessEnv {
     WHATSAPP_API_BASE: ROUTES_URL,
     // Online payment: PayFast's sandbox, played by a mock (lib/mock-payfast.ts), with its fake keys. Its
     // origin is also the CSP's form-action, so the build must see it too.
+    PAYFAST_ENABLED: 'true',
     PAYFAST_MODE: 'sandbox',
     PAYFAST_MERCHANT_ID: MOCK_PAYFAST.merchantId,
     PAYFAST_SECURED_KEY: MOCK_PAYFAST.securedKey,

@@ -2,8 +2,7 @@ import 'server-only';
 import { bill } from '@/lib/bill';
 import { parseDeliveryOption } from '@/lib/delivery-options';
 import { placesEnabled } from '@/lib/server/places';
-import { paymentProvider, paymentTimeoutMinutes } from '@/lib/server/payments';
-import { ONLINE_METHODS } from '@/lib/payments';
+import { offeredMethods, paymentProvider, paymentTimeoutMinutes } from '@/lib/server/payments';
 
 /** Online payment (docs/PAYMENTS.md), for the checkout: on or off, sandbox or live, the ways offered. No key. */
 function onlinePaymentsSettings() {
@@ -13,7 +12,7 @@ function onlinePaymentsSettings() {
         enabled: true,
         provider: provider.name,
         mode: provider.mode,
-        methods: ONLINE_METHODS.map((entry) => entry.value),
+        methods: offeredMethods(),
         timeoutMinutes: paymentTimeoutMinutes(),
       }
     : { enabled: false, methods: [] };

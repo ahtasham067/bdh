@@ -106,9 +106,74 @@ interface OrderDetail {
       paidWith: string | null;
       startedAt: string;
       completedAt: string | null;
+      /** A refund recorded by staff (made in PayFast's portal). */
+      refund?: { amount: number; note: string | null; at: string | null } | null;
     }[];
   } | null;
   items: OrderItem[];
+}
+
+type PaymentAttempt = NonNullable<NonNullable<OrderDetail['payment']>['attempts']>[number];
+
+/**
+ * Records a refund made in PayFast's merchant portal on a paid attempt (POST
+ * /api/admin/orders/:id/payments/:reference/refund): how much and a note. Nothing here moves money.
+ */
+function RefundRecorder({ orderId, attempt, onSaved }: { orderId: number; attempt: PaymentAttempt; onSaved: (attempts: PaymentAttempt[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  if (!['paid', 'paid_duplicate', 'paid_late'].includes(attempt.status)) return null;
+
+  const save = async () => {
+    setError('');
+    setSaving(true);
+    try {
+      const response = await authFetch('admin', `/api/admin/orders/${orderId}/payments/${encodeURIComponent(attempt.reference)}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: amount.trim(), note }),
+      });
+      if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, { action: 'record the refund' }));
+      onSaved(((await response.json()) as { attempts: PaymentAttempt[] }).attempts);
+      setOpen(false);
+    } catch (failure) {
+      setError(thrownErrorMessage(failure, { action: 'record the refund' }));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={cn(inkLink, 'self-start text-[14px]')}>
+        {attempt.refund ? 'Correct the refund record' : 'Record a refund'}
+      </button>
+    );
+  }
+  const id = `refund-${attempt.reference}`;
+  return (
+    <div className="mt-2 flex flex-col gap-3">
+      <p className="text-[13px] text-ink-muted">Make the refund in PayFast&apos;s merchant portal first; this only records it here.</p>
+      <Field label="Amount refunded (₨)" htmlFor={`${id}-amount`}>
+        <Input id={`${id}-amount`} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className="max-w-[200px]" />
+      </Field>
+      <Field label="Note" htmlFor={`${id}-note`} hint="Optional: why, and PayFast's refund reference.">
+        <Input id={`${id}-note`} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+      {error && <p className="text-[14px] font-bold text-sale">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={save} disabled={saving} className={inkButton({ tone: 'solid', size: 'card' })}>
+          {saving ? 'Saving...' : 'Save refund'}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={inkButton({ tone: 'control', size: 'card' })}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
 }
 
 const ATTEMPT_LABELS: Record<string, string> = {
@@ -633,6 +698,20 @@ export default function AdminOrderPage() {
                             {formatCurrency(attempt.amount)} · started {formatOrderTime(attempt.startedAt)}
                             {attempt.completedAt ? `, ended ${formatOrderTime(attempt.completedAt)}` : ''}
                           </span>
+                          {attempt.refund && (
+                            <span className="font-bold text-tint-amber-ink">
+                              Refunded {formatCurrency(attempt.refund.amount)}
+                              {attempt.refund.at ? ` on ${formatOrderTime(attempt.refund.at)}` : ''}
+                              {attempt.refund.note ? `: ${attempt.refund.note}` : ''}
+                            </span>
+                          )}
+                          <RefundRecorder
+                            orderId={order.id}
+                            attempt={attempt}
+                            onSaved={(attempts) =>
+                              setOrder((current) => (current?.payment ? { ...current, payment: { ...current.payment, attempts } } : current))
+                            }
+                          />
                         </li>
                       ))}
                     </ul>

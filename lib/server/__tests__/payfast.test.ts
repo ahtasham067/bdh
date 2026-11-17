@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { hashMatches, payfastAmount, payfastConfig, PayfastProvider, validationHash, type PayfastConfig } from '../payments/payfast';
-import { paymentTimeoutMinutes } from '../payments';
+import { methodOffered, offeredMethods, onlinePaymentsEnabled, paymentTimeoutMinutes } from '../payments';
 
 // Test values only: never a real merchant's.
-const SANDBOX = { PAYFAST_MODE: 'sandbox', PAYFAST_MERCHANT_ID: '102', PAYFAST_SECURED_KEY: 'test-secured-key' };
+const SANDBOX = { PAYFAST_ENABLED: 'true', PAYFAST_MODE: 'sandbox', PAYFAST_MERCHANT_ID: '102', PAYFAST_SECURED_KEY: 'test-secured-key' };
 
 const config = (overrides: Partial<PayfastConfig> = {}): PayfastConfig => ({
   mode: 'sandbox',
@@ -20,6 +20,14 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 afterEach(() => jest.restoreAllMocks());
 
 describe('payfastConfig', () => {
+  it('is off unless switched on, whatever keys are set', () => {
+    for (const enabled of [undefined, '', 'false', 'yes', 'TRUE ']) {
+      expect(payfastConfig({ ...SANDBOX, PAYFAST_ENABLED: enabled })).toBeNull();
+    }
+    expect(payfastConfig({ ...SANDBOX, PAYFAST_ENABLED: ' true ' })).not.toBeNull();
+    expect(onlinePaymentsEnabled({ ...SANDBOX, PAYFAST_ENABLED: 'false' })).toBe(false);
+  });
+
   it('is off without the mode, the merchant id or the secured key', () => {
     expect(payfastConfig({})).toBeNull();
     expect(payfastConfig({ ...SANDBOX, PAYFAST_MODE: 'test' })).toBeNull();
@@ -224,5 +232,20 @@ describe('PayfastProvider.fetchTransaction', () => {
       .mockResolvedValueOnce(json({}) as never);
     await new PayfastProvider(config()).fetchTransaction('../../admin?x=1');
     expect((fetched.mock.calls[1] as [string])[0]).toBe('https://ipguat.apps.net.pk:8443/api/transaction/..%2F..%2Fadmin%3Fx%3D1');
+  });
+});
+
+describe('offeredMethods', () => {
+  it('offers every way to pay by default, none while online payment is off', () => {
+    expect(offeredMethods(SANDBOX)).toEqual(['payfast_card', 'payfast_easypaisa', 'payfast_jazzcash']);
+    expect(offeredMethods({ ...SANDBOX, PAYFAST_ENABLED: 'false' })).toEqual([]);
+  });
+
+  it('narrows to PAYFAST_METHODS, in the checkout order; unknown names alone mean all', () => {
+    expect(offeredMethods({ ...SANDBOX, PAYFAST_METHODS: 'jazzcash, Card' })).toEqual(['payfast_card', 'payfast_jazzcash']);
+    expect(offeredMethods({ ...SANDBOX, PAYFAST_METHODS: 'bitcoin' })).toEqual(['payfast_card', 'payfast_easypaisa', 'payfast_jazzcash']);
+    expect(methodOffered('payfast_easypaisa', { ...SANDBOX, PAYFAST_METHODS: 'card' })).toBe(false);
+    expect(methodOffered('payfast_card', { ...SANDBOX, PAYFAST_METHODS: 'card' })).toBe(true);
+    expect(methodOffered('cod', SANDBOX)).toBe(false);
   });
 });

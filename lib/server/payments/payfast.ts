@@ -49,6 +49,9 @@ function safeBase(value: string): string | null {
  * real order).
  */
 export function payfastConfig(env: Record<string, string | undefined> = process.env): PayfastConfig | null {
+  // Off unless switched on (PAYFAST_ENABLED=true), whatever keys are set: the shop turns online payment
+  // on when PayFast has approved it.
+  if (env.PAYFAST_ENABLED?.trim() !== 'true') return null;
   const mode = env.PAYFAST_MODE?.trim();
   const merchantId = env.PAYFAST_MERCHANT_ID?.trim();
   const securedKey = env.PAYFAST_SECURED_KEY?.trim();

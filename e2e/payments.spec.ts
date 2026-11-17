@@ -343,3 +343,38 @@ test('the admin sees each order’s payment, filters by it, and the attempts', a
   await expect(page.getByRole('list', { name: 'PayFast attempts' })).toContainText('Paid');
   expect(await fitsWidth(page)).toBe(true);
 });
+
+test('a refund made in PayFast’s portal is recorded on the paid attempt, at most what was paid', async ({ page, request }) => {
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto('/admin/orders');
+  await page.getByLabel('Payment').selectOption('paid');
+  await page
+    .locator('table')
+    .getByRole('link', { name: /^View order/ })
+    .first()
+    .click();
+  const orderId = new URL(page.url()).pathname.split('/').pop()!;
+  const attempts = page.getByRole('list', { name: 'PayFast attempts' });
+  const paid = attempts.getByRole('listitem').filter({ hasText: 'Paid' }).first();
+  await paid.getByRole('button', { name: 'Record a refund' }).click();
+  await paid.getByLabel('Amount refunded (₨)').fill('50');
+  await paid.getByLabel('Note').fill('One pen arrived broken');
+  await paid.getByRole('button', { name: 'Save refund' }).click();
+  await expect(paid).toContainText('Refunded ₨50');
+  await expect(paid).toContainText('One pen arrived broken');
+
+  // The API: paid attempts only, never more than was paid, staff only.
+  const headers = { Authorization: `Bearer ${await adminToken(request)}` };
+  const details = await (await request.get(`/api/admin/orders/${orderId}`, { headers })).json();
+  const attempt = details.payment.attempts.find((entry: { status: string }) => entry.status === 'paid');
+  expect(attempt.refund).toMatchObject({ amount: 50, note: 'One pen arrived broken' });
+  const refund = (amount: unknown, extra: Record<string, string> = headers) =>
+    request.post(`/api/admin/orders/${orderId}/payments/${attempt.reference}/refund`, { headers: extra, data: { amount } });
+  expect((await refund(attempt.amount + 1)).status()).toBe(422);
+  expect((await refund('0')).status()).toBe(422);
+  expect((await refund(10, {})).status()).toBe(401);
+  const failed = details.payment.attempts.find((entry: { status: string }) => entry.status !== 'paid');
+  if (failed) {
+    expect((await request.post(`/api/admin/orders/${orderId}/payments/${failed.reference}/refund`, { headers, data: { amount: 10 } })).status()).toBe(422);
+  }
+});

@@ -176,6 +176,8 @@ route('GET', '/orders/:id/details', orders.details);
 route('POST', '/orders/:id/whatsapp', orders.resendWhatsApp);
 // Added with delivery by distance: staff set the charge of an order placed outside the delivery area.
 route('POST', '/orders/:id/delivery-charge', orders.setDeliveryCharge);
+// Added later: a refund made in PayFast's portal, recorded on the paid attempt.
+route('POST', '/orders/:id/payments/:reference/refund', payments.recordRefund);
 
 // Added after the port: a guest's own order, with the token of its link in the body.
 route('POST', '/orders/:id/guest', orders.guestShow);

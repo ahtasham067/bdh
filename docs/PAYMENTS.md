@@ -46,10 +46,18 @@ BDH never sees, collects, logs or stores a card number, a CVV or a wallet PIN: t
    - Failure return: `https://<your domain>/payment/failed`
    - Whitelist IP / domain: your Vercel domain. Ask whether the status API needs an IP whitelist: Vercel has no fixed outgoing IP on standard plans. That is a question for PayFast.
 3. In Vercel → Settings → Environment Variables (never in Git):
+   - **The switch:** online payment stays off, whatever keys are set, until `PAYFAST_ENABLED=true`. Set it per
+     environment when that environment's keys are in and tested; set it back to `false` (or remove it) to turn
+     online payment off at once: checkout offers cash on delivery only, `/payments/start` refuses, and orders
+     still awaiting payment are released at their deadline.
+   - **Which ways to pay:** `PAYFAST_METHODS`, comma-separated, of `card`, `easypaisa`, `jazzcash` (default all three).
+     A way left out disappears from checkout and is refused by order create and `/payments/start`.
    - **Preview** (and locally, in `.env.local`):
+     - `PAYFAST_ENABLED=true` once the sandbox keys are in
      - `PAYFAST_MODE=sandbox`
      - `PAYFAST_MERCHANT_ID` and `PAYFAST_SECURED_KEY`: the sandbox ones.
    - **Production**:
+     - `PAYFAST_ENABLED=true` only once PayFast has approved the shop and the live checklist below is done
      - `PAYFAST_MODE=live`
      - `PAYFAST_MERCHANT_ID` and `PAYFAST_SECURED_KEY`: the live ones.
      - `CRON_SECRET`: `openssl rand -hex 32`.
@@ -153,6 +161,15 @@ The admin's order page lists the attempts with PayFast's references. `payment_ev
 - [ ] One small real payment, then a refund, from the PayFast portal.
 - [ ] Privacy policy and FAQ reviewed (both updated in this branch).
 - [ ] Someone checks the admin's orders for `paid_duplicate` / `paid_late` attempts, and refunds them.
+
+## Refunds
+
+Refunds are made in PayFast's merchant portal (this site moves no money back). Then, on the order's page in
+the admin, the paid attempt has **Record a refund**: the amount (more than 0, at most what was paid, to the
+paisa) and a note (why, PayFast's refund reference). It is stored on the attempt (`payments.refund_amount`,
+`refund_note`, `refunded_at`, `refund_recorded_by`; migration 20261117000003) with a `payment_events` row
+(source `admin`), and shown under the attempt. Recording again corrects it. Only staff with the Orders
+section (`order.update`): `POST /orders/:id/payments/:reference/refund`.
 
 ## Questions for PayFast support
 

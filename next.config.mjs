@@ -13,6 +13,8 @@ const development = process.env.NODE_ENV !== 'production';
 // allows that one origin, and only while PayFast is configured (lib/server/payments/payfast.ts picks the
 // same host: PAYFAST_API_BASE, else the sandbox or live host of PAYFAST_MODE).
 function paymentFormOrigin() {
+  // Online payment is off unless switched on (lib/server/payments/payfast.ts).
+  if (process.env.PAYFAST_ENABLED?.trim() !== 'true') return '';
   const mode = process.env.PAYFAST_MODE?.trim();
   if (mode !== 'sandbox' && mode !== 'live') return '';
   const base = process.env.PAYFAST_API_BASE?.trim() || (mode === 'live' ? 'https://ipg1.apps.net.pk' : 'https://ipguat.apps.net.pk');

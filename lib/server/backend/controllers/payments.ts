@@ -1,12 +1,13 @@
 import 'server-only';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { MAX_PAYMENT_ATTEMPTS, onlineMethodOf, type PaymentStatus } from '@/lib/payments';
-import { paymentProvider, type PaymentProvider } from '@/lib/server/payments';
+import { methodOffered, paymentProvider, type PaymentProvider } from '@/lib/server/payments';
 import { PaymentProviderError, type PaymentNotice } from '@/lib/server/payments/types';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
 import { absoluteUrl } from '@/lib/site';
 import { check, db } from '../data';
 import { guestTokenMatches } from '../guest-token';
+import { authorize, requireAdmin } from '../auth';
 import { RecordNotFound, renderJson } from '../http';
 import type { ActionContext } from '../router';
 
@@ -55,6 +56,7 @@ const MESSAGES = {
   closed: 'This order can no longer be paid online. Please place it again.',
   attempts: 'Too many payment attempts for this order. Please call or WhatsApp us, or place the order again with cash on delivery.',
   unavailable: 'PayFast could not be reached. Please try again in a minute, or choose cash on delivery.',
+  methodOff: "This way to pay isn't offered right now. Please call or WhatsApp us, or place the order again with cash on delivery.",
 } as const;
 
 /** A timestamp without time zone, stored in UTC, as a Date. */
@@ -239,6 +241,8 @@ export async function start(ctx: ActionContext): Promise<Response> {
   if (order.payment_status === 'paid') return renderJson({ message: MESSAGES.paid, code: 'already_paid' }, 409);
   const method = onlineMethodOf(order.payment_method);
   if (order.payment_status !== 'pending_payment' || !method) return renderJson({ message: MESSAGES.closed, code: 'not_payable' }, 409);
+  // The shop narrowed the ways to pay (PAYFAST_METHODS) since the order was placed.
+  if (!methodOffered(order.payment_method)) return renderJson({ message: MESSAGES.methodOff, code: 'method_off' }, 409);
   const attempts = await attemptsOf(order.id);
   if (attempts.length >= MAX_PAYMENT_ATTEMPTS) return renderJson({ message: MESSAGES.attempts, code: 'too_many_attempts' }, 409);
   const amount = Number(order.total);
@@ -370,7 +374,7 @@ export async function paymentAttempts(orderId: number) {
   const rows = check(
     await db()
       .from('payments')
-      .select('basket_id, method, amount, status, provider_txn_id, provider_payment_name, created_at, completed_at')
+      .select('basket_id, method, amount, status, provider_txn_id, provider_payment_name, created_at, completed_at, refund_amount, refund_note, refunded_at')
       .eq('order_id', orderId)
       .order('id', { ascending: false }),
   ) as Array<{
@@ -382,6 +386,9 @@ export async function paymentAttempts(orderId: number) {
     provider_payment_name: string | null;
     created_at: string;
     completed_at: string | null;
+    refund_amount: string | number | null;
+    refund_note: string | null;
+    refunded_at: string | null;
   }>;
   return rows.map((row) => ({
     reference: row.basket_id,
@@ -392,5 +399,61 @@ export async function paymentAttempts(orderId: number) {
     paidWith: row.provider_payment_name,
     startedAt: utc(row.created_at).toISOString(),
     completedAt: row.completed_at ? utc(row.completed_at).toISOString() : null,
+    // A refund recorded by staff (made in PayFast's portal); null when none.
+    refund:
+      row.refund_amount !== null
+        ? { amount: Number(row.refund_amount), note: row.refund_note, at: row.refunded_at ? utc(row.refunded_at).toISOString() : null }
+        : null,
   }));
+}
+
+export const REFUND_MESSAGES = {
+  notPaid: 'Only a paid attempt can have a refund recorded.',
+  amount: 'Enter the amount refunded in rupees: more than 0, at most what was paid, with at most 2 decimals.',
+  note: 'Keep the note to 500 characters.',
+} as const;
+
+// POST /orders/:id/payments/:reference/refund { amount, note } (added later; docs/PAYMENTS.md): staff
+// record a refund they made in PayFast's merchant portal on the paid attempt, so the order's page shows
+// it. Nothing here moves money. A second call corrects the record.
+export async function recordRefund(ctx: ActionContext): Promise<Response> {
+  const denied = await requireAdmin(ctx.auth);
+  if (denied) return denied;
+  const admin = await ctx.auth.currentAdmin();
+  authorize(admin, 'order.update');
+  const orderId = rubyToI(ctx.params.id);
+  const reference = typeof ctx.params.reference === 'string' ? ctx.params.reference : '';
+  const rows = check(await db().from('payments').select('id, amount, status').eq('order_id', orderId).eq('basket_id', reference).limit(1)) as {
+    id: number;
+    amount: string | number;
+    status: string;
+  }[];
+  const payment = rows[0];
+  if (!payment) throw new RecordNotFound(`payment ${reference}`);
+  const invalid = (message: string) => renderJson({ message, errors: [message] }, 422);
+  if (!['paid', 'paid_duplicate', 'paid_late'].includes(payment.status)) return invalid(REFUND_MESSAGES.notPaid);
+  const raw = typeof ctx.params.amount === 'number' ? String(ctx.params.amount) : typeof ctx.params.amount === 'string' ? ctx.params.amount.trim() : '';
+  const amount = /^\d{1,7}(\.\d{1,2})?$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!(amount > 0) || amount > Number(payment.amount)) return invalid(REFUND_MESSAGES.amount);
+  const note = typeof ctx.params.note === 'string' ? ctx.params.note.trim() : '';
+  if (note.length > 500) return invalid(REFUND_MESSAGES.note);
+
+  check(
+    await db()
+      .from('payments')
+      .update({
+        refund_amount: amount.toFixed(2),
+        refund_note: note || null,
+        refunded_at: utcNow(),
+        refund_recorded_by: admin?.id ?? null,
+        updated_at: utcNow(),
+      })
+      .eq('id', payment.id),
+  );
+  check(
+    await db()
+      .from('payment_events')
+      .insert({ payment_id: payment.id, order_id: orderId, source: 'admin', outcome: 'refund_recorded', detail: `${amount.toFixed(2)} PKR` }),
+  );
+  return renderJson({ attempts: await paymentAttempts(orderId) });
 }

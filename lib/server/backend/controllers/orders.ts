@@ -45,7 +45,7 @@ import { positiveInt } from './products';
 import { parseDate } from './revenues';
 import { paymentAttempts, releaseOverdue } from './payments';
 import { COD, isOnlineMethod } from '@/lib/payments';
-import { onlinePaymentsEnabled, paymentTimeoutMinutes } from '@/lib/server/payments';
+import { methodOffered, onlinePaymentsEnabled, paymentTimeoutMinutes } from '@/lib/server/payments';
 
 // Api::OrdersController and the Order, OrderItem and ShippingAddress models.
 
@@ -410,7 +410,7 @@ const PAYMENT_MESSAGE = 'Please choose a payment method we offer: cash on delive
  */
 async function onlinePaymentColumns(method: unknown): Promise<{ payment_status?: string; payment_expires_at?: string } | null> {
   if (method === COD) return {};
-  if (!isOnlineMethod(method) || !onlinePaymentsEnabled()) return null;
+  if (!isOnlineMethod(method) || !methodOffered(method)) return null;
   // Orders left unpaid past their deadline give their stock back before this one takes some.
   await releaseOverdue(10);
   const deadline = new Date(Date.now() + paymentTimeoutMinutes() * 60_000).toISOString().replace('Z', '');
