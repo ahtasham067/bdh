@@ -78,7 +78,8 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 | `WHATSAPP_PHONE_NUMBER_ID`                          | server, optional             | digits                                     | Meta app → WhatsApp → API Setup                                                                                                                                                                        |
 | `WHATSAPP_APP_SECRET`                               | server, **secret**, optional | the app secret                             | Meta app → App settings → Basic                                                                                                                                                                        |
 | `WHATSAPP_VERIFY_TOKEN`                             | server, **secret**, optional | any long random string                     | you choose it; the same in the webhook set-up                                                                                                                                                          |
-| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG` | server, optional             | `order_confirmation` / `en`                | the approved template's name and language                                                                                                                                                              |
+| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG` | server, optional             | `order_confirmation` / `en`                | the approved template's name and language code, exactly as WhatsApp Manager shows them (`en` and `en_US` are different)                                                                                |
+| `WHATSAPP_API_VERSION`                              | server, optional             | `v26.0`                                    | Meta's Graph API version; only when Meta retires the default                                                                                                                                           |
 
 Never set in production: `RATE_LIMIT_IP_SCALE` (tests only), `FRONTEND_URL` (retired). Vercel provides
 `VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` itself. A production server logs the names of missing
@@ -564,7 +565,12 @@ order, the server sends a WhatsApp template message to the order's phone number 
 **Cancel** buttons. Confirm turns the order from Pending to **Approved**; Cancel keeps it Pending and
 marks it "please call them" on the admin's order page. Staff's phone orders are placed as Approved and
 get no message. Until the four `WHATSAPP_*` variables are set nothing is sent and the admin approves
-orders by hand as before.
+orders by hand as before. Migration `20261116000003_whatsapp_send_log.sql` keeps what happened to each
+message on the order (the reason it failed, the tries, Meta's delivery report).
+
+Sending needs `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_APP_SECRET`;
+`WHATSAPP_VERIFY_TOKEN` is only for the webhook's set-up check. `GET /api/settings` answers
+`"whatsappConfirmation": true` once they are set in the running deployment: check it after every change.
 
 Set-up (once, by the shop's Meta Business account owner):
 
@@ -574,7 +580,8 @@ Set-up (once, by the shop's Meta Business account owner):
    number on the Cloud API can't also be used in the normal WhatsApp app unless WhatsApp Business app
    "coexistence" is used; a second number is the simple choice. Note its **Phone number ID**.
 3. **Template:** WhatsApp Manager → Message templates → Create: category **Utility**, name
-   `order_confirmation`, language English (`en`). Body, for example: "Hi {{1}}, thank you for your order
+   `order_confirmation`, language English. Note the language **code** WhatsApp Manager shows for it
+   (`en` or `en_US`) and set `WHATSAPP_TEMPLATE_LANG` to exactly that. Body, for example: "Hi {{1}}, thank you for your order
    {{2}} at Bharawan Di Hatti (total {{3}}). Please confirm it so we can prepare it." Add two **Quick
    reply** buttons in this order: `Confirm`, `Cancel`. Wait for approval.
 4. **Token:** Business Settings → System users → add an admin system user, assign the app and the
@@ -583,12 +590,35 @@ Set-up (once, by the shop's Meta Business account owner):
 5. **App secret:** App settings → Basic → App secret: `WHATSAPP_APP_SECRET` (the webhook's signatures).
 6. **Webhook:** WhatsApp → Configuration → Edit: callback URL `https://<site>/api/whatsapp/webhook`,
    verify token = `WHATSAPP_VERIFY_TOKEN` (any long random string you choose). Verify and save, then
-   subscribe to the **messages** field.
-7. Set the variables in Vercel (Production) and redeploy. Place a test order with your own mobile: the
-   message arrives, Confirm makes the order Approved in Admin → Orders.
+   subscribe to the **messages** field (it carries both the taps and the delivery reports).
+7. **Live mode and payment:** switch the app to Live (App settings → Basic needs a privacy policy URL:
+   `https://<site>/privacy-policy`) and add a payment method to the WhatsApp account. In development
+   mode Meta only delivers to the up to 5 numbers listed under API Setup → To (error 131030 otherwise).
+8. Set the variables in Vercel (**Production** environment) and **redeploy** (a variable reaches only
+   deployments made after it is saved). Check `https://<site>/api/settings` says
+   `"whatsappConfirmation": true`. Place a test order with your own mobile: the message arrives,
+   Confirm makes the order Approved in Admin → Orders.
 
 Notes: Meta charges per template message (utility rates for Pakistan); the replies to a tap are free
 inside the 24-hour window. Each button carries a payload signed with a key derived from the app secret,
 the webhook checks Meta's `X-Hub-Signature-256`, and only a tap from the order's own number counts.
-Admin → Orders → the order shows "WhatsApp confirmation: Sent / Confirmed / Cancel tapped / Couldn't be
-sent". To turn it off, remove `WHATSAPP_TOKEN` and redeploy.
+Admin → Orders → the order shows "WhatsApp confirmation: Sent / Delivered / Read / Confirmed / Cancel
+tapped / Couldn't be sent", Meta's reason when it failed, the number of tries, and **Resend
+confirmation** (while the order is pending and the customer hasn't answered). To turn it off, remove
+`WHATSAPP_TOKEN` and redeploy.
+
+**When messages don't arrive**, the order page (and the Vercel logs, lines starting `WhatsApp:`) say why:
+
+| What you see                                   | Cause                                                        | Fix                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| No WhatsApp row; `whatsappConfirmation: false` | the variables aren't set in this deployment                  | set them for Production, redeploy                                       |
+| `Meta error 132001`                            | template name or language code doesn't match an approved one | fix `WHATSAPP_TEMPLATE_NAME` / `_LANG`, or wait for approval             |
+| `Meta error 132000` / `132012`                 | the template's variables or buttons differ                   | 3 body variables, 2 quick replies (Confirm, Cancel), in that order      |
+| `Meta error 190`                               | the token expired (the 24-hour API Setup token) or was revoked | a System User token with no expiry                                    |
+| `Meta error 131030`                            | the app is in development and the number isn't a test recipient | add it under API Setup → To, or go Live                              |
+| `Meta error 131026` (after "Sent")             | the number isn't on WhatsApp, or can't receive it            | call the customer                                                       |
+| `Meta error 131042`                            | no payment method on the WhatsApp account                    | add one in WhatsApp Manager                                             |
+| Phone isn't a Pakistani mobile                 | the order's number is a landline or foreign                  | call the customer                                                       |
+
+Meta's own outages and rate limits (HTTP 5xx, codes 1, 2, 4, 130429, 131000, 131016, 131056) are tried
+again up to 3 times; anything else is stored at once and waits for the fix and a resend.
