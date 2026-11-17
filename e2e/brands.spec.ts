@@ -172,7 +172,8 @@ test('the admin gives a brand a logo; the shop shows it, else the initial', asyn
   await page.goto('/admin/brands');
   const row = page.getByRole('list', { name: 'Brands' }).getByRole('listitem').filter({ hasText: 'Dollar' });
   await row.getByRole('button', { name: 'Edit' }).click();
-  await page.getByLabel('Logo').setInputFiles(LOGO);
+  // The brand being edited (the "Add a brand" form above has a Logo field too).
+  await page.getByRole('list', { name: 'Brands' }).getByLabel('Logo').setInputFiles(LOGO);
   await page.getByRole('button', { name: 'Save brand' }).click();
   await expect(page.getByText('Dollar saved.')).toBeVisible();
   const saved = ((await (await page.request.get('/api/brands')).json()) as { name: string; image?: string }[]).find((brand) => brand.name === 'Dollar')!;
