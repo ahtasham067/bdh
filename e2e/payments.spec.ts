@@ -353,6 +353,7 @@ test('a refund made in PayFast’s portal is recorded on the paid attempt, at mo
     .getByRole('link', { name: /^View order/ })
     .first()
     .click();
+  await page.waitForURL(/\/admin\/orders\/\d+$/);
   const orderId = new URL(page.url()).pathname.split('/').pop()!;
   const attempts = page.getByRole('list', { name: 'PayFast attempts' });
   const paid = attempts.getByRole('listitem').filter({ hasText: 'Paid' }).first();
