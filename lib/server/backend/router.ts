@@ -137,6 +137,7 @@ route('DELETE', '/addresses/:id', addresses.destroy);
 
 // Added after the port: an order as it was placed, for the admin's order page.
 route('GET', '/orders/:id/details', orders.details);
+route('POST', '/orders/:id/whatsapp', orders.resendWhatsApp);
 
 // Added after the port: a guest's own order, with the token of its link in the body.
 route('POST', '/orders/:id/guest', orders.guestShow);
