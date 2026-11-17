@@ -514,7 +514,13 @@ export interface WhatsAppHealth {
   configured: boolean;
   /** The settings not set (names only). */
   missing: string[];
-  number: { displayPhoneNumber: string | null; verifiedName: string | null; status: string | null; qualityRating: string | null; codeVerification: string | null } | null;
+  number: {
+    displayPhoneNumber: string | null;
+    verifiedName: string | null;
+    status: string | null;
+    qualityRating: string | null;
+    codeVerification: string | null;
+  } | null;
   template: TemplateCheck | null;
   /** What to fix, in words; empty when everything is ready. */
   problems: string[];
@@ -580,7 +586,10 @@ export async function whatsappHealth(): Promise<WhatsAppHealth> {
   if (missing.length > 0) health.problems.push(`Not set in the server's environment: ${missing.join(', ')}.`);
   if (!config) return health;
 
-  const number = await graphGet(config, `${encodeURIComponent(config.phoneNumberId)}?fields=display_phone_number,verified_name,status,quality_rating,code_verification_status`);
+  const number = await graphGet(
+    config,
+    `${encodeURIComponent(config.phoneNumberId)}?fields=display_phone_number,verified_name,status,quality_rating,code_verification_status`,
+  );
   if (number.ok) {
     const data = number.data as Record<string, unknown>;
     const text = (key: string) => (typeof data?.[key] === 'string' ? (data[key] as string) : null);
@@ -591,7 +600,8 @@ export async function whatsappHealth(): Promise<WhatsAppHealth> {
       qualityRating: text('quality_rating'),
       codeVerification: text('code_verification_status'),
     };
-    if (health.number.status && health.number.status !== 'CONNECTED') health.problems.push(`The number's status is ${health.number.status}: it must be CONNECTED to send.`);
+    if (health.number.status && health.number.status !== 'CONNECTED')
+      health.problems.push(`The number's status is ${health.number.status}: it must be CONNECTED to send.`);
   } else {
     health.problems.push(`Meta didn't answer for the number (WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TOKEN): ${graphMessage(number.data)}.`);
   }

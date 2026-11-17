@@ -13,14 +13,14 @@ Operating it day to day (refusals by Meta's error code, resending): section 39 o
 
 Create it in WhatsApp Manager → Message templates, exactly like this:
 
-| | |
-|---|---|
-| Name | `order_confirmation` (or set `WHATSAPP_TEMPLATE_NAME`) |
-| Category | Utility |
-| Language | English (`en`; set `WHATSAPP_TEMPLATE_LANG` to the code WhatsApp Manager shows) |
-| Body | `Assalam o Alaikum {{1}}, thank you for your order {{2}} at Bharawan Di Hatti. Delivery: {{3}}. Total to pay: {{4}}. Please confirm your order, or cancel it if you did not place it.` |
-| Sample values | `{{1}}` Ali, `{{2}}` #1024, `{{3}}` ₨150 (or Free), `{{4}}` ₨1,250 |
-| Buttons | Quick reply **Confirm**, then quick reply **Cancel** (in that order) |
+|               |                                                                                                                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name          | `order_confirmation` (or set `WHATSAPP_TEMPLATE_NAME`)                                                                                                                                 |
+| Category      | Utility                                                                                                                                                                                |
+| Language      | English (`en`; set `WHATSAPP_TEMPLATE_LANG` to the code WhatsApp Manager shows)                                                                                                        |
+| Body          | `Assalam o Alaikum {{1}}, thank you for your order {{2}} at Bharawan Di Hatti. Delivery: {{3}}. Total to pay: {{4}}. Please confirm your order, or cancel it if you did not place it.` |
+| Sample values | `{{1}}` Ali, `{{2}}` #1024, `{{3}}` ₨150 (or Free), `{{4}}` ₨1,250                                                                                                                     |
+| Buttons       | Quick reply **Confirm**, then quick reply **Cancel** (in that order)                                                                                                                   |
 
 The wording may change; the shape may not: four positional body variables in that order (name,
 order number, delivery charge, total) and two quick replies, Confirm first. A template with the older
@@ -28,14 +28,14 @@ three variables is refused by Meta when the site sends four (error 132000, shown
 
 ## The settings (server-only; Vercel → Environment Variables)
 
-| Variable | Where it comes from |
-|---|---|
-| `WHATSAPP_TOKEN` | Meta Business Suite → Business settings → System users → a system user with the WhatsApp app assigned → Generate token (permanent; permissions `whatsapp_business_messaging`, `whatsapp_business_management`) |
-| `WHATSAPP_PHONE_NUMBER_ID` | developers.facebook.com → your app → WhatsApp → API Setup → the number's **Phone number ID** (not the phone number) |
-| `WHATSAPP_APP_SECRET` | the app → App settings → Basic → App secret |
-| `WHATSAPP_VERIFY_TOKEN` | any long random string you choose; enter the same in the app's webhook set-up |
-| `WHATSAPP_BUSINESS_ACCOUNT_ID` | optional; WhatsApp Manager → the account's ID. Lets admin Settings check the template |
-| `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANG` | the template above |
+| Variable                                           | Where it comes from                                                                                                                                                                                           |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WHATSAPP_TOKEN`                                   | Meta Business Suite → Business settings → System users → a system user with the WhatsApp app assigned → Generate token (permanent; permissions `whatsapp_business_messaging`, `whatsapp_business_management`) |
+| `WHATSAPP_PHONE_NUMBER_ID`                         | developers.facebook.com → your app → WhatsApp → API Setup → the number's **Phone number ID** (not the phone number)                                                                                           |
+| `WHATSAPP_APP_SECRET`                              | the app → App settings → Basic → App secret                                                                                                                                                                   |
+| `WHATSAPP_VERIFY_TOKEN`                            | any long random string you choose; enter the same in the app's webhook set-up                                                                                                                                 |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID`                     | optional; WhatsApp Manager → the account's ID. Lets admin Settings check the template                                                                                                                         |
+| `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANG` | the template above                                                                                                                                                                                            |
 
 Webhook (the app → WhatsApp → Configuration): callback `https://<your domain>/api/whatsapp/webhook`,
 the verify token above, and subscribe to **messages**.

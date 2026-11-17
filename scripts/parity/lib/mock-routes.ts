@@ -133,7 +133,13 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
               id: '900001',
               components: [
                 { type: 'BODY', text: 'Hi {{1}}, thanks for order {{2}}. Delivery: {{3}}. Total: {{4}}. Please confirm or cancel it.' },
-                { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Confirm' }, { type: 'QUICK_REPLY', text: 'Cancel' }] },
+                {
+                  type: 'BUTTONS',
+                  buttons: [
+                    { type: 'QUICK_REPLY', text: 'Confirm' },
+                    { type: 'QUICK_REPLY', text: 'Cancel' },
+                  ],
+                },
               ],
             },
           ],
