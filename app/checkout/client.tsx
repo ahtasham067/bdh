@@ -244,7 +244,8 @@ export default function CheckoutPage() {
       );
       return;
     }
-    if (needsPin && !location) {
+    // Without a map there may be no pin: the order then goes without one, for the shop to price.
+    if (needsPin && !location && !mapUnavailable) {
       setError(NEEDS_LOCATION);
       return;
     }
