@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { ACCOUNTS, adminToken, loginAdmin, ordering, resetData } from './support';
+import { ACCOUNTS, adminToken, FAR, loginAdmin, ordering, priceByDistance, putSettings, resetData } from './support';
 
 // WhatsApp order confirmation: after a checkout order the shop sends a WhatsApp template message with
 // Confirm and Cancel buttons (Meta's Graph API, mocked by the test stack); the customer's tap comes back
@@ -98,7 +98,8 @@ test('a guest orders; the shop asks them on WhatsApp to confirm', async ({ page,
   expect(message.body.template?.components[0].parameters.map((parameter) => parameter.text)).toEqual([
     'WhatsApp Guest',
     `#${orderId}`,
-    expect.stringMatching(/\d/),
+    expect.stringMatching(/^(Free|₨[\d,.]+)$/),
+    expect.stringMatching(/^₨[\d,]+$/),
   ]);
   expect(payloadOf(message, 1)).toMatch(new RegExp(`^confirm:${orderId}:`));
   expect(payloadOf(message, 2)).toMatch(new RegExp(`^cancel:${orderId}:`));
@@ -293,4 +294,49 @@ test('a confirmation is resent only for a pending order the customer has not ans
   expect((await request.post(`/api/admin/orders/${orderId}/whatsapp`, { headers: stock })).status()).toBe(403);
   expect((await request.post(`/api/admin/orders/${orderId}/whatsapp`)).status()).toBe(401);
   expect((await request.post('/api/admin/orders/999999/whatsapp', { headers: admin })).status()).toBe(404);
+});
+
+test('an order outside the delivery area is confirmed on WhatsApp once the shop has set its charge', async ({ request }) => {
+  await priceByDistance(request);
+  const placed = await request.post('/api/orders', {
+    data: {
+      guest: true,
+      items: [{ id: 3, quantity: 1 }],
+      shippingAddress: { name: 'Far Guest', phone: '0300 4567811', address: 'House 1, Gulberg, Lahore' },
+      paymentMethod: 'cod',
+      deliveryOption: 'normal',
+      deliveryLocation: FAR,
+    },
+  });
+  expect(placed.status(), await placed.text()).toBe(201);
+  const { orderId } = await placed.json();
+  // Nothing goes out while the charge is to be confirmed.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  const sentFor = async () =>
+    (await sentMessages()).filter((sent) => sent.type === 'template' && sent.body.template?.components[0].parameters[1].text === `#${orderId}`);
+  expect(await sentFor()).toHaveLength(0);
+  expect((await orderDetails(request, orderId)).whatsapp).toBeNull();
+
+  const headers = { Authorization: `Bearer ${await adminToken(request)}` };
+  const set = await request.post(`/api/admin/orders/${orderId}/delivery-charge`, { headers, data: { deliveryCharges: '250' } });
+  expect(set.status(), await set.text()).toBe(200);
+  const message = await confirmationFor(String(orderId));
+  expect(message.body.template?.components[0].parameters.map((parameter) => parameter.text)).toEqual(['Far Guest', `#${orderId}`, '₨250', '₨350']);
+  await putSettings(request, { deliveryPricing: 'flat' });
+});
+
+test('admin Settings checks the WhatsApp set-up: the number and the approved template', async ({ page, request }) => {
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto('/admin/settings');
+  const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'WhatsApp confirmations' }) });
+  await expect(card).toContainText('Ready: customers get a WhatsApp message to confirm each order.');
+  await expect(card).toContainText('+92 326 7888628');
+  await expect(card).toContainText('APPROVED in en · 4 variables · 2 buttons');
+
+  const health = await (await request.get('/api/admin/whatsapp/health', { headers: { Authorization: `Bearer ${await adminToken(request)}` } })).json();
+  expect(health).toMatchObject({ configured: true, missing: [], number: { status: 'CONNECTED' }, template: { found: true, status: 'APPROVED' }, problems: [] });
+  expect((await request.get('/api/admin/whatsapp/health')).status()).toBe(401);
+  const login = await request.post('/api/admin/login', { data: { username: ACCOUNTS.stockManager.username, password: ACCOUNTS.stockManager.password } });
+  const stock = { Authorization: `Bearer ${((await login.json()) as { token: string }).token}` };
+  expect((await request.get('/api/admin/whatsapp/health', { headers: stock })).status()).toBe(403);
 });

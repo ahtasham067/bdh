@@ -561,6 +561,9 @@ days", no delivery time) and, once turned on, **Urgent delivery**.
 
 ## 39. WhatsApp order confirmation
 
+Set-up (the template with its four variables, where each credential comes from, Coexistence for the shop's
+existing WhatsApp Business app number, and the Settings check): `docs/WHATSAPP.md`.
+
 Migration `20261115000006_whatsapp_confirmation.sql` (expand only). After a customer's or a guest's
 order, the server sends a WhatsApp template message to the order's phone number with **Confirm** and
 **Cancel** buttons. Confirm turns the order from Pending to **Approved**; Cancel keeps it Pending and

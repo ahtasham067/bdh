@@ -17,7 +17,7 @@ function onlinePaymentsSettings() {
       }
     : { enabled: false, methods: [] };
 }
-import { whatsappEnabled } from '@/lib/server/whatsapp';
+import { whatsappEnabled, whatsappHealth } from '@/lib/server/whatsapp';
 import { roadDistanceKm, routesConfigured } from '@/lib/server/road-distance';
 import { authorize, can, requireAdmin } from '../auth';
 import { DELIVERY_MESSAGES, DELIVERY_FIELDS, parseDeliverySettingsUpdate, parseLocation, publicSettings, quoteDelivery, unavailableMessage } from '../delivery';
@@ -116,4 +116,13 @@ export async function updateSettings(ctx: ActionContext): Promise<Response> {
     whatsappConfirmation: whatsappEnabled(),
     onlinePayments: onlinePaymentsSettings(),
   });
+}
+
+// GET /whatsapp/health (added later): the admin's WhatsApp set-up check in Settings: the missing
+// settings (names only), the shop's number as Meta sees it, and the template. Admins who change settings.
+export async function whatsappHealthAction(ctx: ActionContext): Promise<Response> {
+  const denied = await requireAdmin(ctx.auth);
+  if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'settings.update');
+  return renderJson(await whatsappHealth());
 }

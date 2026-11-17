@@ -53,6 +53,89 @@ const optionalNumber = (text: string) => (text.trim() === '' ? null : toNumber(t
 const isMinimumOrder = (value: number) => Number.isInteger(value) && value >= 0 && value <= 10_000_000;
 const MINIMUM_ORDER_MESSAGE = 'Enter the minimum order amount as a whole number of rupees, 0 or more (0 means no minimum).';
 
+interface WhatsAppHealth {
+  configured: boolean;
+  missing: string[];
+  number: { displayPhoneNumber: string | null; verifiedName: string | null; status: string | null; qualityRating: string | null } | null;
+  template: { found: boolean; status: string | null; language: string; bodyVariables: number | null; quickReplies: number | null } | null;
+  problems: string[];
+}
+
+/** WhatsApp order confirmations: whether they are set up, the number and the template as Meta sees them. */
+function WhatsAppSetup() {
+  const [health, setHealth] = useState<WhatsAppHealth | null>(null);
+  const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    setError('');
+    try {
+      const response = await authFetch('admin', '/api/admin/whatsapp/health', { cache: 'no-store' });
+      if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, { action: 'check WhatsApp' }));
+      setHealth((await response.json()) as WhatsAppHealth);
+    } catch (failure) {
+      setError(thrownErrorMessage(failure, { action: 'check WhatsApp' }));
+    } finally {
+      setChecking(false);
+    }
+  };
+  useEffect(() => {
+    check();
+  }, []);
+
+  return (
+    <section aria-labelledby="whatsapp-heading" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="whatsapp-heading" className="font-display text-[18px] font-semibold">
+          WhatsApp confirmations
+        </h2>
+        <button type="button" onClick={check} disabled={checking} className={inkButton({ tone: 'outline', size: 'card' })}>
+          {checking ? 'Checking...' : 'Check again'}
+        </button>
+      </div>
+      {error && <Notice tone="error">{error}</Notice>}
+      {health && (
+        <>
+          {health.problems.length === 0 ? (
+            <Notice tone="success">Ready: customers get a WhatsApp message to confirm each order.</Notice>
+          ) : (
+            <Notice tone={health.configured ? 'warning' : 'info'} title={health.configured ? 'Needs attention' : 'Not set up yet'}>
+              <ul className="list-disc pl-5">
+                {health.problems.map((problem) => (
+                  <li key={problem}>{problem}</li>
+                ))}
+              </ul>
+            </Notice>
+          )}
+          <dl className="grid grid-cols-1 gap-3 text-[15px] sm:grid-cols-2">
+            {health.number && (
+              <div>
+                <dt className="font-bold">Number</dt>
+                <dd className="text-ink-soft">
+                  {health.number.displayPhoneNumber ?? 'Unknown'}
+                  {health.number.verifiedName ? ` · ${health.number.verifiedName}` : ''} · {health.number.status ?? 'status unknown'}
+                  {health.number.qualityRating ? ` · quality ${health.number.qualityRating}` : ''}
+                </dd>
+              </div>
+            )}
+            {health.template && (
+              <div>
+                <dt className="font-bold">Template</dt>
+                <dd className="text-ink-soft">
+                  {health.template.found
+                    ? `${health.template.status} in ${health.template.language} · ${health.template.bodyVariables} variables · ${health.template.quickReplies} buttons`
+                    : `Not found in ${health.template.language}`}
+                </dd>
+              </div>
+            )}
+          </dl>
+          <p className="text-[14px] text-ink-muted">Set-up steps: docs/WHATSAPP.md.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function AdminSettingsPage() {
   const admin = useAdminIdentity();
   const [threshold, setThreshold] = useState('');
@@ -450,6 +533,7 @@ export default function AdminSettingsPage() {
               </form>
             </section>
           )}
+          {allows(admin, 'settings.update') && <WhatsAppSetup />}
         </>
       )}
     </AdminShell>

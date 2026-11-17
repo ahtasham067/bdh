@@ -51,6 +51,7 @@ export function nextEnv(): NodeJS.ProcessEnv {
     // WhatsApp order confirmation: the same mock server stands in for Meta's Graph API.
     WHATSAPP_TOKEN: MOCK_WHATSAPP.token,
     WHATSAPP_PHONE_NUMBER_ID: MOCK_WHATSAPP.phoneNumberId,
+    WHATSAPP_BUSINESS_ACCOUNT_ID: MOCK_WHATSAPP.businessAccountId,
     WHATSAPP_APP_SECRET: MOCK_WHATSAPP.appSecret,
     WHATSAPP_VERIFY_TOKEN: MOCK_WHATSAPP.verifyToken,
     WHATSAPP_TEMPLATE_NAME: 'order_confirmation',

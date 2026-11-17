@@ -178,6 +178,8 @@ route('POST', '/orders/:id/whatsapp', orders.resendWhatsApp);
 route('POST', '/orders/:id/delivery-charge', orders.setDeliveryCharge);
 // Added later: a refund made in PayFast's portal, recorded on the paid attempt.
 route('POST', '/orders/:id/payments/:reference/refund', payments.recordRefund);
+// Added later: the WhatsApp set-up check on the admin's Settings.
+route('GET', '/whatsapp/health', store.whatsappHealthAction);
 
 // Added after the port: a guest's own order, with the token of its link in the body.
 route('POST', '/orders/:id/guest', orders.guestShow);

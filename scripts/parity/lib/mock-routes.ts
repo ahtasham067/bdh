@@ -15,6 +15,7 @@ export interface MockRoutes {
 export const MOCK_WHATSAPP = {
   token: 'whatsapp-parity-mock',
   phoneNumberId: '1000001',
+  businessAccountId: '2000001',
   appSecret: 'whatsapp-parity-secret',
   verifyToken: 'whatsapp-parity-verify',
 } as const;
@@ -104,6 +105,39 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
         if (!req.headers['x-goog-api-key']) return reply(403, { error: { code: 403, message: 'API key missing' } });
         const answer = places(req.method, req.url ?? '', Buffer.concat(chunks).toString('utf8'));
         return answer ? reply(answer.status, answer.body) : reply(404, { error: { code: 404, message: `mock places has no ${req.method} ${req.url}` } });
+      }
+      // WhatsApp Graph reads for the admin's set-up check: the shop's number, and the templates of the
+      // business account (MOCK_WHATSAPP.businessAccountId), as Meta's reference shapes them.
+      const node = /^\/v\d+\.\d+\/([^/?]+)(?:\/message_templates)?(?:\?.*)?$/.exec(req.url ?? '');
+      if (req.method === 'GET' && node && (node[1] === MOCK_WHATSAPP.phoneNumberId || node[1] === MOCK_WHATSAPP.businessAccountId)) {
+        if (req.headers.authorization !== `Bearer ${MOCK_WHATSAPP.token}`) {
+          return reply(401, { error: { message: 'Invalid OAuth access token.', type: 'OAuthException', code: 190 } });
+        }
+        if (node[1] === MOCK_WHATSAPP.phoneNumberId) {
+          return reply(200, {
+            id: MOCK_WHATSAPP.phoneNumberId,
+            display_phone_number: '+92 326 7888628',
+            verified_name: 'Bharawan Di Hatti',
+            status: 'CONNECTED',
+            quality_rating: 'GREEN',
+            code_verification_status: 'VERIFIED',
+          });
+        }
+        return reply(200, {
+          data: [
+            {
+              name: 'order_confirmation',
+              language: 'en',
+              status: 'APPROVED',
+              category: 'UTILITY',
+              id: '900001',
+              components: [
+                { type: 'BODY', text: 'Hi {{1}}, thanks for order {{2}}. Delivery: {{3}}. Total: {{4}}. Please confirm or cancel it.' },
+                { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Confirm' }, { type: 'QUICK_REPLY', text: 'Cancel' }] },
+              ],
+            },
+          ],
+        });
       }
       // WhatsApp Cloud API (Graph): messages from the shop's number, with its token.
       const graph = /^\/v\d+\.\d+\/([^/]+)\/messages$/.exec(req.url ?? '');

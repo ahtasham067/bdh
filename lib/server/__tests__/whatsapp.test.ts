@@ -1,5 +1,8 @@
 import { createHmac } from 'node:crypto';
 import {
+  bodyVariableCount,
+  templateCheck,
+  templateProblems,
   answersIn,
   DEFAULT_GRAPH_API_VERSION,
   graphFailure,
@@ -138,10 +141,10 @@ describe("Meta's signature", () => {
 });
 
 describe('the template message', () => {
-  it('names the customer, the order and the total, with signed Confirm and Cancel buttons', () => {
+  it('names the customer, the order, the delivery charge and the total, with signed Confirm and Cancel buttons', () => {
     const message = confirmationMessage(
       { appSecret: SECRET, templateName: 'order_confirmation', templateLanguage: 'en' },
-      { id: 42, name: 'Ali', total: 1250, to: '923001234567' },
+      { id: 42, name: 'Ali', deliveryCharges: 120.7, total: 1251, to: '923001234567' },
     );
     expect(message).toMatchObject({
       messaging_product: 'whatsapp',
@@ -150,12 +153,19 @@ describe('the template message', () => {
       template: { name: 'order_confirmation', language: { code: 'en' } },
     });
     const [body, confirm, cancel] = message.template.components;
-    expect(body.parameters.map((parameter) => (parameter as { text: string }).text)).toEqual(['Ali', '#42', expect.stringContaining('1,250')]);
+    expect(body.parameters.map((parameter) => (parameter as { text: string }).text)).toEqual(['Ali', '#42', '₨120.70', '₨1,251']);
     expect(readConfirmationPayload(SECRET, (confirm.parameters[0] as { payload: string }).payload)).toEqual({ action: 'confirm', orderId: 42 });
     expect(readConfirmationPayload(SECRET, (cancel.parameters[0] as { payload: string }).payload)).toEqual({ action: 'cancel', orderId: 42 });
   });
-});
 
+  it('says "Free" when delivery is free', () => {
+    const message = confirmationMessage(
+      { appSecret: SECRET, templateName: 'order_confirmation', templateLanguage: 'en' },
+      { id: 7, name: '', deliveryCharges: 0, total: 4000, to: '923001234567' },
+    );
+    expect(message.template.components[0].parameters.map((parameter) => (parameter as { text: string }).text)).toEqual(['there', '#7', 'Free', '₨4,000']);
+  });
+});
 describe('webhook events', () => {
   const tap = (payload: unknown, from = '923001234567', type = 'button') => ({
     entry: [
@@ -191,4 +201,57 @@ it('replies in plain words', () => {
   expect(replyText('confirm', 9, true)).toBe("Thank you! Your order #9 is confirmed. We'll deliver it as planned.");
   expect(replyText('confirm', 9, false)).toBe('Your order #9 is already confirmed. Thank you!');
   expect(replyText('cancel', 9, true)).toContain('0326 7888 628');
+});
+
+describe('the set-up check', () => {
+  const template = (overrides: Record<string, unknown> = {}) => ({
+    data: [
+      {
+        name: 'order_confirmation',
+        language: 'en',
+        status: 'APPROVED',
+        components: [
+          { type: 'BODY', text: 'Hi {{1}}, order {{2}}: delivery {{3}}, total {{4}}. Again {{1}}.' },
+          {
+            type: 'BUTTONS',
+            buttons: [
+              { type: 'QUICK_REPLY', text: 'Confirm' },
+              { type: 'QUICK_REPLY', text: 'Cancel' },
+            ],
+          },
+        ],
+        ...overrides,
+      },
+    ],
+  });
+
+  it('counts each positional variable once', () => {
+    expect(bodyVariableCount('Hi {{1}}, {{ 2 }} and {{1}}')).toBe(2);
+    expect(bodyVariableCount(undefined)).toBe(0);
+  });
+
+  it('finds the template in the configured language and checks its shape', () => {
+    const check = templateCheck(template(), 'order_confirmation', 'en');
+    expect(check).toEqual({ found: true, status: 'APPROVED', language: 'en', bodyVariables: 4, quickReplies: 2 });
+    expect(templateProblems(check, 'order_confirmation')).toEqual([]);
+  });
+
+  it('names what is wrong: another language, not approved, the old three variables, one button', () => {
+    expect(templateProblems(templateCheck(template(), 'order_confirmation', 'en_US'), 'order_confirmation')[0]).toContain(
+      'was not found in the language "en_US"',
+    );
+    const pending = templateCheck(template({ status: 'PENDING' }), 'order_confirmation', 'en');
+    expect(templateProblems(pending, 'order_confirmation')).toEqual([expect.stringContaining('is PENDING')]);
+    const old = templateCheck(
+      template({
+        components: [
+          { type: 'BODY', text: '{{1}} {{2}} {{3}}' },
+          { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'OK' }] },
+        ],
+      }),
+      'order_confirmation',
+      'en',
+    );
+    expect(templateProblems(old, 'order_confirmation')).toEqual([expect.stringContaining('has 3 variables'), expect.stringContaining('has 1 quick-reply')]);
+  });
 });

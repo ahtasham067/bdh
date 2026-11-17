@@ -8,7 +8,8 @@ import { supabaseAdmin } from '@/lib/server/supabase';
 // WhatsApp order confirmation (added after the port), on Meta's WhatsApp Cloud API. After a customer's
 // or a guest's order (never staff's phone orders), app/api/orders/route.ts calls
 // sendOrderConfirmation() after answering: an approved template message ("utility") to the order's
-// phone number with the order number and total, and two quick-reply buttons, Confirm and Cancel. Each
+// phone number with the order number, the delivery charge and the total, and two quick-reply buttons,
+// Confirm and Cancel; for an order whose delivery charge the shop still sets, once it is set. Each
 // button carries a payload "confirm:<order id>:<mac>" signed with a key derived from the app secret, so
 // nobody can make one up. The customer's tap comes back to app/api/whatsapp/webhook, signed by Meta
 // (X-Hub-Signature-256): Confirm turns the pending order into Approved, Cancel marks it declined for
@@ -135,14 +136,19 @@ export function validSignature(secret: string, rawBody: string, header: string |
 export interface ConfirmationOrder {
   id: number;
   name: string;
+  deliveryCharges: number;
   total: number;
   to: string;
 }
 
+/** The template's body variables and quick replies (docs/WHATSAPP.md has the exact template). */
+export const TEMPLATE_SHAPE = { bodyVariables: 4, quickReplies: 2 } as const;
+
 /**
  * The template message for an order. The template (approved in WhatsApp Manager, category Utility)
- * has three body variables, {{1}} the customer's name, {{2}} the order number, {{3}} the total, and
- * two quick-reply buttons, Confirm and Cancel, in that order.
+ * has four body variables, {{1}} the customer's name, {{2}} the order number, {{3}} the delivery
+ * charge ("Free" or the amount), {{4}} the total, and two quick-reply buttons, Confirm and Cancel, in
+ * that order.
  */
 export function confirmationMessage(config: Pick<WhatsAppConfig, 'appSecret' | 'templateName' | 'templateLanguage'>, order: ConfirmationOrder) {
   const button = (index: number, action: ConfirmationAction) => ({
@@ -164,6 +170,7 @@ export function confirmationMessage(config: Pick<WhatsAppConfig, 'appSecret' | '
           parameters: [
             { type: 'text', text: order.name.slice(0, 60) || 'there' },
             { type: 'text', text: `#${order.id}` },
+            { type: 'text', text: order.deliveryCharges > 0 ? formatCurrency(order.deliveryCharges) : 'Free' },
             { type: 'text', text: formatCurrency(order.total) },
           ],
         },
@@ -249,6 +256,8 @@ interface OrderRow {
   total: number | string;
   whatsapp_status: string | null;
   whatsapp_attempts: number | null;
+  delivery_charges: string | number;
+  delivery_charge_pending: boolean | null;
   users: { name: string | null; phone_number: string | null } | null;
   shipping_addresses: { id: number; name: string | null; phone: string | null }[];
 }
@@ -256,7 +265,9 @@ interface OrderRow {
 async function loadOrder(orderId: number): Promise<OrderRow | null> {
   const { data, error } = await supabaseAdmin()
     .from('orders')
-    .select('id, status, total, whatsapp_status, whatsapp_attempts, users(name, phone_number), shipping_addresses(id, name, phone)')
+    .select(
+      'id, status, total, delivery_charges, delivery_charge_pending, whatsapp_status, whatsapp_attempts, users(name, phone_number), shipping_addresses(id, name, phone)',
+    )
     .eq('id', orderId)
     .limit(1);
   if (error) throw new Error(`${error.code} ${error.message}`);
@@ -303,6 +314,10 @@ export async function sendOrderConfirmation(orderId: number | string, { resend =
     const order = await loadOrder(id);
     if (!order) return { status: 'skipped', reason: 'No such order.' };
     if (order.status !== 'pending') return { status: 'skipped', reason: 'Only a pending order is confirmed on WhatsApp.' };
+    // Outside the delivery area: the customer confirms the final bill, once the shop has set the charge.
+    if (order.delivery_charge_pending) {
+      return { status: 'skipped', reason: 'The delivery charge is still to be set: the confirmation goes out once it is.' };
+    }
     if (resend ? !RESENDABLE.has(order.whatsapp_status) : order.whatsapp_status !== null) {
       return { status: 'skipped', reason: resend ? 'The customer has already answered on WhatsApp.' : 'A confirmation was sent already.' };
     }
@@ -320,7 +335,13 @@ export async function sendOrderConfirmation(orderId: number | string, { resend =
       });
       return { status: 'failed', error, attempts };
     }
-    const message = confirmationMessage(config, { id, name: contact.name, total: Number(order.total), to: contact.to });
+    const message = confirmationMessage(config, {
+      id,
+      name: contact.name,
+      deliveryCharges: Number(order.delivery_charges),
+      total: Number(order.total),
+      to: contact.to,
+    });
     let failure: SendFailure | null = null;
     for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt += 1) {
       if (attempt > 1) await retryTiming.wait(RETRY_DELAYS[attempt - 2] ?? 3000);
@@ -472,4 +493,118 @@ export async function sendReplies(replies: { to: string; text: string }[]): Prom
       console.error('WhatsApp: a reply was not sent:', error);
     }
   }
+}
+
+// --- Set-up check (admin Settings) ----------------------------------------------------------------
+// What the admin's Settings shows about WhatsApp: which settings are missing (names only), the shop's
+// number as Meta sees it, and, with WHATSAPP_BUSINESS_ACCOUNT_ID, whether the template is approved in
+// the configured language with the variables and buttons the code sends (TEMPLATE_SHAPE). Fields as
+// Meta's Graph reference documents them (phone number node; WABA message_templates edge).
+
+export interface TemplateCheck {
+  found: boolean;
+  status: string | null;
+  language: string;
+  bodyVariables: number | null;
+  quickReplies: number | null;
+}
+
+export interface WhatsAppHealth {
+  /** Every setting sending needs is set. */
+  configured: boolean;
+  /** The settings not set (names only). */
+  missing: string[];
+  number: { displayPhoneNumber: string | null; verifiedName: string | null; status: string | null; qualityRating: string | null; codeVerification: string | null } | null;
+  template: TemplateCheck | null;
+  /** What to fix, in words; empty when everything is ready. */
+  problems: string[];
+}
+
+/** The positional variables ({{1}}, {{2}}…) a template body uses, each once. */
+export function bodyVariableCount(text: unknown): number {
+  if (typeof text !== 'string') return 0;
+  return new Set([...text.matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((match) => match[1])).size;
+}
+
+/** The template of `language` among Meta's answer (GET /{WABA}/message_templates?name=), checked. */
+export function templateCheck(data: unknown, name: string, language: string): TemplateCheck {
+  const list = (data as { data?: unknown } | null)?.data;
+  const entry = (Array.isArray(list) ? list : []).find(
+    (item) => (item as { name?: unknown }).name === name && (item as { language?: unknown }).language === language,
+  ) as { status?: unknown; components?: unknown } | undefined;
+  if (!entry) return { found: false, status: null, language, bodyVariables: null, quickReplies: null };
+  const components = Array.isArray(entry.components) ? (entry.components as { type?: unknown; text?: unknown; buttons?: unknown }[]) : [];
+  const body = components.find((component) => String(component.type).toUpperCase() === 'BODY');
+  const buttons = components.find((component) => String(component.type).toUpperCase() === 'BUTTONS');
+  const quickReplies = Array.isArray(buttons?.buttons)
+    ? (buttons.buttons as { type?: unknown }[]).filter((button) => String(button.type).toUpperCase() === 'QUICK_REPLY').length
+    : 0;
+  return { found: true, status: typeof entry.status === 'string' ? entry.status : null, language, bodyVariables: bodyVariableCount(body?.text), quickReplies };
+}
+
+/** The problems a template check shows, in words. */
+export function templateProblems(check: TemplateCheck, name: string): string[] {
+  if (!check.found) return [`The template "${name}" was not found in the language "${check.language}". Create it in WhatsApp Manager (docs/WHATSAPP.md).`];
+  const problems: string[] = [];
+  if (check.status !== 'APPROVED') problems.push(`The template "${name}" is ${check.status ?? 'not approved'}: it must be APPROVED before it can be sent.`);
+  if (check.bodyVariables !== TEMPLATE_SHAPE.bodyVariables) {
+    problems.push(`The template's body has ${check.bodyVariables} variables; it needs ${TEMPLATE_SHAPE.bodyVariables} (name, order, delivery charge, total).`);
+  }
+  if (check.quickReplies !== TEMPLATE_SHAPE.quickReplies) {
+    problems.push(`The template has ${check.quickReplies} quick-reply buttons; it needs ${TEMPLATE_SHAPE.quickReplies} (Confirm, then Cancel).`);
+  }
+  return problems;
+}
+
+async function graphGet(config: WhatsAppConfig, path: string): Promise<{ ok: boolean; data: unknown }> {
+  try {
+    const response = await fetch(`${config.apiBase}/${config.apiVersion}/${path}`, {
+      headers: { Authorization: `Bearer ${config.token}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    return { ok: response.ok, data: await response.json().catch(() => null) };
+  } catch (error) {
+    return { ok: false, data: { error: { message: error instanceof Error ? error.message : String(error) } } };
+  }
+}
+
+const graphMessage = (data: unknown) => {
+  const error = (data as { error?: { message?: unknown; code?: unknown } } | null)?.error;
+  return typeof error?.message === 'string' ? `${error.message}${error.code ? ` (code ${error.code})` : ''}` : 'no answer';
+};
+
+export async function whatsappHealth(): Promise<WhatsAppHealth> {
+  const missing = [...SEND_SETTINGS, 'WHATSAPP_VERIFY_TOKEN'].filter((name) => env(name) === '');
+  const config = whatsappConfig();
+  const health: WhatsAppHealth = { configured: config !== null, missing, number: null, template: null, problems: [] };
+  if (missing.length > 0) health.problems.push(`Not set in the server's environment: ${missing.join(', ')}.`);
+  if (!config) return health;
+
+  const number = await graphGet(config, `${encodeURIComponent(config.phoneNumberId)}?fields=display_phone_number,verified_name,status,quality_rating,code_verification_status`);
+  if (number.ok) {
+    const data = number.data as Record<string, unknown>;
+    const text = (key: string) => (typeof data?.[key] === 'string' ? (data[key] as string) : null);
+    health.number = {
+      displayPhoneNumber: text('display_phone_number'),
+      verifiedName: text('verified_name'),
+      status: text('status'),
+      qualityRating: text('quality_rating'),
+      codeVerification: text('code_verification_status'),
+    };
+    if (health.number.status && health.number.status !== 'CONNECTED') health.problems.push(`The number's status is ${health.number.status}: it must be CONNECTED to send.`);
+  } else {
+    health.problems.push(`Meta didn't answer for the number (WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TOKEN): ${graphMessage(number.data)}.`);
+  }
+
+  const account = env('WHATSAPP_BUSINESS_ACCOUNT_ID');
+  if (account) {
+    const templates = await graphGet(config, `${encodeURIComponent(account)}/message_templates?name=${encodeURIComponent(config.templateName)}`);
+    if (templates.ok) {
+      health.template = templateCheck(templates.data, config.templateName, config.templateLanguage);
+      health.problems.push(...templateProblems(health.template, config.templateName));
+    } else {
+      health.problems.push(`Meta didn't answer for the templates (WHATSAPP_BUSINESS_ACCOUNT_ID): ${graphMessage(templates.data)}.`);
+    }
+  }
+  return health;
 }
