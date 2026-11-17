@@ -10,7 +10,11 @@ function suggestions(page: Page) {
 }
 
 function card(page: Page, name: string) {
-  return page.locator('div').filter({ has: page.getByRole('heading', { name, exact: true }) }).filter({ has: page.getByRole('button') }).last();
+  return page
+    .locator('div')
+    .filter({ has: page.getByRole('heading', { name, exact: true }) })
+    .filter({ has: page.getByRole('button') })
+    .last();
 }
 
 test('home lists products with prices and categories', async ({ page }) => {
@@ -165,10 +169,13 @@ test('cart: two sizes of one product change and leave the cart separately', asyn
   // (and, from the product page, `size_id` / `size_name`). The cart reads them in the current shape.
   await page.goto('/cart');
   await page.evaluate(() =>
-    localStorage.setItem('cart', JSON.stringify([
-      { id: 5, product_id: 5, name: 'Marker Set - Small', price: 200, quantity: 1, sizeId: 1, sizeName: 'Small' },
-      { id: '5-2', product_id: 5, name: 'Marker Set', price: 250, quantity: 1, size_id: 2, size_name: 'Medium' },
-    ])),
+    localStorage.setItem(
+      'cart',
+      JSON.stringify([
+        { id: 5, product_id: 5, name: 'Marker Set - Small', price: 200, quantity: 1, sizeId: 1, sizeName: 'Small' },
+        { id: '5-2', product_id: 5, name: 'Marker Set', price: 250, quantity: 1, size_id: 2, size_name: 'Medium' },
+      ]),
+    ),
   );
   await page.reload();
 
@@ -182,9 +189,7 @@ test('cart: two sizes of one product change and leave the cart separately', asyn
   await main.getByRole('button', { name: 'Remove Marker Set (Small)' }).click();
   await expect(main.getByRole('button', { name: 'Remove Marker Set (Small)' })).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'Remove Marker Set (Medium)' })).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cart') ?? '[]'))).toEqual([
-    expect.objectContaining({ sizeId: 2, quantity: 1 }),
-  ]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cart') ?? '[]'))).toEqual([expect.objectContaining({ sizeId: 2, quantity: 1 })]);
 });
 
 test('home: the featured row shows the products the admin features', async ({ page }) => {
@@ -217,7 +222,10 @@ test('the utility bar links to the contact page', async ({ page }) => {
 });
 
 test('no "Track order" link anywhere, and old tracking addresses lead to My orders', async ({ page }) => {
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
     await page.setViewportSize(viewport);
     await page.goto('/');
     await expect(page.getByRole('link', { name: /track (your )?order/i })).toHaveCount(0);

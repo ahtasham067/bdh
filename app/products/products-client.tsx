@@ -58,7 +58,16 @@ interface ProductsPageProps {
   brandFilter?: string;
 }
 
-function ProductsPageContent({ category, brand, missingCategory, initial, initialCategories, initialView = 'grid', brandOptions, brandFilter = '' }: ProductsPageProps) {
+function ProductsPageContent({
+  category,
+  brand,
+  missingCategory,
+  initial,
+  initialCategories,
+  initialView = 'grid',
+  brandOptions,
+  brandFilter = '',
+}: ProductsPageProps) {
   const [view, setView] = useProductView(initialView);
   const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>(initial?.products ?? []);
@@ -261,54 +270,50 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
             )}
           </div>
         ) : (
-        <div className="flex flex-col gap-3">
-          <p id="category-filter" className="text-[16px] font-extrabold">
-            Filter by category
-          </p>
-          {/* One scrolling row on narrow screens, wrapping on wide ones; past 12, "+N more" (as on the home page). */}
-          <ChipRow
-            as="nav"
-            labelledBy="category-filter"
-            chips={[
-              ...filterPills.map(({ key, name, label, href }) => {
-                const active = selectedCategory === name;
-                return {
-                  key,
-                  active,
-                  node: (
-                    <Link
-                      href={href}
-                      aria-current={active ? 'page' : undefined}
-                      // White pills without a rim on the blue, the chosen one navy (as on the home page).
-                      className={pill(active)}
-                    >
-                      {label}
-                    </Link>
-                  ),
-                };
-              }),
-              ...(categoriesStatus === 'loading'
-                ? Array.from({ length: 3 }, (_, index) => ({
-                    key: `loading-${index}`,
-                    node: <span aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />,
-                  }))
-                : []),
-            ]}
-          />
-          {categoriesStatus === 'error' && (
-            <Notice tone="error">
-              {categoriesError}{' '}
-              <button type="button" onClick={retryCategories} className={inkLink}>
-                Try again
-              </button>
-            </Notice>
-          )}
-          {missingCategory && (
-            <Notice tone="info">
-              The category &ldquo;{missingCategory}&rdquo; is no longer available. Showing all products.
-            </Notice>
-          )}
-        </div>
+          <div className="flex flex-col gap-3">
+            <p id="category-filter" className="text-[16px] font-extrabold">
+              Filter by category
+            </p>
+            {/* One scrolling row on narrow screens, wrapping on wide ones; past 12, "+N more" (as on the home page). */}
+            <ChipRow
+              as="nav"
+              labelledBy="category-filter"
+              chips={[
+                ...filterPills.map(({ key, name, label, href }) => {
+                  const active = selectedCategory === name;
+                  return {
+                    key,
+                    active,
+                    node: (
+                      <Link
+                        href={href}
+                        aria-current={active ? 'page' : undefined}
+                        // White pills without a rim on the blue, the chosen one navy (as on the home page).
+                        className={pill(active)}
+                      >
+                        {label}
+                      </Link>
+                    ),
+                  };
+                }),
+                ...(categoriesStatus === 'loading'
+                  ? Array.from({ length: 3 }, (_, index) => ({
+                      key: `loading-${index}`,
+                      node: <span aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />,
+                    }))
+                  : []),
+              ]}
+            />
+            {categoriesStatus === 'error' && (
+              <Notice tone="error">
+                {categoriesError}{' '}
+                <button type="button" onClick={retryCategories} className={inkLink}>
+                  Try again
+                </button>
+              </Notice>
+            )}
+            {missingCategory && <Notice tone="info">The category &ldquo;{missingCategory}&rdquo; is no longer available. Showing all products.</Notice>}
+          </div>
         )}
 
         {/* Brand filter: the brands with products on sale here, as chips (`?brand=`); past 12, "+N more". */}

@@ -14,9 +14,7 @@ const LIST_LIMIT = { narrow: 6, wide: 12 };
  * have products. Brands without products on sale are left out; with none, no section.
  */
 export function BrandTiles({ brands }: { brands: BrandSummary[] | null }) {
-  const listed = (brands ?? [])
-    .filter((brand) => brand.productCount > 0)
-    .sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name));
+  const listed = (brands ?? []).filter((brand) => brand.productCount > 0).sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name));
   if (listed.length === 0) return null;
   const moreNarrow = listed.length > LIST_LIMIT.narrow;
   const moreWide = listed.length > LIST_LIMIT.wide;

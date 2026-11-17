@@ -25,14 +25,7 @@ export default async function Home() {
   return (
     <>
       <JsonLd schema={[storeSchema(settings?.storeHours), websiteSchema()]} />
-      <HomeClient
-        initial={initial}
-        featured={featured}
-        initialCategories={categories}
-        initialView={view}
-        storeHours={settings?.storeHours}
-        brands={brands}
-      />
+      <HomeClient initial={initial} featured={featured} initialCategories={categories} initialView={view} storeHours={settings?.storeHours} brands={brands} />
     </>
   );
 }

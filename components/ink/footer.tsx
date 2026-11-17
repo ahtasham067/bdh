@@ -33,8 +33,7 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
           <div className="col-span-2 flex flex-col gap-4 lg:col-span-1">
             <StoreLogo tone="deep" />
             <p className="max-w-[360px] leading-[1.6]">
-              School, office and art supplies and everyday essentials from your neighbourhood store in Sahiwal. Order online or on
-              WhatsApp.
+              School, office and art supplies and everyday essentials from your neighbourhood store in Sahiwal. Order online or on WhatsApp.
             </p>
             <ul className="flex flex-wrap gap-2 text-[13px]">
               {['Cash on delivery', 'Home delivery', 'WhatsApp orders'].map((chip) => (
@@ -106,7 +105,9 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
         </div>
 
         <div className="flex justify-between gap-1.5 border-t border-white/[0.18] pb-4 pt-[18px] text-[13px] max-md:flex-col">
-          <span>© {new Date().getFullYear()} {BRAND.name}</span>
+          <span>
+            © {new Date().getFullYear()} {BRAND.name}
+          </span>
           <span>Sahiwal, Pakistan</span>
         </div>
 

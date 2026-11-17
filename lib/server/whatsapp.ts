@@ -177,9 +177,7 @@ export function confirmationMessage(config: Pick<WhatsAppConfig, 'appSecret' | '
 /** The reply to a tap (inside WhatsApp's 24-hour window, so plain text is allowed). */
 export function replyText(action: ConfirmationAction, orderId: number, changed: boolean): string {
   if (action === 'confirm') {
-    return changed
-      ? `Thank you! Your order #${orderId} is confirmed. We'll deliver it as planned.`
-      : `Your order #${orderId} is already confirmed. Thank you!`;
+    return changed ? `Thank you! Your order #${orderId} is confirmed. We'll deliver it as planned.` : `Your order #${orderId} is already confirmed. Thank you!`;
   }
   return `Your order #${orderId} is on hold. We'll call you shortly; you can also call or WhatsApp us on ${STORE_CONTACT.phoneDisplay}.`;
 }
@@ -314,7 +312,12 @@ export async function sendOrderConfirmation(orderId: number | string, { resend =
       const error = "The order's phone number isn't a Pakistani mobile number, so WhatsApp can't reach it.";
       console.error(`WhatsApp: order ${id} confirmation not sent: ${error}`);
       attempts += 1;
-      await markOrder(id, { whatsapp_status: 'failed', whatsapp_error: error, whatsapp_attempts: attempts, whatsapp_last_attempt_at: new Date().toISOString() });
+      await markOrder(id, {
+        whatsapp_status: 'failed',
+        whatsapp_error: error,
+        whatsapp_attempts: attempts,
+        whatsapp_last_attempt_at: new Date().toISOString(),
+      });
       return { status: 'failed', error, attempts };
     }
     const message = confirmationMessage(config, { id, name: contact.name, total: Number(order.total), to: contact.to });
@@ -425,7 +428,8 @@ export async function applyStatus(report: WhatsAppStatus): Promise<void> {
     for (const row of data ?? []) console.error(`WhatsApp: order ${row.id} confirmation was not delivered: ${report.error}`);
     return;
   }
-  const earlier = report.status === 'delivered' ? 'whatsapp_delivery.is.null,whatsapp_delivery.eq.sent' : 'whatsapp_delivery.is.null,whatsapp_delivery.in.(sent,delivered)';
+  const earlier =
+    report.status === 'delivered' ? 'whatsapp_delivery.is.null,whatsapp_delivery.eq.sent' : 'whatsapp_delivery.is.null,whatsapp_delivery.in.(sent,delivered)';
   const { error } = await orders().update({ whatsapp_delivery: report.status }).eq('whatsapp_message_id', report.messageId).or(earlier);
   if (error) throw new Error(`${error.code} ${error.message}`);
 }

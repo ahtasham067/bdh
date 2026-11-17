@@ -1,5 +1,15 @@
 import { after, NextRequest, NextResponse } from 'next/server';
-import { answersIn, applyAnswer, applyStatus, MAX_WEBHOOK_BYTES, sameText, sendReplies, statusesIn, validSignature, whatsappConfig } from '@/lib/server/whatsapp';
+import {
+  answersIn,
+  applyAnswer,
+  applyStatus,
+  MAX_WEBHOOK_BYTES,
+  sameText,
+  sendReplies,
+  statusesIn,
+  validSignature,
+  whatsappConfig,
+} from '@/lib/server/whatsapp';
 
 // Meta's WhatsApp webhook (added after the port; lib/server/whatsapp.ts): the customers' Confirm and
 // Cancel taps on the order confirmation message, and Meta's delivery reports on it (delivered, read,

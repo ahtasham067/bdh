@@ -33,8 +33,7 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   if (!category) return seoMetadata(pageSEO.notFound());
   const query = await searchParams;
   // Searching in it, sorting or pricing it, or narrowing it to a brand: the canonical stays the category's page.
-  const narrowed =
-    [query.search, query.brand].some((value) => typeof value === 'string' && value.trim() !== '') || filtersFromSearchParams(query).filtered;
+  const narrowed = [query.search, query.brand].some((value) => typeof value === 'string' && value.trim() !== '') || filtersFromSearchParams(query).filtered;
   return seoMetadata({ ...pageSEO.category(category, categoryPath(category.name)), ...(narrowed && { noIndex: true }) });
 }
 

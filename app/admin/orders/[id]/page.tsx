@@ -175,7 +175,11 @@ function WhatsAppConfirmation({
       if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, { action: 'send the confirmation' }));
       const data: { result: 'sent' | 'failed'; error: string | null; whatsapp: WhatsAppState | null } = await response.json();
       onChange(data.whatsapp);
-      setNotice(data.result === 'sent' ? { tone: 'success', text: 'Confirmation sent on WhatsApp.' } : { tone: 'error', text: data.error ?? "The confirmation couldn't be sent." });
+      setNotice(
+        data.result === 'sent'
+          ? { tone: 'success', text: 'Confirmation sent on WhatsApp.' }
+          : { tone: 'error', text: data.error ?? "The confirmation couldn't be sent." },
+      );
     } catch (failure) {
       setNotice({ tone: 'error', text: thrownErrorMessage(failure, { action: 'send the confirmation' }) });
     } finally {
@@ -200,9 +204,7 @@ function WhatsAppConfirmation({
           {sending ? 'Sending...' : whatsapp ? 'Resend confirmation' : 'Send confirmation'}
         </button>
       )}
-      {notice && (
-        <Notice tone={notice.tone}>{notice.text}</Notice>
-      )}
+      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
     </div>
   );
 }

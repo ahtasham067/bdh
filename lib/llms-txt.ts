@@ -36,7 +36,9 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
   const onSale = (brands ?? []).filter((brand) => (brand.productCount ?? 1) > 0);
   const site = new URL(siteUrl()).host.replace(/^www\./, '');
   const storeHours = settings?.storeHours ?? DEFAULT_STORE_HOURS;
-  const hours = hoursRows(storeHours).map(({ label, value }) => `${label} ${value}`).join('; ');
+  const hours = hoursRows(storeHours)
+    .map(({ label, value }) => `${label} ${value}`)
+    .join('; ');
   const note = hoursNote(storeHours);
   const link = (label: string, path: string, note?: string) => `- [${label}](${absoluteUrl(path)})${note ? `: ${note}` : ''}`;
 
@@ -62,7 +64,9 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
     link('All products', '/products', 'every product with its price, sizes, packs and stock'),
     ...((categories ?? []).length > 0 ? [link('All categories', CATEGORIES_PATH, 'every category the shop sells')] : []),
     ...(categories ?? []).map((category) => link(category.name, categoryPath(category.name), oneLine(category.description) ?? undefined)),
-    ...(onSale.length > 0 ? [link('Brands', BRANDS_PATH, 'every brand, with its products by category'), ...onSale.map((brand) => link(brand.name, brandPath(brand.slug)))] : []),
+    ...(onSale.length > 0
+      ? [link('Brands', BRANDS_PATH, 'every brand, with its products by category'), ...onSale.map((brand) => link(brand.name, brandPath(brand.slug)))]
+      : []),
     '',
     '## Help',
     '',

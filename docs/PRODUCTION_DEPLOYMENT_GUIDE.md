@@ -609,16 +609,16 @@ confirmation** (while the order is pending and the customer hasn't answered). To
 
 **When messages don't arrive**, the order page (and the Vercel logs, lines starting `WhatsApp:`) say why:
 
-| What you see                                   | Cause                                                        | Fix                                                                     |
-| ---------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| No WhatsApp row; `whatsappConfirmation: false` | the variables aren't set in this deployment                  | set them for Production, redeploy                                       |
-| `Meta error 132001`                            | template name or language code doesn't match an approved one | fix `WHATSAPP_TEMPLATE_NAME` / `_LANG`, or wait for approval             |
-| `Meta error 132000` / `132012`                 | the template's variables or buttons differ                   | 3 body variables, 2 quick replies (Confirm, Cancel), in that order      |
-| `Meta error 190`                               | the token expired (the 24-hour API Setup token) or was revoked | a System User token with no expiry                                    |
-| `Meta error 131030`                            | the app is in development and the number isn't a test recipient | add it under API Setup → To, or go Live                              |
-| `Meta error 131026` (after "Sent")             | the number isn't on WhatsApp, or can't receive it            | call the customer                                                       |
-| `Meta error 131042`                            | no payment method on the WhatsApp account                    | add one in WhatsApp Manager                                             |
-| Phone isn't a Pakistani mobile                 | the order's number is a landline or foreign                  | call the customer                                                       |
+| What you see                                   | Cause                                                           | Fix                                                                |
+| ---------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| No WhatsApp row; `whatsappConfirmation: false` | the variables aren't set in this deployment                     | set them for Production, redeploy                                  |
+| `Meta error 132001`                            | template name or language code doesn't match an approved one    | fix `WHATSAPP_TEMPLATE_NAME` / `_LANG`, or wait for approval       |
+| `Meta error 132000` / `132012`                 | the template's variables or buttons differ                      | 3 body variables, 2 quick replies (Confirm, Cancel), in that order |
+| `Meta error 190`                               | the token expired (the 24-hour API Setup token) or was revoked  | a System User token with no expiry                                 |
+| `Meta error 131030`                            | the app is in development and the number isn't a test recipient | add it under API Setup → To, or go Live                            |
+| `Meta error 131026` (after "Sent")             | the number isn't on WhatsApp, or can't receive it               | call the customer                                                  |
+| `Meta error 131042`                            | no payment method on the WhatsApp account                       | add one in WhatsApp Manager                                        |
+| Phone isn't a Pakistani mobile                 | the order's number is a landline or foreign                     | call the customer                                                  |
 
 Meta's own outages and rate limits (HTTP 5xx, codes 1, 2, 4, 130429, 131000, 131016, 131056) are tried
 again up to 3 times; anything else is stored at once and waits for the fix and a resend.

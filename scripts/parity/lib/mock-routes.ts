@@ -12,7 +12,12 @@ export interface MockRoutes {
 }
 
 /** The test stack's WhatsApp settings (scripts/parity/lib/stack.ts): the tests sign webhook calls with the secret. */
-export const MOCK_WHATSAPP = { token: 'whatsapp-parity-mock', phoneNumberId: '1000001', appSecret: 'whatsapp-parity-secret', verifyToken: 'whatsapp-parity-verify' } as const;
+export const MOCK_WHATSAPP = {
+  token: 'whatsapp-parity-mock',
+  phoneNumberId: '1000001',
+  appSecret: 'whatsapp-parity-secret',
+  verifyToken: 'whatsapp-parity-verify',
+} as const;
 
 /** A delivery pin whose road distance fails (openrouteservice answers 500), for the error-case tests. */
 export const FAILING_ROUTE_LATITUDE = 30.7;
@@ -24,7 +29,14 @@ export const NO_ROAD_LATITUDE = 30.69;
  * "sahiwal" or "farid" finds Farid Town, Sahiwal; "lahore" finds Gulberg, Lahore.
  */
 export const MOCK_PLACES = {
-  ChIJmockFaridTownSahiwal: { name: 'Farid Town', secondary: 'Sahiwal, Punjab, Pakistan', city: 'Sahiwal', lat: 30.67661, lng: 73.052442, words: ['sahiwal', 'farid'] },
+  ChIJmockFaridTownSahiwal: {
+    name: 'Farid Town',
+    secondary: 'Sahiwal, Punjab, Pakistan',
+    city: 'Sahiwal',
+    lat: 30.67661,
+    lng: 73.052442,
+    words: ['sahiwal', 'farid'],
+  },
   ChIJmockGulbergLahore: { name: 'Gulberg', secondary: 'Lahore, Punjab, Pakistan', city: 'Lahore', lat: 31.5204, lng: 74.3587, words: ['lahore', 'gulberg'] },
 } as const;
 
@@ -106,14 +118,21 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
               message: failure.code === 132001 ? '(#132001) Template name does not exist in the translation' : 'Service temporarily unavailable',
               type: 'OAuthException',
               code: failure.code,
-              error_data: { messaging_product: 'whatsapp', details: failure.code === 132001 ? 'template name (order_confirmation) does not exist in en' : 'Try again later' },
+              error_data: {
+                messaging_product: 'whatsapp',
+                details: failure.code === 132001 ? 'template name (order_confirmation) does not exist in en' : 'Try again later',
+              },
               fbtrace_id: 'mock-trace',
             },
           });
         }
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as { to?: unknown; type?: unknown };
         whatsapp.push({ to: String(body.to), type: String(body.type), body });
-        return reply(200, { messaging_product: 'whatsapp', contacts: [{ input: body.to, wa_id: body.to }], messages: [{ id: `wamid.mock-${whatsapp.length}` }] });
+        return reply(200, {
+          messaging_product: 'whatsapp',
+          contacts: [{ input: body.to, wa_id: body.to }],
+          messages: [{ id: `wamid.mock-${whatsapp.length}` }],
+        });
       }
       if (!req.headers.authorization) return reply(403, { error: 'Access to this API has been disallowed' });
       if (req.method !== 'POST' || req.url !== '/v2/directions/driving-car') {

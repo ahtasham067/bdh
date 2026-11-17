@@ -434,7 +434,12 @@ const amount = (value: Decimal) => (value === null ? null : Number(value));
  * the item recorded none, and whether the product still exists.
  */
 /** An order's WhatsApp confirmation for the admin; null when none was tried. */
-export function whatsappJson(row: Pick<OrderDetailRow, 'whatsapp_status' | 'whatsapp_confirmed_at' | 'whatsapp_error' | 'whatsapp_attempts' | 'whatsapp_last_attempt_at' | 'whatsapp_delivery'>) {
+export function whatsappJson(
+  row: Pick<
+    OrderDetailRow,
+    'whatsapp_status' | 'whatsapp_confirmed_at' | 'whatsapp_error' | 'whatsapp_attempts' | 'whatsapp_last_attempt_at' | 'whatsapp_delivery'
+  >,
+) {
   if (!row.whatsapp_status && !row.whatsapp_attempts) return null;
   return {
     status: row.whatsapp_status ?? null,

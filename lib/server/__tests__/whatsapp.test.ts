@@ -78,7 +78,9 @@ describe("Meta's refusals", () => {
 });
 
 describe('delivery reports', () => {
-  const report = (status: unknown, extra: Record<string, unknown> = {}) => ({ entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.1', status, ...extra }] } }] }] });
+  const report = (status: unknown, extra: Record<string, unknown> = {}) => ({
+    entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.1', status, ...extra }] } }] }],
+  });
   it('reads what became of a message, with the reason when it failed', () => {
     expect(statusesIn(report('delivered'))).toEqual([{ messageId: 'wamid.1', status: 'delivered', error: null }]);
     expect(statusesIn(report('failed', { errors: [{ code: 131026, title: 'Message undeliverable', error_data: { details: 'Not on WhatsApp' } }] }))).toEqual([
@@ -137,8 +139,16 @@ describe("Meta's signature", () => {
 
 describe('the template message', () => {
   it('names the customer, the order and the total, with signed Confirm and Cancel buttons', () => {
-    const message = confirmationMessage({ appSecret: SECRET, templateName: 'order_confirmation', templateLanguage: 'en' }, { id: 42, name: 'Ali', total: 1250, to: '923001234567' });
-    expect(message).toMatchObject({ messaging_product: 'whatsapp', to: '923001234567', type: 'template', template: { name: 'order_confirmation', language: { code: 'en' } } });
+    const message = confirmationMessage(
+      { appSecret: SECRET, templateName: 'order_confirmation', templateLanguage: 'en' },
+      { id: 42, name: 'Ali', total: 1250, to: '923001234567' },
+    );
+    expect(message).toMatchObject({
+      messaging_product: 'whatsapp',
+      to: '923001234567',
+      type: 'template',
+      template: { name: 'order_confirmation', language: { code: 'en' } },
+    });
     const [body, confirm, cancel] = message.template.components;
     expect(body.parameters.map((parameter) => (parameter as { text: string }).text)).toEqual(['Ali', '#42', expect.stringContaining('1,250')]);
     expect(readConfirmationPayload(SECRET, (confirm.parameters[0] as { payload: string }).payload)).toEqual({ action: 'confirm', orderId: 42 });
@@ -148,11 +158,25 @@ describe('the template message', () => {
 
 describe('webhook events', () => {
   const tap = (payload: unknown, from = '923001234567', type = 'button') => ({
-    entry: [{ changes: [{ value: { messages: [type === 'button' ? { from, type, button: { payload, text: 'Confirm' } } : { from, type, interactive: { button_reply: { id: payload } } }] } }] }],
+    entry: [
+      {
+        changes: [
+          {
+            value: {
+              messages: [
+                type === 'button' ? { from, type, button: { payload, text: 'Confirm' } } : { from, type, interactive: { button_reply: { id: payload } } },
+              ],
+            },
+          },
+        ],
+      },
+    ],
   });
   it('reads quick-reply and interactive taps this shop signed', () => {
     expect(answersIn(SECRET, tap(confirmationPayload(SECRET, 'confirm', 5)))).toEqual([{ action: 'confirm', orderId: 5, from: '923001234567' }]);
-    expect(answersIn(SECRET, tap(confirmationPayload(SECRET, 'cancel', 5), '923001234567', 'interactive'))).toEqual([{ action: 'cancel', orderId: 5, from: '923001234567' }]);
+    expect(answersIn(SECRET, tap(confirmationPayload(SECRET, 'cancel', 5), '923001234567', 'interactive'))).toEqual([
+      { action: 'cancel', orderId: 5, from: '923001234567' },
+    ]);
   });
   it('ignores unsigned taps, text messages, statuses and junk', () => {
     expect(answersIn(SECRET, tap('confirm:5:aaaaaaaaaaaaaaaaaaaaaa'))).toEqual([]);

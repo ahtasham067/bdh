@@ -161,7 +161,12 @@ test('shop by brand: the home section, the header, the phone menu and the filter
 
 test('the admin gives a brand a logo; the shop shows it, else the initial', async ({ page }) => {
   await page.goto('/brands');
-  await expect(page.getByRole('region', { name: 'Brands' }).getByRole('link', { name: /Dollar/ }).locator('img')).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('region', { name: 'Brands' })
+      .getByRole('link', { name: /Dollar/ })
+      .locator('img'),
+  ).toHaveCount(0);
 
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
   await page.goto('/admin/brands');
@@ -175,7 +180,12 @@ test('the admin gives a brand a logo; the shop shows it, else the initial', asyn
   expect((await cloudinaryCalls()).filter((call) => call.action === 'upload')).toHaveLength(1);
 
   await page.goto('/');
-  await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Shop by brand' }) }).locator('img')).toHaveCount(1);
+  await expect(
+    page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: 'Shop by brand' }) })
+      .locator('img'),
+  ).toHaveCount(1);
 
   // Removing it brings the initial back.
   await page.goto('/admin/brands');

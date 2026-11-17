@@ -129,7 +129,9 @@ interface BrandFields {
 
 /** `{ brand: { … } }`, or the top level. */
 function brandSource(params: Params): Params {
-  return (params.brand && typeof params.brand === 'object' && !Array.isArray(params.brand) && !(params.brand instanceof File) ? params.brand : params) as Params;
+  return (
+    params.brand && typeof params.brand === 'object' && !Array.isArray(params.brand) && !(params.brand instanceof File) ? params.brand : params
+  ) as Params;
 }
 
 /** The logo change in a request (none unless `image` is sent; "" removes it). */

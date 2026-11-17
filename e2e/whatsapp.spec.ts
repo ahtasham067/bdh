@@ -32,7 +32,9 @@ async function confirmationFor(orderId: string): Promise<SentMessage> {
   let found: SentMessage | undefined;
   await expect
     .poll(async () => {
-      found = (await sentMessages()).find((message) => message.type === 'template' && message.body.template?.components[0].parameters[1].text === `#${orderId}`);
+      found = (await sentMessages()).find(
+        (message) => message.type === 'template' && message.body.template?.components[0].parameters[1].text === `#${orderId}`,
+      );
       return Boolean(found);
     })
     .toBe(true);
@@ -45,7 +47,17 @@ const payloadOf = (message: SentMessage, index: 1 | 2) => message.body.template!
 function tapEvent(from: string, payload: string) {
   return {
     object: 'whatsapp_business_account',
-    entry: [{ id: 'waba', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', messages: [{ from, id: 'wamid.in', type: 'button', button: { payload, text: 'Confirm' } }] } }] }],
+    entry: [
+      {
+        id: 'waba',
+        changes: [
+          {
+            field: 'messages',
+            value: { messaging_product: 'whatsapp', messages: [{ from, id: 'wamid.in', type: 'button', button: { payload, text: 'Confirm' } }] },
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -83,7 +95,11 @@ test('a guest orders; the shop asks them on WhatsApp to confirm', async ({ page,
   const message = await confirmationFor(orderId);
   expect(message.to).toBe(GUEST_WA);
   expect(message.body.template?.name).toBe('order_confirmation');
-  expect(message.body.template?.components[0].parameters.map((parameter) => parameter.text)).toEqual(['WhatsApp Guest', `#${orderId}`, expect.stringMatching(/\d/)]);
+  expect(message.body.template?.components[0].parameters.map((parameter) => parameter.text)).toEqual([
+    'WhatsApp Guest',
+    `#${orderId}`,
+    expect.stringMatching(/\d/),
+  ]);
   expect(payloadOf(message, 1)).toMatch(new RegExp(`^confirm:${orderId}:`));
   expect(payloadOf(message, 2)).toMatch(new RegExp(`^cancel:${orderId}:`));
   await expect.poll(async () => (await orderDetails(request, orderId)).whatsapp?.status).toBe('sent');
@@ -203,7 +219,17 @@ async function failNextSends(code: number, status: number, times = 1) {
 function statusEvent(messageId: string, status: string, errors?: unknown[]) {
   return {
     object: 'whatsapp_business_account',
-    entry: [{ id: 'waba', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', statuses: [{ id: messageId, status, recipient_id: '923007654321', ...(errors && { errors }) }] } }] }],
+    entry: [
+      {
+        id: 'waba',
+        changes: [
+          {
+            field: 'messages',
+            value: { messaging_product: 'whatsapp', statuses: [{ id: messageId, status, recipient_id: '923007654321', ...(errors && { errors }) }] },
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -247,7 +273,9 @@ test("Meta's outages are tried again; its delivery reports reach the order", asy
   // Accepted by Meta, then not delivered (the number isn't on WhatsApp): failed, with the reason.
   const other = await saraOrder(request);
   await expect.poll(async () => (await orderDetails(request, other)).whatsapp?.status).toBe('sent');
-  const failedReport = statusEvent(await messageIdFor(other), 'failed', [{ code: 131026, title: 'Message undeliverable', error_data: { details: 'The number is not on WhatsApp' } }]);
+  const failedReport = statusEvent(await messageIdFor(other), 'failed', [
+    { code: 131026, title: 'Message undeliverable', error_data: { details: 'The number is not on WhatsApp' } },
+  ]);
   expect((await webhook(request, failedReport)).status()).toBe(200);
   const details = (await orderDetails(request, other)).whatsapp;
   expect(details).toMatchObject({ status: 'failed', delivery: 'failed' });

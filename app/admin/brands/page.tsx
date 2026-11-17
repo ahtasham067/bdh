@@ -344,19 +344,19 @@ export default function AdminBrandsPage() {
             ) : (
               <li key={brand.id} className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-4">
                 <div className="flex min-w-0 items-start gap-3">
-                <LogoThumb name={brand.name} image={brand.image} />
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <h2 className="flex flex-wrap items-center gap-2 font-display text-[17px] font-bold">
-                    {brand.name}
-                    {brand.active === false && (
-                      <span className="rounded-full bg-paper-hover px-2.5 py-[3px] font-sans text-[12px] font-bold text-ink-soft">Inactive</span>
-                    )}
-                  </h2>
-                  <p className="text-[14px] text-ink-muted">
-                    {brand.productCount} product{brand.productCount === 1 ? '' : 's'} on sale
-                  </p>
-                  {brand.description && <p className="text-[15px] text-ink-soft">{brand.description}</p>}
-                </div>
+                  <LogoThumb name={brand.name} image={brand.image} />
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <h2 className="flex flex-wrap items-center gap-2 font-display text-[17px] font-bold">
+                      {brand.name}
+                      {brand.active === false && (
+                        <span className="rounded-full bg-paper-hover px-2.5 py-[3px] font-sans text-[12px] font-bold text-ink-soft">Inactive</span>
+                      )}
+                    </h2>
+                    <p className="text-[14px] text-ink-muted">
+                      {brand.productCount} product{brand.productCount === 1 ? '' : 's'} on sale
+                    </p>
+                    {brand.description && <p className="text-[15px] text-ink-soft">{brand.description}</p>}
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="flex min-h-11 cursor-pointer items-center gap-2 pr-1 text-[14px] font-bold text-ink-soft">

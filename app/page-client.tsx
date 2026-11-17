@@ -84,11 +84,7 @@ export default function Home({ initial, featured = [], initialCategories, initia
     if (!res.ok) throw new UserFacingError(await responseErrorMessage(res, LOAD_PRODUCTS));
     const data = await res.json();
 
-    const productsArray = data.products && Array.isArray(data.products)
-      ? data.products
-      : Array.isArray(data)
-        ? data
-        : [];
+    const productsArray = data.products && Array.isArray(data.products) ? data.products : Array.isArray(data) ? data : [];
 
     const nextCurrentPage = data.pagination?.currentPage || page;
     const nextTotalPages = data.pagination?.totalPages || 1;
@@ -104,7 +100,6 @@ export default function Home({ initial, featured = [], initialCategories, initia
       return [...prev, ...deduped];
     });
   };
-
 
   useEffect(() => {
     if (skipFirstLoad.current) {
@@ -135,7 +130,10 @@ export default function Home({ initial, featured = [], initialCategories, initia
   // The banner's collage: photos of the featured products first, then of the first page's.
   const firstPage = initial?.products ?? [];
   const pool = [...featured, ...firstPage.filter((product) => !featured.some((item) => item.id === product.id))];
-  const showcase = [...pool.filter((product) => !isPlaceholderImage(product.image)), ...pool.filter((product) => isPlaceholderImage(product.image))].slice(0, 3);
+  const showcase = [...pool.filter((product) => !isPlaceholderImage(product.image)), ...pool.filter((product) => isPlaceholderImage(product.image))].slice(
+    0,
+    3,
+  );
   // The deal card: the first featured product on sale, else the first featured one.
   const onSale = (product: Product) => {
     const display = listingPrice(product);
@@ -218,7 +216,11 @@ export default function Home({ initial, featured = [], initialCategories, initia
             </div>
           )}
 
-          {!loading && moreError && <Notice tone="error" className="mt-4">{moreError}</Notice>}
+          {!loading && moreError && (
+            <Notice tone="error" className="mt-4">
+              {moreError}
+            </Notice>
+          )}
 
           {!loading && filteredProducts.length > 0 && currentPage < totalPages ? (
             <button
