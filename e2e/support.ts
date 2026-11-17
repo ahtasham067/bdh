@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 // Talks to the control server of scripts/parity/serve.ts and holds the seeded accounts
@@ -106,11 +108,21 @@ export async function overflowing(page: Page): Promise<string[]> {
   });
 }
 
-// A blank 1×1 PNG: the map's OpenStreetMap tiles, answered locally so tests never reach the network.
-const BLANK_TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const FAKE_GOOGLE_MAPS = readFileSync(path.join(__dirname, 'fake-google-maps.js'), 'utf8');
 
-export async function stubMapTiles(page: Page): Promise<void> {
-  await page.route('https://tile.openstreetmap.org/**', (route) => route.fulfill({ contentType: 'image/png', body: BLANK_TILE }));
+/**
+ * Answers the Google Maps JavaScript API with a stand-in (e2e/fake-google-maps.js), so map tests run
+ * offline: zoom buttons, taps, a draggable pin and the delivery area behave as on Google's map. With
+ * `authFailure`, the stand-in then reports the key refused (gm_authFailure), as Google does.
+ */
+export async function stubGoogleMaps(page: Page, { authFailure = false }: { authFailure?: boolean } = {}): Promise<void> {
+  if (authFailure) await page.addInitScript(() => Object.assign(window, { __fakeGoogleMapsAuthFailure: true }));
+  await page.route('https://maps.googleapis.com/maps/api/js**', (route) => route.fulfill({ contentType: 'text/javascript', body: FAKE_GOOGLE_MAPS }));
+}
+
+/** The Google Maps script can't be reached (offline, blocked by an extension or a network). */
+export async function blockGoogleMaps(page: Page): Promise<void> {
+  await page.route('https://maps.googleapis.com/**', (route) => route.abort('blockedbyclient'));
 }
 
 /**
@@ -130,7 +142,7 @@ export async function adminToken(request: APIRequestContext): Promise<string> {
   return ((await response.json()) as { token: string }).token;
 }
 
-// The test stack's road distances (scripts/parity/lib/mock-routes.ts, standing in for openrouteservice)
+// The test stack's road distances (scripts/parity/lib/mock-routes.ts, standing in for Google Routes)
 // are the straight line × 1.3.
 /** The shop's map pin (lib/store-contact.ts) as the server stores it (6 decimals). */
 export const SHOP = { lat: 30.651159, lng: 73.1114 } as const;
@@ -142,7 +154,7 @@ export const ROAD_FAR = { lat: 30.73, lng: 73.1114 } as const;
 export const FAR = { lat: 30.771159, lng: 73.1114 } as const;
 /** The mock routes answer 500 for this pin. */
 export const ROUTE_FAILS = { lat: 30.7, lng: 73.1114 } as const;
-/** The mock routes find no road near this pin (openrouteservice's error 2010). */
+/** The mock routes find no route to this pin. */
 export const NO_ROAD = { lat: 30.69, lng: 73.1114 } as const;
 export const DISTANCE_RULE = { deliveryRatePerKm: 25, deliveryMinCharge: 70, deliveryMaxKm: 9 } as const;
 

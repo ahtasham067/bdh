@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { LocateFixed, Maximize2, Minimize2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { inkButton, inkLink } from '@/components/ink/button';
@@ -13,7 +13,7 @@ import type { LocationMapProps } from './location-map';
 // map, or coordinates / a Google Maps link typed in. The map can fill the screen ("Expand map") and
 // go back. Used for the delivery pin at checkout and on admin phone orders, and for the shop's
 // location in Settings. The map (Google Maps) loads in the browser only; without it the GPS button and
-// the typed location still work.
+// the typed location still work, and the page is told (onUnavailable).
 
 const LocationMap = dynamic<LocationMapProps>(() => import('./location-map'), {
   ssr: false,
@@ -43,6 +43,8 @@ export interface LocationPickerProps {
   area?: { center: LatLng; radiusKm: number } | null;
   /** Told whether the map failed to load (the page can then go on without a pin). */
   onUnavailable?: (unavailable: boolean) => void;
+  /** Lets the circle's edge be dragged on the map: the new radius in km (the admin's delivery area). */
+  onAreaRadiusChange?: (radiusKm: number) => void;
 }
 
 export function LocationPicker({
@@ -57,6 +59,7 @@ export function LocationPicker({
   children,
   area = null,
   onUnavailable,
+  onAreaRadiusChange,
 }: LocationPickerProps) {
   const [note, setNote] = useState('');
   const [locating, setLocating] = useState(false);
@@ -115,6 +118,13 @@ export function LocationPicker({
     setNote(accuracyNote(result.accuracy));
   };
 
+  // Stable, so the map's effects don't start again on every render.
+  const reportUnavailable = useRef(onUnavailable);
+  useEffect(() => {
+    reportUnavailable.current = onUnavailable;
+  }, [onUnavailable]);
+  const unavailable = useCallback(() => reportUnavailable.current?.(true), []);
+
   const moved = (pin: LatLng) => {
     onChange(pin);
     setNote('Pin set on the map.');
@@ -157,7 +167,18 @@ export function LocationPicker({
       </div>
       <p className="text-[14px] text-ink-muted">Drag the pin, or tap the map where it should be. Use + and − to zoom.</p>
       <div className={cn(expanded && 'min-h-0 flex-1')}>
-        <LocationMap start={start} pin={value} onPinChange={moved} shop={shop} label={mapLabel} pinLabel={pinLabel} expanded={expanded} area={area} />
+        <LocationMap
+          start={start}
+          pin={value}
+          onPinChange={moved}
+          shop={shop}
+          label={mapLabel}
+          pinLabel={pinLabel}
+          expanded={expanded}
+          area={area}
+          onAreaRadiusChange={onAreaRadiusChange}
+          onUnavailable={unavailable}
+        />
       </div>
       <div aria-live="polite" className="flex flex-col gap-1 text-[15px]">
         {note && <p className="text-ink-soft">{note}</p>}

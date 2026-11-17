@@ -1,15 +1,15 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ACCOUNTS, adminToken, chooseUrgent, fitsWidth, loginAdmin, loginCustomer, ordering, putSettings, resetData, SHOP, stubMapTiles } from './support';
+import { ACCOUNTS, adminToken, chooseUrgent, fitsWidth, loginAdmin, loginCustomer, ordering, putSettings, resetData, SHOP, stubGoogleMaps } from './support';
 
 // Delivery by distance inside a radius: the admin sets the shop, the radius, a base charge and a rate
 // per km; inside the circle customers are charged base + rate × road km, outside it they still order
 // (cash on delivery, normal delivery only) and the shop sets the charge on the order, which works the
 // total out again. The checkout's place search (Google Places, mocked by the test stack) sets the pin;
-// road distances are the mock's (straight line × 1.3). Logged-in customers save addresses for next time.
+// road distances are the mock Google Routes' (straight line × 1.3). Logged-in customers save addresses for next time.
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(resetData);
 test.afterAll(resetData);
-test.beforeEach(({ page }) => stubMapTiles(page));
+test.beforeEach(({ page }) => stubGoogleMaps(page));
 
 const SUMMARY = (page: Page) => page.locator('aside');
 const FARID_TOWN = { lat: 30.67661, lng: 73.052442 };

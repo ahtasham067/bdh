@@ -12,8 +12,8 @@ function answer(status: number, body: unknown) {
 
 beforeEach(() => {
   clearRouteCache();
-  process.env.ORS_API_KEY = 'ors-key';
-  delete process.env.ORS_BASE_URL;
+  process.env.GOOGLE_MAPS_SERVER_API_KEY = 'server-key';
+  delete process.env.GOOGLE_ROUTES_API_BASE;
   fetchMock = jest.fn();
   global.fetch = fetchMock as unknown as typeof fetch;
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -21,73 +21,76 @@ beforeEach(() => {
 
 afterEach(() => {
   global.fetch = realFetch;
-  delete process.env.ORS_API_KEY;
+  delete process.env.GOOGLE_MAPS_SERVER_API_KEY;
   jest.restoreAllMocks();
 });
 
-test("asks openrouteservice for the car route, [lng, lat] first, and answers road km to 2 decimals", async () => {
-  fetchMock.mockResolvedValue(answer(200, { routes: [{ summary: { distance: 3456.7, duration: 400 } }] }));
+test('asks Google Routes for the car route, traffic-unaware, only the distance, and answers road km to 2 decimals', async () => {
+  fetchMock.mockResolvedValue(answer(200, { routes: [{ distanceMeters: 3457 }] }));
   expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: true, km: 3.46 });
 
   const [url, init] = fetchMock.mock.calls[0];
-  expect(url).toBe('https://api.heigit.org/openrouteservice/v2/directions/driving-car');
+  expect(url).toBe('https://routes.googleapis.com/directions/v2:computeRoutes');
   expect(init.method).toBe('POST');
-  expect(init.headers).toMatchObject({ Authorization: 'ors-key', 'Content-Type': 'application/json' });
+  expect(init.headers).toMatchObject({ 'X-Goog-Api-Key': 'server-key', 'X-Goog-FieldMask': 'routes.distanceMeters', 'Content-Type': 'application/json' });
   expect(JSON.parse(init.body)).toEqual({
-    coordinates: [
-      [SHOP.lng, SHOP.lat],
-      [PIN.lng, PIN.lat],
-    ],
-    radiuses: [1000, 1000],
-    instructions: false,
+    origin: { location: { latLng: { latitude: SHOP.lat, longitude: SHOP.lng } } },
+    destination: { location: { latLng: { latitude: PIN.lat, longitude: PIN.lng } } },
+    travelMode: 'DRIVE',
+    routingPreference: 'TRAFFIC_UNAWARE',
   });
   expect(init.signal).toBeInstanceOf(AbortSignal);
 });
 
-test('the same spot is 0 km (openrouteservice leaves the distance out)', async () => {
-  fetchMock.mockResolvedValue(answer(200, { routes: [{ summary: {} }] }));
+test('the same spot is 0 km (Google leaves a zero distance out)', async () => {
+  fetchMock.mockResolvedValue(answer(200, { routes: [{}] }));
   expect(await roadDistanceKm(SHOP, SHOP)).toEqual({ ok: true, km: 0 });
 });
 
-test('no road near the pin, or no route, is "no_route"; anything else that fails is "failed", never a guess', async () => {
-  fetchMock.mockResolvedValue(answer(404, { error: { code: 2010, message: 'Could not find routable point within a radius of 1000.0 meters' } }));
-  expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: false, reason: 'no_route' });
-  fetchMock.mockReset().mockResolvedValue(answer(404, { error: { code: 2009, message: 'Route could not be found' } }));
+test('no route is "no_route"; anything else that fails is "failed", never a guess', async () => {
+  fetchMock.mockResolvedValue(answer(200, {}));
   expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: false, reason: 'no_route' });
   fetchMock.mockReset().mockResolvedValue(answer(200, { routes: [] }));
   expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: false, reason: 'no_route' });
 
   for (const [status, body] of [
-    [403, { error: 'Access to this API has been disallowed' }],
-    [429, { error: 'Rate Limit Exceeded' }],
-    [500, { error: { code: 2099, message: 'Unknown internal error' } }],
+    [400, { error: { code: 400, status: 'INVALID_ARGUMENT', message: 'Invalid JSON payload' } }],
+    [403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Routes API has not been used in project' } }],
+    [429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded' } }],
+    [500, { error: { code: 500, status: 'INTERNAL', message: 'Internal error' } }],
     [502, null],
   ] as const) {
     fetchMock.mockReset().mockResolvedValue(answer(status, body));
     expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: false, reason: 'failed' });
   }
+  fetchMock.mockReset().mockResolvedValue(answer(200, { routes: [{ distanceMeters: -5 }] }));
+  expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: false, reason: 'failed' });
   fetchMock.mockReset().mockRejectedValue(Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' }));
   expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: false, reason: 'failed' });
 });
 
 test('without the key nothing is asked', async () => {
-  delete process.env.ORS_API_KEY;
+  delete process.env.GOOGLE_MAPS_SERVER_API_KEY;
   expect(routesConfigured()).toBe(false);
   expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: false, reason: 'not_configured' });
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-test('the same shop and pin are asked once a day (cached), and ORS_BASE_URL points elsewhere', async () => {
-  process.env.ORS_BASE_URL = 'http://127.0.0.1:4013/';
-  fetchMock.mockResolvedValue(answer(200, { routes: [{ summary: { distance: 1200 } }] }));
+test('the same shop and pin are asked once a day (cached), and GOOGLE_ROUTES_API_BASE points elsewhere', async () => {
+  process.env.GOOGLE_ROUTES_API_BASE = 'http://127.0.0.1:4013/';
+  fetchMock.mockResolvedValue(answer(200, { routes: [{ distanceMeters: 1200 }] }));
   expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: true, km: 1.2 });
   expect(await roadDistanceKm(SHOP, { lat: PIN.lat + 0.000001, lng: PIN.lng })).toEqual({ ok: true, km: 1.2 });
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:4013/v2/directions/driving-car');
+  expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:4013/directions/v2:computeRoutes');
 
   // A failure isn't cached: the next ask tries again.
   clearRouteCache();
-  fetchMock.mockReset().mockResolvedValueOnce(answer(500, null)).mockResolvedValueOnce(answer(200, { routes: [{ summary: { distance: 900 } }] }));
+  fetchMock
+    .mockReset()
+    .mockResolvedValueOnce(answer(500, null))
+    .mockResolvedValueOnce(answer(200, { routes: [{ distanceMeters: 900 }] }));
   expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: false, reason: 'failed' });
   expect(await roadDistanceKm(SHOP, PIN)).toEqual({ ok: true, km: 0.9 });
+  delete process.env.GOOGLE_ROUTES_API_BASE;
 });

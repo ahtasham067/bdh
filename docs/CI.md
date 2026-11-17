@@ -17,7 +17,7 @@ The stack the checks are built for:
 No check uses a production secret:
 
 - The database and browser tests run on a local Supabase stack inside the runner.
-- Cloudinary, Resend, openrouteservice, Google Places, WhatsApp and PayFast are mocked by the test stack (`scripts/parity/`).
+- Cloudinary, Resend, Google Routes and Places, WhatsApp and PayFast are mocked by the test stack (`scripts/parity/`), and the Google Maps script by `e2e/fake-google-maps.js`.
 - Every key the tests use is a fake test value.
 - Each workflow token can only read the code. "Migration safety" may also read the pull request's labels, and CodeQL may write its findings to code scanning.
 

@@ -78,7 +78,7 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
 }
 
 // GET /settings: how delivery is charged, the opening hours, and whether the checkout's place search
-// is set up (GOOGLE_MAPS_API_KEY), for every page.
+// is set up (GOOGLE_MAPS_SERVER_API_KEY), for every page.
 export async function showSettings(): Promise<Response> {
   return renderJson({
     ...publicSettings(await deliverySettings()),

@@ -68,12 +68,13 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 | `EMAIL_FROM`                                        | server                       | `Bharawan Di Hatti <no-reply@example.com>` | a sender on the domain verified in Resend                                                                                                                                                              |
 | `CONTACT_EMAIL_TO`                                  | server                       | the shop's inbox                           | the owner                                                                                                                                                                                              |
 | `DELIVERY_STANDARD_CHARGE`                          | server                       | `89`                                       | the shop (the fixed delivery charge until the admin saves one in Settings)                                                                                                                             |
-| `ORS_API_KEY`                                       | server, **secret**           | the openrouteservice key                   | https://account.heigit.org (free Standard plan, email signup, no card). Needed only for distance-based delivery charges                                                                                |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`                   | public, optional             | the browser key                            | Google Cloud (billing on), Maps JavaScript API, key restricted to it and to the site (HTTP referrers). Built into the pages: rerun the Deploy workflow after changing it. `docs/GOOGLE_MAPS.md`        |
+| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`                    | public, optional             | the Map ID                                 | Google Cloud → Map Management. Unset = `DEMO_MAP_ID` (not for production). Built into the pages                                                                                                        |
+| `GOOGLE_MAPS_SERVER_API_KEY`                        | server, **secret**, optional | the server key                             | Same project; Places API (New) and Routes API, key restricted to those two. Unset = no place search, straight-line distances                                                                           |
 | `AUTH_INTERNAL_EMAIL_DOMAIN`                        | server, optional             | `accounts.example.com` (default)           | –                                                                                                                                                                                                      |
 | `NEXT_PUBLIC_META_PIXEL_ID`                         | public, optional             | the Pixel ID (digits)                      | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the Deploy workflow. Unset = no Meta Pixel                                                   |
 | `META_CAPI_TOKEN`                                   | server, **secret**, optional | the Conversions API token                  | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase                                                                                       |
 | `META_CAPI_TEST_EVENT_CODE`                         | server, optional             | unset                                      | Events Manager → Test Events, only while testing the Conversions API; remove afterwards                                                                                                                |
-| `GOOGLE_MAPS_API_KEY`                               | server, **secret**, optional | a Google Maps Platform key                 | Google Cloud console (billing on), Places API (New) enabled, key restricted to it. Unset = no place search at checkout (the map still works). Section 38                                               |
 | `WHATSAPP_TOKEN`                                    | server, **secret**, optional | a permanent System User token              | Meta Business Settings → System users. Section 39                                                                                                                                                      |
 | `WHATSAPP_PHONE_NUMBER_ID`                          | server, optional             | digits                                     | Meta app → WhatsApp → API Setup                                                                                                                                                                        |
 | `WHATSAPP_APP_SECRET`                               | server, **secret**, optional | the app secret                             | Meta app → App settings → Basic                                                                                                                                                                        |
@@ -459,29 +460,29 @@ gitleaks scan fails a PR that contains a secret.
 
 ## 35. Delivery charges and guest orders
 
-Design and reasoning: `docs/DELIVERY_AND_GUEST_CHECKOUT.md`. Nothing here costs money: a fixed charge
-needs nothing extra; distance-based charges use OpenStreetMap maps (no key) and openrouteservice road
-distances (`ORS_API_KEY`, free Standard plan: 2,000 routes a day; each shop-to-pin distance is cached
-for a day and quotes are rate-limited).
+Design and reasoning: `docs/DELIVERY_AND_GUEST_CHECKOUT.md`. A fixed charge needs nothing extra;
+distance-based charges use Google Maps for the maps and Google Routes for road distances (keys, APIs,
+free monthly usage and budget alerts: `docs/GOOGLE_MAPS.md`; each shop-to-pin distance is cached for a
+day and quotes are rate-limited).
 
 - **Fixed delivery charges** (the default): Admin → Settings → "Fixed delivery charges", enter the
   amount, **Save settings**. New quotes and orders use it at once; placed orders keep theirs.
 - **Turn distance charges on:** Settings → "Distance-based delivery charges". Check the shop pin (drag
   it, tap the map, paste coordinates or a Google Maps link, or "Use my current location" at the shop),
-  the rate per km, the minimum charge and the maximum distance, then **Save settings**. Saving is
-  refused while `ORS_API_KEY` is missing. Charge = rate × road km (car route on OpenStreetMap roads),
-  to the paisa (only the order's total is rounded to whole rupees), never below the minimum; beyond the maximum distance customers can't order
-  and are offered WhatsApp.
+  the delivery radius (type it, or drag the circle's edge on the map), the optional base charge, the
+  rate per km and the optional minimum, then **Save settings**. Charge = base + rate × road km (car
+  route, Google Routes), to the paisa (only the order's total is rounded to whole rupees), never below
+  the minimum. Outside the circle customers still order and the shop sets the charge on the order.
 - **Turn it off (rollback):** choose "Fixed delivery charges" and save; the distance settings are kept.
 - **Move the shop pin / change the rate:** same page; it applies from the next quote. Orders already
   placed keep the distance and charge they were placed with.
-- **Checkout says it couldn't work out the road distance:** openrouteservice failed (key, the daily
-  quota, or an outage; the server log has "Road distance failed: …"). Nothing is charged by guess;
-  switch to the fixed charge until it is back. "No road to this location" means the pin is more than
-  1 km from any mapped road: the customer moves it onto their street.
-- **openrouteservice's address:** `https://api.heigit.org/openrouteservice` (the old
-  `api.openrouteservice.org` stops in November 2026). If it moves again, set `ORS_BASE_URL` in Vercel;
-  no code change.
+- **Distances say "from our shop" instead of "by road":** Google Routes didn't answer (no
+  `GOOGLE_MAPS_SERVER_API_KEY`, the Routes API not enabled, quota or an outage; the server log has
+  "Road distance failed: Google Routes …"). The straight line is priced meanwhile, and the order keeps
+  `distanceSource: straight`.
+- **"The map couldn't load":** the browser key is missing, restricted to other addresses, or its
+  project has no billing (the browser console names Google's error, such as `RefererNotAllowedMapError`
+  or `BillingNotEnabledMapError`). Customers still order; outside a pin, the shop confirms the charge.
 - **Sending an order to the rider:** the order page's **Share on WhatsApp** opens WhatsApp with the
   delivery details and the map link (pick the rider's chat); **Copy message** copies the same text.
 - **Guest orders** are marked **Guest** in Admin → Orders, with the phone number; the order page
@@ -549,11 +550,10 @@ days", no delivery time) and, once turned on, **Urgent delivery**.
 - **Urgent delivery:** same page, "Offer urgent delivery" and its charge. Customers then choose it at
   checkout with a delivery time (Store → Delivery times); it is only offered inside the delivery area (by
   distance) and is never free. Untick it to stop offering it; placed orders keep theirs.
-- **Place search (Google Places):** set `GOOGLE_MAPS_API_KEY` in Vercel (server-only). In Google Cloud:
-  create a project, turn on billing, enable **Places API (New)**, create an API key restricted to that
-  API (no HTTP-referrer restriction: the server calls it). Searches are limited to Pakistan, use session
-  tokens (a search and its pick are billed as one) and are rate-limited per network. Without the key the
-  search box is hidden and customers set the pin on the map.
+- **Place search (Google Places):** the server key `GOOGLE_MAPS_SERVER_API_KEY` (set-up:
+  `docs/GOOGLE_MAPS.md`). Searches are limited to Pakistan, use session tokens (a search and its pick
+  are billed as one) and are rate-limited per network. Without the key the search box is hidden and
+  customers set the pin on the map.
 - **Saved addresses:** logged-in customers tick "Save this address to my account" at checkout (at most
   five); they pick or remove them on the next checkout. Stored in `user_addresses` (RLS on, server-only).
 - **Orders** keep the option and the place searched for (older ones their zone); the admin's order page and the

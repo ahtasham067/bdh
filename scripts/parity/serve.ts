@@ -1,7 +1,7 @@
 // Runs the app on the seed data for manual checks and the end-to-end tests, until stopped.
 //   node scripts/parity/serve.ts [--no-build]
 // Next (production build, rebuilt first unless --no-build) on the local Supabase stack, with the
-// Resend, Cloudinary and openrouteservice mocks. A control server on CONTROL_PORT answers POST /reset
+// Resend, Cloudinary and Google Routes / Places / WhatsApp mocks. A control server on CONTROL_PORT answers POST /reset
 // (back to the seed data), GET /emails (what the Resend mock received), GET /cloudinary (the images
 // the Cloudinary mock stored and deleted), GET /whatsapp (the WhatsApp messages the Graph mock received),
 // POST /cloudinary/fail ({"destroy": true} makes deletes fail), POST /whatsapp/fail ({"code": 132001,

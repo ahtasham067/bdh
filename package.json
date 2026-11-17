@@ -31,6 +31,7 @@
     "node": "22.x"
   },
   "dependencies": {
+    "@googlemaps/js-api-loader": "^2.1.3",
     "@hookform/resolvers": "^3.10.0",
     "@radix-ui/react-accordion": "1.2.2",
     "@radix-ui/react-alert-dialog": "1.1.4",
@@ -72,7 +73,6 @@
     "exceljs": "^4.4.0",
     "input-otp": "1.4.1",
     "jszip": "^3.10.2",
-    "leaflet": "^1.9.4",
     "lucide-react": "^0.454.0",
     "next": "^16.4.6",
     "next-themes": "^0.4.6",
@@ -93,8 +93,8 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.1.9",
+    "@types/google.maps": "^3.66.10",
     "@types/jest": "^27.5.2",
-    "@types/leaflet": "^1.9.22",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",

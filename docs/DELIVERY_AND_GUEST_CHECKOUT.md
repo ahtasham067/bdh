@@ -58,19 +58,21 @@ orders list marks waiting orders ("Delivery charge to confirm") and filters them
 "to be confirmed" until then.
 
 Road distances are cached per shop + pin for a day (the cart, checkout and the order ask
-openrouteservice once), and quotes at a pin are limited to 120 an hour per address (`quoteLocationIp`). The order stores
+Google Routes once), and quotes at a pin are limited to 120 an hour per address (`quoteLocationIp`). The order stores
 the pin and the road distance (`orders.delivery_latitude`, `delivery_longitude`, `delivery_distance_km`)
 with its `delivery_charges`; later setting changes don't touch placed orders.
 
 ### The maps
 
 - `components/ink/location-picker.tsx` + `location-map.tsx`, used at checkout, on admin phone orders
-  and for the shop in Settings: Leaflet with OpenStreetMap tiles (zoom buttons, drag to pan, a draggable pin,
-  tap to move it), "Use my current location" (GPS), **Expand map / Exit full map** (fills the screen,
-  stays interactive, Esc closes), and "enter coordinates or paste a Google Maps link".
-- Free and keyless: Leaflet is bundled and the tiles are images, so the CSP needs no change. A
-  `ResizeObserver` re-measures the map when it expands or collapses. If tiles can't load, the map is
-  grey but still takes taps, and GPS and typed locations still work.
+  and for the shop in Settings: Google Maps (`lib/client/google-maps.ts`; zoom buttons, a draggable
+  Advanced Marker pin, tap to move it, the delivery area's circle, whose edge the admin can drag in
+  Settings), "Use my current location" (GPS), **Expand map / Exit full map** (fills the screen, every
+  gesture to the map; inline, one finger scrolls the page; Esc closes), and "enter coordinates or paste
+  a Google Maps link". Keys, APIs and costs: `docs/GOOGLE_MAPS.md`.
+- When the map can't load (no browser key, the script blocked or offline, a key Google refuses), the
+  picker says so and tells the page: checkout then orders without a pin (`noDeliveryPin`), the shop
+  confirming the charge, while GPS and typed locations still price normally.
 - `lib/client/delivery-location.ts`: GPS results and messages; a fix rougher than 1 km isn't used (the
   customer places the pin); the pin remembered on the device; coordinates and Google Maps links.
 - Place order stays disabled until the order is priced.
@@ -137,8 +139,8 @@ All of them only add or relax what the code already live uses.
   `router.test.ts`; the rules in `lib/server/__tests__/rate-limit.test.ts`.
 - pgTAP: `supabase/tests/database/distance_delivery.test.sql`, `guest_orders.test.sql`.
 - Playwright: `e2e/delivery-charges.spec.ts` and `e2e/guest-checkout.spec.ts`. The test stack answers
-  road distances with a mock openrouteservice (`scripts/parity/lib/mock-routes.ts`: straight line × 1.3,
-  one pin that fails, one with no road) and the tests stub the map tiles, so no test leaves the
-  machine. Real routes are checked by hand with the real key.
+  road distances with a mock Google Routes (`scripts/parity/lib/mock-routes.ts`: straight line × 1.3,
+  one pin that fails, one with no route) and the tests answer Google's map script with a stand-in
+  (`e2e/fake-google-maps.js`), so no test leaves the machine. Real routes are checked by hand with the real key.
 - Parity is unchanged (182 / 119 / 0 / 16): the seed stays on the fixed charge (₨89) and the recorded
   anonymous checkout sends no `guest` flag.

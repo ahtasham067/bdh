@@ -25,7 +25,8 @@ interface Suggestion {
   secondary: string;
 }
 
-const newSession = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `s-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const newSession = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `s-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export function PlaceSearch({ onPick, id, label = 'Search your city or area' }: { onPick: (place: PickedPlace) => void; id?: string; label?: string }) {
   const fallbackId = useId();
@@ -135,27 +136,36 @@ export function PlaceSearch({ onPick, id, label = 'Search your city or area' }: 
           }}
         />
         {showList && (
-          <ul id={listId} role="listbox" aria-label="Places" className="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-[14px] border border-line bg-surface py-1 shadow-(--shadow-card)">
-            {suggestions.map((suggestion, index) => (
-              <li
-                key={suggestion.placeId}
-                id={`${listId}-${index}`}
-                role="option"
-                aria-selected={index === active}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  void pick(suggestion);
-                }}
-                className={cn('flex min-h-11 cursor-pointer items-start gap-2.5 px-3 py-2 text-[15px]', index === active ? 'bg-paper-hover' : 'hover:bg-paper-hover')}
-              >
-                <MapPin size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-muted" />
-                <span className="flex min-w-0 flex-col">
-                  <span className="font-bold text-ink">{suggestion.main || suggestion.label}</span>
-                  {suggestion.secondary && <span className="text-[13px] text-ink-muted">{suggestion.secondary}</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-[14px] border border-line bg-surface shadow-(--shadow-card)">
+            <ul id={listId} role="listbox" aria-label="Places" className="max-h-72 overflow-y-auto py-1">
+              {suggestions.map((suggestion, index) => (
+                <li
+                  key={suggestion.placeId}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={index === active}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    void pick(suggestion);
+                  }}
+                  className={cn(
+                    'flex min-h-11 cursor-pointer items-start gap-2.5 px-3 py-2 text-[15px]',
+                    index === active ? 'bg-paper-hover' : 'hover:bg-paper-hover',
+                  )}
+                >
+                  <MapPin size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-muted" />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-bold text-ink">{suggestion.main || suggestion.label}</span>
+                    {suggestion.secondary && <span className="text-[13px] text-ink-muted">{suggestion.secondary}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {/* Google's terms: Places suggestions carry the "Google Maps" attribution, untranslated. */}
+            <p translate="no" className="border-t border-line px-3 py-1.5 text-right font-sans text-[12px] font-normal text-ink-muted">
+              Google Maps
+            </p>
+          </div>
         )}
       </div>
       {busy && <p className="text-[14px] text-ink-muted">Finding the place…</p>}

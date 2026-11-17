@@ -19,8 +19,8 @@ const NEXT_BIN = path.join(REPO_ROOT, 'node_modules', '.bin', 'next');
 
 /**
  * Environment of the Next.js server under test: the local Supabase stack, and mocks for Resend,
- * Cloudinary (the SDK reads upload_prefix from CLOUDINARY_URL) and openrouteservice (road distances),
- * so nothing leaves the machine. The map tiles are stubbed by the end-to-end tests (e2e/support.ts).
+ * Cloudinary (the SDK reads upload_prefix from CLOUDINARY_URL) and Google Routes (road distances),
+ * so nothing leaves the machine. The map script is stubbed by the end-to-end tests (e2e/support.ts).
  * Next never overrides a variable that is already set, even to an empty string, so the real
  * credentials in .env.local cannot reach a test run.
  */
@@ -43,11 +43,14 @@ export function nextEnv(): NodeJS.ProcessEnv {
     // which the security tests exercise, are not scaled). Never set in production.
     RATE_LIMIT_IP_SCALE: '100',
     DELIVERY_STANDARD_CHARGE: '89',
-    ORS_API_KEY: 'ors-parity-mock',
-    ORS_BASE_URL: ROUTES_URL,
-    // Google Places (the checkout's place search): the same mock server answers it.
-    GOOGLE_MAPS_API_KEY: 'places-parity-mock',
+    // Google Routes (road distances) and Places (the checkout's place search): the same mock server
+    // answers both, with the server key. The browser key only lets the map try to load: the e2e tests
+    // answer maps.googleapis.com with a stand-in script (e2e/support.ts stubGoogleMaps).
+    GOOGLE_MAPS_SERVER_API_KEY: 'maps-server-parity-mock',
+    GOOGLE_ROUTES_API_BASE: ROUTES_URL,
     GOOGLE_PLACES_API_BASE: ROUTES_URL,
+    NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: 'maps-browser-parity-mock',
+    NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: 'parity-map-id',
     // WhatsApp order confirmation: the same mock server stands in for Meta's Graph API.
     WHATSAPP_TOKEN: MOCK_WHATSAPP.token,
     WHATSAPP_PHONE_NUMBER_ID: MOCK_WHATSAPP.phoneNumberId,

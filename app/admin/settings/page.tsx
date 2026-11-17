@@ -415,8 +415,8 @@ export default function AdminSettingsPage() {
                     <fieldset className="flex min-w-0 flex-col gap-3">
                       <legend className="mb-2 text-[16px] font-bold">Shop (dispatch) location</legend>
                       <p className="text-[15px] leading-[1.55] text-ink-soft">
-                        Distances are measured from here, and the delivery area is the circle around it. Drag the pin, tap the map, use your current location
-                        (at the shop), or paste the coordinates or a Google Maps link.
+                        Distances are measured from here, and the delivery area is the circle around it (drag its edge, or type the radius below). Drag the pin,
+                        tap the map, use your current location (at the shop), or paste the coordinates or a Google Maps link.
                       </p>
                       <LocationPicker
                         value={shop}
@@ -426,6 +426,7 @@ export default function AdminSettingsPage() {
                         pinLabel="Shop location"
                         manualEntry={false}
                         area={radiusShown ? { center: shop, radiusKm: radiusShown } : null}
+                        onAreaRadiusChange={(km) => setMaxKm(String(km))}
                       />
                       <Field label="Coordinates (latitude, longitude) or a Google Maps link" htmlFor="shop-location" hint="For example 30.651159, 73.1114">
                         <Input

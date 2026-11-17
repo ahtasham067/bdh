@@ -23,7 +23,7 @@ export const RESEND_PORT = port('PARITY_RESEND_PORT', 4010);
 export const CLOUDINARY_PORT = port('PARITY_CLOUDINARY_PORT', 4011);
 /** serve.ts: resets the data and exposes captured emails to the end-to-end tests. */
 export const CONTROL_PORT = port('PARITY_CONTROL_PORT', 4012);
-/** Stands in for openrouteservice (road distances for delivery by distance). */
+/** Stands in for Google Routes and Places (road distances, place search) and the WhatsApp Graph API. */
 export const ROUTES_PORT = port('PARITY_ROUTES_PORT', 4013);
 /** Stands in for PayFast (online payment): its payment API, hosted page and status API. */
 export const PAYFAST_PORT = port('PARITY_PAYFAST_PORT', 4014);

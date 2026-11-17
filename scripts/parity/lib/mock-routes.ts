@@ -20,9 +20,9 @@ export const MOCK_WHATSAPP = {
   verifyToken: 'whatsapp-parity-verify',
 } as const;
 
-/** A delivery pin whose road distance fails (openrouteservice answers 500), for the error-case tests. */
+/** A delivery pin whose road distance fails (Google Routes answers 500), for the error-case tests. */
 export const FAILING_ROUTE_LATITUDE = 30.7;
-/** A delivery pin with no road nearby (openrouteservice's error 2010). */
+/** A delivery pin with no route to it (Google Routes answers without routes). */
 export const NO_ROAD_LATITUDE = 30.69;
 
 /**
@@ -84,9 +84,10 @@ function metres([fromLng, fromLat]: [number, number], [toLng, toLat]: [number, n
 }
 
 /**
- * Stands in for openrouteservice's Directions API (the app honours ORS_BASE_URL). The road is the
- * straight line × 1.3, to the decimetre, so tests can predict distances and charges. A pin at
- * FAILING_ROUTE_LATITUDE gets a 500; one at NO_ROAD_LATITUDE gets "no routable point" (2010).
+ * Stands in for Google's Routes API (the app honours GOOGLE_ROUTES_API_BASE), Places API (New) and the
+ * WhatsApp Graph API. The road is the straight line × 1.3, to the metre (Google's distanceMeters is an
+ * integer), so tests can predict distances and charges. A pin at FAILING_ROUTE_LATITUDE gets a 500;
+ * one at NO_ROAD_LATITUDE gets no route.
  */
 export function startMockRoutes(port: number): Promise<MockRoutes> {
   const whatsapp: MockRoutes['whatsapp'] = [];
@@ -174,18 +175,23 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
           messages: [{ id: `wamid.mock-${whatsapp.length}` }],
         });
       }
-      if (!req.headers.authorization) return reply(403, { error: 'Access to this API has been disallowed' });
-      if (req.method !== 'POST' || req.url !== '/v2/directions/driving-car') {
-        return reply(404, { error: { code: 2099, message: `mock routes has no ${req.method} ${req.url}` } });
+      // Google Routes (computeRoutes), with its key and field mask in headers of their own.
+      if (req.url !== '/directions/v2:computeRoutes' || req.method !== 'POST') {
+        return reply(404, { error: { code: 404, status: 'NOT_FOUND', message: `mock routes has no ${req.method} ${req.url}` } });
       }
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { coordinates: [number, number][] };
-      const [from, to] = body.coordinates;
-      if (Math.abs(to[1] - FAILING_ROUTE_LATITUDE) < 1e-9) return reply(500, { error: { code: 2099, message: 'mock routes failure' } });
-      if (Math.abs(to[1] - NO_ROAD_LATITUDE) < 1e-9) {
-        return reply(404, { error: { code: 2010, message: 'Could not find routable point within a radius of 1000.0 meters' } });
-      }
-      const distance = Math.round(metres(from, to) * 1.3 * 10) / 10;
-      reply(200, { routes: [{ summary: distance > 0 ? { distance, duration: distance / 8 } : {} }] });
+      if (!req.headers['x-goog-api-key']) return reply(403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'API key missing' } });
+      if (!req.headers['x-goog-fieldmask'])
+        return reply(400, { error: { code: 400, status: 'INVALID_ARGUMENT', message: 'FieldMask is a required parameter' } });
+      type Waypoint = { location: { latLng: { latitude: number; longitude: number } } };
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { origin: Waypoint; destination: Waypoint };
+      const from: [number, number] = [body.origin.location.latLng.longitude, body.origin.location.latLng.latitude];
+      const to: [number, number] = [body.destination.location.latLng.longitude, body.destination.location.latLng.latitude];
+      if (Math.abs(to[1] - FAILING_ROUTE_LATITUDE) < 1e-9) return reply(500, { error: { code: 500, status: 'INTERNAL', message: 'mock routes failure' } });
+      // No route: Google answers without routes.
+      if (Math.abs(to[1] - NO_ROAD_LATITUDE) < 1e-9) return reply(200, {});
+      const distance = Math.round(metres(from, to) * 1.3);
+      // JSON leaves a zero distance out, as Google's does.
+      reply(200, { routes: [distance > 0 ? { distanceMeters: distance } : {}] });
     });
   });
 

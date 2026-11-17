@@ -136,13 +136,14 @@ export default function PrivacyPolicyPage() {
               </li>
               <li>
                 <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in Mumbai), Vercel (website
-                hosting), Resend (password reset emails, and contact form messages to us), openrouteservice (only the coordinates of the delivery pin, to work
-                out the road distance), Google Maps Platform (only the words you type in the place search and the place you pick, to suggest places and find
-                them on the map), Meta (as above) and, when we confirm orders on WhatsApp, Meta’s WhatsApp (your phone number, name, order number and total, so
-                we can send you the confirmation message, and your Confirm or Cancel reply). When you pay online, PayFast (our payment provider) receives the
-                order number, the amount, and your email address and phone number, and you enter your card, bank or wallet details on PayFast’s own page: we
-                never see or keep them; PayFast tells us only whether the payment went through, its reference and the way you paid. Cloudinary stores our
-                product photos and receives none of your details.
+                hosting), Resend (password reset emails, and contact form messages to us), Google Maps Platform (the maps you see load from Google, which
+                receives your IP address and browser details as with any Google map; the words you type in the place search and the place you pick, to suggest
+                places and find them on the map; and the coordinates of the shop and your delivery pin, to work out the road distance), Meta (as above) and,
+                when we confirm orders on WhatsApp, Meta’s WhatsApp (your phone number, name, order number and total, so we can send you the confirmation
+                message, and your Confirm or Cancel reply). When you pay online, PayFast (our payment provider) receives the order number, the amount, and your
+                email address and phone number, and you enter your card, bank or wallet details on PayFast’s own page: we never see or keep them; PayFast tells
+                us only whether the payment went through, its reference and the way you paid. Cloudinary stores our product photos and receives none of your
+                details.
               </li>
               <li>Anyone the law requires us to give them to.</li>
             </List>

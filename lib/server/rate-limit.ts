@@ -63,7 +63,7 @@ export const RATE_RULES = {
   paymentNotifyIp: { name: 'payment-notify-ip', limit: 600, windowSeconds: HOUR, perIp: true },
   /** A customer's saved addresses: added and removed. */
   addressesIp: { name: 'addresses-ip', limit: 60, windowSeconds: HOUR, perIp: true },
-  /** Cart quotes priced at a delivery pin: each may ask openrouteservice for a road distance (a daily quota). */
+  /** Cart quotes priced at a delivery pin: each may ask Google Routes for a road distance (billed per request). */
   quoteLocationIp: {
     name: 'quote-location-ip',
     limit: 120,

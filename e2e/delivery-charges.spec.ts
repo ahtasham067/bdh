@@ -13,18 +13,19 @@ import {
   ROAD_FAR,
   ROUTE_FAILS,
   SHOP,
-  stubMapTiles,
+  blockGoogleMaps,
+  stubGoogleMaps,
 } from './support';
 
 // Delivery charges, in the mode the admin chooses: a fixed charge, or by distance inside a radius around
-// the shop (base + rate per km, never below the minimum) to the customer's pin on the map (Leaflet,
-// OpenStreetMap). Only the server prices; outside the radius the shop confirms the charge, and a road
-// distance that fails is priced by the straight line. Map tiles are stubbed, road
-// distances come from the mock openrouteservice (straight line × 1.3); the browser's GPS answers NEAR.
+// the shop (base + rate per km, never below the minimum) to the customer's pin on the map (Google Maps).
+// Only the server prices; outside the radius the shop confirms the charge, and a road distance that
+// fails is priced by the straight line. The map is a stand-in for Google's (e2e/fake-google-maps.js),
+// road distances come from the mock Google Routes (straight line × 1.3); the browser's GPS answers NEAR.
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(resetData);
 test.use({ geolocation: { latitude: NEAR.lat, longitude: NEAR.lng, accuracy: 20 }, permissions: ['geolocation'] });
-test.beforeEach(({ page }) => stubMapTiles(page));
+test.beforeEach(({ page }) => stubGoogleMaps(page));
 
 async function checkoutAsGuest(page: Page): Promise<void> {
   await page.goto('/products/geometry-box');
@@ -138,7 +139,7 @@ test.describe('distance-based delivery charges', () => {
     await expect(coordinates).not.toHaveValue(`${SHOP.lat.toFixed(6)}, ${SHOP.lng.toFixed(6)}`);
     // Typed coordinates (or a Google Maps link) put it back exactly.
     await coordinates.fill(`https://www.google.com/maps/@${SHOP.lat},${SHOP.lng},17z`);
-    await expect(shopMap.locator('[aria-label="Shop location"]')).toHaveAttribute('data-position', `${SHOP.lat.toFixed(6)},${SHOP.lng.toFixed(6)}`);
+    await expect(shopMap.locator('[data-pin-label="Shop location"]')).toHaveAttribute('data-position', `${SHOP.lat.toFixed(6)},${SHOP.lng.toFixed(6)}`);
 
     await page.getByRole('button', { name: 'Save settings' }).click();
     await expect(SAVED(page)).toHaveText(
@@ -243,20 +244,9 @@ test.describe('distance-based delivery charges', () => {
     await expect(customerMap).toHaveAttribute('data-expanded', 'true');
     const big = (await customerMap.boundingBox())!;
     expect(big.height).toBeGreaterThan(inlineHeight + 100);
-    // The map re-measured itself, and kept Leaflet's styles: real tiles reach the new bottom-right corner.
-    await expect
-      .poll(() =>
-        page.evaluate(
-          ({ x, y }) =>
-            [...document.querySelectorAll('[data-location-map] .leaflet-tile')].some((tile) => {
-              const box = tile.getBoundingClientRect();
-              return box.width > 0 && box.left <= x && box.right >= x && box.top <= y && box.bottom >= y;
-            }),
-          { x: big.x + big.width - 20, y: big.y + big.height - 20 },
-        ),
-      )
-      .toBe(true);
-    const pin = customerMap.locator('[aria-label="Delivery pin"]');
+    // Inline, one finger scrolls the page; full screen, every gesture moves the map.
+    await expect(customerMap).toHaveAttribute('data-gesture-handling', 'greedy');
+    const pin = customerMap.locator('[data-pin-label="Delivery pin"]');
     const before = await pin.getAttribute('data-position');
     const at = (await pin.boundingBox())!;
     await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
@@ -269,6 +259,7 @@ test.describe('distance-based delivery charges', () => {
     await expect(dialog).toHaveCount(0);
     await expect(customerMap).not.toHaveAttribute('data-expanded', 'true');
     expect((await customerMap.boundingBox())!.height).toBeLessThan(inlineHeight + 1);
+    await expect(customerMap).toHaveAttribute('data-gesture-handling', 'cooperative');
     // Back to normal size and still working.
     await customerMap.click({ position: { x: 40, y: 40 } });
     await expect(page.getByText('Pin set on the map.')).toBeVisible();
@@ -302,7 +293,7 @@ test.describe('distance-based delivery charges', () => {
     await expect(page.locator('aside')).toContainText('Set your location');
 
     const rough = await context.newPage();
-    await stubMapTiles(rough);
+    await stubGoogleMaps(rough);
     await context.setGeolocation({ latitude: NEAR.lat, longitude: NEAR.lng, accuracy: 3000 });
     await rough.goto('/checkout');
     await deliveryCard(rough).getByRole('button', { name: 'Use my current location' }).click();
@@ -377,6 +368,52 @@ test.describe('distance-based delivery charges', () => {
     await putSettings(request, { freeDeliveryThreshold: 100 });
     expect(await quote()).toMatchObject({ deliveryCharges: 0, total: 100, delivery: { status: 'priced', distanceKm: 3.9 } });
     await putSettings(request, { freeDeliveryThreshold: 4000 });
+  });
+
+  test("the map can't load (blocked, or the key refused): checkout says so, and the order goes through for the shop to price", async ({ page, request }) => {
+    await blockGoogleMaps(page);
+    await checkoutAsGuest(page);
+    await page.getByLabel('Phone number *').fill('0300 7778801');
+    await expect(deliveryCard(page).getByRole('status').filter({ hasText: "The map couldn't load." })).toBeVisible();
+    await expect(page.locator('aside')).toContainText('To be confirmed');
+    await expect(placeOrder(page)).toBeEnabled();
+    await placeOrder(page).click();
+    await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
+    await expect(page.locator('main')).toContainText('Delivery charges will be discussed. The shopkeeper will tell you.');
+    const orderId = new URL(page.url()).pathname.split('/').pop()!;
+    const details = await (await request.get(`/api/admin/orders/${orderId}`, { headers: { Authorization: `Bearer ${await adminToken(request)}` } })).json();
+    expect(details).toMatchObject({ deliveryChargePending: true, deliveryCharges: 0 });
+
+    // A key Google refuses after loading takes the map away too; the GPS button still prices.
+    const refused = await page.context().newPage();
+    await stubGoogleMaps(refused, { authFailure: true });
+    await checkoutAsGuest(refused);
+    await expect(deliveryCard(refused).getByRole('status').filter({ hasText: "The map couldn't load." })).toBeVisible();
+    await deliveryCard(refused).getByRole('button', { name: 'Use my current location' }).click();
+    await expect(refused.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
+    await refused.close();
+  });
+
+  test("the admin drags the delivery area's edge on the map, and the radius field follows", async ({ page }) => {
+    await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+    await page.goto('/admin/settings');
+    const shopMap = map(page, "Map: the shop's location");
+    await expect(shopMap).toHaveAttribute('data-map-ready', 'true');
+    const radius = page.getByLabel('Delivery radius (km)');
+    await expect(radius).toHaveValue('9');
+    await shopMap.scrollIntoViewIfNeeded();
+    const edge = (await shopMap.locator('[data-circle-handle]').boundingBox())!;
+    const centre = (await shopMap.boundingBox())!;
+    // Halfway to the centre: about half the radius.
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await page.mouse.move((edge.x + edge.width / 2 + centre.x + centre.width / 2) / 2, edge.y + edge.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => Number(await radius.inputValue())).toBeLessThan(5.5);
+    expect(Number(await radius.inputValue())).toBeGreaterThan(3.5);
+    // Typing the radius moves the circle back; nothing is saved until "Save settings".
+    await radius.fill('9');
+    expect((await (await page.request.get('/api/settings')).json()).deliveryMaxKm).toBe(9);
   });
 
   test('moving the shop pin (the admin at the shop, by GPS) gives the same customer pin a new distance', async ({ page }) => {
