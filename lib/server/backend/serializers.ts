@@ -1,5 +1,6 @@
 import 'server-only';
 import { fromPaisa, lineTotal, toMoney, toPaisa } from '@/lib/money';
+import { courierLabel } from '@/lib/server/courier/types';
 import { rubyDecimalString, rubyRoundedDecimalString } from '@/lib/server/rails-compat/decimal';
 import { baseItemName, titleDetails } from './item-title';
 
@@ -299,6 +300,8 @@ export interface OrderRow {
   payment_status?: string | null;
   /** The shop still sets the delivery charge (outside the delivery area; 20261117000002). */
   delivery_charge_pending?: boolean | null;
+  /** Courier bookings (20261117000004): the booked one is shown to the customer. */
+  shipments?: { provider: string; status: string; tracking_number: string | null; courier_status: string | null; tracking_events: unknown }[];
   users: { phone_number: string | null } | null;
   order_items: Array<{ id: number; product_id: number | null; name: string; price: Decimal; image: string | null; quantity: number }>;
   shipping_addresses: Array<{ id: number; name: string; email: string | null; phone: string; address: string; city: string | null; zip_code: string | null }>;
@@ -306,8 +309,25 @@ export interface OrderRow {
 
 export const ORDER_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, instructions, payment_status, ' +
-  'delivery_charge_pending, users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
+  'delivery_charge_pending, shipments(provider, status, tracking_number, courier_status, tracking_events), users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
+
+/** The booked shipment of an order, for its customer: `{ shipment }`, or nothing. */
+function courierJson(shipments: OrderRow['shipments']) {
+  const booked = (shipments ?? []).find((shipment) => shipment.status === 'booked' && shipment.tracking_number);
+  if (!booked) return {};
+  const events = Array.isArray(booked.tracking_events) ? (booked.tracking_events as { status?: unknown; at?: unknown }[]) : [];
+  return {
+    shipment: {
+      courier: courierLabel(booked.provider),
+      trackingNumber: booked.tracking_number,
+      status: booked.courier_status,
+      events: events
+        .filter((event) => typeof event.status === 'string')
+        .map((event) => ({ status: String(event.status), at: typeof event.at === 'string' ? event.at : null })),
+    },
+  };
+}
 
 /** OrdersController#order_json. */
 export function orderJson(row: OrderRow) {
@@ -354,6 +374,9 @@ export function orderJson(row: OrderRow) {
     // Added with delivery by distance, and only while the shop still sets the delivery charge (the
     // order's delivery charges and total leave it out until then).
     ...(row.delivery_charge_pending ? { deliveryChargePending: true } : {}),
+    // Added with courier booking, and only once the order is booked: the courier, the consignment
+    // number and where the parcel is.
+    ...courierJson(row.shipments),
   };
 }
 

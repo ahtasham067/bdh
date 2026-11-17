@@ -130,6 +130,11 @@ export default function PrivacyPolicyPage() {
                 can deliver.
               </li>
               <li>
+                <span className={strong}>Our courier, when we send your order by courier (Leopards Courier):</span> your name, phone number, email address,
+                address and city, the order number, the cash to collect and any delivery note, so they can deliver it; they tell us where the parcel is, which
+                we show you with your order.
+              </li>
+              <li>
                 <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in Mumbai), Vercel (website
                 hosting), Resend (password reset emails, and contact form messages to us), openrouteservice (only the coordinates of the delivery pin, to work
                 out the road distance), Google Maps Platform (only the words you type in the place search and the place you pick, to suggest places and find

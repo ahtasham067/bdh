@@ -69,6 +69,8 @@ export function nextEnv(): NodeJS.ProcessEnv {
     PAYMENT_TIMEOUT_MINUTES: '30',
     // A fake value for the test stack only (gitleaks would take any long value named *SECRET for a key).
     CRON_SECRET: 'cron-parity-secret-0123456789abcdef', // gitleaks:allow
+    // Courier booking against the in-process mock (lib/server/courier/mock.ts), never Leopards.
+    COURIER_PROVIDER: 'mock',
     CLOUDINARY_URL: `cloudinary://parity-key:parity-secret@${MOCK_CLOUD}?upload_prefix=${encodeURIComponent(CLOUDINARY_URL)}`,
     CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',

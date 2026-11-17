@@ -22,6 +22,7 @@ import { formatDeliverySlot } from '@/lib/delivery-slots';
 import { NORMAL_DELIVERY_SLOT } from '@/lib/delivery-options';
 import { authFetch, getAccessToken } from '@/lib/client/auth-session';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
+import { ParcelTracking, type ParcelShipment } from '@/components/ink/parcel-tracking';
 
 // Print styles
 const printStyles = `
@@ -53,6 +54,8 @@ interface Order {
   deliveryCharges?: number;
   /** Outside the delivery area: the shop still sets the delivery charge (the total leaves it out). */
   deliveryChargePending?: boolean;
+  /** The parcel, once the shop has booked it with the courier. */
+  shipment?: ParcelShipment;
   /** Only when the total was rounded to whole rupees (lib/bill.ts): what was added to or taken off. */
   roundingAdjustment?: number;
   tax?: number;
@@ -302,6 +305,17 @@ export default function OrderConfirmationPage() {
                   <CardContent>
                     {/* Plain text as typed (React escapes it), line breaks kept. */}
                     <p className="whitespace-pre-wrap break-words text-[16px] leading-[1.5] text-ink-soft">{order.instructions}</p>
+                  </CardContent>
+                </Card>
+              )}
+
+              {order.shipment && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Your parcel</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ParcelTracking shipment={order.shipment} />
                   </CardContent>
                 </Card>
               )}

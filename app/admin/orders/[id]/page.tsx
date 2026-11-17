@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { CourierCard } from '@/components/admin/courier-card';
 import { Copy, MessageSquareText } from 'lucide-react';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { WhatsAppIcon } from '@/components/ink/icons';
@@ -829,6 +830,8 @@ export default function AdminOrderPage() {
                   message={riderMessage({ ...order, deliverySlot: formatDeliverySlot(order.deliverySlot), shippingAddress: address ?? null }, shop)}
                 />
               </section>
+
+              <CourierCard orderId={order.id} />
             </div>
           </div>
         </>

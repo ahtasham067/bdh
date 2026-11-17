@@ -3,6 +3,7 @@ import { Authentication } from './auth';
 import * as archive from './controllers/archive';
 import * as auth from './controllers/auth';
 import * as categories from './controllers/categories';
+import * as courier from './controllers/courier';
 import * as imports from './controllers/imports';
 import * as orders from './controllers/orders';
 import * as products from './controllers/products';
@@ -180,6 +181,14 @@ route('POST', '/orders/:id/delivery-charge', orders.setDeliveryCharge);
 route('POST', '/orders/:id/payments/:reference/refund', payments.recordRefund);
 // Added later: the WhatsApp set-up check on the admin's Settings.
 route('GET', '/whatsapp/health', store.whatsappHealthAction);
+// Added later: courier booking and tracking from the admin's order page (docs/COURIER.md).
+route('GET', '/courier/cities', courier.cities);
+route('POST', '/courier/sync', courier.sync);
+route('GET', '/orders/:id/shipment', courier.show);
+route('POST', '/orders/:id/shipment', courier.book);
+route('POST', '/orders/:id/shipment/refresh', courier.refresh);
+route('POST', '/orders/:id/shipment/cancel', courier.cancel);
+route('POST', '/orders/:id/shipment/tariff', courier.tariff);
 
 // Added after the port: a guest's own order, with the token of its link in the body.
 route('POST', '/orders/:id/guest', orders.guestShow);

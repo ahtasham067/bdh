@@ -1,6 +1,7 @@
 import 'server-only';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { MAX_PAYMENT_ATTEMPTS, onlineMethodOf, type PaymentStatus } from '@/lib/payments';
+import { cronBackendAuthorized } from '@/lib/server/cron-auth';
 import { methodOffered, paymentProvider, type PaymentProvider } from '@/lib/server/payments';
 import { PaymentProviderError, type PaymentNotice } from '@/lib/server/payments/types';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
@@ -339,15 +340,6 @@ export async function cancel(ctx: ActionContext): Promise<Response> {
 }
 
 /** Whether the request carries the cron's secret (CRON_SECRET), compared in constant time. */
-function cronAuthorized(request: Request): boolean {
-  const secret = process.env.CRON_SECRET?.trim();
-  const given = request.headers.get('x-cron-secret') ?? '';
-  if (!secret || secret.length < 16) return false;
-  const a = Buffer.from(secret);
-  const b = Buffer.from(given);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 /** Releases up to `limit` orders past their payment deadline; how many. */
 export async function releaseOverdue(limit = 25): Promise<number> {
   const rows = check(
@@ -365,7 +357,7 @@ export async function releaseOverdue(limit = 25): Promise<number> {
 
 // POST /payments/expire: the cron (app/api/cron/payments-expire), with the secret in x-cron-secret.
 export async function expire(ctx: ActionContext): Promise<Response> {
-  if (!cronAuthorized(ctx.request)) return renderJson({ error: 'Unauthorized' }, 401);
+  if (!cronBackendAuthorized(ctx.request)) return renderJson({ error: 'Unauthorized' }, 401);
   return renderJson({ released: await releaseOverdue(100) });
 }
 
