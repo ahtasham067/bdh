@@ -4,7 +4,8 @@
 // Resend, Cloudinary and openrouteservice mocks. A control server on CONTROL_PORT answers POST /reset
 // (back to the seed data), GET /emails (what the Resend mock received), GET /cloudinary (the images
 // the Cloudinary mock stored and deleted), GET /whatsapp (the WhatsApp messages the Graph mock received),
-// POST /cloudinary/fail ({"destroy": true} makes deletes fail)
+// POST /cloudinary/fail ({"destroy": true} makes deletes fail), POST /whatsapp/fail ({"code": 132001,
+// "status": 400, "times": 1} makes the Graph mock refuse the next sends)
 // and POST /categories ({"names": [...]} makes them the only live categories).
 import { createServer } from 'node:http';
 import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_URL, RESEND_PORT, ROUTES_PORT } from './config.ts';
@@ -34,11 +35,21 @@ const control = createServer((req, res) => {
       resend.clear();
       cloudinary.failDestroy = false;
       routes.whatsapp.length = 0;
+      routes.whatsappFailures.length = 0;
       res.end(JSON.stringify({ reset: true }));
     } else if (req.method === 'GET' && req.url === '/emails') {
       res.end(JSON.stringify(resend.emails));
     } else if (req.method === 'GET' && req.url === '/whatsapp') {
       res.end(JSON.stringify(routes.whatsapp));
+    } else if (req.method === 'POST' && req.url === '/whatsapp/fail') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { code?: unknown; status?: unknown; times?: unknown };
+      const code = typeof body.code === 'number' ? body.code : 132001;
+      const status = typeof body.status === 'number' ? body.status : 400;
+      const times = typeof body.times === 'number' ? Math.min(Math.max(body.times, 1), 10) : 1;
+      for (let index = 0; index < times; index += 1) routes.whatsappFailures.push({ code, status });
+      res.end(JSON.stringify({ failing: routes.whatsappFailures.length }));
     } else if (req.method === 'GET' && req.url === '/cloudinary') {
       res.end(JSON.stringify(cloudinary.calls));
     } else if (req.method === 'POST' && req.url === '/cloudinary/fail') {

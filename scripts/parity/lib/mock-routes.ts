@@ -3,6 +3,11 @@ import { createServer, type Server } from 'node:http';
 export interface MockRoutes {
   /** The WhatsApp Cloud API messages the app sent (order confirmations and replies), oldest first. */
   whatsapp: { to: string; type: string; body: unknown }[];
+  /**
+   * The next sends the Graph mock refuses, oldest first: Meta's error code and the HTTP status it
+   * answers with (400 for a template problem, 500 for an outage). Refused sends aren't recorded.
+   */
+  whatsappFailures: { code: number; status: number }[];
   close(): Promise<void>;
 }
 
@@ -72,6 +77,7 @@ function metres([fromLng, fromLat]: [number, number], [toLng, toLat]: [number, n
  */
 export function startMockRoutes(port: number): Promise<MockRoutes> {
   const whatsapp: MockRoutes['whatsapp'] = [];
+  const whatsappFailures: MockRoutes['whatsappFailures'] = [];
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -92,6 +98,18 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
       if (graph) {
         if (req.method !== 'POST' || graph[1] !== MOCK_WHATSAPP.phoneNumberId || req.headers.authorization !== `Bearer ${MOCK_WHATSAPP.token}`) {
           return reply(401, { error: { message: 'Invalid OAuth access token.', type: 'OAuthException', code: 190 } });
+        }
+        const failure = whatsappFailures.shift();
+        if (failure) {
+          return reply(failure.status, {
+            error: {
+              message: failure.code === 132001 ? '(#132001) Template name does not exist in the translation' : 'Service temporarily unavailable',
+              type: 'OAuthException',
+              code: failure.code,
+              error_data: { messaging_product: 'whatsapp', details: failure.code === 132001 ? 'template name (order_confirmation) does not exist in en' : 'Try again later' },
+              fbtrace_id: 'mock-trace',
+            },
+          });
         }
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as { to?: unknown; type?: unknown };
         whatsapp.push({ to: String(body.to), type: String(body.type), body });
@@ -114,6 +132,6 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => resolve({ whatsapp, close: () => new Promise<void>((done) => server.close(() => done())) }));
+    server.listen(port, '127.0.0.1', () => resolve({ whatsapp, whatsappFailures, close: () => new Promise<void>((done) => server.close(() => done())) }));
   });
 }
