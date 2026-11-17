@@ -1,6 +1,10 @@
 import { createHmac } from 'node:crypto';
 import {
   answersIn,
+  DEFAULT_GRAPH_API_VERSION,
+  graphFailure,
+  maskedNumber,
+  statusesIn,
   confirmationMessage,
   confirmationPayload,
   readConfirmationPayload,
@@ -17,13 +21,74 @@ afterEach(() => {
 });
 
 describe('set-up', () => {
-  it('is off until the token, phone number id, app secret and verify token are all set', () => {
-    for (const name of ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN']) delete process.env[name];
+  const NAMES = ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_API_VERSION'];
+  it('sends once the token, phone number id and app secret are set; the verify token is for the webhook only', () => {
+    for (const name of NAMES) delete process.env[name];
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
     expect(whatsappConfig()).toBeNull();
-    Object.assign(process.env, { WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_NUMBER_ID: '123', WHATSAPP_APP_SECRET: SECRET });
+    Object.assign(process.env, { WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_NUMBER_ID: '123' });
     expect(whatsappConfig()).toBeNull();
-    process.env.WHATSAPP_VERIFY_TOKEN = 'v';
-    expect(whatsappConfig()).toMatchObject({ templateName: 'order_confirmation', templateLanguage: 'en', apiBase: 'https://graph.facebook.com' });
+    process.env.WHATSAPP_APP_SECRET = SECRET;
+    expect(whatsappConfig()).toMatchObject({
+      templateName: 'order_confirmation',
+      templateLanguage: 'en',
+      apiBase: 'https://graph.facebook.com',
+      apiVersion: DEFAULT_GRAPH_API_VERSION,
+      verifyToken: '',
+    });
+    info.mockRestore();
+  });
+  it('takes another Graph API version, when it looks like one', () => {
+    Object.assign(process.env, { WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_NUMBER_ID: '123', WHATSAPP_APP_SECRET: SECRET, WHATSAPP_API_VERSION: 'v27.0' });
+    expect(whatsappConfig()?.apiVersion).toBe('v27.0');
+    process.env.WHATSAPP_API_VERSION = '../evil';
+    expect(whatsappConfig()?.apiVersion).toBe(DEFAULT_GRAPH_API_VERSION);
+  });
+});
+
+describe("Meta's refusals", () => {
+  it('keep the code and the reason, and tell what is worth another try', () => {
+    const template = graphFailure(400, {
+      error: {
+        message: '(#132001) Template name does not exist in the translation',
+        code: 132001,
+        error_data: { messaging_product: 'whatsapp', details: 'template name (order_confirmation) does not exist in en' },
+        fbtrace_id: 'Abc123',
+      },
+    });
+    expect(template).toEqual({
+      status: 400,
+      code: 132001,
+      message:
+        'Meta error 132001: (#132001) Template name does not exist in the translation template name (order_confirmation) does not exist in en (trace Abc123)',
+      retryable: false,
+    });
+    expect(graphFailure(401, { error: { message: 'Error validating access token', code: 190, error_subcode: 463 } })).toMatchObject({
+      message: 'Meta error 190/463: Error validating access token',
+      retryable: false,
+    });
+    expect(graphFailure(400, { error: { code: 130429, message: 'Rate limit hit' } }).retryable).toBe(true);
+    expect(graphFailure(503, null)).toMatchObject({ code: null, message: 'Meta answered 503: no reason given', retryable: true });
+    expect(graphFailure(400, { error: { code: 100, message: 'x'.repeat(900) } }).message.length).toBe(500);
+  });
+  it('log a number without most of its digits', () => {
+    expect(maskedNumber('923001234567')).toBe('92300****567');
+    expect(maskedNumber('123')).toBe('****');
+  });
+});
+
+describe('delivery reports', () => {
+  const report = (status: unknown, extra: Record<string, unknown> = {}) => ({ entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.1', status, ...extra }] } }] }] });
+  it('reads what became of a message, with the reason when it failed', () => {
+    expect(statusesIn(report('delivered'))).toEqual([{ messageId: 'wamid.1', status: 'delivered', error: null }]);
+    expect(statusesIn(report('failed', { errors: [{ code: 131026, title: 'Message undeliverable', error_data: { details: 'Not on WhatsApp' } }] }))).toEqual([
+      { messageId: 'wamid.1', status: 'failed', error: 'Meta error 131026: Message undeliverable Not on WhatsApp' },
+    ]);
+  });
+  it('ignores taps, unknown statuses and junk', () => {
+    expect(statusesIn(report('deleted'))).toEqual([]);
+    expect(statusesIn({ entry: [{ changes: [{ value: { messages: [{ from: '92300', type: 'text' }] } }] }] })).toEqual([]);
+    for (const junk of [null, 'x', { entry: 'x' }, { entry: [{ changes: [null] }] }, report('read', { id: 5 })]) expect(statusesIn(junk)).toEqual([]);
   });
 });
 
