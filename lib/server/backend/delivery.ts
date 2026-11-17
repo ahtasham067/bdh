@@ -209,7 +209,13 @@ export async function quoteDelivery(
 }
 
 /** What delivery costs in the admin's mode: the normal (or an older page's) delivery. */
-async function modeQuote(subtotal: number, location: LatLng | null, settings: DeliverySettings, roadDistance: RoadDistanceFn, option: DeliveryOption | null): Promise<DeliveryQuote> {
+async function modeQuote(
+  subtotal: number,
+  location: LatLng | null,
+  settings: DeliverySettings,
+  roadDistance: RoadDistanceFn,
+  option: DeliveryOption | null,
+): Promise<DeliveryQuote> {
   // Compared in paisa, never as floating-point rupees (the subtotal may have paisa).
   const free = settings.freeDeliveryThreshold > 0 && toPaisa(subtotal) >= toPaisa(settings.freeDeliveryThreshold);
   if (settings.deliveryPricing === 'zones') {
@@ -288,7 +294,8 @@ export function publicSettings(settings: DeliverySettings): DeliverySettings {
   };
 }
 
-const DELIVERY_FIELDS = [
+/** The PUT /settings fields that set delivery (the Delivery section); the minimum order is a store setting. */
+export const DELIVERY_FIELDS = [
   'freeDeliveryThreshold',
   'deliveryPricing',
   'storeLocation',
@@ -333,7 +340,8 @@ export function parseDeliverySettingsUpdate(
   }
 
   if (given('deliveryPricing')) {
-    if (params.deliveryPricing === 'flat' || params.deliveryPricing === 'distance' || params.deliveryPricing === 'zones') next.deliveryPricing = params.deliveryPricing;
+    if (params.deliveryPricing === 'flat' || params.deliveryPricing === 'distance' || params.deliveryPricing === 'zones')
+      next.deliveryPricing = params.deliveryPricing;
     else errors.push(DELIVERY_MESSAGES.pricing);
   }
 
@@ -409,7 +417,8 @@ export function parseDeliverySettingsUpdate(
   }
 
   if (errors.length === 0 && next.deliveryPricing === 'zones' && DELIVERY_FIELDS.some(given)) {
-    if (!next.zoneCenter || next.zoneRadiusKm === null || next.withinCityCharge === null || next.outsideCityCharge === null) errors.push(DELIVERY_MESSAGES.zones);
+    if (!next.zoneCenter || next.zoneRadiusKm === null || next.withinCityCharge === null || next.outsideCityCharge === null)
+      errors.push(DELIVERY_MESSAGES.zones);
   }
   if (errors.length === 0 && next.urgentEnabled && next.urgentCharge === null) errors.push(DELIVERY_MESSAGES.urgentNeedsCharge);
 

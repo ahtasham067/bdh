@@ -1,6 +1,6 @@
 'use client';
 
-import React from "react"
+import React from 'react';
 
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
@@ -87,9 +87,7 @@ export default function EditCategoryPage() {
     fetchCategory();
   }, [categoryId, router]);
 
-  const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
@@ -125,7 +123,7 @@ export default function EditCategoryPage() {
       const submitData = new FormData();
       submitData.append('category[name]', formData.name);
       submitData.append('category[description]', formData.description);
-      
+
       if (imageFile) {
         submitData.append('category[image]', imageFile);
       }
@@ -159,7 +157,7 @@ export default function EditCategoryPage() {
 
   if (loading) {
     return (
-      <AdminShell narrow>
+      <AdminShell narrow requires="category.update">
         <AdminMessage>Loading category...</AdminMessage>
       </AdminShell>
     );
@@ -167,7 +165,7 @@ export default function EditCategoryPage() {
 
   if (!category) {
     return (
-      <AdminShell narrow>
+      <AdminShell narrow requires="category.update">
         <AdminTitle back={{ href: '/admin/categories', label: 'Back to categories' }} title="Edit category" />
         {error && <Notice tone="error">{error}</Notice>}
       </AdminShell>
@@ -175,7 +173,7 @@ export default function EditCategoryPage() {
   }
 
   return (
-    <AdminShell narrow>
+    <AdminShell narrow requires="category.update">
       <AdminTitle back={{ href: '/admin/categories', label: 'Back to categories' }} title="Edit category" />
 
       {error && <Notice tone="error">{error}</Notice>}

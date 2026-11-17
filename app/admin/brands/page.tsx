@@ -263,7 +263,7 @@ export default function AdminBrandsPage() {
   };
 
   return (
-    <AdminShell adminOnly>
+    <AdminShell requires="brand.update">
       <AdminTitle title="Brands" lead="The brands products belong to. Customers browse each brand's products by category." />
 
       <form onSubmit={handleCreate} noValidate className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">

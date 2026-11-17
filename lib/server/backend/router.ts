@@ -12,6 +12,7 @@ import * as brands from './controllers/brands';
 import * as addresses from './controllers/addresses';
 import * as payments from './controllers/payments';
 import * as sizes from './controllers/sizes';
+import * as staff from './controllers/staff';
 import * as store from './controllers/store';
 import { readParams, renderError, renderException, type Params, type ParamsWrapper } from './http';
 
@@ -101,6 +102,12 @@ route('POST', '/auth/reset-password', auth.resetPassword);
 route('POST', '/auth/refresh', auth.refreshSession);
 route('POST', '/admin/login', auth.adminLogin);
 route('GET', '/admin/session', auth.adminSession);
+// Added with sub-users: the super admin's Team page.
+route('GET', '/admin/staff', staff.index);
+route('POST', '/admin/staff', staff.create);
+route('PATCH', '/admin/staff/:id', staff.update);
+route('DELETE', '/admin/staff/:id', staff.destroy);
+route('POST', '/admin/staff/:id/password', staff.resetPassword);
 
 // Added after the port, before the category routes ("export" would read as a category id).
 route('GET', '/categories/export', imports.exportCategories);

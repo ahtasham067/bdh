@@ -1,7 +1,8 @@
 import 'server-only';
 import { productPage, submitProductChanges } from '@/lib/server/indexnow';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
-import { authorize, requireAdmin } from '../auth';
+import { authorize, can, requireAdmin, type CurrentAdmin } from '../auth';
+import { discountChanged, discountRefused, sizeDiscountsChanged, type DiscountFields } from '../discount-guard';
 import { check, db, fetchRange, findByOriginalIdOrId } from '../data';
 import { attachmentChange, purgeLater, purgeUnlessShared, storeImage } from '../images';
 import { idListParam, permit, present, RecordNotFound, renderJson, requireParam, stringParam, type Params } from '../http';
@@ -38,14 +39,22 @@ async function productsJson(ctx: ActionContext, rows: ProductRow[], sizes: 'acti
         sizes === 'all',
       )
     : undefined;
-  // Costs are for admins only.
-  const withCost = Boolean(await ctx.auth.currentAdmin());
+  // Costs are for admins only (those who may edit products).
+  const withCost = await productEditor(ctx);
   return rows.map((row) => productJson(row, byProduct ? (byProduct.get(row.id) ?? []) : undefined, withCost));
+}
+
+/**
+ * An admin who may edit products: sees costs, drafts and every size. Every original role may (the
+ * Rails rule was "any admin"); a staff account only with the Products section.
+ */
+async function productEditor(ctx: ActionContext): Promise<boolean> {
+  return can(await ctx.auth.currentAdmin(), 'product.update');
 }
 
 async function includeSizes(ctx: ActionContext): Promise<'active' | 'all' | null> {
   if (ctx.params.include_sizes === 'true') return 'active';
-  if (ctx.params.include_sizes === 'all' && (await ctx.auth.currentAdmin())) return 'all';
+  if (ctx.params.include_sizes === 'all' && (await productEditor(ctx))) return 'all';
   return null;
 }
 
@@ -60,7 +69,7 @@ const MAX_IDS = 100;
 const SORTS: Record<string, string> = { name: 'name_lower', price: 'effective_price', stock: 'total_stock', newest: 'created_at' };
 
 // Draft products are hidden from the storefront: only admins list, open and filter them.
-const hiddenFrom = async (ctx: ActionContext, row: ProductRow) => row.status === 'draft' && !(await ctx.auth.currentAdmin());
+const hiddenFrom = async (ctx: ActionContext, row: ProductRow) => row.status === 'draft' && !(await productEditor(ctx));
 
 /** `Product.find_by(original_id: id) || Product.find(id)`. */
 export async function findProduct(rawId: unknown): Promise<ProductRow> {
@@ -119,13 +128,14 @@ export async function index(ctx: ActionContext): Promise<Response> {
   if (price.min !== null) filters.push((query) => query.gte('listing_price', price.min));
   if (price.max !== null) filters.push((query) => query.lte('listing_price', price.max));
   // The admin products list (added after the port): low stock counted per size.
-  if (admin && params.stockFilter === 'low_variants') filters.push((query) => query.eq('low_stock', true));
-  if (!admin) filters.push((query) => query.neq('status', 'draft'));
+  const editor = await productEditor(ctx);
+  if (editor && params.stockFilter === 'low_variants') filters.push((query) => query.eq('low_stock', true));
+  if (!editor) filters.push((query) => query.neq('status', 'draft'));
   else if (params.status === 'published' || params.status === 'draft') filters.push((query) => query.eq('status', params.status));
   // The admin products page sorts (added after the port); the storefront keeps the newest first unless
   // the customer picks another order (lib/listing-filters.ts).
   // The admin's own sorts (with `direction`) come first, so its `name` keeps its direction.
-  const adminSort = admin ? SORTS[stringParam(params.sort) ?? ''] : undefined;
+  const adminSort = editor ? SORTS[stringParam(params.sort) ?? ''] : undefined;
   const listingSort = adminSort ? null : listingSortColumn(parseListingSort(params.sort));
   const sortColumn = adminSort ?? listingSort?.column;
   const ascending = listingSort ? listingSort.ascending : params.direction === 'asc';
@@ -247,16 +257,47 @@ async function syncSizes(productId: number, sizes: SizeInput[] | null): Promise<
   if (sizes !== null) check(await db().rpc('sync_product_sizes', { p_product_id: productId, p_sizes: syncPayload(sizes) }));
 }
 
+/**
+ * Whether a product save changes a discount for someone without the Discounts section (added with
+ * sub-users). A product with sizes is priced by them, so its sizes are compared, each with the one
+ * stored; otherwise the product's own discounts.
+ */
+async function changesDiscountWithoutRight(
+  admin: CurrentAdmin | null,
+  stored: { id: number; attributes: DiscountFields } | null,
+  draft: ProductDraft,
+  sizes: SizeInput[] | null,
+): Promise<boolean> {
+  if (can(admin, 'discount.update')) return false;
+  if (sizes !== null && sizes.length > 0) {
+    const ids = sizes.map((size) => size.id).filter((id): id is number => id !== null);
+    const rows =
+      stored === null || ids.length === 0
+        ? []
+        : (check(
+            await db()
+              .from('product_sizes')
+              .select('id, discounted_price, discount_percent, pack_discounted_price, pack_discount_percent')
+              .eq('product_id', stored.id)
+              .in('id', ids),
+          ) as (DiscountFields & { id: number })[]);
+    return sizeDiscountsChanged(new Map(rows.map((row) => [row.id, row])), sizes);
+  }
+  return discountChanged(stored?.attributes ?? null, draft.attributes);
+}
+
 // ProductsController#create
 export async function create(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
   const permitted = permit(requireParam(ctx.params, 'product'), PRODUCT_PARAMS);
-  authorize(await ctx.auth.currentAdmin(), 'product.create');
+  const admin = await ctx.auth.currentAdmin();
+  authorize(admin, 'product.create');
 
   const draft = assignProduct(NEW_PRODUCT, permitted);
   const image = await attachmentChange(permitted, 'image_file');
   const sizes = await prepareSizes(permitted, draft, null);
+  if (await changesDiscountWithoutRight(admin, null, draft, sizes.sizes)) return discountRefused();
   const errors = await productErrors(draft, null, image);
   if (!errors.empty || sizes.errors.length > 0) return invalid([...errors.fullMessages(), ...sizes.errors]);
 
@@ -281,13 +322,15 @@ export async function update(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
   const product = await findProduct(ctx.params.id);
-  authorize(await ctx.auth.currentAdmin(), 'product.update');
+  const admin = await ctx.auth.currentAdmin();
+  authorize(admin, 'product.update');
   const permitted = permit(requireParam(ctx.params, 'product'), PRODUCT_PARAMS);
 
   const current = productAttributes(product);
   const draft = assignProduct(current, permitted);
   const image = await attachmentChange(permitted, 'image_file');
   const sizes = await prepareSizes(permitted, draft, product.id);
+  if (await changesDiscountWithoutRight(admin, { id: product.id, attributes: current }, draft, sizes.sizes)) return discountRefused();
   const errors = await productErrors(draft, product.id, image);
   if (!errors.empty || sizes.errors.length > 0) return invalid([...errors.fullMessages(), ...sizes.errors]);
 

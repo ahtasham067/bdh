@@ -1,7 +1,8 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
-import { authorize, requireAdmin, requireUserOrAdmin } from '../auth';
+import { authorize, can, requireAdmin, requireUserOrAdmin } from '../auth';
+import { discountRefused } from '../discount-guard';
 import { createCustomer, customerErrors, findUserBy, type CustomerAttributes } from '../customers';
 import { check, db, fetchRange, isInvalidLookup } from '../data';
 import { HttpException, permit, present, RecordInvalid, RecordNotFound, renderJson, stringParam, type Params, type ParamValue } from '../http';
@@ -513,6 +514,8 @@ export async function create(ctx: ActionContext): Promise<Response> {
   let user: { id: number } | null = null;
   if (manual) {
     authorize(admin, 'order.create');
+    // Added with sub-users: extra discounts belong to the Discounts section.
+    if (asksExtraDiscount(params.items) && !can(admin, 'discount.update')) return discountRefused();
     if (!present(params.shippingAddress)) {
       return renderJson({ error: 'Shipping address is required for admin-created orders' }, 422);
     }

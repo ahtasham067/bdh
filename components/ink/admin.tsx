@@ -18,6 +18,7 @@ import {
   Settings,
   Store,
   Tags,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -38,19 +39,19 @@ import {
 import { inkButton } from '@/components/ink/button';
 import { StoreLogo } from '@/components/ink/logo';
 import { BackLink } from '@/components/ink/page-head';
+import { allowedActions, RULES, type Action } from '@/lib/admin-permissions';
+import { ADMIN_ACCESS_CHANGED_EVENT, clearAdminAccess, readAdminAccess, saveAdminAccess } from '@/lib/client/admin-access';
 import { authFetch, logOut, readSession, SESSION_CHANGED_EVENT } from '@/lib/client/auth-session';
 import { cn } from '@/lib/utils';
 
-const ROLE_LABEL: Record<string, string> = { super_admin: 'Super admin', admin: 'Admin', stock_manager: 'Stock manager' };
+const ROLE_LABEL: Record<string, string> = { super_admin: 'Super admin', admin: 'Admin', stock_manager: 'Stock manager', staff: 'Staff' };
 
 interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Only admins (and the super admin) see it: stock managers can't open orders or settings. */
-  adminOnly?: boolean;
-  /** Only the super admin sees it (deleted products and categories). The API enforces it too. */
-  superAdminOnly?: boolean;
+  /** Shown only to accounts allowed one of these (lib/admin-permissions.ts); the API enforces them too. */
+  requires?: Action[];
   /** Whether a path belongs to this item. */
   matches: (path: string) => boolean;
 }
@@ -63,10 +64,16 @@ const NAV: { label: string; items: NavItem[] }[] = [
   {
     label: 'Catalog',
     items: [
-      { href: '/admin/products', label: 'Products', icon: Package, matches: (path) => path.startsWith('/admin/products') },
-      { href: '/admin/categories', label: 'Categories', icon: FolderTree, matches: (path) => path.startsWith('/admin/categories') },
-      { href: '/admin/brands', label: 'Brands', icon: Tags, adminOnly: true, matches: (path) => path === '/admin/brands' },
-      { href: '/admin/deleted', label: 'Deleted items', icon: ArchiveRestore, superAdminOnly: true, matches: (path) => path === '/admin/deleted' },
+      { href: '/admin/products', label: 'Products', icon: Package, requires: ['product.update'], matches: (path) => path.startsWith('/admin/products') },
+      {
+        href: '/admin/categories',
+        label: 'Categories',
+        icon: FolderTree,
+        requires: ['product.update', 'category.update'],
+        matches: (path) => path.startsWith('/admin/categories'),
+      },
+      { href: '/admin/brands', label: 'Brands', icon: Tags, requires: ['brand.update'], matches: (path) => path === '/admin/brands' },
+      { href: '/admin/deleted', label: 'Deleted items', icon: ArchiveRestore, requires: ['archive.index'], matches: (path) => path === '/admin/deleted' },
     ],
   },
   {
@@ -76,45 +83,90 @@ const NAV: { label: string; items: NavItem[] }[] = [
         href: '/admin/orders',
         label: 'Orders',
         icon: ReceiptText,
-        adminOnly: true,
+        requires: ['order.index'],
         matches: (path) => path.startsWith('/admin/orders') && path !== '/admin/orders/new',
       },
-      { href: '/admin/orders/new', label: 'New manual order', icon: PlusCircle, adminOnly: true, matches: (path) => path === '/admin/orders/new' },
+      { href: '/admin/orders/new', label: 'New manual order', icon: PlusCircle, requires: ['order.create'], matches: (path) => path === '/admin/orders/new' },
     ],
   },
   {
     label: 'Tools',
-    items: [{ href: '/admin/import-export', label: 'Import / Export', icon: FileSpreadsheet, matches: (path) => path === '/admin/import-export' }],
+    items: [
+      {
+        href: '/admin/import-export',
+        label: 'Import / Export',
+        icon: FileSpreadsheet,
+        requires: ['product.export'],
+        matches: (path) => path === '/admin/import-export',
+      },
+    ],
   },
   {
     label: 'Store',
     items: [
-      { href: '/admin/settings', label: 'Settings', icon: Settings, adminOnly: true, matches: (path) => path === '/admin/settings' },
-      { href: '/admin/delivery-times', label: 'Delivery times', icon: Clock, adminOnly: true, matches: (path) => path === '/admin/delivery-times' },
-      { href: '/admin/days-off', label: 'Days off', icon: CalendarOff, adminOnly: true, matches: (path) => path === '/admin/days-off' },
-      { href: '/admin/store-hours', label: 'Store hours', icon: Store, adminOnly: true, matches: (path) => path === '/admin/store-hours' },
+      {
+        href: '/admin/settings',
+        label: 'Settings',
+        icon: Settings,
+        requires: ['delivery.update', 'settings.update'],
+        matches: (path) => path === '/admin/settings',
+      },
+      {
+        href: '/admin/delivery-times',
+        label: 'Delivery times',
+        icon: Clock,
+        requires: ['delivery.update'],
+        matches: (path) => path === '/admin/delivery-times',
+      },
+      { href: '/admin/days-off', label: 'Days off', icon: CalendarOff, requires: ['delivery.update'], matches: (path) => path === '/admin/days-off' },
+      { href: '/admin/store-hours', label: 'Store hours', icon: Store, requires: ['settings.update'], matches: (path) => path === '/admin/store-hours' },
+      { href: '/admin/staff', label: 'Team', icon: Users, requires: ['staff.manage'], matches: (path) => path === '/admin/staff' },
     ],
   },
 ];
 
-interface AdminIdentity {
+export interface AdminIdentity {
+  /** The username. */
   name: string;
   role: string;
+  /** What the account may do (lib/admin-permissions.ts). */
+  actions: Action[];
+  /**
+   * Whether `actions` is the server's answer. The original roles' rights follow from the role the
+   * login stored; a staff account's are known only once GET /api/admin/session has answered.
+   */
+  known: boolean;
 }
 
-/** Who is signed in to the admin, followed live (another tab can sign out). */
+/** Who is signed in to the admin and what they may do, followed live (another tab can sign out). */
 export function useAdminIdentity(): AdminIdentity | null {
   const [admin, setAdmin] = useState<AdminIdentity | null>(null);
   useEffect(() => {
     const read = () => {
       const session = readSession('admin');
-      setAdmin(session ? { name: String(session.username ?? ''), role: String(session.role ?? '') } : null);
+      if (!session) {
+        setAdmin(null);
+        return;
+      }
+      const name = String(session.username ?? '');
+      const access = readAdminAccess(name);
+      const role = access?.role ?? String(session.role ?? '');
+      setAdmin({ name, role, actions: access?.actions ?? allowedActions(role), known: access !== null || role !== 'staff' });
     };
     read();
     window.addEventListener(SESSION_CHANGED_EVENT, read);
-    return () => window.removeEventListener(SESSION_CHANGED_EVENT, read);
+    window.addEventListener(ADMIN_ACCESS_CHANGED_EVENT, read);
+    return () => {
+      window.removeEventListener(SESSION_CHANGED_EVENT, read);
+      window.removeEventListener(ADMIN_ACCESS_CHANGED_EVENT, read);
+    };
   }, []);
   return admin;
+}
+
+/** Whether the signed-in admin may do one of `actions`. */
+export function allows(admin: AdminIdentity | null, ...actions: Action[]): boolean {
+  return admin !== null && actions.some((action) => admin.actions.includes(action));
 }
 
 function Logo() {
@@ -125,10 +177,8 @@ function AdminSidebar({ admin }: { admin: AdminIdentity | null }) {
   const pathname = usePathname() ?? '';
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
-  const isAdmin = admin?.role !== 'stock_manager';
-  const isSuperAdmin = admin?.role === 'super_admin';
-
   const handleLogout = () => {
+    clearAdminAccess();
     logOut('admin');
     router.push('/admin/login');
   };
@@ -141,7 +191,7 @@ function AdminSidebar({ admin }: { admin: AdminIdentity | null }) {
       <SidebarContent className="gap-0 py-2">
         <nav aria-label="Admin menu" className="flex flex-col">
           {NAV.map((group) => {
-            const items = group.items.filter((item) => (isAdmin || !item.adminOnly) && (isSuperAdmin || !item.superAdminOnly));
+            const items = group.items.filter((item) => !item.requires || allows(admin, ...item.requires));
             if (items.length === 0) return null;
             return (
               <SidebarGroup key={group.label} className="py-1.5">
@@ -207,27 +257,21 @@ function MobileBar() {
   );
 }
 
+/** Pages only the super admin opens (every action they need is the super admin's alone). */
+const superAdminPage = (actions: Action[]) => actions.length > 0 && actions.every((action) => RULES[action].length === 1 && RULES[action][0] === 'super_admin');
+
 /**
  * Admin page frame: the sidebar menu (a sheet behind a menu button on phones), then the page on
  * paper. `narrow` keeps single forms to a 760px column. Without an admin session it shows nothing
  * and sends the visitor to the admin login, so no admin page opens (or fetches) for someone who
- * isn't signed in. `adminOnly` pages tell a stock manager they are for admins; `superAdminOnly` pages
- * tell everyone but the super admin (the API refuses them either way).
+ * isn't signed in. A page that `requires` actions (any one of them) tells everyone else it isn't for
+ * them (the API refuses them either way), and waits until a staff account's rights are known.
  */
-export function AdminShell({
-  children,
-  narrow = false,
-  adminOnly = false,
-  superAdminOnly = false,
-}: {
-  children: ReactNode;
-  narrow?: boolean;
-  adminOnly?: boolean;
-  superAdminOnly?: boolean;
-}) {
+export function AdminShell({ children, narrow = false, requires }: { children: ReactNode; narrow?: boolean; requires?: Action | Action[] }) {
   const router = useRouter();
   const admin = useAdminIdentity();
   const [signedIn, setSignedIn] = useState(false);
+  const needed = requires === undefined ? [] : Array.isArray(requires) ? requires : [requires];
 
   useEffect(() => {
     if (!readSession('admin')) {
@@ -235,15 +279,23 @@ export function AdminShell({
       return;
     }
     setSignedIn(true);
-    // A stored session can have ended since (signed out elsewhere, account removed): authFetch
-    // clears it and goes to the login page when the server rejects it. Offline, the page stays.
-    authFetch('admin', '/api/admin/session').catch(() => {});
+    // A stored session can have ended since (signed out elsewhere, account removed or switched off):
+    // authFetch clears it and goes to the login page when the server rejects it. The answer also
+    // brings the account's current rights. Offline, the page stays.
+    authFetch('admin', '/api/admin/session')
+      .then(async (response) => {
+        if (response.ok) saveAdminAccess(((await response.json()) as { admin?: unknown }).admin);
+      })
+      .catch(() => {});
   }, [router]);
 
-  const refusedToStaff = adminOnly && admin?.role === 'stock_manager';
-  const refusedToAdmins = superAdminOnly && admin !== null && admin.role !== 'super_admin';
-  // A super-admin page waits for the role before it renders (and fetches) anything.
-  const waiting = superAdminOnly && admin === null;
+  const waiting = needed.length > 0 && (admin === null || !admin.known);
+  const refused = needed.length > 0 && !waiting && !allows(admin, ...needed);
+  const refusal = superAdminPage(needed)
+    ? 'This page is for the super admin only.'
+    : admin?.role === 'stock_manager'
+      ? 'This page is for admins only. Please ask an admin if you need something here.'
+      : "You don't have access to this page. Please ask the owner if you need it.";
 
   return (
     // data-admin-skin: the buttons in the storefront's palette (app/theme-admin.css).
@@ -254,10 +306,8 @@ export function AdminShell({
         <div className="w-full flex-1 px-4 pb-16 pt-6 sm:px-6 md:pt-8 lg:px-10 lg:pt-10">
           {signedIn &&
             !waiting &&
-            (refusedToAdmins ? (
-              <AdminMessage>This page is for the super admin only.</AdminMessage>
-            ) : refusedToStaff ? (
-              <AdminMessage>This page is for admins only. Please ask an admin if you need something here.</AdminMessage>
+            (refused ? (
+              <AdminMessage>{refusal}</AdminMessage>
             ) : (
               <div className={cn('mx-auto flex w-full max-w-[1200px] flex-col gap-8', narrow && 'max-w-[760px]')}>{children}</div>
             ))}
@@ -345,7 +395,12 @@ export function AdminPagination({
       </p>
       {totalPages > 1 && (
         <nav aria-label="Pages" className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1 || disabled} className={inkButton({ tone: 'outline', size: 'md', className: 'px-4' })}>
+          <button
+            type="button"
+            onClick={() => onPage(page - 1)}
+            disabled={page <= 1 || disabled}
+            className={inkButton({ tone: 'outline', size: 'md', className: 'px-4' })}
+          >
             Previous
           </button>
           {pages.map((n, index) => (

@@ -1,6 +1,6 @@
 'use client';
 
-import React from "react"
+import React from 'react';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -26,9 +26,7 @@ export default function NewCategoryPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
@@ -64,7 +62,7 @@ export default function NewCategoryPage() {
       const submitData = new FormData();
       submitData.append('category[name]', formData.name);
       submitData.append('category[description]', formData.description);
-      
+
       if (imageFile) {
         submitData.append('category[image]', imageFile);
       }
@@ -97,7 +95,7 @@ export default function NewCategoryPage() {
   };
 
   return (
-    <AdminShell narrow>
+    <AdminShell narrow requires="category.create">
       <AdminTitle back={{ href: '/admin/categories', label: 'Back to categories' }} title="Create new category" />
 
       {error && <Notice tone="error">{error}</Notice>}

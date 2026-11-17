@@ -20,10 +20,11 @@ function onlinePaymentsSettings() {
 }
 import { whatsappEnabled } from '@/lib/server/whatsapp';
 import { roadDistanceKm, routesConfigured } from '@/lib/server/road-distance';
-import { authorize, requireAdmin } from '../auth';
+import { authorize, can, requireAdmin } from '../auth';
 import {
   DELIVERY_MESSAGES,
   outsideAreaMessage,
+  DELIVERY_FIELDS,
   parseDeliverySettingsUpdate,
   parseLocation,
   publicSettings,
@@ -108,7 +109,13 @@ export async function showSettings(): Promise<Response> {
 export async function updateSettings(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
-  authorize(await ctx.auth.currentAdmin(), 'settings.update');
+  // Added with sub-users: the minimum order is a store setting, everything else delivery (a request
+  // with neither, Rails' free-delivery message, counts as delivery). Without either right: 403 as before.
+  const admin = await ctx.auth.currentAdmin();
+  if (!can(admin, 'delivery.update')) authorize(admin, 'settings.update');
+  const sends = (key: string) => Object.prototype.hasOwnProperty.call(ctx.params, key);
+  if (sends('minimumOrderAmount')) authorize(admin, 'settings.update');
+  if (DELIVERY_FIELDS.some(sends) || !sends('minimumOrderAmount')) authorize(admin, 'delivery.update');
   const { next, errors } = parseDeliverySettingsUpdate(ctx.params, await deliverySettings(), routesConfigured());
   if (errors.length > 0) return renderJson({ message: errors.join(' '), errors }, 422);
   await saveDeliverySettings(next);

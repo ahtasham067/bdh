@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
-import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, allows, useAdminIdentity } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field } from '@/components/ink/form';
 import { LocationPicker } from '@/components/ink/location-picker';
@@ -53,6 +53,7 @@ const isMinimumOrder = (value: number) => Number.isInteger(value) && value >= 0 
 const MINIMUM_ORDER_MESSAGE = 'Enter the minimum order amount as a whole number of rupees, 0 or more (0 means no minimum).';
 
 export default function AdminSettingsPage() {
+  const admin = useAdminIdentity();
   const [threshold, setThreshold] = useState('');
   const [saved, setSaved] = useState<number | null>(null);
   const [pricing, setPricing] = useState<Pricing>('flat');
@@ -127,8 +128,7 @@ export default function AdminSettingsPage() {
     setShopText(formatCoordinates(point));
   };
 
-  const example =
-    isRupees(toNumber(rate)) && isRupees(toNumber(minimum)) ? distanceCharge(EXAMPLE_KM, toNumber(rate), toNumber(minimum)) : null;
+  const example = isRupees(toNumber(rate)) && isRupees(toNumber(minimum)) ? distanceCharge(EXAMPLE_KM, toNumber(rate), toNumber(minimum)) : null;
 
   /** What is wrong with the form, in the order of its fields; empty when it can be saved. */
   const problems = (): string[] => {
@@ -244,9 +244,7 @@ export default function AdminSettingsPage() {
       setSavedMinimum(next);
       setMinimumOrder(String(next));
       refreshStoreSettings();
-      setMinimumSuccess(
-        next > 0 ? `Saved. Online orders now need at least ${formatCurrency(next)} in items.` : 'Saved. There is no minimum order now.',
-      );
+      setMinimumSuccess(next > 0 ? `Saved. Online orders now need at least ${formatCurrency(next)} in items.` : 'Saved. There is no minimum order now.');
     } catch (failure) {
       setMinimumError(thrownErrorMessage(failure, SAVE_SETTINGS));
     } finally {
@@ -255,7 +253,7 @@ export default function AdminSettingsPage() {
   };
 
   return (
-    <AdminShell narrow adminOnly>
+    <AdminShell narrow requires={['delivery.update', 'settings.update']}>
       <AdminTitle title="Settings" lead="Store settings that apply to every order." />
 
       {loadError ? (
@@ -269,196 +267,223 @@ export default function AdminSettingsPage() {
         <AdminMessage>Loading settings...</AdminMessage>
       ) : (
         <>
-          <section className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">
-            <div className="flex flex-col gap-1">
-              <h2 className="font-display text-[18px] font-semibold">Orders</h2>
-              <p className="text-[15px] text-ink-soft">
-                {savedMinimum > 0 ? (
-                  <>
-                    Current minimum order: <strong className="text-ink">{formatCurrency(savedMinimum)}</strong>
-                  </>
-                ) : (
-                  'No minimum order: any amount can be ordered online.'
-                )}
-              </p>
-            </div>
-            <form onSubmit={handleMinimumSubmit} noValidate className="flex flex-col gap-5">
-              <Field
-                label="Minimum order amount (₨)"
-                htmlFor="minimum-order-amount"
-                hint="Online orders need at least this much in items, after discounts and before delivery. Enter 0 for no minimum. Phone orders you enter here aren't affected."
-              >
-                <Input
-                  id="minimum-order-amount"
-                  inputMode="numeric"
-                  value={minimumOrder}
-                  onChange={(event) => setMinimumOrder(event.target.value)}
-                  className="max-w-[240px]"
-                />
-              </Field>
-              {minimumError && <Notice tone="error">{minimumError}</Notice>}
-              {minimumSuccess && <Notice tone="success">{minimumSuccess}</Notice>}
-              <div>
-                <button type="submit" disabled={savingMinimum} className={inkButton({ tone: 'solid', size: 'lg' })}>
-                  {savingMinimum ? 'Saving...' : 'Save minimum order'}
-                </button>
+          {allows(admin, 'settings.update') && (
+            <section className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">
+              <div className="flex flex-col gap-1">
+                <h2 className="font-display text-[18px] font-semibold">Orders</h2>
+                <p className="text-[15px] text-ink-soft">
+                  {savedMinimum > 0 ? (
+                    <>
+                      Current minimum order: <strong className="text-ink">{formatCurrency(savedMinimum)}</strong>
+                    </>
+                  ) : (
+                    'No minimum order: any amount can be ordered online.'
+                  )}
+                </p>
               </div>
-            </form>
-          </section>
-
-          <section className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">
-            <h2 className="font-display text-[18px] font-semibold">Delivery</h2>
-            <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
-              <fieldset className="flex min-w-0 flex-col gap-3">
-                <legend className="mb-2 text-[16px] font-bold">Delivery charges</legend>
-                <RadioGroup value={pricing} onValueChange={(next) => setPricing(next === 'distance' ? 'distance' : next === 'zones' ? 'zones' : 'flat')}>
-                  <div className="flex min-w-0 items-start gap-3">
-                    <RadioGroupItem value="flat" id="pricing-flat" className="mt-0.5" />
-                    {/* block, not the Label's flex: the text wraps as one paragraph on a phone. */}
-                    <Label htmlFor="pricing-flat" className="block min-w-0 cursor-pointer leading-[1.5]">
-                      Fixed delivery charges: the same amount on every order
-                    </Label>
-                  </div>
-                  <div className="flex min-w-0 items-start gap-3">
-                    <RadioGroupItem value="distance" id="pricing-distance" className="mt-0.5" />
-                    <Label htmlFor="pricing-distance" className="block min-w-0 cursor-pointer leading-[1.5]">
-                      Distance-based delivery charges: by road distance from the shop to the customer&apos;s location on a map
-                    </Label>
-                  </div>
-                  <div className="flex min-w-0 items-start gap-3">
-                    <RadioGroupItem value="zones" id="pricing-zones" className="mt-0.5" />
-                    <Label htmlFor="pricing-zones" className="block min-w-0 cursor-pointer leading-[1.5]">
-                      Within the city and outside the city: one charge inside the city you mark on the map, another anywhere else in Pakistan
-                    </Label>
-                  </div>
-                </RadioGroup>
-              </fieldset>
-
-              {pricing === 'flat' ? (
-                <Field label="Fixed delivery charge (₨)" htmlFor="fixed-delivery-charge" hint="Charged on every order (unless it qualifies for free delivery).">
+              <form onSubmit={handleMinimumSubmit} noValidate className="flex flex-col gap-5">
+                <Field
+                  label="Minimum order amount (₨)"
+                  htmlFor="minimum-order-amount"
+                  hint="Online orders need at least this much in items, after discounts and before delivery. Enter 0 for no minimum. Phone orders you enter here aren't affected."
+                >
                   <Input
-                    id="fixed-delivery-charge"
+                    id="minimum-order-amount"
                     inputMode="numeric"
-                    value={fixedCharge}
-                    onChange={(event) => setFixedCharge(event.target.value)}
+                    value={minimumOrder}
+                    onChange={(event) => setMinimumOrder(event.target.value)}
                     className="max-w-[240px]"
                   />
                 </Field>
-              ) : pricing === 'zones' ? (
-                <fieldset className="flex min-w-0 flex-col gap-4">
-                  <legend className="mb-2 text-[16px] font-bold">The city on the map</legend>
-                  <p className="text-[15px] leading-[1.55] text-ink-soft">
-                    Drag the pin to the city&apos;s centre and set its radius: a customer&apos;s location inside the circle pays the within-city charge,
-                    anywhere else in Pakistan the outside-city charge. Urgent delivery is only offered inside the circle.
-                  </p>
-                  <LocationPicker
-                    value={zoneCenter}
-                    onChange={setZoneCenter}
-                    start={zoneCenter}
-                    mapLabel="Map: the city for delivery charges"
-                    pinLabel="City centre"
-                    manualEntry={false}
-                    area={Number.isFinite(toNumber(zoneRadius)) && toNumber(zoneRadius) > 0 ? { center: zoneCenter, radiusKm: toNumber(zoneRadius) } : null}
-                  />
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <Field label="City radius (km)" htmlFor="zone-radius">
-                      <Input id="zone-radius" inputMode="decimal" value={zoneRadius} onChange={(event) => setZoneRadius(event.target.value)} />
-                    </Field>
-                    <Field label="Within the city (₨)" htmlFor="within-city-charge">
-                      <Input id="within-city-charge" inputMode="numeric" value={withinCharge} onChange={(event) => setWithinCharge(event.target.value)} />
-                    </Field>
-                    <Field label="Outside the city (₨)" htmlFor="outside-city-charge">
-                      <Input id="outside-city-charge" inputMode="numeric" value={outsideCharge} onChange={(event) => setOutsideCharge(event.target.value)} />
-                    </Field>
-                  </div>
+                {minimumError && <Notice tone="error">{minimumError}</Notice>}
+                {minimumSuccess && <Notice tone="success">{minimumSuccess}</Notice>}
+                <div>
+                  <button type="submit" disabled={savingMinimum} className={inkButton({ tone: 'solid', size: 'lg' })}>
+                    {savingMinimum ? 'Saving...' : 'Save minimum order'}
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {allows(admin, 'delivery.update') && (
+            <section className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">
+              <h2 className="font-display text-[18px] font-semibold">Delivery</h2>
+              <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
+                <fieldset className="flex min-w-0 flex-col gap-3">
+                  <legend className="mb-2 text-[16px] font-bold">Delivery charges</legend>
+                  <RadioGroup value={pricing} onValueChange={(next) => setPricing(next === 'distance' ? 'distance' : next === 'zones' ? 'zones' : 'flat')}>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <RadioGroupItem value="flat" id="pricing-flat" className="mt-0.5" />
+                      {/* block, not the Label's flex: the text wraps as one paragraph on a phone. */}
+                      <Label htmlFor="pricing-flat" className="block min-w-0 cursor-pointer leading-[1.5]">
+                        Fixed delivery charges: the same amount on every order
+                      </Label>
+                    </div>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <RadioGroupItem value="distance" id="pricing-distance" className="mt-0.5" />
+                      <Label htmlFor="pricing-distance" className="block min-w-0 cursor-pointer leading-[1.5]">
+                        Distance-based delivery charges: by road distance from the shop to the customer&apos;s location on a map
+                      </Label>
+                    </div>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <RadioGroupItem value="zones" id="pricing-zones" className="mt-0.5" />
+                      <Label htmlFor="pricing-zones" className="block min-w-0 cursor-pointer leading-[1.5]">
+                        Within the city and outside the city: one charge inside the city you mark on the map, another anywhere else in Pakistan
+                      </Label>
+                    </div>
+                  </RadioGroup>
                 </fieldset>
-              ) : (
-                <>
-                  <fieldset className="flex min-w-0 flex-col gap-3">
-                    <legend className="mb-2 text-[16px] font-bold">Shop (dispatch) location</legend>
+
+                {pricing === 'flat' ? (
+                  <Field
+                    label="Fixed delivery charge (₨)"
+                    htmlFor="fixed-delivery-charge"
+                    hint="Charged on every order (unless it qualifies for free delivery)."
+                  >
+                    <Input
+                      id="fixed-delivery-charge"
+                      inputMode="numeric"
+                      value={fixedCharge}
+                      onChange={(event) => setFixedCharge(event.target.value)}
+                      className="max-w-[240px]"
+                    />
+                  </Field>
+                ) : pricing === 'zones' ? (
+                  <fieldset className="flex min-w-0 flex-col gap-4">
+                    <legend className="mb-2 text-[16px] font-bold">The city on the map</legend>
                     <p className="text-[15px] leading-[1.55] text-ink-soft">
-                      Road distances are measured from here. Drag the pin, tap the map, use your current location (at the shop), or paste the
-                      coordinates or a Google Maps link.
+                      Drag the pin to the city&apos;s centre and set its radius: a customer&apos;s location inside the circle pays the within-city charge,
+                      anywhere else in Pakistan the outside-city charge. Urgent delivery is only offered inside the circle.
                     </p>
-                    <LocationPicker value={shop} onChange={moveShop} start={shop} mapLabel="Map: the shop's location" pinLabel="Shop location" manualEntry={false} />
-                    <Field label="Coordinates (latitude, longitude) or a Google Maps link" htmlFor="shop-location" hint="For example 30.651159, 73.1114">
+                    <LocationPicker
+                      value={zoneCenter}
+                      onChange={setZoneCenter}
+                      start={zoneCenter}
+                      mapLabel="Map: the city for delivery charges"
+                      pinLabel="City centre"
+                      manualEntry={false}
+                      area={Number.isFinite(toNumber(zoneRadius)) && toNumber(zoneRadius) > 0 ? { center: zoneCenter, radiusKm: toNumber(zoneRadius) } : null}
+                    />
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      <Field label="City radius (km)" htmlFor="zone-radius">
+                        <Input id="zone-radius" inputMode="decimal" value={zoneRadius} onChange={(event) => setZoneRadius(event.target.value)} />
+                      </Field>
+                      <Field label="Within the city (₨)" htmlFor="within-city-charge">
+                        <Input id="within-city-charge" inputMode="numeric" value={withinCharge} onChange={(event) => setWithinCharge(event.target.value)} />
+                      </Field>
+                      <Field label="Outside the city (₨)" htmlFor="outside-city-charge">
+                        <Input id="outside-city-charge" inputMode="numeric" value={outsideCharge} onChange={(event) => setOutsideCharge(event.target.value)} />
+                      </Field>
+                    </div>
+                  </fieldset>
+                ) : (
+                  <>
+                    <fieldset className="flex min-w-0 flex-col gap-3">
+                      <legend className="mb-2 text-[16px] font-bold">Shop (dispatch) location</legend>
+                      <p className="text-[15px] leading-[1.55] text-ink-soft">
+                        Road distances are measured from here. Drag the pin, tap the map, use your current location (at the shop), or paste the coordinates or a
+                        Google Maps link.
+                      </p>
+                      <LocationPicker
+                        value={shop}
+                        onChange={moveShop}
+                        start={shop}
+                        mapLabel="Map: the shop's location"
+                        pinLabel="Shop location"
+                        manualEntry={false}
+                      />
+                      <Field label="Coordinates (latitude, longitude) or a Google Maps link" htmlFor="shop-location" hint="For example 30.651159, 73.1114">
+                        <Input
+                          id="shop-location"
+                          value={shopText}
+                          onChange={(event) => {
+                            setShopText(event.target.value);
+                            const parsed = parseLocationText(event.target.value);
+                            if (parsed.ok) setShop(parsed.point);
+                          }}
+                          className="max-w-[420px]"
+                        />
+                      </Field>
+                      <div>
+                        <button type="button" className={inkLink} onClick={() => moveShop(STORE_PIN)}>
+                          Use the shop&apos;s map pin
+                        </button>
+                      </div>
+                    </fieldset>
+
+                    <fieldset className="flex min-w-0 flex-col gap-4">
+                      <legend className="mb-2 text-[16px] font-bold">Distance-based pricing</legend>
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <Field label="Rate per km (₨)" htmlFor="delivery-rate">
+                          <Input id="delivery-rate" inputMode="numeric" value={rate} onChange={(event) => setRate(event.target.value)} />
+                        </Field>
+                        <Field label="Minimum charge (₨)" htmlFor="delivery-minimum">
+                          <Input id="delivery-minimum" inputMode="numeric" value={minimum} onChange={(event) => setMinimum(event.target.value)} />
+                        </Field>
+                        <Field label="Maximum distance (km)" htmlFor="delivery-max-km">
+                          <Input id="delivery-max-km" inputMode="decimal" value={maxKm} onChange={(event) => setMaxKm(event.target.value)} />
+                        </Field>
+                      </div>
+                      <p className="text-[14px] text-ink-muted">
+                        Charge = rate × road km (to the paisa), never below the minimum; only the order&apos;s total is rounded to whole rupees. No delivery
+                        beyond the maximum distance.
+                        {example !== null && ` For example, ${EXAMPLE_KM} km by road → ${formatCurrency(example)}.`}
+                      </p>
+                    </fieldset>
+                  </>
+                )}
+
+                <fieldset className="flex min-w-0 flex-col gap-3">
+                  <legend className="mb-2 text-[16px] font-bold">Urgent delivery</legend>
+                  <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[15px] leading-[1.5]">
+                    <input
+                      type="checkbox"
+                      checked={urgentEnabled}
+                      onChange={(event) => setUrgentEnabled(event.target.checked)}
+                      className="mt-1 size-5 shrink-0 accent-brand"
+                    />
+                    <span>
+                      <span className="font-bold">Offer urgent delivery</span>: within the city, at a delivery time the customer picks, for its own charge
+                      (never free). Normal delivery takes up to 7 days.
+                    </span>
+                  </label>
+                  {urgentEnabled && (
+                    <Field label="Urgent delivery charge (₨)" htmlFor="urgent-charge">
                       <Input
-                        id="shop-location"
-                        value={shopText}
-                        onChange={(event) => {
-                          setShopText(event.target.value);
-                          const parsed = parseLocationText(event.target.value);
-                          if (parsed.ok) setShop(parsed.point);
-                        }}
-                        className="max-w-[420px]"
+                        id="urgent-charge"
+                        inputMode="numeric"
+                        value={urgentCharge}
+                        onChange={(event) => setUrgentCharge(event.target.value)}
+                        className="max-w-[240px]"
                       />
                     </Field>
-                    <div>
-                      <button type="button" className={inkLink} onClick={() => moveShop(STORE_PIN)}>
-                        Use the shop&apos;s map pin
-                      </button>
-                    </div>
-                  </fieldset>
+                  )}
+                </fieldset>
 
-                  <fieldset className="flex min-w-0 flex-col gap-4">
-                    <legend className="mb-2 text-[16px] font-bold">Distance-based pricing</legend>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                      <Field label="Rate per km (₨)" htmlFor="delivery-rate">
-                        <Input id="delivery-rate" inputMode="numeric" value={rate} onChange={(event) => setRate(event.target.value)} />
-                      </Field>
-                      <Field label="Minimum charge (₨)" htmlFor="delivery-minimum">
-                        <Input id="delivery-minimum" inputMode="numeric" value={minimum} onChange={(event) => setMinimum(event.target.value)} />
-                      </Field>
-                      <Field label="Maximum distance (km)" htmlFor="delivery-max-km">
-                        <Input id="delivery-max-km" inputMode="decimal" value={maxKm} onChange={(event) => setMaxKm(event.target.value)} />
-                      </Field>
-                    </div>
-                    <p className="text-[14px] text-ink-muted">
-                      Charge = rate × road km (to the paisa), never below the minimum; only the order&apos;s total is rounded to whole rupees. No delivery beyond the maximum distance.
-                      {example !== null && ` For example, ${EXAMPLE_KM} km by road → ${formatCurrency(example)}.`}
-                    </p>
-                  </fieldset>
-                </>
-              )}
-
-              <fieldset className="flex min-w-0 flex-col gap-3">
-                <legend className="mb-2 text-[16px] font-bold">Urgent delivery</legend>
-                <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[15px] leading-[1.5]">
-                  <input type="checkbox" checked={urgentEnabled} onChange={(event) => setUrgentEnabled(event.target.checked)} className="mt-1 size-5 shrink-0 accent-brand" />
-                  <span>
-                    <span className="font-bold">Offer urgent delivery</span>: within the city, at a delivery time the customer picks, for its own charge
-                    (never free). Normal delivery takes up to 7 days.
-                  </span>
-                </label>
-                {urgentEnabled && (
-                  <Field label="Urgent delivery charge (₨)" htmlFor="urgent-charge">
-                    <Input id="urgent-charge" inputMode="numeric" value={urgentCharge} onChange={(event) => setUrgentCharge(event.target.value)} className="max-w-[240px]" />
-                  </Field>
-                )}
-              </fieldset>
-
-              <Field
-                label="Free delivery from (₨)"
-                htmlFor="free-delivery-threshold"
-                hint="Orders of this amount or more are delivered free, with either method. Enter 0 to turn free delivery off."
-              >
-                <Input
-                  id="free-delivery-threshold"
-                  inputMode="numeric"
-                  value={threshold}
-                  onChange={(event) => setThreshold(event.target.value)}
-                  className="max-w-[240px]"
-                />
-              </Field>
-              {error && <Notice tone="error">{error}</Notice>}
-              {success && <Notice tone="success">{success}</Notice>}
-              <div>
-                <button type="submit" disabled={saving} className={inkButton({ tone: 'solid', size: 'lg' })}>
-                  {saving ? 'Saving...' : 'Save settings'}
-                </button>
-              </div>
-            </form>
-          </section>
+                <Field
+                  label="Free delivery from (₨)"
+                  htmlFor="free-delivery-threshold"
+                  hint="Orders of this amount or more are delivered free, with either method. Enter 0 to turn free delivery off."
+                >
+                  <Input
+                    id="free-delivery-threshold"
+                    inputMode="numeric"
+                    value={threshold}
+                    onChange={(event) => setThreshold(event.target.value)}
+                    className="max-w-[240px]"
+                  />
+                </Field>
+                {error && <Notice tone="error">{error}</Notice>}
+                {success && <Notice tone="success">{success}</Notice>}
+                <div>
+                  <button type="submit" disabled={saving} className={inkButton({ tone: 'solid', size: 'lg' })}>
+                    {saving ? 'Saving...' : 'Save settings'}
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
         </>
       )}
     </AdminShell>

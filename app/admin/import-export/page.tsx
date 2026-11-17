@@ -32,7 +32,8 @@ function ReadyNotice({ exported, detail }: { exported: Exported; detail?: string
   return (
     <Notice tone={missing > 0 ? 'info' : 'success'} title="The file is ready">
       {exported.name} is downloaded{detail ? ` (${detail})` : ''}.
-      {missing > 0 && ` ${missing} picture${missing === 1 ? '' : 's'} couldn't be added to it; ${missing === 1 ? 'its link is' : 'their links are'} in the Image URL column.`}
+      {missing > 0 &&
+        ` ${missing} picture${missing === 1 ? '' : 's'} couldn't be added to it; ${missing === 1 ? 'its link is' : 'their links are'} in the Image URL column.`}
     </Notice>
   );
 }
@@ -104,7 +105,7 @@ export default function AdminImportExportPage() {
   };
 
   return (
-    <AdminShell>
+    <AdminShell requires="product.export">
       <AdminTitle
         title="Import / Export"
         lead="Update many products at once in Excel: export them, change stock, prices, packs, discounts or pictures, then import the same file."
@@ -114,9 +115,7 @@ export default function AdminImportExportPage() {
         <section className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">
           <div className="flex flex-col gap-1">
             <h2 className="font-display text-[18px] font-semibold">1. Export</h2>
-            <p className="text-[15px] text-ink-soft">
-              An Excel file (.xlsx) with one row per product, or one row per size of a product with sizes.
-            </p>
+            <p className="text-[15px] text-ink-soft">An Excel file (.xlsx) with one row per product, or one row per size of a product with sizes.</p>
           </div>
           <Field label="Categories to export" htmlFor="export-categories" hint="Choose one or more categories, or leave it empty to export every category.">
             <CategoryMultiSelect
@@ -154,7 +153,12 @@ export default function AdminImportExportPage() {
             {listError && <Notice tone="error">{listError}</Notice>}
             {listed && <ReadyNotice exported={listed} />}
             <div>
-              <button type="button" onClick={handleRatesList} disabled={listing} className={inkButton({ tone: 'outline', size: 'lg', className: 'whitespace-normal text-center' })}>
+              <button
+                type="button"
+                onClick={handleRatesList}
+                disabled={listing}
+                className={inkButton({ tone: 'outline', size: 'lg', className: 'whitespace-normal text-center' })}
+              >
                 <Download size={19} aria-hidden="true" />
                 {listing ? 'Preparing file...' : 'Download Frequently Changing Rates List'}
               </button>
@@ -202,25 +206,32 @@ export default function AdminImportExportPage() {
         <ul className="flex list-disc flex-col gap-2 pl-5 text-[15px] leading-[1.55] text-ink-soft">
           <li>Keep the Product ID and Size ID columns as they are: they tell the import which product and size each row updates, so nothing is added twice.</li>
           <li>
-            A row without a Product ID updates the product with the same name (capital letters and extra spaces don&apos;t matter), or adds a new product
-            when no product has that name. If two products share the name, put the Product ID of the one to update in the row.
+            A row without a Product ID updates the product with the same name (capital letters and extra spaces don&apos;t matter), or adds a new product when
+            no product has that name. If two products share the name, put the Product ID of the one to update in the row.
           </li>
-          <li>On a row that updates a product, an empty cell keeps its current value. Only an empty discounted price changes something: it means no discount.</li>
+          <li>
+            On a row that updates a product, an empty cell keeps its current value. Only an empty discounted price changes something: it means no discount.
+          </li>
           <li>Stock is in pieces. A pack uses &ldquo;Pieces Per Pack&rdquo; of them. Stock may be left empty when Track Stock is No.</li>
           <li>Cost Per Piece can have up to 2 decimal places, like 4.66.</li>
           <li>
-            Rate Changes Frequently (Yes / No) puts a product in the Frequently Changing Rates List. Leave it empty to keep the product&apos;s
-            current setting. It never changes a price by itself.
+            Rate Changes Frequently (Yes / No) puts a product in the Frequently Changing Rates List. Leave it empty to keep the product&apos;s current setting.
+            It never changes a price by itself.
           </li>
-          <li>Single Piece and Pack say how a product or size is sold (Yes / No), each with its own price and discounted price. Leave a discounted price empty (or 0) for no discount.</li>
+          <li>
+            Single Piece and Pack say how a product or size is sold (Yes / No), each with its own price and discounted price. Leave a discounted price empty (or
+            0) for no discount.
+          </li>
           <li>To add a size, add a row with the product&apos;s ID and a new Size Name, and leave Size ID empty.</li>
           <li>Colors are written as a name and a hex code, separated by semicolons: Red #D32F2F; Blue #1565C0.</li>
           <li>
-            The Picture column shows each product&apos;s picture, and Image URL holds its link. To replace a picture, put the link to the new one
-            (a JPG, PNG, GIF or WebP picture on the web) in Image URL and set Image Changed to Yes. With Image Changed No, the picture stays as it is.
+            The Picture column shows each product&apos;s picture, and Image URL holds its link. To replace a picture, put the link to the new one (a JPG, PNG,
+            GIF or WebP picture on the web) in Image URL and set Image Changed to Yes. With Image Changed No, the picture stays as it is.
           </li>
           <li>An empty Image URL never removes a picture: remove one in the product&apos;s form.</li>
-          <li>In a description, start a line with &ldquo;•&rdquo; or &ldquo;-&rdquo; to show it as a bullet point (Alt+Enter starts a new line inside a cell).</li>
+          <li>
+            In a description, start a line with &ldquo;•&rdquo; or &ldquo;-&rdquo; to show it as a bullet point (Alt+Enter starts a new line inside a cell).
+          </li>
         </ul>
       </section>
     </AdminShell>

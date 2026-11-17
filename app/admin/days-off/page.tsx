@@ -151,7 +151,7 @@ export default function AdminDaysOffPage() {
 
   const status = schedule?.ordering;
   return (
-    <AdminShell narrow adminOnly>
+    <AdminShell narrow requires="delivery.update">
       <AdminTitle
         title="Days off"
         lead="Days the shop takes no online orders and delivers nothing, in Sahiwal time. Customers can still browse; orders already placed are kept. You can still enter phone orders."

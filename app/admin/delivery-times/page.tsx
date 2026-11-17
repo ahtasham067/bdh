@@ -113,7 +113,7 @@ export default function AdminDeliveryTimesPage() {
   };
 
   return (
-    <AdminShell narrow adminOnly>
+    <AdminShell narrow requires="delivery.update">
       <AdminTitle
         title="Delivery times"
         lead="The delivery time slots customers choose from at checkout, in Sahiwal time. Orders already placed keep the time they were given."
@@ -135,7 +135,9 @@ export default function AdminDeliveryTimesPage() {
               <h2 id="slots-title" className="font-display text-[18px] font-semibold">
                 Time slots
               </h2>
-              <p className="text-[15px] text-ink-soft">Each slot needs a start and an end time, and slots can&apos;t overlap. Switch one off to stop offering it for now.</p>
+              <p className="text-[15px] text-ink-soft">
+                Each slot needs a start and an end time, and slots can&apos;t overlap. Switch one off to stop offering it for now.
+              </p>
             </div>
             <ul className="flex flex-col gap-3">
               {rows.map((row, index) => (
@@ -240,7 +242,9 @@ export default function AdminDeliveryTimesPage() {
                   ))}
                 </ul>
               )}
-              {!offered.open && <p className="text-[15px] text-ink-soft">The shop is closed today (see Days off): customers can&apos;t order until it opens.</p>}
+              {!offered.open && (
+                <p className="text-[15px] text-ink-soft">The shop is closed today (see Days off): customers can&apos;t order until it opens.</p>
+              )}
             </section>
           )}
         </form>

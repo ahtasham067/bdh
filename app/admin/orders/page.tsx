@@ -203,7 +203,7 @@ export default function AdminOrdersPage() {
   );
 
   return (
-    <AdminShell adminOnly>
+    <AdminShell requires="order.index">
       <AdminTitle
         title="Orders"
         lead="Customer and manual orders, newest first. Change an order's status as it goes out and arrives."

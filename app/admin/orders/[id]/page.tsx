@@ -387,7 +387,7 @@ export default function AdminOrderPage() {
   const shop = settings?.storeLocation ?? STORE_PIN;
 
   return (
-    <AdminShell adminOnly>
+    <AdminShell requires="order.show">
       <AdminTitle
         back={{ href: '/admin/orders', label: 'All orders' }}
         title={order ? `Order #${order.id}` : 'Order'}

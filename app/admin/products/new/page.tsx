@@ -11,7 +11,7 @@ export default function NewProductPage() {
   const { categories, status, error, retry } = useCategories();
 
   return (
-    <AdminShell narrow>
+    <AdminShell narrow requires="product.create">
       <AdminTitle back={{ href: '/admin/products', label: 'Back to products' }} title="Add product" />
       {status === 'loading' ? (
         <AdminMessage>Loading...</AdminMessage>

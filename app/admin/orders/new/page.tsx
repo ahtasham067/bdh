@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Plus, Trash2 } from 'lucide-react';
-import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, allows, useAdminIdentity } from '@/components/ink/admin';
 import { inkButton } from '@/components/ink/button';
 import { DeliverySlotPicker } from '@/components/ink/delivery-slots';
 import { Field, NativeSelect } from '@/components/ink/form';
@@ -59,6 +59,10 @@ function stockText(product: Product): string {
 
 export default function AdminManualOrderPage() {
   const router = useRouter();
+  const admin = useAdminIdentity();
+  // Extra discounts belong to the Discounts section; the order page to Orders (lib/admin-permissions.ts).
+  const givesDiscounts = allows(admin, 'discount.update');
+  const seesOrders = allows(admin, 'order.show');
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
   // Each line's extra discount (staff only, on top of the product's own), by line key; empty: none.
@@ -210,7 +214,7 @@ export default function AdminManualOrderPage() {
       }
 
       const orderId = typeof data?.orderId === 'string' || typeof data?.orderId === 'number' ? String(data.orderId) : null;
-      setSuccess(orderId ? `Order #${orderId} created. Opening its details...` : 'Order created successfully!');
+      setSuccess(orderId ? (seesOrders ? `Order #${orderId} created. Opening its details...` : `Order #${orderId} created.`) : 'Order created successfully!');
       setCart([]);
       setExtras({});
       setFormData({ name: '', email: '', phone: '', address: '' });
@@ -218,7 +222,8 @@ export default function AdminManualOrderPage() {
       setDeliverySlot('');
       setSlotTouched(false);
       setLocation(null);
-      setTimeout(() => router.push(orderId ? `/admin/orders/${orderId}` : '/admin/orders'), 2000);
+      if (seesOrders) setTimeout(() => router.push(orderId ? `/admin/orders/${orderId}` : '/admin/orders'), 2000);
+      else setSubmitting(false);
     } catch (err) {
       setError(thrownErrorMessage(err, CREATE_ORDER));
       setSubmitting(false);
@@ -246,14 +251,14 @@ export default function AdminManualOrderPage() {
 
   if (loading) {
     return (
-      <AdminShell adminOnly>
+      <AdminShell requires="order.create">
         <AdminMessage>Loading...</AdminMessage>
       </AdminShell>
     );
   }
 
   return (
-    <AdminShell adminOnly>
+    <AdminShell requires="order.create">
       <AdminTitle back={{ href: '/admin/orders', label: 'Back to orders' }} title="New manual order" lead="For orders taken by phone or WhatsApp." />
 
       {success && <Notice tone="success">{success}</Notice>}
@@ -293,7 +298,10 @@ export default function AdminManualOrderPage() {
             <Card>
               <CardHeader>
                 <CardTitle>
-                  Delivery location <span className="text-sale" aria-hidden="true">*</span>
+                  Delivery location{' '}
+                  <span className="text-sale" aria-hidden="true">
+                    *
+                  </span>
                 </CardTitle>
                 <p className="text-[15px] text-ink-soft">
                   {byZones
@@ -356,7 +364,10 @@ export default function AdminManualOrderPage() {
                   <li className="py-8 text-center text-ink-muted">No products found</li>
                 ) : (
                   products.map((product) => (
-                    <li key={product.id} className="flex items-center justify-between gap-4 rounded-[8px] border border-line bg-surface p-3 transition-colors hover:bg-paper-hover">
+                    <li
+                      key={product.id}
+                      className="flex items-center justify-between gap-4 rounded-[8px] border border-line bg-surface p-3 transition-colors hover:bg-paper-hover"
+                    >
                       <div className="min-w-0">
                         <p className="font-bold">{product.name}</p>
                         <p className="text-[14px] text-ink-muted">
@@ -383,7 +394,10 @@ export default function AdminManualOrderPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                Delivery time slot <span className="text-sale" aria-hidden="true">*</span>
+                Delivery time slot{' '}
+                <span className="text-sale" aria-hidden="true">
+                  *
+                </span>
                 {deliverySlot && <InkPill tone="green">Selected</InkPill>}
               </CardTitle>
               <p className="text-[15px] text-ink-soft">Slots update based on the current time.</p>
@@ -470,20 +484,28 @@ export default function AdminManualOrderPage() {
                         className="w-fit"
                       />
                       {/* Staff only: an extra discount on this line, in rupees off each unit or a percentage. */}
-                      <Field label="Extra discount (optional)" htmlFor={`extra-${index}`}>
-                        <div className="flex gap-2">
-                          <NativeSelect
-                            aria-label={`Extra discount on ${title} as`}
-                            value={extra.type}
-                            onChange={(event) => setExtra({ type: event.target.value === 'percent' ? 'percent' : 'flat' })}
-                            wrapperClassName="w-[110px] shrink-0"
-                          >
-                            <option value="flat">₨ off</option>
-                            <option value="percent">% off</option>
-                          </NativeSelect>
-                          <Input id={`extra-${index}`} inputMode="decimal" value={extra.value} onChange={(event) => setExtra({ value: event.target.value })} placeholder="None" />
-                        </div>
-                      </Field>
+                      {givesDiscounts && (
+                        <Field label="Extra discount (optional)" htmlFor={`extra-${index}`}>
+                          <div className="flex gap-2">
+                            <NativeSelect
+                              aria-label={`Extra discount on ${title} as`}
+                              value={extra.type}
+                              onChange={(event) => setExtra({ type: event.target.value === 'percent' ? 'percent' : 'flat' })}
+                              wrapperClassName="w-[110px] shrink-0"
+                            >
+                              <option value="flat">₨ off</option>
+                              <option value="percent">% off</option>
+                            </NativeSelect>
+                            <Input
+                              id={`extra-${index}`}
+                              inputMode="decimal"
+                              value={extra.value}
+                              onChange={(event) => setExtra({ value: event.target.value })}
+                              placeholder="None"
+                            />
+                          </div>
+                        </Field>
+                      )}
                       {entry?.problem ? (
                         <p className="text-[14px] font-bold text-sale">{entry.problem.charAt(0).toUpperCase() + entry.problem.slice(1)}.</p>
                       ) : (
@@ -531,9 +553,7 @@ export default function AdminManualOrderPage() {
 
               {/* The minimum order is for online orders: a phone order may go below it. */}
               {quote && cart.length > 0 && minimumOrderShortfall(subtotal, quote.minimumOrderAmount) > 0 && (
-                <Notice tone="info">
-                  Below the online minimum order of {formatCurrency(quote.minimumOrderAmount)}. Phone orders can still be placed.
-                </Notice>
+                <Notice tone="info">Below the online minimum order of {formatCurrency(quote.minimumOrderAmount)}. Phone orders can still be placed.</Notice>
               )}
 
               {error && <Notice tone="error">{error}</Notice>}

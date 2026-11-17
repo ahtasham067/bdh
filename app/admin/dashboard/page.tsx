@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Banknote, Clock, Package, Plus } from 'lucide-react';
-import { AdminMessage, AdminShell, AdminTitle, StatTile, useAdminIdentity } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, allows, StatTile, useAdminIdentity } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Notice } from '@/components/ink/notice';
 import { OrderStatusPill } from '@/components/ink/pill';
@@ -77,7 +77,11 @@ function lowStockRows(products: ProductListing[]): LowStockRow[] {
 export default function AdminDashboardPage() {
   const router = useRouter();
   const admin = useAdminIdentity();
-  const isAdmin = admin !== null && admin.role !== 'stock_manager';
+  // What the account sees: products and stock with the Products section, orders and sales with Orders.
+  const ready = admin !== null && admin.known;
+  const isAdmin = allows(admin, 'order.index');
+  const seesProducts = allows(admin, 'product.update');
+  const takesOrders = allows(admin, 'order.create');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -89,21 +93,21 @@ export default function AdminDashboardPage() {
   }, [router]);
 
   useEffect(() => {
-    if (!admin) return;
+    if (!ready) return;
     let active = true;
     const load = async () => {
       try {
         setError('');
         const [productsRes, lowRes, ordersRes] = await Promise.all([
-          authFetch('admin', '/api/products?perPage=1'),
-          authFetch('admin', '/api/products?stockFilter=low_variants&perPage=100&include_sizes=true'),
+          seesProducts ? authFetch('admin', '/api/products?perPage=1') : Promise.resolve(null),
+          seesProducts ? authFetch('admin', '/api/products?stockFilter=low_variants&perPage=100&include_sizes=true') : Promise.resolve(null),
           isAdmin ? authFetch('admin', '/api/orders?perPage=10000') : Promise.resolve(null),
         ]);
         for (const response of [productsRes, lowRes, ordersRes]) {
           if (response && !response.ok) throw new UserFacingError(await responseErrorMessage(response, LOAD_DASHBOARD));
         }
-        const products = await productsRes.json();
-        const low = await lowRes.json();
+        const products = productsRes ? await productsRes.json() : {};
+        const low = lowRes ? await lowRes.json() : {};
         const orders: Order[] = ordersRes ? ((await ordersRes.json()).orders ?? []) : [];
         if (!active) return;
         setOverview({
@@ -124,7 +128,7 @@ export default function AdminDashboardPage() {
     return () => {
       active = false;
     };
-  }, [admin, isAdmin, attempt]);
+  }, [ready, isAdmin, seesProducts, attempt]);
 
   return (
     <AdminShell>
@@ -133,11 +137,13 @@ export default function AdminDashboardPage() {
         lead={admin?.name ? `Welcome, ${admin.name}` : undefined}
         actions={
           <>
-            <Link href="/admin/products/new" className={inkButton({ tone: 'solid', size: 'md' })}>
-              <Plus size={18} aria-hidden="true" />
-              Add product
-            </Link>
-            {isAdmin && (
+            {seesProducts && (
+              <Link href="/admin/products/new" className={inkButton({ tone: 'solid', size: 'md' })}>
+                <Plus size={18} aria-hidden="true" />
+                Add product
+              </Link>
+            )}
+            {takesOrders && (
               <Link href="/admin/orders/new" className={inkButton({ tone: 'outline', size: 'md' })}>
                 <Plus size={18} aria-hidden="true" />
                 Manual order
@@ -160,21 +166,25 @@ export default function AdminDashboardPage() {
         <AdminMessage>Loading...</AdminMessage>
       ) : overview ? (
         <>
-          <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2', isAdmin && '2xl:grid-cols-4')}>
-            <StatTile
-              label="Products"
-              value={overview.products ?? '—'}
-              href="/admin/products"
-              tint="bg-tint-blue text-tint-blue-ink"
-              icon={<Package size={26} strokeWidth={1.6} aria-hidden="true" />}
-            />
-            <StatTile
-              label="Low on stock"
-              value={overview.lowStockProducts}
-              href="/admin/products?stock=low"
-              tint="bg-tint-rose text-tint-rose-ink"
-              icon={<AlertTriangle size={26} strokeWidth={1.6} aria-hidden="true" />}
-            />
+          <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2', isAdmin && seesProducts && '2xl:grid-cols-4')}>
+            {seesProducts && (
+              <>
+                <StatTile
+                  label="Products"
+                  value={overview.products ?? '—'}
+                  href="/admin/products"
+                  tint="bg-tint-blue text-tint-blue-ink"
+                  icon={<Package size={26} strokeWidth={1.6} aria-hidden="true" />}
+                />
+                <StatTile
+                  label="Low on stock"
+                  value={overview.lowStockProducts}
+                  href="/admin/products?stock=low"
+                  tint="bg-tint-rose text-tint-rose-ink"
+                  icon={<AlertTriangle size={26} strokeWidth={1.6} aria-hidden="true" />}
+                />
+              </>
+            )}
             {isAdmin && (
               <>
                 <StatTile
@@ -195,7 +205,7 @@ export default function AdminDashboardPage() {
             )}
           </div>
 
-          <div className={cn('grid grid-cols-1 gap-6', isAdmin && 'xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]')}>
+          <div className={cn('grid grid-cols-1 gap-6', isAdmin && seesProducts && 'xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]')}>
             {isAdmin && (
               <section className="flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -229,44 +239,47 @@ export default function AdminDashboardPage() {
               </section>
             )}
 
-            <section className="flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-[18px] font-semibold">Low stock</h2>
-                <Link href="/admin/products?stock=low" className={inkLink}>
-                  See all
-                </Link>
-              </div>
-              {overview.lowStock.length === 0 ? (
-                <p className="py-6 text-center text-ink-muted">Every product has more than 10 pieces in stock.</p>
-              ) : (
-                <div className={inkTable.wrap}>
-                  <table className={inkTable.table}>
-                    <thead>
-                      <tr className={inkTable.headRow}>
-                        <th className={inkTable.th}>Product</th>
-                        <th className={cn(inkTable.th, 'text-right')}>Pieces left</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {overview.lowStock.slice(0, 10).map((row) => (
-                        <tr key={`${row.productId}-${row.size ?? ''}`} className={inkTable.row}>
-                          <td className={inkTable.td}>
-                            <Link href={`/admin/products/${row.productId}`} className="font-bold text-ink no-underline hover:text-brand-strong">
-                              {row.name}
-                            </Link>
-                            {row.size && <span className="text-ink-muted"> · {row.size}</span>}
-                          </td>
-                          <td className={cn(inkTable.td, 'text-right font-bold', row.stock <= 0 ? 'text-sale' : 'text-tint-amber-ink')}>
-                            {row.stock <= 0 ? 'Out of stock' : row.stock}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+            {seesProducts && (
+              <section className="flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="font-display text-[18px] font-semibold">Low stock</h2>
+                  <Link href="/admin/products?stock=low" className={inkLink}>
+                    See all
+                  </Link>
                 </div>
-              )}
-            </section>
+                {overview.lowStock.length === 0 ? (
+                  <p className="py-6 text-center text-ink-muted">Every product has more than 10 pieces in stock.</p>
+                ) : (
+                  <div className={inkTable.wrap}>
+                    <table className={inkTable.table}>
+                      <thead>
+                        <tr className={inkTable.headRow}>
+                          <th className={inkTable.th}>Product</th>
+                          <th className={cn(inkTable.th, 'text-right')}>Pieces left</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {overview.lowStock.slice(0, 10).map((row) => (
+                          <tr key={`${row.productId}-${row.size ?? ''}`} className={inkTable.row}>
+                            <td className={inkTable.td}>
+                              <Link href={`/admin/products/${row.productId}`} className="font-bold text-ink no-underline hover:text-brand-strong">
+                                {row.name}
+                              </Link>
+                              {row.size && <span className="text-ink-muted"> · {row.size}</span>}
+                            </td>
+                            <td className={cn(inkTable.td, 'text-right font-bold', row.stock <= 0 ? 'text-sale' : 'text-tint-amber-ink')}>
+                              {row.stock <= 0 ? 'Out of stock' : row.stock}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
           </div>
+          {!isAdmin && !seesProducts && <p className="text-ink-soft">Use the menu to open the sections you work in.</p>}
         </>
       ) : null}
     </AdminShell>

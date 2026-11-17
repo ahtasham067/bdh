@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ImageIcon, Plus, Trash2 } from 'lucide-react';
 import {
   AlertDialog,
@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { CategoryCombobox, type PickerWords } from '@/components/admin/category-picker';
+import { allows, useAdminIdentity } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
@@ -100,6 +101,12 @@ function PriceInput({ id, value, onChange, placeholder }: { id: string; value: s
 }
 
 /**
+ * Whether the discounts are shown but can't be changed (an account without the Discounts section;
+ * the API refuses a change from it anyway). The form still sends them as they were.
+ */
+const DiscountLock = createContext(false);
+
+/**
  * A discount (added after the port): a discounted price, or a percentage off whose price is shown
  * below it (the server works it out the same way, to the paisa).
  */
@@ -123,7 +130,25 @@ function DiscountField({
   onChange: (patch: { mode?: DiscountMode; discount?: string; percent?: string }) => void;
 }) {
   const symbol = getCurrencySymbol();
+  const locked = useContext(DiscountLock);
   const result = mode === 'percent' ? effectiveDiscount(price, '', 'percent', percent) : '';
+  if (locked) {
+    const shown =
+      mode === 'percent' && percent.trim()
+        ? `${percent.trim()}% off${result ? `: customers pay ${formatCurrency(Number(result))}` : ''}`
+        : mode === 'price' && discount.trim()
+          ? formatCurrency(Number(discount.replace(/,/g, '')))
+          : 'No discount';
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-[15px] font-bold text-ink">{label}</p>
+        <p id={id} className="text-[15px] text-ink-soft">
+          {shown}
+        </p>
+        <p className={hint}>Only staff with the Discounts section can change discounts.</p>
+      </div>
+    );
+  }
   const toggle = (active: boolean) =>
     cn(
       'h-9 px-3 text-[14px] font-bold transition-colors outline-brand-strong focus-visible:outline-2 focus-visible:-outline-offset-2',
@@ -556,6 +581,7 @@ interface ProductFormProps {
  */
 export function ProductForm({ initial, categories, productId, image, notice }: ProductFormProps) {
   const router = useRouter();
+  const admin = useAdminIdentity();
   const [form, setForm] = useState<ProductFormState>(initial);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [preview, setPreview] = useState(image ?? '');
@@ -693,269 +719,272 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
   const allClosed = form.sizes.length > 0 && form.sizes.every((size) => closedSizes.has(size.key));
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
-      {notice}
+    <DiscountLock.Provider value={admin !== null && !allows(admin, 'discount.update')}>
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
+        {notice}
 
-      <FormStep step={1} id="basics-title" title="Basic information" lead="The name, category, description and photo customers see.">
-        <Field label="Product name" htmlFor="name">
-          <Input id="name" value={form.name} onChange={(event) => update({ name: event.target.value })} placeholder="e.g. Blue ball pen" />
-        </Field>
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <Field label="Category" htmlFor="category">
-            <CategoryCombobox id="category" categories={categories} value={form.categoryId} onChange={(categoryId) => update({ categoryId })} />
+        <FormStep step={1} id="basics-title" title="Basic information" lead="The name, category, description and photo customers see.">
+          <Field label="Product name" htmlFor="name">
+            <Input id="name" value={form.name} onChange={(event) => update({ name: event.target.value })} placeholder="e.g. Blue ball pen" />
           </Field>
-          <Field label="Brand" htmlFor="brand" hint="Optional. Customers can browse a brand's products by category.">
-            <CategoryCombobox id="brand" categories={brands} value={form.brandId} onChange={(brandId) => update({ brandId })} words={BRAND_WORDS} />
-          </Field>
-          <Field label="Visibility" htmlFor="status">
-            <NativeSelect id="status" value={form.status} onChange={(event) => update({ status: event.target.value === 'draft' ? 'draft' : 'published' })}>
-              <option value="published">Visible on the website</option>
-              <option value="draft">Hidden (draft)</option>
-            </NativeSelect>
-          </Field>
-        </div>
-        <div className="flex flex-col gap-1">
-          <label className={cn(checkboxLabel, 'self-start')}>
-            <input type="checkbox" checked={form.featured} onChange={(event) => update({ featured: event.target.checked })} className={checkbox} />
-            Featured on the home page
-          </label>
-          <p className={hint}>Featured products appear in the home page&apos;s &ldquo;Featured products&rdquo; row and its deal card.</p>
-        </div>
-        <div className="flex flex-col gap-1">
-          <label className={cn(checkboxLabel, 'self-start')}>
-            <input
-              type="checkbox"
-              checked={form.rateChangesFrequently}
-              onChange={(event) => update({ rateChangesFrequently: event.target.checked })}
-              className={checkbox}
-            />
-            Rate changes frequently
-          </label>
-          <p className={hint}>
-            Listed in the Frequently Changing Rates List on the Import / Export page, to update its prices quickly. Prices never change by themselves.
-          </p>
-        </div>
-        <Field label="Description" htmlFor="description">
-          <Textarea
-            id="description"
-            value={form.description}
-            onChange={(event) => update({ description: event.target.value })}
-            rows={4}
-            className="resize-none"
-          />
-        </Field>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-line bg-tint-stone">
-            {preview ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview} alt="Product preview" onError={() => setPreview('')} className="size-full object-cover" />
-            ) : (
-              <ImageIcon size={32} aria-hidden="true" className="text-ink-muted" />
-            )}
-          </div>
-          <div className="flex min-w-0 grow flex-col gap-2.5">
-            <Field label="Product image" htmlFor="image" hint="Optional. JPG, PNG or WebP, up to 4 MB." className="min-w-0">
-              <Input
-                ref={imageInput}
-                id="image"
-                type="file"
-                accept="image/*"
-                onChange={(event) => handleImage(event.target.files?.[0] ?? null)}
-                className="pl-1.5"
-              />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <Field label="Category" htmlFor="category">
+              <CategoryCombobox id="category" categories={categories} value={form.categoryId} onChange={(categoryId) => update({ categoryId })} />
             </Field>
-            {imageFile ? (
-              <button type="button" onClick={() => handleImage(null)} className={cn(inkLink, 'self-start text-[15px]')}>
-                {image ? 'Keep the current picture' : 'Clear the chosen picture'}
-              </button>
-            ) : removeImage ? (
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-ink-soft" role="status">
-                The picture is removed when you save.
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRemoveImage(false);
-                    setPreview(image ?? '');
-                  }}
-                  className={inkLink}
-                >
-                  Undo
+            <Field label="Brand" htmlFor="brand" hint="Optional. Customers can browse a brand's products by category.">
+              <CategoryCombobox id="brand" categories={brands} value={form.brandId} onChange={(brandId) => update({ brandId })} words={BRAND_WORDS} />
+            </Field>
+            <Field label="Visibility" htmlFor="status">
+              <NativeSelect id="status" value={form.status} onChange={(event) => update({ status: event.target.value === 'draft' ? 'draft' : 'published' })}>
+                <option value="published">Visible on the website</option>
+                <option value="draft">Hidden (draft)</option>
+              </NativeSelect>
+            </Field>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className={cn(checkboxLabel, 'self-start')}>
+              <input type="checkbox" checked={form.featured} onChange={(event) => update({ featured: event.target.checked })} className={checkbox} />
+              Featured on the home page
+            </label>
+            <p className={hint}>Featured products appear in the home page&apos;s &ldquo;Featured products&rdquo; row and its deal card.</p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className={cn(checkboxLabel, 'self-start')}>
+              <input
+                type="checkbox"
+                checked={form.rateChangesFrequently}
+                onChange={(event) => update({ rateChangesFrequently: event.target.checked })}
+                className={checkbox}
+              />
+              Rate changes frequently
+            </label>
+            <p className={hint}>
+              Listed in the Frequently Changing Rates List on the Import / Export page, to update its prices quickly. Prices never change by themselves.
+            </p>
+          </div>
+          <Field label="Description" htmlFor="description">
+            <Textarea
+              id="description"
+              value={form.description}
+              onChange={(event) => update({ description: event.target.value })}
+              rows={4}
+              className="resize-none"
+            />
+          </Field>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+            <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-line bg-tint-stone">
+              {preview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={preview} alt="Product preview" onError={() => setPreview('')} className="size-full object-cover" />
+              ) : (
+                <ImageIcon size={32} aria-hidden="true" className="text-ink-muted" />
+              )}
+            </div>
+            <div className="flex min-w-0 grow flex-col gap-2.5">
+              <Field label="Product image" htmlFor="image" hint="Optional. JPG, PNG or WebP, up to 4 MB." className="min-w-0">
+                <Input
+                  ref={imageInput}
+                  id="image"
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => handleImage(event.target.files?.[0] ?? null)}
+                  className="pl-1.5"
+                />
+              </Field>
+              {imageFile ? (
+                <button type="button" onClick={() => handleImage(null)} className={cn(inkLink, 'self-start text-[15px]')}>
+                  {image ? 'Keep the current picture' : 'Clear the chosen picture'}
                 </button>
-              </p>
-            ) : (
-              image && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRemoveImage(true);
-                    setPreview('');
-                  }}
-                  className={inkButton({ tone: 'control', size: 'card', className: 'self-start text-sale' })}
-                >
-                  <Trash2 size={18} aria-hidden="true" />
-                  Remove picture
-                </button>
-              )
+              ) : removeImage ? (
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-ink-soft" role="status">
+                  The picture is removed when you save.
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemoveImage(false);
+                      setPreview(image ?? '');
+                    }}
+                    className={inkLink}
+                  >
+                    Undo
+                  </button>
+                </p>
+              ) : (
+                image && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemoveImage(true);
+                      setPreview('');
+                    }}
+                    className={inkButton({ tone: 'control', size: 'card', className: 'self-start text-sale' })}
+                  >
+                    <Trash2 size={18} aria-hidden="true" />
+                    Remove picture
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        </FormStep>
+
+        <FormStep step={2} id="variants-title" title="Variants" lead="The colors and sizes customers choose from.">
+          <ColorsFields
+            colors={form.colors}
+            onChange={(colors) => update({ colors })}
+            disclaimer={form.colorDisclaimer}
+            onDisclaimerChange={(colorDisclaimer) => update({ colorDisclaimer })}
+          />
+
+          <div className="flex flex-col gap-3 border-t border-line pt-6">
+            <div className="flex flex-col gap-1">
+              <h3 className={subsectionTitle}>Sizes</h3>
+              <p className={hint}>Each size and its price. Stock, cost, discounts and packs are in step 3.</p>
+            </div>
+            <label className={cn(checkboxLabel, 'self-start')}>
+              <Switch checked={form.hasSizes} onCheckedChange={setHasSizes} aria-label="Comes in sizes" className="h-6 w-11 [&>span]:size-5" />
+              Comes in sizes
+            </label>
+            {!form.hasSizes && savedSizes > 0 && (
+              <Notice tone="info">
+                Saving without sizes removes this product&apos;s {savedSizes} {savedSizes === 1 ? 'size' : 'sizes'}.
+              </Notice>
+            )}
+            {form.hasSizes && (
+              <>
+                <ul className="flex flex-col gap-3">
+                  {form.sizes.map((size, index) => (
+                    <SizeRow
+                      key={size.key}
+                      size={size}
+                      index={index}
+                      count={form.sizes.length}
+                      invalid={invalidSizes.has(size.key)}
+                      onChange={(patch) => updateSize(size.key, patch)}
+                      onMove={(offset) => moveSize(index, offset)}
+                      onRemove={() => removeSize(size.key)}
+                      onDefault={() =>
+                        setForm((current) => ({ ...current, sizes: current.sizes.map((entry) => ({ ...entry, isDefault: entry.key === size.key })) }))
+                      }
+                    />
+                  ))}
+                </ul>
+                <div>
+                  <button type="button" onClick={addSize} className={inkButton({ tone: 'outline', size: 'card' })}>
+                    <Plus size={18} aria-hidden="true" />
+                    Add size
+                  </button>
+                </div>
+              </>
             )}
           </div>
-        </div>
-      </FormStep>
+        </FormStep>
 
-      <FormStep step={2} id="variants-title" title="Variants" lead="The colors and sizes customers choose from.">
-        <ColorsFields
-          colors={form.colors}
-          onChange={(colors) => update({ colors })}
-          disclaimer={form.colorDisclaimer}
-          onDisclaimerChange={(colorDisclaimer) => update({ colorDisclaimer })}
-        />
-
-        <div className="flex flex-col gap-3 border-t border-line pt-6">
-          <div className="flex flex-col gap-1">
-            <h3 className={subsectionTitle}>Sizes</h3>
-            <p className={hint}>Each size and its price. Stock, cost, discounts and packs are in step 3.</p>
-          </div>
-          <label className={cn(checkboxLabel, 'self-start')}>
-            <Switch checked={form.hasSizes} onCheckedChange={setHasSizes} aria-label="Comes in sizes" className="h-6 w-11 [&>span]:size-5" />
-            Comes in sizes
-          </label>
-          {!form.hasSizes && savedSizes > 0 && (
-            <Notice tone="info">
-              Saving without sizes removes this product&apos;s {savedSizes} {savedSizes === 1 ? 'size' : 'sizes'}.
-            </Notice>
-          )}
-          {form.hasSizes && (
-            <>
+        <FormStep
+          step={3}
+          id="pricing-title"
+          title="Stock & pricing"
+          lead={
+            form.hasSizes
+              ? 'For each size: stock, cost, discounts and packs (its price is in step 2). Stock counts pieces: a pack of 10 uses 10 of them. Leave a discounted price empty for no discount.'
+              : 'Stock counts pieces: a pack of 10 uses 10 of them. Leave a discounted price empty for no discount.'
+          }
+          aside={
+            <label className={checkboxLabel}>
+              <input type="checkbox" checked={form.trackStock} onChange={(event) => update({ trackStock: event.target.checked })} className={checkbox} />
+              Track stock (stop selling at 0)
+            </label>
+          }
+        >
+          {!form.hasSizes ? (
+            <StockAndSelling
+              value={{ ...form.selling, stock: form.stock, cost: form.cost }}
+              onChange={({ stock, cost, ...selling }) => {
+                if (stock !== undefined) update({ stock });
+                if (cost !== undefined) update({ cost });
+                if (Object.keys(selling).length > 0) updateSelling(selling);
+              }}
+              idPrefix="product"
+              trackStock={form.trackStock}
+            />
+          ) : form.sizes.length === 0 ? (
+            <p className={hint}>Add a size in step 2 to set its stock and prices.</p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {form.sizes.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setClosedSizes(allClosed ? new Set() : new Set(form.sizes.map((size) => size.key)))}
+                  className={cn(inkLink, 'self-end text-[15px]')}
+                >
+                  {allClosed ? 'Open all sizes' : 'Close all sizes'}
+                </button>
+              )}
               <ul className="flex flex-col gap-3">
                 {form.sizes.map((size, index) => (
-                  <SizeRow
+                  <SizePricingCard
                     key={size.key}
                     size={size}
                     index={index}
-                    count={form.sizes.length}
+                    open={!closedSizes.has(size.key)}
                     invalid={invalidSizes.has(size.key)}
+                    trackStock={form.trackStock}
+                    onToggle={() => toggleSize(size.key)}
                     onChange={(patch) => updateSize(size.key, patch)}
-                    onMove={(offset) => moveSize(index, offset)}
-                    onRemove={() => removeSize(size.key)}
-                    onDefault={() =>
-                      setForm((current) => ({ ...current, sizes: current.sizes.map((entry) => ({ ...entry, isDefault: entry.key === size.key })) }))
-                    }
                   />
                 ))}
               </ul>
-              <div>
-                <button type="button" onClick={addSize} className={inkButton({ tone: 'outline', size: 'card' })}>
-                  <Plus size={18} aria-hidden="true" />
-                  Add size
+            </div>
+          )}
+        </FormStep>
+
+        {problems.length > 0 && (
+          <Notice tone="error" title={problems.length > 1 ? 'Please correct these and save again:' : undefined}>
+            {problems.length === 1 ? (
+              problems[0]
+            ) : (
+              <ul className="list-disc pl-5">
+                {problems.map((problem) => (
+                  <li key={problem}>{problem}</li>
+                ))}
+              </ul>
+            )}
+          </Notice>
+        )}
+
+        {/* Save stays in reach while the form scrolls. */}
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-line bg-paper py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+          <button type="submit" disabled={saving} className={inkButton({ tone: 'solid', size: 'lg', className: 'grow sm:grow-0' })}>
+            {saving ? 'Saving...' : productId ? 'Save changes' : 'Create product'}
+          </button>
+          <Link href="/admin/products" className={inkButton({ tone: 'control', size: 'lg' })}>
+            Cancel
+          </Link>
+          {productId && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <button type="button" disabled={saving} className={inkButton({ tone: 'control', size: 'lg', className: 'text-sale sm:ml-auto' })}>
+                  <Trash2 size={18} aria-hidden="true" />
+                  Delete product
                 </button>
-              </div>
-            </>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogTitle>Delete product</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Delete {initial.name}? It leaves the shop and the product list; past orders keep their items. The super admin can restore it from Deleted
+                  items.
+                </AlertDialogDescription>
+                <div className="flex justify-end gap-3">
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleDelete} className="bg-sale hover:bg-sale-hover">
+                    Delete
+                  </AlertDialogAction>
+                </div>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
         </div>
-      </FormStep>
-
-      <FormStep
-        step={3}
-        id="pricing-title"
-        title="Stock & pricing"
-        lead={
-          form.hasSizes
-            ? 'For each size: stock, cost, discounts and packs (its price is in step 2). Stock counts pieces: a pack of 10 uses 10 of them. Leave a discounted price empty for no discount.'
-            : 'Stock counts pieces: a pack of 10 uses 10 of them. Leave a discounted price empty for no discount.'
-        }
-        aside={
-          <label className={checkboxLabel}>
-            <input type="checkbox" checked={form.trackStock} onChange={(event) => update({ trackStock: event.target.checked })} className={checkbox} />
-            Track stock (stop selling at 0)
-          </label>
-        }
-      >
-        {!form.hasSizes ? (
-          <StockAndSelling
-            value={{ ...form.selling, stock: form.stock, cost: form.cost }}
-            onChange={({ stock, cost, ...selling }) => {
-              if (stock !== undefined) update({ stock });
-              if (cost !== undefined) update({ cost });
-              if (Object.keys(selling).length > 0) updateSelling(selling);
-            }}
-            idPrefix="product"
-            trackStock={form.trackStock}
-          />
-        ) : form.sizes.length === 0 ? (
-          <p className={hint}>Add a size in step 2 to set its stock and prices.</p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {form.sizes.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setClosedSizes(allClosed ? new Set() : new Set(form.sizes.map((size) => size.key)))}
-                className={cn(inkLink, 'self-end text-[15px]')}
-              >
-                {allClosed ? 'Open all sizes' : 'Close all sizes'}
-              </button>
-            )}
-            <ul className="flex flex-col gap-3">
-              {form.sizes.map((size, index) => (
-                <SizePricingCard
-                  key={size.key}
-                  size={size}
-                  index={index}
-                  open={!closedSizes.has(size.key)}
-                  invalid={invalidSizes.has(size.key)}
-                  trackStock={form.trackStock}
-                  onToggle={() => toggleSize(size.key)}
-                  onChange={(patch) => updateSize(size.key, patch)}
-                />
-              ))}
-            </ul>
-          </div>
-        )}
-      </FormStep>
-
-      {problems.length > 0 && (
-        <Notice tone="error" title={problems.length > 1 ? 'Please correct these and save again:' : undefined}>
-          {problems.length === 1 ? (
-            problems[0]
-          ) : (
-            <ul className="list-disc pl-5">
-              {problems.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          )}
-        </Notice>
-      )}
-
-      {/* Save stays in reach while the form scrolls. */}
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-line bg-paper py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-        <button type="submit" disabled={saving} className={inkButton({ tone: 'solid', size: 'lg', className: 'grow sm:grow-0' })}>
-          {saving ? 'Saving...' : productId ? 'Save changes' : 'Create product'}
-        </button>
-        <Link href="/admin/products" className={inkButton({ tone: 'control', size: 'lg' })}>
-          Cancel
-        </Link>
-        {productId && (
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <button type="button" disabled={saving} className={inkButton({ tone: 'control', size: 'lg', className: 'text-sale sm:ml-auto' })}>
-                <Trash2 size={18} aria-hidden="true" />
-                Delete product
-              </button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogTitle>Delete product</AlertDialogTitle>
-              <AlertDialogDescription>
-                Delete {initial.name}? It leaves the shop and the product list; past orders keep their items. The super admin can restore it from Deleted items.
-              </AlertDialogDescription>
-              <div className="flex justify-end gap-3">
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={handleDelete} className="bg-sale hover:bg-sale-hover">
-                  Delete
-                </AlertDialogAction>
-              </div>
-            </AlertDialogContent>
-          </AlertDialog>
-        )}
-      </div>
-    </form>
+      </form>
+    </DiscountLock.Provider>
   );
 }

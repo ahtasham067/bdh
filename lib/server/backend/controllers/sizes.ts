@@ -2,17 +2,9 @@ import 'server-only';
 import { COST_DECIMALS, tooManyCostDecimals } from '@/lib/decimal-places';
 import { rubyRoundedDecimalString } from '@/lib/server/rails-compat/decimal';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
-import { requireAdmin } from '../auth';
+import { authorize, requireAdmin } from '../auth';
 import { check, db } from '../data';
-import {
-  permit,
-  RecordInvalid,
-  RecordNotFound,
-  renderJson,
-  requireParam,
-  type Params,
-  type ParamValue,
-} from '../http';
+import { permit, RecordInvalid, RecordNotFound, renderJson, requireParam, type Params, type ParamValue } from '../http';
 import { castDecimal, castInteger, castString, Errors, MESSAGES } from '../model';
 import { assignProduct, productAttributes, productErrors, type ProductAttributes } from '../product';
 import type { ActionContext } from '../router';
@@ -35,7 +27,16 @@ interface SizeAttributes {
 }
 
 const SIZE_ATTRIBUTES: ReadonlyArray<keyof SizeAttributes> = [
-  'size_name', 'size_code', 'price', 'selling_price', 'purchasing_price', 'stock', 'sku', 'status', 'position', 'discounted_price',
+  'size_name',
+  'size_code',
+  'price',
+  'selling_price',
+  'purchasing_price',
+  'stock',
+  'sku',
+  'status',
+  'position',
+  'discounted_price',
 ];
 
 /** Column defaults of a new size (schema.rb). */
@@ -83,8 +84,7 @@ function assignSize(current: SizeAttributes, permitted: Params): SizeDraft {
   return { attributes, raw };
 }
 
-const sizeAttributes = (row: SizeRow): SizeAttributes =>
-  Object.fromEntries(SIZE_ATTRIBUTES.map((key) => [key, row[key] ?? null])) as unknown as SizeAttributes;
+const sizeAttributes = (row: SizeRow): SizeAttributes => Object.fromEntries(SIZE_ATTRIBUTES.map((key) => [key, row[key] ?? null])) as unknown as SizeAttributes;
 
 /** ProductSize validations, in declaration order. */
 async function sizeErrors(draft: SizeDraft, id: number | null): Promise<Errors> {
@@ -162,6 +162,7 @@ async function reloadSize(id: number): Promise<SizeRow> {
 export async function index(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'product.update');
   const product = await findProduct(ctx.params.product_id);
   const rows = check(
     await db().from('product_sizes').select('*').eq('product_id', product.id).eq('status', 'active').order('position').order('id'),
@@ -173,6 +174,7 @@ export async function index(ctx: ActionContext): Promise<Response> {
 export async function show(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'product.update');
   const product = await findProduct(ctx.params.product_id);
   return renderJson(sizeRecordJson(await findSize(product.id, ctx.params.id)));
 }
@@ -181,6 +183,7 @@ export async function show(ctx: ActionContext): Promise<Response> {
 export async function create(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'product.update');
   const product = await findProduct(ctx.params.product_id);
   const draft = assignSize(NEW_SIZE, permit(requireParam(ctx.params, 'product_size'), SIZE_PARAMS));
   const errors = await sizeErrors(draft, null);
@@ -195,6 +198,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
 export async function update(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'product.update');
   const product = await findProduct(ctx.params.product_id);
   const size = await findSize(product.id, ctx.params.id);
   const current = sizeAttributes(size);
@@ -213,6 +217,7 @@ const DEFAULT_SIZE_MESSAGE = 'Cannot delete default size. Please set another siz
 export async function destroy(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'product.update');
   const product = await findProduct(ctx.params.product_id);
   const size = await findSize(product.id, ctx.params.id);
   const active = await activeSizeCount(product.id);
@@ -233,6 +238,7 @@ export async function destroy(ctx: ActionContext): Promise<Response> {
 export async function setDefault(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'product.update');
   const product = await findProduct(ctx.params.product_id);
   const size = await findSize(product.id, ctx.params.id);
   await ensureProductSavable(product, { default_size_id: size.id });
@@ -246,6 +252,7 @@ export async function setDefault(ctx: ActionContext): Promise<Response> {
 export async function reorder(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'product.update');
   const product = await findProduct(ctx.params.product_id);
   const sizes = requireParam(ctx.params, 'sizes');
 
