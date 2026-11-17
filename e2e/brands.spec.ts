@@ -168,6 +168,9 @@ test('the admin gives a brand a logo; the shop shows it, else the initial', asyn
       .locator('img'),
   ).toHaveCount(0);
 
+  // The Cloudinary mock counts every upload since the stack started (other tests upload too).
+  const uploads = async () => (await cloudinaryCalls()).filter((call) => call.action === 'upload').length;
+  const uploadsBefore = await uploads();
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
   await page.goto('/admin/brands');
   const row = page.getByRole('list', { name: 'Brands' }).getByRole('listitem').filter({ hasText: 'Dollar' });
@@ -178,7 +181,7 @@ test('the admin gives a brand a logo; the shop shows it, else the initial', asyn
   await expect(page.getByText('Dollar saved.')).toBeVisible();
   const saved = ((await (await page.request.get('/api/brands')).json()) as { name: string; image?: string }[]).find((brand) => brand.name === 'Dollar')!;
   expect(saved.image).toMatch(/^https:\/\//);
-  expect((await cloudinaryCalls()).filter((call) => call.action === 'upload')).toHaveLength(1);
+  expect(await uploads()).toBe(uploadsBefore + 1);
 
   await page.goto('/');
   await expect(
