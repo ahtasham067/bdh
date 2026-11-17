@@ -39,7 +39,7 @@ test('the owner adds a custom account in the Team page; it sees and opens only i
   await expect(page.getByRole('list', { name: 'Team' }).getByRole('listitem').filter({ hasText: 'You' })).toContainText('owner');
 
   const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Add a team member' }) });
-  await form.getByLabel('Name').fill('Counter Staff');
+  await form.getByLabel('Name', { exact: true }).fill('Counter Staff');
   await form.getByLabel('Username').fill('counter');
   await form.getByLabel('Email').fill('counter@example.com');
   await form.getByLabel('Password').fill(PASSWORD);
@@ -72,7 +72,7 @@ test('the API refuses a custom account everything outside its sections', async (
   expect((await request.get('/api/orders', { headers })).status()).toBe(200);
   const refused = [
     request.post('/api/products', { headers, data: { product: { name: 'Nope', category_id: 1, selling_price: 10, purchasing_price: 5 } } }),
-    request.put('/api/products/1', { headers, data: { product: { name: 'Renamed' } } }),
+    request.put('/api/products/1', { headers, data: { name: 'Renamed' } }),
     request.put('/api/settings', { headers, data: { freeDeliveryThreshold: 1 } }),
     request.post('/api/categories', { headers, multipart: { 'category[name]': 'Nope' } }),
     request.get('/api/admin/staff', { headers }),
@@ -92,15 +92,16 @@ test('the API refuses a custom account everything outside its sections', async (
 test('products without discounts: a product edits, a discount change is refused', async ({ request }) => {
   await createAccount(request, 'stocker', 'staff', ['products']);
   const headers = bearer(await tokenOf(request, 'stocker', PASSWORD));
-  const discount = await request.put('/api/products/2', { headers, data: { product: { discounted_price: '80' } } });
+  // (The products handler wraps a JSON body in `product` itself.)
+  const discount = await request.put('/api/products/2', { headers, data: { discounted_price: '80' } });
   expect(discount.status()).toBe(403);
   expect(((await discount.json()) as { message: string }).message).toContain('Discounts section');
-  const plain = await request.put('/api/products/2', { headers, data: { product: { stock: 33, discounted_price: '90.00' } } });
+  const plain = await request.put('/api/products/2', { headers, data: { stock: 33, discounted_price: '90.00' } });
   expect(plain.status(), await plain.text()).toBe(200);
   expect(((await plain.json()) as { stock: number; discountedPrice: string }).stock).toBe(33);
   // An admin still changes discounts.
   const admin = bearer(await tokenOf(request, ACCOUNTS.admin.username, ACCOUNTS.admin.password));
-  expect((await request.put('/api/products/2', { headers: admin, data: { product: { discounted_price: '85' } } })).status()).toBe(200);
+  expect((await request.put('/api/products/2', { headers: admin, data: { discounted_price: '85' } })).status()).toBe(200);
 });
 
 test('delivery and store settings are separate sections', async ({ request }) => {
@@ -117,7 +118,7 @@ test('admins and stock managers keep their rights, but the team is the super adm
   expect((await request.get('/api/admin/staff', { headers: admin })).status()).toBe(403);
   expect((await request.get('/api/orders', { headers: admin })).status()).toBe(200);
   const stock = bearer(await tokenOf(request, ACCOUNTS.stockManager.username, ACCOUNTS.stockManager.password));
-  expect((await request.put('/api/products/1', { headers: stock, data: { product: { stock: 40 } } })).status()).toBe(200);
+  expect((await request.put('/api/products/1', { headers: stock, data: { stock: 40 } })).status()).toBe(200);
   expect((await request.get('/api/orders', { headers: stock })).status()).toBe(403);
 });
 
