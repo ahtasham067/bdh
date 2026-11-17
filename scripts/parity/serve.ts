@@ -13,7 +13,7 @@ import { createServer } from 'node:http';
 import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_URL, PAYFAST_PORT, RESEND_PORT, ROUTES_PORT, supabaseStack } from './config.ts';
 import { startMockPayfast } from './lib/mock-payfast.ts';
 import { writeAssets } from './lib/assets.ts';
-import { psql, resetData, showOnlyCategories } from './lib/db.ts';
+import { psql, resetData, showBrands, showOnlyCategories } from './lib/db.ts';
 import { startMockCloudinary } from './lib/mock-cloudinary.ts';
 import { startMockResend } from './lib/mock-resend.ts';
 import { startMockRoutes } from './lib/mock-routes.ts';
@@ -93,6 +93,17 @@ const control = createServer((req, res) => {
       }
       showOnlyCategories(body.names);
       res.end(JSON.stringify({ categories: body.names }));
+    } else if (req.method === 'POST' && req.url === '/brands') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { count?: unknown };
+      if (typeof body.count !== 'number' || !Number.isInteger(body.count) || body.count < 0 || body.count > 200) {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ error: 'count: a whole number of brands, 0 to 200' }));
+        return;
+      }
+      showBrands(body.count);
+      res.end(JSON.stringify({ brands: body.count }));
     } else {
       res.statusCode = 404;
       res.end(JSON.stringify({ error: `no ${req.method} ${req.url}` }));

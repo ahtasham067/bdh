@@ -20,7 +20,8 @@ export default function CategoriesClient({ categories }: { categories: StoreCate
         ) : (
           <TileDirectory
             noun="category"
-            emptyText="No categories yet. Browse all our products instead."
+            emptyText="No categories yet."
+            emptyLink={{ href: '/products', label: 'Browse all products' }}
             items={list.map((category, index) => {
               const Icon = kindFor(category.name, index).icon;
               return {

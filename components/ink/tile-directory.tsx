@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
 import { SearchIcon } from '@/components/ink/icons';
@@ -21,7 +22,18 @@ const FILTER_FROM = 12;
  * 4 and 6. With more than 12, a field above them narrows the list by name. Every tile is in the HTML,
  * so crawlers find them all.
  */
-export function TileDirectory({ items, noun, emptyText }: { items: DirectoryItem[]; noun: string; emptyText: string }) {
+export function TileDirectory({
+  items,
+  noun,
+  emptyText,
+  emptyLink,
+}: {
+  items: DirectoryItem[];
+  noun: string;
+  emptyText: string;
+  /** Where to go instead when there is nothing to list. */
+  emptyLink?: { href: string; label: string };
+}) {
   const [query, setQuery] = useState('');
   const wanted = query.trim().toLocaleLowerCase();
   const shown = wanted ? items.filter((item) => item.name.toLocaleLowerCase().includes(wanted)) : items;
@@ -41,7 +53,14 @@ export function TileDirectory({ items, noun, emptyText }: { items: DirectoryItem
         </div>
       )}
       {items.length === 0 ? (
-        <p className="py-12 text-center text-[17px] text-ink-muted">{emptyText}</p>
+        <div className="flex flex-col items-center gap-4 py-12 text-center">
+          <p className="text-[17px] text-ink-muted">{emptyText}</p>
+          {emptyLink && (
+            <Link href={emptyLink.href} className="text-[17px] font-bold text-ink underline decoration-1 underline-offset-[3px] hover:text-brand-strong">
+              {emptyLink.label}
+            </Link>
+          )}
+        </div>
       ) : shown.length === 0 ? (
         <p role="status" className="py-12 text-center text-[17px] text-ink-muted">
           No {noun} matches &ldquo;{query.trim()}&rdquo;.

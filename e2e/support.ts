@@ -24,6 +24,12 @@ export async function showOnlyCategories(names: string[]): Promise<void> {
   expect(response.ok, `setting the categories failed: ${await response.text()}`).toBe(true);
 }
 
+/** Makes the shop sell exactly `count` brands, "Brand 001" (the most products) on, until the next resetData(). */
+export async function showBrands(count: number): Promise<void> {
+  const response = await fetch(`${CONTROL_URL}/brands`, { method: 'POST', body: JSON.stringify({ count }) });
+  expect(response.ok, `setting the brands failed: ${await response.text()}`).toBe(true);
+}
+
 export async function capturedEmails(): Promise<{ to: string[] | string; subject?: string; replyTo?: string; html?: string }[]> {
   const response = await fetch(`${CONTROL_URL}/emails`);
   return response.json();
@@ -61,7 +67,11 @@ export async function loginAdmin(page: Page, username: string, password: string)
 export async function contrastProblems(page: Page): Promise<string[]> {
   await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
   const violations = await page.evaluate(async () => {
-    const axe = (window as unknown as { axe: { run: (context: Document, options: object) => Promise<{ violations: { nodes: { target: string[]; failureSummary?: string }[] }[] }> } }).axe;
+    const axe = (
+      window as unknown as {
+        axe: { run: (context: Document, options: object) => Promise<{ violations: { nodes: { target: string[]; failureSummary?: string }[] }[] }> };
+      }
+    ).axe;
     const result = await axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast'] } });
     return result.violations.flatMap((violation) => violation.nodes.map((node) => `${node.target.join(' ')}: ${node.failureSummary ?? ''}`));
   });
@@ -161,7 +171,9 @@ export async function putSchedule(request: APIRequestContext, schedule: Record<s
 }
 
 /** The shop's today ("YYYY-MM-DD", Sahiwal time) and what customers are offered now (GET /api/ordering). */
-export async function ordering(request: APIRequestContext): Promise<{ open: boolean; today: string; message: string | null; options: { id: string; dateLabel: string; label: string }[] }> {
+export async function ordering(
+  request: APIRequestContext,
+): Promise<{ open: boolean; today: string; message: string | null; options: { id: string; dateLabel: string; label: string }[] }> {
   const response = await request.get('/api/ordering');
   expect(response.ok()).toBe(true);
   return response.json();

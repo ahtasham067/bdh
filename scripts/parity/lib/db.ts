@@ -24,10 +24,7 @@ export function readFixtureMeta(): FixtureMeta {
  */
 export async function resetData(): Promise<void> {
   const { DB_URL, API_URL, SECRET_KEY } = supabaseStack();
-  const tables = psql(
-    DB_URL,
-    `select string_agg(format('%I.%I', schemaname, tablename), ', ') from pg_tables where schemaname = 'public'`,
-  ).trim();
+  const tables = psql(DB_URL, `select string_agg(format('%I.%I', schemaname, tablename), ', ') from pg_tables where schemaname = 'public'`).trim();
   psql(DB_URL, `truncate table ${tables} restart identity cascade`);
   run('psql', [DB_URL, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-f', SEED_FILE]);
   await seedAccounts({ url: API_URL, secretKey: SECRET_KEY, reset: true });
@@ -48,6 +45,35 @@ export function showOnlyCategories(names: string[]): void {
      insert into public.categories (name, created_at, updated_at)
        select name, now() - make_interval(secs => position), now() - make_interval(secs => position)
        from unnest(array[${list}]::text[]) with ordinality as listed(name, position);
+     commit;`,
+  );
+}
+
+/**
+ * Makes the shop sell exactly `count` brands ("Brand 001"…), each with at least one product on sale:
+ * every brand is removed from its products and deleted, the new ones created, and the live products
+ * shared out among them in turn (with plain extra products when there are fewer than brands), so
+ * "Brand 001" has the most. For the end-to-end tests of how the storefront lays out any number of
+ * brands. resetData() brings the seed back.
+ */
+export function showBrands(count: number): void {
+  if (!Number.isInteger(count) || count < 0) throw new Error(`showBrands: ${count} is not a count`);
+  psql(
+    supabaseStack().DB_URL,
+    `begin;
+     update public.products set brand_id = null where brand_id is not null;
+     delete from public.brands;
+     insert into public.brands (name, slug)
+       select format('Brand %s', lpad(n::text, 3, '0')), format('brand-%s', lpad(n::text, 3, '0'))
+       from generate_series(1, ${count}) as n;
+     insert into public.products (category_id, name, selling_price, purchasing_price, track_stock_quantity)
+       select (select min(id) from public.categories where deleted_at is null), format('Brand test product %s', n), 100, 50, false
+       from generate_series(1, greatest(${count} - (select count(*) from public.products_api where status = 'published'), 0)) as n;
+     with live as (select id, row_number() over (order by id) as position from public.products_api where status = 'published'),
+          listed as (select id, row_number() over (order by name) as position from public.brands)
+     update public.products set brand_id = listed.id
+       from live join listed on (live.position - 1) % greatest(${count}, 1) + 1 = listed.position
+       where public.products.id = live.id;
      commit;`,
   );
 }
