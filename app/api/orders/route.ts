@@ -25,6 +25,10 @@ export async function GET(request: NextRequest) {
       params.append('paymentStatus', searchParams.get('paymentStatus')!);
     }
 
+    if (searchParams.get('deliveryCharge')) {
+      params.append('deliveryCharge', searchParams.get('deliveryCharge')!);
+    }
+
     if (searchParams.get('startDate')) {
       params.append('startDate', searchParams.get('startDate')!);
     }

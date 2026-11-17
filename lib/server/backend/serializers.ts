@@ -297,6 +297,8 @@ export interface OrderRow {
   instructions: string | null;
   /** An online payment's status (added after the port; null for cash on delivery). */
   payment_status?: string | null;
+  /** The shop still sets the delivery charge (outside the delivery area; 20261117000002). */
+  delivery_charge_pending?: boolean | null;
   users: { phone_number: string | null } | null;
   order_items: Array<{ id: number; product_id: number | null; name: string; price: Decimal; image: string | null; quantity: number }>;
   shipping_addresses: Array<{ id: number; name: string; email: string | null; phone: string; address: string; city: string | null; zip_code: string | null }>;
@@ -304,7 +306,7 @@ export interface OrderRow {
 
 export const ORDER_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, instructions, payment_status, ' +
-  'users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
+  'delivery_charge_pending, users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
 
 /** OrdersController#order_json. */
@@ -349,6 +351,9 @@ export function orderJson(row: OrderRow) {
     // Added after the port, and only on an order paid online: awaiting payment, paid, failed, cancelled
     // or expired. Cash on delivery orders keep the Rails shape.
     ...(row.payment_status ? { paymentStatus: row.payment_status } : {}),
+    // Added with delivery by distance, and only while the shop still sets the delivery charge (the
+    // order's delivery charges and total leave it out until then).
+    ...(row.delivery_charge_pending ? { deliveryChargePending: true } : {}),
   };
 }
 
@@ -374,6 +379,10 @@ export interface OrderDetailRow {
   delivery_option?: string | null;
   delivery_zone?: string | null;
   delivery_place?: string | null;
+  /** Outside the delivery area (20261117000002): the shop sets the charge; who did and when; how the km were measured. */
+  delivery_charge_pending?: boolean | null;
+  delivery_charge_set_at?: string | null;
+  delivery_distance_source?: string | null;
   /** The WhatsApp confirmation (added after the port; null when none was sent). */
   whatsapp_status?: string | null;
   whatsapp_confirmed_at?: string | null;
@@ -411,6 +420,7 @@ export interface OrderDetailRow {
 export const ORDER_DETAIL_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, updated_at, ' +
   'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, ' +
+  'delivery_charge_pending, delivery_charge_set_at, delivery_distance_source, ' +
   'whatsapp_error, whatsapp_attempts, whatsapp_last_attempt_at, whatsapp_delivery, instructions, payment_status, paid_at, ' +
   'users(name, email, phone_number, address, created_at), ' +
   'order_items(id, product_id, product_size_id, name, price, image, quantity, pack_size, size_name, color, original_price, sku, ' +
@@ -527,11 +537,20 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
     guest: row.user_id === null,
     // The customer's instructions for the order, as plain text; null when none were given.
     instructions: row.instructions ?? null,
-    // The pin delivery was priced by, and its straight-line distance from the shop (pricing by distance).
+    // The pin delivery was priced by, its distance from the shop and how it was measured (by road, or a
+    // straight line when the road distance couldn't be worked out or the pin is outside the area).
     deliveryLocation:
       row.delivery_latitude !== null && row.delivery_longitude !== null
-        ? { latitude: Number(row.delivery_latitude), longitude: Number(row.delivery_longitude), distanceKm: amount(row.delivery_distance_km) }
+        ? {
+            latitude: Number(row.delivery_latitude),
+            longitude: Number(row.delivery_longitude),
+            distanceKm: amount(row.delivery_distance_km),
+            distanceSource: row.delivery_distance_source ?? null,
+          }
         : null,
+    // Outside the delivery area: the shop sets the charge (this order's page), and when it did.
+    deliveryChargePending: row.delivery_charge_pending === true,
+    deliveryChargeSetAt: row.delivery_charge_set_at ? railsIso8601(row.delivery_charge_set_at) : null,
     // Normal or urgent delivery, within or outside the city, and the place searched for (null when not chosen).
     deliveryOption: row.delivery_option ?? null,
     deliveryZone: row.delivery_zone ?? null,

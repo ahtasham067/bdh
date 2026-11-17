@@ -296,13 +296,7 @@ function DeliveryPromo() {
   return (
     <Link href="/products" className={cn(promo, 'bg-pastel-lilac-soft')}>
       <span className={promoTag}>{freeFrom > 0 ? 'Free delivery' : 'Home delivery'}</span>
-      <p className={promoTitle}>
-        {freeFrom > 0
-          ? `On orders of ${formatCurrency(freeFrom)} or more`
-          : settings?.deliveryPricing === 'zones'
-            ? 'Delivered across Pakistan'
-            : 'Delivered to your door'}
-      </p>
+      <p className={promoTitle}>{freeFrom > 0 ? `On orders of ${formatCurrency(freeFrom)} or more` : 'Delivered to your door'}</p>
       <p className={promoText}>{settings?.urgentEnabled ? 'Cash on delivery. Urgent delivery in Sahiwal.' : 'Cash on delivery, within 7 days.'}</p>
       <span className="mt-auto flex items-center gap-1.5 pt-3 font-extrabold text-brand-strong">
         Shop now <ArrowRightIcon size={16} />

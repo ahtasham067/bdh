@@ -52,9 +52,9 @@ const PIN_KEY = 'deliveryPin';
 
 const NEEDS_LOCATION = 'Please set your delivery location on the map so we can work out the delivery charge.';
 
-/** What stops delivery being priced (no pin, outside the area, urgent not offered…), as one message; null when it is. */
+/** What stops delivery being priced (no pin, urgent not offered…), as one message; null when it is (or the shop confirms it). */
 function deliveryProblem(quote: CartQuote | null, location: LatLng | null): string | null {
-  if (!quote || quote.deliveryCharges !== null) return null;
+  if (!quote || quote.deliveryCharges !== null || quote.delivery.status === 'to_confirm') return null;
   if (quote.delivery.status === 'needs_location' || (!location && quote.deliveryPricing !== 'flat')) return NEEDS_LOCATION;
   return quote.delivery.message ?? NEEDS_LOCATION;
 }
@@ -90,11 +90,6 @@ export default function CheckoutPage() {
   });
 
   const [pickedPayment, setPaymentMethod] = useState<string>(COD);
-  // The online ways to pay the shop offers (PayFast; none while online payment is off).
-  const onlineMethods = ONLINE_METHODS.filter((entry) => settings?.onlinePaymentMethods?.includes(entry.value));
-  // A choice no longer offered falls back to cash on delivery.
-  const paymentMethod = pickedPayment === COD || onlineMethods.some((entry) => entry.value === pickedPayment) ? pickedPayment : COD;
-  const payingOnline = isOnlineMethod(paymentMethod);
   const [pickedSlot, setDeliverySlot] = useState('');
   const [slotTouched, setSlotTouched] = useState(false);
   // The delivery times on offer and whether the shop takes orders today, from the server's clock (asked
@@ -112,27 +107,35 @@ export default function CheckoutPage() {
   const chosenOption: DeliveryOption = urgentOffered ? option : 'normal';
   const urgent = chosenOption === 'urgent';
   // The server's prices, stock and delivery charge for the cart (at the delivery pin, for the option); it charges exactly these.
-  const { quote, error: quoteError, retry: retryQuote } = useCartQuote(loading ? null : cart, location, chosenOption);
+  // The map couldn't load (LocationPicker): the order goes on the typed address, the shop confirms the charge.
+  const [mapUnavailable, setMapUnavailable] = useState(false);
+  const { quote, error: quoteError, retry: retryQuote } = useCartQuote(loading ? null : cart, location, chosenOption, mapUnavailable);
   const subtotal = quote?.subtotal ?? itemsSubtotal(cart.map((item) => ({ unitPrice: Number(item.price), quantity: item.quantity })));
   const deliveryCharges = quote?.deliveryCharges;
   // The bill (lib/bill.ts), as the server totals the order: only the total is rounded to a whole rupee.
   const totals = bill(subtotal, deliveryCharges ?? null);
   const total = totals.total ?? totals.subtotal;
   const threshold = quote?.freeDeliveryThreshold ?? 0;
-  // Delivery priced by distance or by city zones needs the pin; the quote says so once it answers, the settings before.
+  // Delivery priced by distance needs the pin; the quote says so once it answers, the settings before.
   const pricing = quote?.deliveryPricing ?? settings?.deliveryPricing ?? 'flat';
   const byDistance = pricing === 'distance';
-  const byZones = pricing === 'zones';
-  const needsPin = byDistance || byZones;
+  const needsPin = byDistance;
   const shop = quote?.storeLocation ?? settings?.storeLocation ?? null;
-  const zoneCenter = quote?.zoneCenter ?? settings?.zoneCenter ?? null;
-  const zoneRadiusKm = quote?.zoneRadiusKm ?? settings?.zoneRadiusKm ?? null;
-  const cityArea = byZones && zoneCenter && zoneRadiusKm ? { center: zoneCenter, radiusKm: zoneRadiusKm } : null;
+  const radiusKm = quote?.deliveryMaxKm ?? settings?.deliveryMaxKm ?? null;
+  // The delivery area: the circle around the shop the distance is charged in.
+  const deliveryArea = byDistance && shop && radiusKm ? { center: shop, radiusKm } : null;
   const placesEnabled = Boolean(settings?.placesEnabled);
+  // Outside the area (or without a map): the order goes on, the shop tells the customer the charge.
+  const toConfirm = quote?.delivery.status === 'to_confirm';
   const unpriced = deliveryCharges === null || (needsPin && deliveryCharges === undefined);
-  // Urgent delivery is for the city only: with city zones, a pin outside it can't have it.
-  const zone = quote?.delivery.zone ?? null;
-  const urgentBlocked = byZones && zone === 'outside' ? 'Only within the city: your location is outside it.' : null;
+  // The online ways to pay the shop offers (PayFast; none while online payment is off, nor while the
+  // shop is to confirm the delivery charge: the amount to pay isn't known yet).
+  const onlineMethods = toConfirm ? [] : ONLINE_METHODS.filter((entry) => settings?.onlinePaymentMethods?.includes(entry.value));
+  // A choice no longer offered falls back to cash on delivery.
+  const paymentMethod = pickedPayment === COD || onlineMethods.some((entry) => entry.value === pickedPayment) ? pickedPayment : COD;
+  const payingOnline = isOnlineMethod(paymentMethod);
+  // Urgent delivery is for the delivery area only.
+  const urgentBlocked = toConfirm || quote?.delivery.problem === 'urgent_outside' ? 'Only inside our delivery area: your location is outside it.' : null;
   const slotNeeded = urgent;
   const slotMissing = slotNeeded && !deliverySlot;
   // The minimum order (items, before delivery), against the server's subtotal once it answers.
@@ -269,7 +272,7 @@ export default function CheckoutPage() {
         return;
       }
       // Prices and stock checked once more before the order: a problem is shown here, per item.
-      const latest = await fetchCartQuote(cart, undefined, location, chosenOption);
+      const latest = await fetchCartQuote(cart, undefined, location, chosenOption, mapUnavailable);
       if (!latest.ok) {
         setItemProblems(latest.lines.flatMap((line) => line.problems));
         setError('Some items in your cart have changed. Please review your cart before placing the order.');
@@ -288,7 +291,13 @@ export default function CheckoutPage() {
         return;
       }
       // The pin (and the place picked) goes with the order when delivery is priced by it.
-      const pin = latest.deliveryPricing !== 'flat' && location ? { deliveryLocation: location, ...(place && { deliveryPlace: place }) } : {};
+      // Without a map there is no pin: the order says so and the shop confirms the charge.
+      const pin =
+        latest.deliveryPricing !== 'flat' && location
+          ? { deliveryLocation: location, ...(place && { deliveryPlace: place }) }
+          : latest.deliveryPricing !== 'flat' && mapUnavailable
+            ? { noDeliveryPin: true }
+            : {};
       // Normal delivery has no delivery time; urgent delivery sends the one chosen.
       const delivery = { deliveryOption: chosenOption, ...(urgent && { deliverySlot }) };
 
@@ -529,9 +538,8 @@ export default function CheckoutPage() {
                     {location && deliveryCharges !== null && deliveryCharges !== undefined && <InkPill tone="green">Set</InkPill>}
                   </CardTitle>
                   <CardDescription>
-                    {byZones
-                      ? 'The delivery charge depends on whether you are in the city (the shaded circle) or outside it. Search your area, then put the pin on the spot where we should deliver.'
-                      : 'Delivery is priced by distance from our shop. Put the pin on the spot where we should deliver.'}
+                    Delivery is priced by distance from our shop inside the shaded area; outside it the shop tells you the charge. Put the pin on the spot where
+                    we should deliver.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4">
@@ -548,30 +556,22 @@ export default function CheckoutPage() {
                   <LocationPicker
                     value={location}
                     onChange={setLocation}
-                    start={zoneCenter ?? shop ?? STORE_PIN}
+                    start={shop ?? STORE_PIN}
                     shop={shop}
                     rememberKey={PIN_KEY}
                     mapLabel="Map: your delivery location"
-                    area={cityArea}
+                    area={deliveryArea}
+                    onUnavailable={setMapUnavailable}
                   >
-                    {quote && location && byZones && quote.delivery.status === 'priced' && (
-                      <p className="font-bold">
-                        {zone === 'within' ? 'Within the city' : 'Outside the city'} · {deliveryOptionLabel(chosenOption)}{' '}
-                        {deliveryCharges === 0 ? 'free' : formatCurrency(deliveryCharges ?? 0)}
-                      </p>
-                    )}
                     {quote && location && quote.delivery.status === 'priced' && quote.delivery.distanceKm !== null && (
                       <p className="font-bold">
-                        {formatKm(quote.delivery.distanceKm)} km by road from our shop · Delivery{' '}
-                        {deliveryCharges === 0 ? 'free' : formatCurrency(deliveryCharges ?? 0)}
+                        {formatKm(quote.delivery.distanceKm)} km {quote.delivery.distanceSource === 'straight' ? 'from our shop' : 'by road from our shop'} ·
+                        Delivery {deliveryCharges === 0 ? 'free' : formatCurrency(deliveryCharges ?? 0)}
                       </p>
                     )}
-                    {quote && location && quote.delivery.status === 'outside_area' && (
-                      <p className="font-bold text-sale">
-                        {deliveryProblem(quote, location)}{' '}
-                        <a href={STORE_CONTACT.whatsappUrl} className={inkLink} target="_blank" rel="noreferrer">
-                          Order on WhatsApp
-                        </a>
+                    {quote && toConfirm && (
+                      <p role="status" className="rounded-[14px] bg-tint-amber px-3 py-2 font-bold text-ink">
+                        {quote.delivery.message}
                       </p>
                     )}
                     {quote && location && quote.delivery.status === 'unavailable' && (
@@ -625,13 +625,7 @@ export default function CheckoutPage() {
                   urgentOffered={urgentOffered}
                   urgentCharge={quote?.urgentCharge ?? settings?.urgentCharge ?? null}
                   urgentBlocked={urgentBlocked}
-                  normalArea={
-                    byZones
-                      ? 'Anywhere in Pakistan.'
-                      : byDistance && (quote?.deliveryMaxKm ?? settings?.deliveryMaxKm)
-                        ? `Within ${quote?.deliveryMaxKm ?? settings?.deliveryMaxKm} km of our shop.`
-                        : null
-                  }
+                  normalArea={byDistance && radiusKm ? `Priced within ${formatKm(radiusKm)} km of our shop; farther, the shop confirms the charge.` : null}
                 >
                   <div className="flex flex-col gap-2 border-t border-line pt-3">
                     <p className="text-[15px] font-bold text-ink">Delivery time slot</p>
@@ -773,25 +767,22 @@ export default function CheckoutPage() {
               <div className="flex justify-between gap-4">
                 <dt className="text-ink-soft">
                   Delivery charges
-                  <span className="block text-[14px]">
-                    {deliveryOptionLabel(chosenOption)}
-                    {byZones && zone ? (zone === 'within' ? ', within the city' : ', outside the city') : ''}
-                  </span>
+                  <span className="block text-[14px]">{deliveryOptionLabel(chosenOption)}</span>
                 </dt>
                 <dd className="font-bold">
                   {deliveryCharges === undefined
                     ? '…'
-                    : deliveryCharges === null
-                      ? quote?.delivery.status === 'outside_area'
-                        ? 'Not available here'
-                        : quote?.delivery.problem === 'urgent_off'
+                    : toConfirm
+                      ? 'To be confirmed'
+                      : deliveryCharges === null
+                        ? quote?.delivery.problem === 'urgent_off' || quote?.delivery.problem === 'urgent_outside'
                           ? 'Not offered'
                           : quote?.delivery.status === 'unavailable' && location
                             ? 'Not worked out yet'
                             : 'Set your location'
-                      : `${deliveryCharges === 0 ? 'Free' : formatCurrency(deliveryCharges)}${
-                          quote?.delivery.distanceKm != null ? ` (${formatKm(quote.delivery.distanceKm)} km)` : ''
-                        }`}
+                        : `${deliveryCharges === 0 ? 'Free' : formatCurrency(deliveryCharges)}${
+                            quote?.delivery.distanceKm != null ? ` (${formatKm(quote.delivery.distanceKm)} km)` : ''
+                          }`}
                 </dd>
               </div>
               <RoundingRow amount={totals.roundingAdjustment} />
@@ -799,7 +790,7 @@ export default function CheckoutPage() {
                 <dt className="font-bold">Total</dt>
                 <dd className="font-display text-[22px] font-black">
                   {formatCurrency(total)}
-                  {deliveryCharges === null && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
+                  {(deliveryCharges === null || toConfirm) && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
                 </dd>
               </div>
             </dl>

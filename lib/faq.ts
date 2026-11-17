@@ -1,5 +1,6 @@
 import { BRAND } from '@/lib/brand';
 import { formatCurrency } from '@/lib/currency';
+import { distanceRate } from '@/lib/delivery-rule';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
 import { siteUrl } from '@/lib/site';
@@ -26,18 +27,16 @@ export interface FaqEntry {
 
 /** The admin's delivery rule and minimum order (GET /settings); null when they couldn't be loaded. */
 export interface FaqSettings {
-  deliveryPricing: 'flat' | 'distance' | 'zones';
+  deliveryPricing: 'flat' | 'distance';
   deliveryCharge: number;
   freeDeliveryThreshold: number;
+  deliveryBaseCharge?: number | null;
   deliveryRatePerKm: number | null;
   deliveryMinCharge: number | null;
   deliveryMaxKm: number | null;
   minimumOrderAmount: number;
   /** The opening hours the admin set (Store → Store hours); the defaults when not given. */
   storeHours?: StoreHours;
-  /** City zones: the charges within the city (Sahiwal) and anywhere else in Pakistan. */
-  withinCityCharge?: number | null;
-  outsideCityCharge?: number | null;
   /** Urgent delivery in the city, at a chosen time, and its charge. */
   urgentEnabled?: boolean;
   urgentCharge?: number | null;
@@ -59,17 +58,13 @@ function payment(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answ
   };
 }
 
-/** Whether city zones have both charges (delivery across Pakistan). */
-const zonesSet = (settings: FaqSettings | null | undefined): settings is FaqSettings & { withinCityCharge: number; outsideCityCharge: number } =>
-  settings?.deliveryPricing === 'zones' && typeof settings.withinCityCharge === 'number' && typeof settings.outsideCityCharge === 'number';
-
 /** Whether urgent delivery is offered, with its charge. */
 const urgentSet = (settings: FaqSettings | null | undefined): settings is FaqSettings & { urgentCharge: number } =>
   settings?.urgentEnabled === true && typeof settings.urgentCharge === 'number';
 
 /** "How fast": normal delivery within 7 days; urgent delivery in Sahiwal when offered. */
 function deliverySpeed(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
-  const answer = `Normal delivery arrives within 7 days${zonesSet(settings) ? ', anywhere in Pakistan' : ''}.`;
+  const answer = 'Normal delivery arrives within 7 days.';
   if (urgentSet(settings)) {
     return {
       answer,
@@ -105,17 +100,11 @@ function deliveryCharge(settings: FaqSettings | null | undefined): Pick<FaqEntry
   if (!settings) return { answer: 'The cart and checkout show the delivery charge for your address before you place your order.' };
   const free = positive(settings.freeDeliveryThreshold) ? ` Orders of ${formatCurrency(settings.freeDeliveryThreshold)} or more are delivered free.` : '';
   const urgent = urgentSet(settings) ? ` Urgent delivery in Sahiwal is ${formatCurrency(settings.urgentCharge)}.` : '';
-  if (zonesSet(settings)) {
+  if (settings.deliveryPricing === 'distance' && distanceRate(settings)) {
+    const area = positive(settings.deliveryMaxKm) ? ` within ${settings.deliveryMaxKm} km of our shop` : '';
     return {
-      answer: `${formatCurrency(settings.withinCityCharge)} within Sahiwal and ${formatCurrency(settings.outsideCityCharge)} anywhere else in Pakistan.`,
-      more: `The checkout works it out from your location.${free}${urgent}`,
-    };
-  }
-  if (settings.deliveryPricing === 'distance' && positive(settings.deliveryRatePerKm)) {
-    const minimum = positive(settings.deliveryMinCharge) ? `, at least ${formatCurrency(settings.deliveryMinCharge)}` : '';
-    return {
-      answer: `It depends on the road distance from our shop: ${formatCurrency(settings.deliveryRatePerKm)} per km${minimum}.`,
-      more: `The checkout works it out from your map pin before you order.${free}${urgent}`,
+      answer: `It depends on the distance from our shop: ${distanceRate(settings)}${area}.`,
+      more: `The checkout works it out from your map pin before you order; farther away, the shop tells you the charge.${free}${urgent}`,
     };
   }
   if (settings.deliveryPricing === 'flat' && settings.deliveryCharge >= 0) {
@@ -129,16 +118,10 @@ function deliveryCharge(settings: FaqSettings | null | undefined): Pick<FaqEntry
 }
 
 function deliveryArea(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
-  if (zonesSet(settings)) {
-    return {
-      answer: 'Anywhere in Pakistan: homes, schools and offices in Sahiwal and every other city.',
-      more: 'At checkout, search your area or pin your location and the site shows your delivery charge.',
-    };
-  }
   if (settings?.deliveryPricing === 'distance' && positive(settings.deliveryMaxKm)) {
     return {
-      answer: `Anywhere within ${settings.deliveryMaxKm} km by road of our shop in Sahiwal.`,
-      more: 'At checkout, pin your location on the map and the site tells you whether we can deliver there.',
+      answer: `Within ${settings.deliveryMaxKm} km of our shop in Sahiwal at the listed rate, and farther by arrangement.`,
+      more: 'At checkout, pin your location on the map: inside the area the site shows your delivery charge; outside it you can still order and the shop tells you the charge.',
     };
   }
   return {

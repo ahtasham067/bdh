@@ -38,14 +38,17 @@ interface Order {
   paymentMethod?: string | null;
   /** An online payment's status (lib/payments.ts); absent for cash on delivery. */
   paymentStatus?: string | null;
+  /** Outside the delivery area: the shop still sets the delivery charge (on the order's page). */
+  deliveryChargePending?: boolean;
 }
 
-/** The order's payment: its method, and an online payment's status. */
+/** The order's payment: its method, an online payment's status, and a delivery charge still to set. */
 function paymentCell(order: Order) {
   return (
     <span className="flex flex-col items-start gap-1">
       <span className="text-[14px] text-ink-soft">{paymentMethodLabel(order.paymentMethod)}</span>
       <PaymentStatusPill status={order.paymentStatus} />
+      {order.deliveryChargePending && <InkPill tone="amber">Delivery charge to confirm</InkPill>}
     </span>
   );
 }
@@ -97,6 +100,8 @@ export default function AdminOrdersPage() {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('all');
   const [payment, setPayment] = useState('all');
+  // Only orders whose delivery charge the shop still sets (outside the delivery area).
+  const [chargePending, setChargePending] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
@@ -107,8 +112,10 @@ export default function AdminOrdersPage() {
 
   // The dashboard links here with ?status=pending.
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get('status');
+    const query = new URLSearchParams(window.location.search);
+    const requested = query.get('status');
     if (requested && STATUSES.some((entry) => entry.value === requested)) setStatus(requested);
+    if (query.get('deliveryCharge') === 'pending') setChargePending(true);
     setReady(true);
   }, []);
 
@@ -123,6 +130,7 @@ export default function AdminOrdersPage() {
     listed.set('perPage', String(PER_PAGE));
     if (status !== 'all') listed.set('status', status);
     if (payment !== 'all') listed.set('paymentStatus', payment);
+    if (chargePending) listed.set('deliveryCharge', 'pending');
     const all = new URLSearchParams(dates);
     all.set('perPage', '10000');
 
@@ -146,7 +154,7 @@ export default function AdminOrdersPage() {
     return () => {
       active = false;
     };
-  }, [ready, page, status, payment, startDate, endDate, reload]);
+  }, [ready, page, status, payment, chargePending, startDate, endDate, reload]);
 
   const updateStatus = async (order: Order, next: string) => {
     const action = { action: 'update the order status' };
@@ -167,7 +175,7 @@ export default function AdminOrdersPage() {
   // Added up in paisa (lib/money.ts), never as floating-point rupees. Online orders count once paid:
   // one awaiting payment, or released unpaid, is no sale.
   const revenue = (wanted?: string) => sumMoney(inRange.filter((order) => !unpaidOnline(order) && (!wanted || statusOf(order) === wanted)).map(totalOf));
-  const filtered = status !== 'all' || payment !== 'all' || Boolean(startDate) || Boolean(endDate);
+  const filtered = status !== 'all' || payment !== 'all' || chargePending || Boolean(startDate) || Boolean(endDate);
 
   // An online order moves along only once it is paid (the backend refuses otherwise): until then, or
   // once released unpaid, its status is shown, not changed.
@@ -273,6 +281,18 @@ export default function AdminOrdersPage() {
             />
           </Field>
         </div>
+        <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 text-[15px] font-bold text-ink">
+          <input
+            type="checkbox"
+            checked={chargePending}
+            onChange={(event) => {
+              setChargePending(event.target.checked);
+              setPage(1);
+            }}
+            className="size-[18px] accent-brand"
+          />
+          Only orders with a delivery charge to confirm
+        </label>
         {filtered && (
           <div className="border-t border-line pt-4">
             <button
@@ -280,6 +300,7 @@ export default function AdminOrdersPage() {
               onClick={() => {
                 setStatus('all');
                 setPayment('all');
+                setChargePending(false);
                 setStartDate('');
                 setEndDate('');
                 setPage(1);

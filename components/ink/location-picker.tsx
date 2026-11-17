@@ -6,15 +6,7 @@ import { LocateFixed, Maximize2, Minimize2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { cn } from '@/lib/utils';
-import {
-  accuracyNote,
-  currentPosition,
-  isRoughAccuracy,
-  parseLocationText,
-  recallPin,
-  rememberPin,
-  type LatLng,
-} from '@/lib/client/delivery-location';
+import { accuracyNote, currentPosition, isRoughAccuracy, parseLocationText, recallPin, rememberPin, type LatLng } from '@/lib/client/delivery-location';
 import type { LocationMapProps } from './location-map';
 
 // A location on a map: "Use my current location" (the device's GPS), a draggable pin, a tap on the
@@ -25,7 +17,11 @@ import type { LocationMapProps } from './location-map';
 
 const LocationMap = dynamic<LocationMapProps>(() => import('./location-map'), {
   ssr: false,
-  loading: () => <div className="flex h-full min-h-[300px] items-center justify-center rounded-[8px] border border-line bg-paper text-[14px] text-ink-muted sm:min-h-[360px] pastel:rounded-[18px]">Loading map…</div>,
+  loading: () => (
+    <div className="flex h-full min-h-[300px] items-center justify-center rounded-[8px] border border-line bg-paper text-[14px] text-ink-muted sm:min-h-[360px] pastel:rounded-[18px]">
+      Loading map…
+    </div>
+  ),
 });
 
 export interface LocationPickerProps {
@@ -43,11 +39,25 @@ export interface LocationPickerProps {
   manualEntry?: boolean;
   /** Shown under the map: the distance and charge, or what is wrong. */
   children?: ReactNode;
-  /** A circle drawn on the map (the admin's "within the city" area). */
+  /** A circle drawn on the map (the delivery area around the shop). */
   area?: { center: LatLng; radiusKm: number } | null;
+  /** Told whether the map failed to load (the page can then go on without a pin). */
+  onUnavailable?: (unavailable: boolean) => void;
 }
 
-export function LocationPicker({ value, onChange, start, shop, rememberKey, mapLabel, pinLabel, manualEntry = true, children, area = null }: LocationPickerProps) {
+export function LocationPicker({
+  value,
+  onChange,
+  start,
+  shop,
+  rememberKey,
+  mapLabel,
+  pinLabel,
+  manualEntry = true,
+  children,
+  area = null,
+  onUnavailable,
+}: LocationPickerProps) {
   const [note, setNote] = useState('');
   const [locating, setLocating] = useState(false);
   const [expanded, setExpanded] = useState(false);

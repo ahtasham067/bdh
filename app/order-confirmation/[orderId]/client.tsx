@@ -51,6 +51,8 @@ interface Order {
   total: number;
   subtotal: number;
   deliveryCharges?: number;
+  /** Outside the delivery area: the shop still sets the delivery charge (the total leaves it out). */
+  deliveryChargePending?: boolean;
   /** Only when the total was rounded to whole rupees (lib/bill.ts): what was added to or taken off. */
   roundingAdjustment?: number;
   tax?: number;
@@ -314,14 +316,28 @@ export default function OrderConfirmationPage() {
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink-soft">Delivery charges</dt>
-                  <dd className="font-bold">{Number(order.deliveryCharges ?? 0) === 0 ? 'Free' : formatCurrency(Number(order.deliveryCharges))}</dd>
+                  <dd className="font-bold">
+                    {order.deliveryChargePending
+                      ? 'To be confirmed by the shop'
+                      : Number(order.deliveryCharges ?? 0) === 0
+                        ? 'Free'
+                        : formatCurrency(Number(order.deliveryCharges))}
+                  </dd>
                 </div>
                 <RoundingRow amount={order.roundingAdjustment} />
                 <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                   <dt className="font-bold">Total</dt>
-                  <dd className="font-display text-[22px] font-black">{formatCurrency(order.total)}</dd>
+                  <dd className="font-display text-[22px] font-black">
+                    {formatCurrency(order.total)}
+                    {order.deliveryChargePending && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
+                  </dd>
                 </div>
               </dl>
+              {order.deliveryChargePending && (
+                <p role="status" className="rounded-[14px] bg-tint-amber px-3 py-2 text-[15px] text-ink">
+                  Delivery charges will be discussed. The shopkeeper will tell you.
+                </p>
+              )}
               <dl className="flex flex-col gap-3 text-[15px]">
                 <div className="flex flex-col gap-0.5 rounded-[14px] bg-tint-blue px-4 py-3">
                   <dt className="font-bold">Payment method</dt>

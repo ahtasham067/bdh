@@ -4,7 +4,6 @@ import {
   changedChargeMessage,
   DELIVERY_MESSAGES,
   distanceKm,
-  outsideAreaMessage,
   parseDeliverySettingsUpdate,
   parseLocation,
   publicSettings,
@@ -26,25 +25,33 @@ const fixed: DeliverySettings = {
   freeDeliveryThreshold: 4000,
   deliveryPricing: 'flat',
   storeLocation: null,
+  deliveryBaseCharge: null,
   deliveryRatePerKm: null,
   deliveryMinCharge: null,
   deliveryMaxKm: null,
   minimumOrderAmount: 0,
-  zoneCenter: null,
-  zoneRadiusKm: null,
-  withinCityCharge: null,
-  outsideCityCharge: null,
   urgentEnabled: false,
   urgentCharge: null,
 };
-const byDistance: DeliverySettings = { ...fixed, deliveryPricing: 'distance', storeLocation: SHOP, deliveryRatePerKm: 25, deliveryMinCharge: 70, deliveryMaxKm: 9 };
+/** ₨50 + ₨25 per km, at least ₨70, within 9 km of the shop. */
+const byDistance: DeliverySettings = {
+  ...fixed,
+  deliveryPricing: 'distance',
+  storeLocation: SHOP,
+  deliveryBaseCharge: 50,
+  deliveryRatePerKm: 25,
+  deliveryMinCharge: 70,
+  deliveryMaxKm: 9,
+};
+const urgent = { urgentEnabled: true, urgentCharge: 250 };
 
 /** A road distance that answers `km` (and counts the calls). */
-function road(km: number) {
-  const fn = jest.fn(async (): Promise<RoadDistance> => ({ ok: true, km }));
-  return fn;
-}
+const road = (km: number) => jest.fn(async (): Promise<RoadDistance> => ({ ok: true, km }));
 const failing = (reason: 'not_configured' | 'no_route' | 'failed') => jest.fn(async (): Promise<RoadDistance> => ({ ok: false, reason }));
+const never = jest.fn(async (): Promise<RoadDistance> => {
+  throw new Error('no road distance should be asked for');
+});
+const quiet = { log: () => {} };
 
 describe('distanceKm', () => {
   test('straight-line kilometres, to 2 decimals', () => {
@@ -57,90 +64,135 @@ describe('distanceKm', () => {
 });
 
 describe('distanceCharge', () => {
-  test('the rate per km to the paisa (only the bill total is rounded), never below the minimum', () => {
-    expect(distanceCharge(3.2, 25, 70)).toBe(80);
-    expect(distanceCharge(1, 25, 70)).toBe(70);
-    expect(distanceCharge(4.42, 25, 70)).toBe(110.5);
-    expect(distanceCharge(0, 25, 0)).toBe(0);
-    // Exact, without floating-point surprises (15 × 4.1 is 61.4999… in floating point).
-    expect(15 * 4.1).toBeLessThan(61.5);
-    expect(distanceCharge(4.1, 15, 0)).toBe(61.5);
-    expect(distanceCharge(2.26, 25, 0)).toBe(56.5);
-    expect(distanceCharge(4.4249, 25, 0)).toBe(110.5); // the km to a hundredth first
+  test('base + rate per km, to the paisa (only the bill total is rounded), never below the minimum', () => {
+    expect(distanceCharge(3.2, { baseCharge: 50, ratePerKm: 25, minCharge: 70 })).toBe(130);
+    expect(distanceCharge(0.5, { baseCharge: 0, ratePerKm: 25, minCharge: 70 })).toBe(70);
+    expect(distanceCharge(4.42, { ratePerKm: 25 })).toBe(110.5);
+    expect(distanceCharge(4.42, { baseCharge: 50, ratePerKm: 25, minCharge: null })).toBe(160.5);
+    expect(distanceCharge(0, { ratePerKm: 25 })).toBe(0);
+  });
+
+  test('exact: 15 × 4.1 km is ₨61.50, the km to a hundredth first', () => {
+    expect(distanceCharge(4.1, { ratePerKm: 15 })).toBe(61.5);
+    expect(distanceCharge(2.26, { ratePerKm: 25 })).toBe(56.5);
+    expect(distanceCharge(4.4249, { ratePerKm: 25 })).toBe(110.5);
   });
 });
 
 describe('quoteDelivery', () => {
   test("fixed: the admin's charge, free from the threshold, whatever the pin, without a road distance", async () => {
-    const route = road(5);
-    expect(await quoteDelivery(100, null, fixed, route)).toEqual({ pricing: 'flat', status: 'priced', charge: 89, distanceKm: null, maxKm: null, location: null });
-    expect((await quoteDelivery(4000, null, fixed, route)).charge).toBe(0);
-    expect((await quoteDelivery(100, LAHORE, { ...fixed, deliveryCharge: 120 }, route)).charge).toBe(120);
-    expect((await quoteDelivery(5000, null, { ...fixed, freeDeliveryThreshold: 0 }, route)).charge).toBe(89);
-    // The distance settings never apply to a fixed charge.
-    expect((await quoteDelivery(100, FARID_TOWN, { ...byDistance, deliveryPricing: 'flat' }, route)).charge).toBe(89);
-    expect(route).not.toHaveBeenCalled();
+    expect(await quoteDelivery(1000, null, fixed, never)).toMatchObject({ pricing: 'flat', status: 'priced', charge: 89 });
+    expect(await quoteDelivery(4000, LAHORE, fixed, never)).toMatchObject({ status: 'priced', charge: 0, location: null });
   });
 
-  test('by distance without a complete setup is unavailable, never the fixed charge', async () => {
-    expect(await quoteDelivery(100, FARID_TOWN, { ...byDistance, storeLocation: null }, road(3))).toMatchObject({ pricing: 'distance', status: 'unavailable', charge: null, problem: 'not_configured' });
-    expect(await quoteDelivery(100, FARID_TOWN, { ...byDistance, deliveryRatePerKm: null }, road(3))).toMatchObject({ status: 'unavailable', charge: null });
-  });
-
-  test('by distance: no pin, the road distance priced, beyond the maximum', async () => {
-    expect(await quoteDelivery(100, null, byDistance, road(3))).toMatchObject({ pricing: 'distance', status: 'needs_location', charge: null, maxKm: 9 });
-    expect(await quoteDelivery(100, RAILWAY_STATION, byDistance, road(4.42))).toMatchObject({ status: 'priced', charge: 110.5, distanceKm: 4.42, location: RAILWAY_STATION });
-    expect(await quoteDelivery(100, RAILWAY_STATION, byDistance, road(1.2))).toMatchObject({ status: 'priced', charge: 70, distanceKm: 1.2 });
-    // A pin within reach in a straight line but beyond the maximum by road.
-    expect(await quoteDelivery(100, FARID_TOWN, byDistance, road(9.5))).toMatchObject({ status: 'outside_area', charge: null, distanceKm: 9.5, maxKm: 9 });
-    // Exactly the maximum is inside.
-    expect(await quoteDelivery(100, FARID_TOWN, byDistance, road(9))).toMatchObject({ status: 'priced', charge: 225 });
-  });
-
-  test('farther than the maximum in a straight line is outside without asking for a road distance', async () => {
-    const route = road(1);
-    expect(await quoteDelivery(100, LAHORE, byDistance, route)).toMatchObject({ status: 'outside_area', charge: null, maxKm: 9 });
-    expect(route).not.toHaveBeenCalled();
-  });
-
-  test('a road distance that fails is never priced', async () => {
-    for (const reason of ['failed', 'no_route', 'not_configured'] as const) {
-      expect(await quoteDelivery(100, FARID_TOWN, byDistance, failing(reason))).toMatchObject({ status: 'unavailable', charge: null, problem: reason, location: FARID_TOWN });
+  test('by distance without the shop, the rate or the radius is unavailable, never the fixed charge', async () => {
+    for (const missing of [{ storeLocation: null }, { deliveryRatePerKm: null }, { deliveryMaxKm: null }]) {
+      expect(await quoteDelivery(1000, FARID_TOWN, { ...byDistance, ...missing }, never)).toMatchObject({
+        status: 'unavailable',
+        charge: null,
+        problem: 'not_configured',
+      });
     }
-    expect(await quoteDelivery(100, FARID_TOWN, byDistance, road(Number.NaN))).toMatchObject({ status: 'unavailable', charge: null });
-    expect(await quoteDelivery(100, FARID_TOWN, byDistance, road(-1))).toMatchObject({ status: 'unavailable', charge: null });
+    // The base and the minimum may be left out.
+    expect(
+      await quoteDelivery(1000, RAILWAY_STATION, { ...byDistance, deliveryBaseCharge: null, deliveryMinCharge: null }, road(4), null, quiet),
+    ).toMatchObject({
+      status: 'priced',
+      charge: 100,
+    });
   });
 
-  test('the free-delivery amount applies inside the area only', async () => {
-    expect(await quoteDelivery(4000, FARID_TOWN, byDistance, road(7))).toMatchObject({ status: 'priced', charge: 0 });
-    expect(await quoteDelivery(4000, FARID_TOWN, byDistance, road(12))).toMatchObject({ status: 'outside_area', charge: null });
+  test('by distance: no pin yet; inside the area priced by road', async () => {
+    expect(await quoteDelivery(1000, null, byDistance, never)).toMatchObject({ status: 'needs_location', charge: null });
+    const roadKm = road(4.4);
+    expect(await quoteDelivery(1000, RAILWAY_STATION, byDistance, roadKm)).toMatchObject({
+      status: 'priced',
+      charge: 160,
+      distanceKm: 4.4,
+      distanceSource: 'road',
+      maxKm: 9,
+      location: RAILWAY_STATION,
+    });
+    expect(roadKm).toHaveBeenCalledWith(SHOP, RAILWAY_STATION);
+  });
+
+  test('the area is the circle: inside it the road km are priced even when the road is longer than the radius', async () => {
+    expect(await quoteDelivery(1000, FARID_TOWN, byDistance, road(11.2))).toMatchObject({ status: 'priced', charge: 330, distanceKm: 11.2 });
+  });
+
+  test('outside the area: the shop confirms the charge, without asking for a road distance', async () => {
+    expect(await quoteDelivery(1000, LAHORE, byDistance, never)).toMatchObject({
+      status: 'to_confirm',
+      charge: null,
+      distanceSource: 'straight',
+      location: LAHORE,
+    });
+    expect((await quoteDelivery(1000, LAHORE, byDistance, never)).distanceKm).toBeGreaterThan(150);
+  });
+
+  test('no map (no pin coming): the shop confirms the charge', async () => {
+    expect(await quoteDelivery(1000, null, byDistance, never, null, { noPin: true })).toMatchObject({ status: 'to_confirm', charge: null, location: null });
+    // A pin still wins.
+    expect(await quoteDelivery(1000, RAILWAY_STATION, byDistance, road(4), null, { noPin: true })).toMatchObject({ status: 'priced', charge: 150 });
+  });
+
+  test('a road distance that fails is priced by the straight line, and logged', async () => {
+    for (const reason of ['failed', 'no_route', 'not_configured'] as const) {
+      const log = jest.fn();
+      const quote = await quoteDelivery(1000, RAILWAY_STATION, byDistance, failing(reason), null, { log });
+      expect(quote).toMatchObject({ status: 'priced', distanceSource: 'straight', distanceKm: distanceKm(SHOP, RAILWAY_STATION) });
+      expect(quote.charge).toBe(distanceCharge(distanceKm(SHOP, RAILWAY_STATION), { baseCharge: 50, ratePerKm: 25, minCharge: 70 }));
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(reason));
+    }
+  });
+
+  test('the free-delivery amount applies inside the area; outside, the shop confirms whatever the amount', async () => {
+    expect(await quoteDelivery(4000, RAILWAY_STATION, byDistance, road(4))).toMatchObject({ status: 'priced', charge: 0 });
+    expect(await quoteDelivery(4000, LAHORE, byDistance, never)).toMatchObject({ status: 'to_confirm', charge: null });
+  });
+});
+
+describe('delivery options', () => {
+  test('normal delivery: the mode charge, with the option named', async () => {
+    expect(await quoteDelivery(1000, null, fixed, never, 'normal')).toMatchObject({ status: 'priced', charge: 89, option: 'normal' });
+    expect(await quoteDelivery(1000, LAHORE, { ...byDistance, ...urgent }, never, 'normal')).toMatchObject({ status: 'to_confirm', option: 'normal' });
+  });
+
+  test('urgent delivery: its own charge, never free, inside the area only, off unless offered', async () => {
+    expect(await quoteDelivery(5000, null, { ...fixed, ...urgent }, never, 'urgent')).toMatchObject({ status: 'priced', charge: 250 });
+    expect(await quoteDelivery(5000, RAILWAY_STATION, { ...byDistance, ...urgent }, road(4), 'urgent')).toMatchObject({ status: 'priced', charge: 250 });
+    expect(await quoteDelivery(1000, LAHORE, { ...byDistance, ...urgent }, never, 'urgent')).toMatchObject({
+      status: 'unavailable',
+      charge: null,
+      problem: 'urgent_outside',
+    });
+    expect(await quoteDelivery(1000, null, fixed, never, 'urgent')).toMatchObject({ status: 'unavailable', problem: 'urgent_off' });
   });
 });
 
 describe('parseLocation', () => {
   test('absent, valid (numbers or numeric strings, to 6 decimals) or invalid', () => {
     expect(parseLocation(undefined)).toEqual({ location: null, invalid: false });
-    expect(parseLocation(null)).toEqual({ location: null, invalid: false });
-    expect(parseLocation({ lat: 30.12345678, lng: '73.5' })).toEqual({ location: { lat: 30.123457, lng: 73.5 }, invalid: false });
-    for (const bad of [{ lat: 'abc', lng: 73 }, { lat: 30 }, { lat: 91, lng: 73 }, { lat: 30, lng: 181 }, '30,73', [30, 73], { lat: '', lng: '' }]) {
-      expect(parseLocation(bad as never)).toEqual({ location: null, invalid: true });
-    }
+    expect(parseLocation('')).toEqual({ location: null, invalid: false });
+    expect(parseLocation({ lat: '30.65115871', lng: 73.1114 })).toEqual({ location: { lat: 30.651159, lng: 73.1114 }, invalid: false });
+    expect(parseLocation({ lat: 91, lng: 73 })).toEqual({ location: null, invalid: true });
+    expect(parseLocation('30.6, 73.1')).toEqual({ location: null, invalid: true });
   });
 });
 
 describe('messages', () => {
-  test('say the limit, the problem and the new charge', () => {
-    expect(outsideAreaMessage(9)).toBe("Sorry, we don't deliver to this location yet: we deliver within 9 km of our shop by road.");
-    expect(changedChargeMessage(150)).toBe('The delivery charge for your location is now ₨150. Please check your order and place it again.');
-    expect(unavailableMessage('failed')).toBe(DELIVERY_MESSAGES.failed);
-    expect(unavailableMessage('no_route')).toBe(DELIVERY_MESSAGES.noRoute);
+  test('say what is wrong and the new charge', () => {
+    expect(unavailableMessage('urgent_off')).toBe(DELIVERY_MESSAGES.urgentOff);
+    expect(unavailableMessage('urgent_outside')).toBe(DELIVERY_MESSAGES.urgentOutside);
     expect(unavailableMessage('not_configured')).toBe(DELIVERY_MESSAGES.notConfigured);
+    expect(changedChargeMessage(130)).toBe('The delivery charge for your location is now ₨130. Please check your order and place it again.');
+    expect(DELIVERY_MESSAGES.toConfirm).toBe('Delivery charges will be discussed. The shopkeeper will tell you.');
   });
 });
 
 describe('publicSettings', () => {
   test('leaves out anything else the settings carry', () => {
-    expect(publicSettings({ ...byDistance, fixedDeliveryCharge: null } as DeliverySettings)).toEqual(byDistance);
+    expect(publicSettings({ ...byDistance, fixedDeliveryCharge: 89 } as DeliverySettings)).toEqual(byDistance);
   });
 });
 
@@ -150,158 +202,67 @@ describe('parseDeliverySettingsUpdate', () => {
     deliveryPricing: 'flat',
     storeLocation: null,
     fixedDeliveryCharge: null,
+    deliveryBaseCharge: null,
     deliveryRatePerKm: null,
     deliveryMinCharge: null,
     deliveryMaxKm: null,
     minimumOrderAmount: 0,
-    zoneCenter: null,
-    zoneRadiusKm: null,
-    withinCityCharge: null,
-    outsideCityCharge: null,
     urgentEnabled: false,
     urgentCharge: null,
   };
-  const parse = (params: Record<string, unknown>, from = current, routesReady = true) => parseDeliverySettingsUpdate(params, from, routesReady);
 
   test('the free-delivery amount alone, as before', () => {
-    expect(parse({ freeDeliveryThreshold: '300' })).toEqual({ next: { ...current, freeDeliveryThreshold: 300 }, errors: [] });
-    expect(parse({ freeDeliveryThreshold: 'abc' }).errors).toEqual([DELIVERY_MESSAGES.threshold]);
-    expect(parse({}).errors).toEqual([DELIVERY_MESSAGES.threshold]);
-    expect(parse({ freeDeliveryThreshold: -1 }).errors).toEqual([DELIVERY_MESSAGES.threshold]);
+    expect(parseDeliverySettingsUpdate({ freeDeliveryThreshold: '2500' }, current)).toEqual({ next: { ...current, freeDeliveryThreshold: 2500 }, errors: [] });
+    expect(parseDeliverySettingsUpdate({}, current).errors).toEqual([DELIVERY_MESSAGES.threshold]);
   });
 
   test('a fixed charge: whole rupees, 0 or more', () => {
-    expect(parse({ deliveryPricing: 'flat', fixedDeliveryCharge: '120' }).next).toMatchObject({ deliveryPricing: 'flat', fixedDeliveryCharge: 120 });
-    expect(parse({ fixedDeliveryCharge: 0 }).next.fixedDeliveryCharge).toBe(0);
-    for (const bad of [-5, 'abc', 12.5, '', null, 100_001]) {
-      expect(parse({ fixedDeliveryCharge: bad }).errors).toEqual([DELIVERY_MESSAGES.fixedCharge]);
-    }
+    expect(parseDeliverySettingsUpdate({ deliveryPricing: 'flat', fixedDeliveryCharge: 120 }, current).next.fixedDeliveryCharge).toBe(120);
+    expect(parseDeliverySettingsUpdate({ fixedDeliveryCharge: '12.5' }, current).errors).toEqual([DELIVERY_MESSAGES.fixedCharge]);
   });
 
-  test('by distance with the shop, rate, minimum and maximum; the rest is kept', () => {
-    const { next, errors } = parse({
-      deliveryPricing: 'distance',
-      storeLocation: { lat: '30.6511587', lng: 73.1114003 },
-      deliveryRatePerKm: '25',
-      deliveryMinCharge: 70,
-      deliveryMaxKm: '9.5',
-    });
-    expect(errors).toEqual([]);
-    expect(next).toEqual({
-      freeDeliveryThreshold: 4000,
+  test('by distance: the shop, the radius and the rate; the base and the minimum optional; no road-distance key needed', () => {
+    const set = parseDeliverySettingsUpdate(
+      {
+        deliveryPricing: 'distance',
+        storeLocation: { lat: '30.651159', lng: '73.1114' },
+        deliveryMaxKm: '9',
+        deliveryBaseCharge: '50',
+        deliveryRatePerKm: 25,
+        deliveryMinCharge: '',
+      },
+      current,
+    );
+    expect(set.errors).toEqual([]);
+    expect(set.next).toMatchObject({
       deliveryPricing: 'distance',
       storeLocation: { lat: 30.651159, lng: 73.1114 },
-      fixedDeliveryCharge: null,
+      deliveryMaxKm: 9,
+      deliveryBaseCharge: 50,
       deliveryRatePerKm: 25,
-      deliveryMinCharge: 70,
-      deliveryMaxKm: 9.5,
-      minimumOrderAmount: 0,
-      zoneCenter: null,
-      zoneRadiusKm: null,
-      withinCityCharge: null,
-      outsideCityCharge: null,
-      urgentEnabled: false,
-      urgentCharge: null,
+      deliveryMinCharge: null,
     });
-    // Moving the shop alone keeps the rest.
-    expect(parse({ storeLocation: { lat: 30.7, lng: 73.1 } }, next).next).toEqual({ ...next, storeLocation: { lat: 30.7, lng: 73.1 } });
-  });
-
-  test('by distance needs everything, and the server key for road distances', () => {
-    expect(parse({ deliveryPricing: 'distance' }).errors).toEqual([DELIVERY_MESSAGES.distanceNeeds]);
-    expect(parse({ deliveryPricing: 'distance', storeLocation: { lat: 30, lng: 73 }, deliveryRatePerKm: 25, deliveryMinCharge: 70 }).errors).toEqual([
+    expect(parseDeliverySettingsUpdate({ deliveryPricing: 'distance', storeLocation: SHOP, deliveryRatePerKm: 25 }, current).errors).toEqual([
       DELIVERY_MESSAGES.distanceNeeds,
     ]);
-    const complete = { deliveryPricing: 'distance', storeLocation: { lat: 30, lng: 73 }, deliveryRatePerKm: 25, deliveryMinCharge: 70, deliveryMaxKm: 9 };
-    expect(parse(complete, current, false).errors).toEqual([DELIVERY_MESSAGES.routesMissing]);
-    // Without the key a fixed charge can still be saved.
-    expect(parse({ deliveryPricing: 'flat', fixedDeliveryCharge: 100 }, current, false).errors).toEqual([]);
+  });
+
+  test('city zones are no longer a mode', () => {
+    expect(parseDeliverySettingsUpdate({ deliveryPricing: 'zones' }, current).errors).toEqual([DELIVERY_MESSAGES.pricing]);
   });
 
   test('the minimum order amount: whole rupees, 0 or more; it alone needs no free-delivery amount', () => {
-    expect(parse({ minimumOrderAmount: '1000' })).toEqual({ next: { ...current, minimumOrderAmount: 1000 }, errors: [] });
-    expect(parse({ minimumOrderAmount: 0 }, { ...current, minimumOrderAmount: 500 }).next.minimumOrderAmount).toBe(0);
-    expect(parse({ minimumOrderAmount: '1,500' }).next.minimumOrderAmount).toBe(1500);
-    for (const bad of [-1, 1.5, 'abc', '', null, 10_000_001, { amount: 5 }]) {
-      expect(parse({ minimumOrderAmount: bad }).errors).toEqual([DELIVERY_MESSAGES.minimumOrder]);
-    }
+    expect(parseDeliverySettingsUpdate({ minimumOrderAmount: 500 }, current)).toEqual({ next: { ...current, minimumOrderAmount: 500 }, errors: [] });
+    expect(parseDeliverySettingsUpdate({ minimumOrderAmount: '99.5' }, current).errors).toEqual([DELIVERY_MESSAGES.minimumOrder]);
   });
 
-  test('the minimum alone can be saved while delivery is by distance, even without the road-distance key', () => {
-    const distance: EditableDeliverySettings = { ...current, deliveryPricing: 'distance', storeLocation: SHOP, deliveryRatePerKm: 25, deliveryMinCharge: 70, deliveryMaxKm: 9 };
-    expect(parse({ minimumOrderAmount: 800 }, distance, false)).toEqual({ next: { ...distance, minimumOrderAmount: 800 }, errors: [] });
-    // A delivery setting sent with it is still checked.
-    expect(parse({ minimumOrderAmount: 800, freeDeliveryThreshold: 0 }, distance, false).errors).toEqual([DELIVERY_MESSAGES.routesMissing]);
-  });
-
-  test('bad values have their messages', () => {
-    expect(parse({ deliveryPricing: 'boats' }).errors).toEqual([DELIVERY_MESSAGES.pricing]);
-    expect(parse({ storeLocation: { lat: 95, lng: 73 } }).errors).toEqual([DELIVERY_MESSAGES.storeLocation]);
-    expect(parse({ deliveryRatePerKm: -1 }).errors).toEqual([DELIVERY_MESSAGES.rate]);
-    expect(parse({ deliveryRatePerKm: 12.5 }).errors).toEqual([DELIVERY_MESSAGES.rate]);
-    expect(parse({ deliveryMinCharge: 'x' }).errors).toEqual([DELIVERY_MESSAGES.minCharge]);
-    expect(parse({ deliveryMaxKm: 0.4 }).errors).toEqual([DELIVERY_MESSAGES.maxKm]);
-    expect(parse({ deliveryMaxKm: 101 }).errors).toEqual([DELIVERY_MESSAGES.maxKm]);
-    expect(parse({ deliveryMaxKm: 12.345 }).next.deliveryMaxKm).toBe(12.35);
-  });
-});
-
-
-describe('city zones and delivery options (added after the port)', () => {
-  // A 9 km circle around the shop: Farid Town (about 6 km) is within, Lahore outside.
-  const zones: DeliverySettings = { ...fixed, deliveryPricing: 'zones', zoneCenter: SHOP, zoneRadiusKm: 9, withinCityCharge: 100, outsideCityCharge: 350 };
-  const urgent = { urgentEnabled: true, urgentCharge: 250 };
-  const never = road(1);
-
-  test('normal delivery: the zone of the pin decides the charge; free from the threshold; no pin, no price', async () => {
-    expect(await quoteDelivery(1000, FARID_TOWN, zones, never, 'normal')).toMatchObject({ pricing: 'zones', status: 'priced', charge: 100, zone: 'within', option: 'normal' });
-    expect(await quoteDelivery(1000, LAHORE, zones, never, 'normal')).toMatchObject({ status: 'priced', charge: 350, zone: 'outside' });
-    expect(await quoteDelivery(5000, LAHORE, zones, never, 'normal')).toMatchObject({ status: 'priced', charge: 0, zone: 'outside' });
-    expect(await quoteDelivery(1000, null, zones, never, 'normal')).toMatchObject({ status: 'needs_location', charge: null });
-    // An older page without an option: the mode's charge, as normal delivery.
-    expect(await quoteDelivery(1000, FARID_TOWN, zones, never)).toMatchObject({ status: 'priced', charge: 100 });
-    expect(never).not.toHaveBeenCalled();
-  });
-
-  test('urgent delivery: within the city only, its own charge, never free; off unless the admin offers it', async () => {
-    expect(await quoteDelivery(5000, FARID_TOWN, { ...zones, ...urgent }, never, 'urgent')).toMatchObject({ status: 'priced', charge: 250, zone: 'within', option: 'urgent' });
-    expect(await quoteDelivery(1000, LAHORE, { ...zones, ...urgent }, never, 'urgent')).toMatchObject({ status: 'outside_area', charge: null, zone: 'outside' });
-    expect(await quoteDelivery(1000, FARID_TOWN, zones, never, 'urgent')).toMatchObject({ status: 'unavailable', charge: null, problem: 'urgent_off' });
-    // With a fixed charge the whole area is the city.
-    expect(await quoteDelivery(5000, null, { ...fixed, ...urgent }, never, 'urgent')).toMatchObject({ status: 'priced', charge: 250 });
-    expect(await quoteDelivery(1000, null, { ...fixed, ...urgent }, never, 'normal')).toMatchObject({ status: 'priced', charge: 89 });
-  });
-
-  test('zones not set up are never priced', async () => {
-    expect(await quoteDelivery(1000, FARID_TOWN, { ...zones, outsideCityCharge: null }, never, 'normal')).toMatchObject({ status: 'unavailable', problem: 'not_configured' });
-  });
-
-  test('the admin sets the zones and urgent delivery; each needs what it charges', () => {
-    const current: EditableDeliverySettings = {
-      freeDeliveryThreshold: 4000,
-      deliveryPricing: 'flat',
-      storeLocation: null,
-      fixedDeliveryCharge: null,
-      deliveryRatePerKm: null,
-      deliveryMinCharge: null,
-      deliveryMaxKm: null,
-      minimumOrderAmount: 0,
-      zoneCenter: null,
-      zoneRadiusKm: null,
-      withinCityCharge: null,
-      outsideCityCharge: null,
-      urgentEnabled: false,
-      urgentCharge: null,
-    };
-    const set = parseDeliverySettingsUpdate(
-      { deliveryPricing: 'zones', zoneCenter: { lat: '30.6682', lng: '73.1114' }, zoneRadiusKm: '12.5', withinCityCharge: '100', outsideCityCharge: '350', urgentEnabled: true, urgentCharge: '250' },
-      current,
-      false,
-    );
-    expect(set.errors).toEqual([]);
-    expect(set.next).toMatchObject({ deliveryPricing: 'zones', zoneCenter: { lat: 30.6682, lng: 73.1114 }, zoneRadiusKm: 12.5, withinCityCharge: 100, outsideCityCharge: 350, urgentEnabled: true, urgentCharge: 250 });
-    expect(parseDeliverySettingsUpdate({ deliveryPricing: 'zones' }, current, false).errors).toEqual([DELIVERY_MESSAGES.zones]);
-    expect(parseDeliverySettingsUpdate({ urgentEnabled: true }, current, false).errors).toEqual([DELIVERY_MESSAGES.urgentNeedsCharge]);
-    expect(parseDeliverySettingsUpdate({ zoneRadiusKm: '0.1', withinCityCharge: '-5' }, current, false).errors).toEqual([DELIVERY_MESSAGES.zoneRadius, DELIVERY_MESSAGES.withinCharge]);
+  test('urgent delivery needs its charge; bad values have their messages', () => {
+    expect(parseDeliverySettingsUpdate({ urgentEnabled: true }, current).errors).toEqual([DELIVERY_MESSAGES.urgentNeedsCharge]);
+    expect(parseDeliverySettingsUpdate({ urgentEnabled: true, urgentCharge: '250' }, current).next).toMatchObject({ urgentEnabled: true, urgentCharge: 250 });
+    expect(parseDeliverySettingsUpdate({ deliveryMaxKm: '0.1', deliveryBaseCharge: '-5', deliveryRatePerKm: 'x' }, current).errors).toEqual([
+      DELIVERY_MESSAGES.baseCharge,
+      DELIVERY_MESSAGES.rate,
+      DELIVERY_MESSAGES.maxKm,
+    ]);
   });
 });

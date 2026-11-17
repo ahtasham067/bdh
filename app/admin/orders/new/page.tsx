@@ -80,10 +80,12 @@ export default function AdminManualOrderPage() {
   // What the server charges for these items now, with each line's stock and problems.
   const { quote } = useCartQuote(cart, location);
   const pricing = quote?.deliveryPricing ?? settings?.deliveryPricing;
-  // By distance or by city zones, the charge needs the customer's pin.
-  const byDistance = pricing === 'distance' || pricing === 'zones';
-  const byZones = pricing === 'zones';
+  // By distance, the charge needs the customer's pin; outside the delivery area the order goes on and
+  // its charge is set on the order page afterwards.
+  const byDistance = pricing === 'distance';
   const shop = quote?.storeLocation ?? settings?.storeLocation ?? null;
+  const radiusKm = quote?.deliveryMaxKm ?? settings?.deliveryMaxKm ?? null;
+  const toConfirm = quote?.delivery.status === 'to_confirm';
 
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', address: '' });
   // The customer's instructions, if they gave any on the phone.
@@ -304,37 +306,31 @@ export default function AdminManualOrderPage() {
                   </span>
                 </CardTitle>
                 <p className="text-[15px] text-ink-soft">
-                  {byZones
-                    ? 'Delivery is charged by whether the customer is within the city or outside it: drop the pin where the order goes.'
-                    : 'Delivery is priced by distance from the shop: drop the pin where the order goes.'}
+                  Delivery is priced by distance from the shop inside the shaded area: drop the pin where the order goes. Outside it, set the charge on the
+                  order page once you have agreed it.
                 </p>
               </CardHeader>
               <CardContent>
                 <LocationPicker
                   value={location}
                   onChange={setLocation}
-                  start={(byZones ? (quote?.zoneCenter ?? settings?.zoneCenter) : null) ?? shop ?? STORE_PIN}
+                  start={shop ?? STORE_PIN}
                   shop={shop}
-                  area={
-                    byZones && (quote?.zoneCenter ?? settings?.zoneCenter) && (quote?.zoneRadiusKm ?? settings?.zoneRadiusKm)
-                      ? { center: (quote?.zoneCenter ?? settings?.zoneCenter)!, radiusKm: (quote?.zoneRadiusKm ?? settings?.zoneRadiusKm)! }
-                      : null
-                  }
+                  area={shop && radiusKm ? { center: shop, radiusKm } : null}
                   mapLabel="Map: the customer's delivery location"
                 >
-                  {quote && location && byZones && quote.delivery.status === 'priced' && (
-                    <p className="font-bold">
-                      {quote.delivery.zone === 'outside' ? 'Outside the city' : 'Within the city'} · Delivery{' '}
-                      {quote.deliveryCharges === 0 ? 'free' : formatCurrency(quote.deliveryCharges ?? 0)}
-                    </p>
-                  )}
                   {quote && location && quote.delivery.status === 'priced' && quote.delivery.distanceKm !== null && (
                     <p className="font-bold">
-                      {formatKm(quote.delivery.distanceKm)} km by road from the shop · Delivery{' '}
-                      {quote.deliveryCharges === 0 ? 'free' : formatCurrency(quote.deliveryCharges ?? 0)}
+                      {formatKm(quote.delivery.distanceKm)} km {quote.delivery.distanceSource === 'straight' ? 'from the shop' : 'by road from the shop'} ·
+                      Delivery {quote.deliveryCharges === 0 ? 'free' : formatCurrency(quote.deliveryCharges ?? 0)}
                     </p>
                   )}
-                  {quote && location && quote.delivery.message && <p className="font-bold text-sale">{quote.delivery.message}</p>}
+                  {quote && location && toConfirm && (
+                    <p role="status" className="rounded-[14px] bg-tint-amber px-3 py-2 font-bold text-ink">
+                      Outside the delivery area: the order is saved with its delivery charge to be confirmed. Set it on the order page.
+                    </p>
+                  )}
+                  {quote && location && !toConfirm && quote.delivery.message && <p className="font-bold text-sale">{quote.delivery.message}</p>}
                 </LocationPicker>
               </CardContent>
             </Card>
@@ -537,17 +533,22 @@ export default function AdminManualOrderPage() {
                   <dd className="font-bold">
                     {deliveryCharges === undefined
                       ? '…'
-                      : deliveryCharges === null
-                        ? 'Set the location'
-                        : deliveryCharges === 0
-                          ? 'Free'
-                          : formatCurrency(deliveryCharges)}
+                      : toConfirm
+                        ? 'To be confirmed'
+                        : deliveryCharges === null
+                          ? 'Set the location'
+                          : deliveryCharges === 0
+                            ? 'Free'
+                            : formatCurrency(deliveryCharges)}
                   </dd>
                 </div>
                 <RoundingRow amount={totals.roundingAdjustment} />
                 <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                   <dt className="font-bold">Total</dt>
-                  <dd className="font-display text-[22px] font-bold">{formatCurrency(totals.total ?? subtotal)}</dd>
+                  <dd className="font-display text-[22px] font-bold">
+                    {formatCurrency(totals.total ?? subtotal)}
+                    {toConfirm && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
+                  </dd>
                 </div>
               </dl>
 

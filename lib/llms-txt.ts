@@ -32,7 +32,6 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
   const entries = faqEntries({ settings });
   const faq = Object.fromEntries(entries.map((entry) => [entry.id, faqText(entry)]));
   const area = entries.find((entry) => entry.id === 'delivery-area')?.answer;
-  const across = settings?.deliveryPricing === 'zones' && settings.withinCityCharge != null && settings.outsideCityCharge != null;
   const onSale = (brands ?? []).filter((brand) => (brand.productCount ?? 1) > 0);
   const site = new URL(siteUrl()).host.replace(/^www\./, '');
   const storeHours = settings?.storeHours ?? DEFAULT_STORE_HOURS;
@@ -45,7 +44,7 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
   return [
     `# ${SITE_CONFIG.name}`,
     '',
-    `> Stationery, school, office and art supplies and everyday essentials from a neighbourhood shop in Sahiwal, Punjab, Pakistan. Order online at ${site} or on WhatsApp; home delivery ${across ? 'across Pakistan' : 'in Sahiwal'}, cash on delivery.`,
+    `> Stationery, school, office and art supplies and everyday essentials from a neighbourhood shop in Sahiwal, Punjab, Pakistan. Order online at ${site} or on WhatsApp; home delivery in Sahiwal, cash on delivery.`,
     '',
     '## Key facts',
     '',

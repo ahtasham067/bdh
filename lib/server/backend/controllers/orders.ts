@@ -18,7 +18,7 @@ import {
   type OrderedProductRow,
   type OrderRow,
 } from '../serializers';
-import { billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
+import { bill, billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
 import { MAX_PLACE_LENGTH, NORMAL_DELIVERY_SLOT, parseDeliveryOption, type DeliveryOption } from '@/lib/delivery-options';
 import { validateGuestContact } from '@/lib/guest-checkout';
@@ -28,8 +28,8 @@ import { parseOrderInstructions } from '@/lib/order-instructions';
 import { roadDistanceKm } from '@/lib/server/road-distance';
 import {
   changedChargeMessage,
+  DELIVERY_LIMITS,
   DELIVERY_MESSAGES,
-  outsideAreaMessage,
   parseLocation,
   quoteDelivery,
   unavailableMessage,
@@ -95,6 +95,8 @@ export async function index(ctx: ActionContext): Promise<Response> {
     else if (paymentStatus && ['pending_payment', 'paid', 'failed', 'cancelled', 'expired'].includes(paymentStatus)) {
       filters.push((query) => query.eq('payment_status', paymentStatus));
     }
+    // Orders whose delivery charge the shop still sets (added with delivery by distance).
+    if (params.deliveryCharge === 'pending') filters.push((query) => query.eq('delivery_charge_pending', true));
     // Date.parse(...).beginning_of_day / end_of_day, in UTC.
     const start = present(params.startDate) ? parseDate(params.startDate) : null;
     const end = present(params.endDate) ? parseDate(params.endDate) : null;
@@ -270,23 +272,24 @@ async function orderDelivery(
   subtotal: number,
   settings: DeliverySettings,
   option: DeliveryOption | null = null,
+  { onlinePayment = false }: { onlinePayment?: boolean } = {},
 ): Promise<{ quote: DeliveryQuote } | { problem: string }> {
   const { location, invalid } = parseLocation(params.deliveryLocation);
   if (settings.deliveryPricing !== 'flat' && invalid) return { problem: DELIVERY_MESSAGES.invalidLocation };
-  const quote = await quoteDelivery(subtotal, location, settings, roadDistanceKm, option);
+  // The checkout says so when its map couldn't load: the order goes on the typed address alone.
+  const quote = await quoteDelivery(subtotal, location, settings, roadDistanceKm, option, { noPin: params.noDeliveryPin === true });
   if (quote.pricing === 'flat' && quote.status === 'priced') return { quote };
   if (quote.status === 'needs_location') return { problem: DELIVERY_MESSAGES.needsLocation };
-  // Outside the city (urgent delivery), or beyond the furthest distance delivered to.
-  if (quote.status === 'outside_area') return { problem: quote.zone === 'outside' ? DELIVERY_MESSAGES.urgentOutside : outsideAreaMessage(quote.maxKm ?? 0) };
-  if (quote.status === 'unavailable' || quote.charge === null) {
-    return {
-      problem: quote.pricing === 'zones' && quote.problem === 'not_configured' ? DELIVERY_MESSAGES.zonesNotConfigured : unavailableMessage(quote.problem),
-    };
-  }
+  // Outside the delivery area: the shop sets the charge on the order, so the amount to pay isn't known
+  // yet and only cash on delivery will do.
+  if (quote.status === 'to_confirm') return onlinePayment ? { problem: TO_CONFIRM_ONLINE } : { quote };
+  if (quote.status === 'unavailable' || quote.charge === null) return { problem: unavailableMessage(quote.problem) };
   const seen = present(params.deliveryCharges) ? Math.round(Number(castDecimal(params.deliveryCharges)) * 100) / 100 : null;
   if (seen !== null && seen !== quote.charge) return { problem: changedChargeMessage(quote.charge ?? 0) };
   return { quote };
 }
+
+const TO_CONFIRM_ONLINE = "Online payment isn't available while the delivery charge is to be confirmed. Please choose cash on delivery.";
 
 /**
  * An online order (a customer's or a guest's) whose items come to less than the admin's minimum
@@ -297,20 +300,20 @@ function belowMinimum(subtotal: number, settings: DeliverySettings): string | nu
 }
 
 /**
- * The order's delivery details for create_order: the pin (and, by distance, the road km), and, when the
- * checkout named them (added after the port), the option, the city zone and the place picked. An older
- * page's order with a fixed charge has none of them.
+ * The order's delivery details for create_order: the pin (and, by distance, the km and how they were
+ * measured), whether the shop still sets the charge, and, when the checkout named them (added after
+ * the port), the option and the place picked. An older page's order with a fixed charge has none.
  */
-function deliveryColumns(quote: DeliveryQuote, place: string | null = null): Record<string, string> {
-  const columns: Record<string, string> = {};
-  if (quote.pricing === 'distance' && (!quote.location || quote.distanceKm === null)) return columns;
+function deliveryColumns(quote: DeliveryQuote, place: string | null = null): Record<string, string | boolean> {
+  const columns: Record<string, string | boolean> = {};
+  if (quote.status === 'to_confirm') columns.delivery_charge_pending = true;
   if (quote.location) {
     columns.delivery_latitude = quote.location.lat.toFixed(6);
     columns.delivery_longitude = quote.location.lng.toFixed(6);
   }
   if (quote.pricing === 'distance' && quote.distanceKm !== null) columns.delivery_distance_km = quote.distanceKm.toFixed(2);
+  if (quote.pricing === 'distance' && quote.distanceSource) columns.delivery_distance_source = quote.distanceSource;
   if (quote.option) columns.delivery_option = quote.option;
-  if (quote.zone) columns.delivery_zone = quote.zone;
   if (place) columns.delivery_place = place;
   return columns;
 }
@@ -450,7 +453,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const settings = await deliverySettings();
   const short = belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = await orderDelivery(params, quote.subtotal, settings, option);
+  const delivery = await orderDelivery(params, quote.subtotal, settings, option, { onlinePayment: Boolean(payment && 'payment_status' in payment) });
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   // The bill (lib/bill.ts): exact to the paisa, only the total rounded to a whole rupee.
   const totals = orderBill(quote.lines, [], delivery.quote.charge ?? 0);
@@ -566,7 +569,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
   // The minimum order is for online orders; staff entering a phone order may go below it.
   const short = manual ? null : belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = await orderDelivery(params, itemsTotal, settings, option);
+  const delivery = await orderDelivery(params, itemsTotal, settings, option, { onlinePayment: Boolean(payment && 'payment_status' in payment) });
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   // The bill (lib/bill.ts), as the cart, checkout and manual order page show it: exact to the paisa,
   // only the total rounded to a whole rupee, the difference stored as the rounding adjustment.
@@ -625,6 +628,55 @@ export async function create(ctx: ActionContext): Promise<Response> {
   // Rails answered 422 here when a product was sold below cost, although the order was saved
   // (D-14); the loss is now recorded as revenue and the order confirmed (F-8).
   return renderJson({ orderId: String(result.order_id) }, 201);
+}
+
+export const DELIVERY_CHARGE_MESSAGES = {
+  amount: 'Enter the delivery charge in rupees, 0 or more, with at most 2 decimals.',
+  paidOnline: 'An order paid online keeps its amounts.',
+  closed: 'This order is delivered or cancelled, so its delivery charge stays as it is.',
+} as const;
+
+// POST /orders/:id/delivery-charge { deliveryCharges } (added with delivery by distance): staff set the
+// delivery charge of an order placed outside the delivery area (or correct one set before). The bill
+// is worked out again (lib/bill.ts: exact to the paisa, only the total rounded) and the order no
+// longer waits for its charge. Not for orders paid online (their amounts are PayFast's), delivered or
+// cancelled ones.
+export async function setDeliveryCharge(ctx: ActionContext): Promise<Response> {
+  const denied = await requireAdmin(ctx.auth);
+  if (denied) return denied;
+  const admin = await ctx.auth.currentAdmin();
+  authorize(admin, 'order.update');
+  const order = await findOrder(ctx.params.id);
+  if (order.payment_status) return renderJson({ message: DELIVERY_CHARGE_MESSAGES.paidOnline, errors: [DELIVERY_CHARGE_MESSAGES.paidOnline] }, 422);
+  if (['delivered', 'cancelled'].includes(order.status)) {
+    return renderJson({ message: DELIVERY_CHARGE_MESSAGES.closed, errors: [DELIVERY_CHARGE_MESSAGES.closed] }, 422);
+  }
+  const raw = typeof ctx.params.deliveryCharges === 'number' ? String(ctx.params.deliveryCharges) : stringParam(ctx.params.deliveryCharges)?.trim();
+  const charge = raw !== undefined && /^\d{1,6}(\.\d{1,2})?$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isFinite(charge) || charge > DELIVERY_LIMITS.maxCharge) {
+    return renderJson({ message: DELIVERY_CHARGE_MESSAGES.amount, errors: [DELIVERY_CHARGE_MESSAGES.amount] }, 422);
+  }
+  const totals = bill(order.subtotal ?? 0, charge);
+  check(
+    await db()
+      .from('orders')
+      .update({
+        delivery_charges: money(totals.deliveryCharges ?? 0),
+        rounding_adjustment: money(totals.roundingAdjustment ?? 0),
+        total: money(totals.total ?? 0),
+        delivery_charge_pending: false,
+        delivery_charge_set_at: new Date().toISOString().replace('Z', ''),
+        delivery_charge_set_by: admin?.id ?? null,
+        updated_at: new Date().toISOString().replace('Z', ''),
+      })
+      .eq('id', order.id),
+  );
+  return renderJson({
+    deliveryCharges: totals.deliveryCharges,
+    roundingAdjustment: totals.roundingAdjustment,
+    total: totals.total,
+    deliveryChargePending: false,
+  });
 }
 
 const ORDER_PARAMS = ['status', 'payment_method', 'delivery_slot', 'subtotal', 'delivery_charges', 'total'] as const;

@@ -535,19 +535,20 @@ the server's or the customer's clock says.
 - **Check it:** `GET /api/ordering` answers `{open, message, today, options…}` as customers see it now.
 - **Never set** `STORE_CLOCK_TIME` in production: it only fixes the time of day on the test stack.
 
-## 38. City zones, normal and urgent delivery, place search, saved addresses
+## 38. Normal and urgent delivery, place search, saved addresses
 
 Migration `20261115000005_delivery_zones_options.sql` (expand only). Until the admin changes Settings,
 delivery is priced as before; checkout offers **Normal delivery** ("Delivery will be available within 7
 days", no delivery time) and, once turned on, **Urgent delivery**.
 
-- **City zones:** Admin → Settings → "Within the city and outside the city". Drag the pin to the city's
-  centre, set the radius (km) and the two charges, **Save settings**. A customer's pin inside the circle
-  pays the within-city charge, anywhere else in Pakistan the outside-city charge. The free-delivery
-  threshold applies to normal delivery.
+- **City zones** were retired by `20261117000002_delivery_radius.sql`: a store on them moves to the
+  fixed charge when it deploys. Use **Distance-based delivery charges** instead: the shop's pin, the
+  delivery radius (the circle), an optional base charge, the rate per km and an optional minimum.
+  Outside the circle customers still order (cash on delivery, normal delivery) and the order waits on
+  Admin → Orders ("Delivery charge to confirm") until you enter the charge on its page.
 - **Urgent delivery:** same page, "Offer urgent delivery" and its charge. Customers then choose it at
-  checkout with a delivery time (Store → Delivery times); it is only offered within the city (with city
-  zones) and is never free. Untick it to stop offering it; placed orders keep theirs.
+  checkout with a delivery time (Store → Delivery times); it is only offered inside the delivery area (by
+  distance) and is never free. Untick it to stop offering it; placed orders keep theirs.
 - **Place search (Google Places):** set `GOOGLE_MAPS_API_KEY` in Vercel (server-only). In Google Cloud:
   create a project, turn on billing, enable **Places API (New)**, create an API key restricted to that
   API (no HTTP-referrer restriction: the server calls it). Searches are limited to Pakistan, use session
@@ -555,7 +556,7 @@ days", no delivery time) and, once turned on, **Urgent delivery**.
   search box is hidden and customers set the pin on the map.
 - **Saved addresses:** logged-in customers tick "Save this address to my account" at checkout (at most
   five); they pick or remove them on the next checkout. Stored in `user_addresses` (RLS on, server-only).
-- **Orders** keep the option, the zone and the place searched for; the admin's order page and the
+- **Orders** keep the option and the place searched for (older ones their zone); the admin's order page and the
   rider message show them.
 
 ## 39. WhatsApp order confirmation

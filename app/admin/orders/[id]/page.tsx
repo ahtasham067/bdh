@@ -7,7 +7,8 @@ import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
 import { Copy, MessageSquareText } from 'lucide-react';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { WhatsAppIcon } from '@/components/ink/icons';
-import { NativeSelect } from '@/components/ink/form';
+import { Field, NativeSelect } from '@/components/ink/form';
+import { Input } from '@/components/ui/input';
 import { Notice } from '@/components/ink/notice';
 import { InkPill, OrderStatusPill, PaymentStatusPill } from '@/components/ink/pill';
 import { ProductImage } from '@/components/ink/product-image';
@@ -17,7 +18,7 @@ import { directionsUrl, formatKm, googleMapsUrl } from '@/lib/client/delivery-lo
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { riderMessage, whatsappShareUrl } from '@/lib/client/rider-message';
 import { formatOrderDay, formatOrderTime, normalizeOrderStatus, ORDER_STATUSES, paymentMethodLabel, saveOrderStatus } from '@/lib/client/orders';
-import { formatAdjustment, ROUNDING_LABEL } from '@/lib/bill';
+import { bill, formatAdjustment, ROUNDING_LABEL } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
 import { toPaisa } from '@/lib/money';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
@@ -78,7 +79,10 @@ interface OrderDetail {
   /** Placed without an account: the shipping address holds the guest's details. */
   guest?: boolean;
   /** The pin delivery was priced by (pricing by distance), and its distance from the shop. */
-  deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null } | null;
+  deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null; distanceSource?: 'road' | 'straight' | null } | null;
+  /** Outside the delivery area: the shop sets the charge here; when it did. */
+  deliveryChargePending?: boolean;
+  deliveryChargeSetAt?: string | null;
   /** Normal or urgent delivery, within or outside the city, and the place searched for (newer orders). */
   deliveryOption?: DeliveryOption | null;
   deliveryZone?: 'within' | 'outside' | null;
@@ -209,6 +213,96 @@ function WhatsAppConfirmation({
   );
 }
 const heading = 'font-display text-[17px] font-semibold leading-tight';
+
+/** Rupees with at most 2 decimals, 0 or more (the backend's rule). */
+const CHARGE_PATTERN = /^\d{1,6}(\.\d{1,2})?$/;
+
+/**
+ * The delivery charge of an order placed outside the delivery area, set by staff once agreed with the
+ * customer (POST /api/admin/orders/:id/delivery-charge), or corrected later; the backend works the bill
+ * out again (only the total rounded). Not for orders paid online, delivered or cancelled.
+ */
+function DeliveryChargeEditor({
+  order,
+  onSaved,
+}: {
+  order: OrderDetail;
+  onSaved: (saved: Pick<OrderDetail, 'deliveryCharges' | 'roundingAdjustment' | 'total'>) => void;
+}) {
+  const pending = order.deliveryChargePending === true;
+  const [open, setOpen] = useState(pending);
+  const [amount, setAmount] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState('');
+  if (order.payment || ['delivered', 'cancelled'].includes(order.status)) return null;
+  const valid = CHARGE_PATTERN.test(amount.trim());
+  const preview = valid ? bill(order.subtotal, amount.trim()) : null;
+
+  const save = async () => {
+    setError('');
+    setSaved('');
+    if (!valid) {
+      setError('Enter the delivery charge in rupees, 0 or more, with at most 2 decimals.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await authFetch('admin', `/api/admin/orders/${order.id}/delivery-charge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deliveryCharges: amount.trim() }),
+      });
+      if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, { action: 'set the delivery charge' }));
+      const data = (await response.json()) as { deliveryCharges: number; roundingAdjustment: number; total: number };
+      onSaved(data);
+      setSaved(`Saved. The total is now ${formatCurrency(data.total)}.`);
+      setAmount('');
+      setOpen(false);
+    } catch (failure) {
+      setError(thrownErrorMessage(failure, { action: 'set the delivery charge' }));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3 border-t border-line pt-4">
+      {pending && (
+        <Notice tone="warning" title="Delivery charge to be confirmed">
+          The customer is outside the delivery area. Agree the charge with them, then enter it here: the total is worked out again.
+        </Notice>
+      )}
+      {saved && <Notice tone="success">{saved}</Notice>}
+      {open ? (
+        <div className="flex flex-col gap-3">
+          <Field
+            label="Delivery charge (₨)"
+            htmlFor="set-delivery-charge"
+            hint={preview?.total != null ? `New total: ${formatCurrency(preview.total)}` : undefined}
+          >
+            <Input id="set-delivery-charge" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className="max-w-[200px]" />
+          </Field>
+          {error && <p className="text-[14px] font-bold text-sale">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={save} disabled={saving} className={inkButton({ tone: 'solid', size: 'card' })}>
+              {saving ? 'Saving...' : 'Set delivery charge'}
+            </button>
+            {!pending && (
+              <button type="button" onClick={() => setOpen(false)} className={inkButton({ tone: 'control', size: 'card' })}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} className={cn(inkLink, 'self-start text-[14px]')}>
+          Correct the delivery charge
+        </button>
+      )}
+    </div>
+  );
+}
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -478,9 +572,13 @@ export default function AdminOrderPage() {
                   )}
                   <SummaryRow
                     label="Delivery"
-                    value={`${order.deliveryCharges > 0 ? formatCurrency(order.deliveryCharges) : 'Free'}${
-                      order.deliveryLocation?.distanceKm != null ? ` (${formatKm(order.deliveryLocation.distanceKm)} km)` : ''
-                    }`}
+                    value={
+                      order.deliveryChargePending
+                        ? 'To be confirmed'
+                        : `${order.deliveryCharges > 0 ? formatCurrency(order.deliveryCharges) : 'Free'}${
+                            order.deliveryLocation?.distanceKm != null ? ` (${formatKm(order.deliveryLocation.distanceKm)} km)` : ''
+                          }`
+                    }
                   />
                   {toPaisa(order.roundingAdjustment ?? 0) !== 0 && (
                     <SummaryRow label={ROUNDING_LABEL} value={formatAdjustment(order.roundingAdjustment)} tone="text-ink-muted" />
@@ -490,6 +588,10 @@ export default function AdminOrderPage() {
                 {order.discount !== null && order.discount > 0 && (
                   <p className="text-[13px] text-ink-muted">The subtotal already has the discount taken off.</p>
                 )}
+                <DeliveryChargeEditor
+                  order={order}
+                  onSaved={(saved) => setOrder((current) => (current ? { ...current, ...saved, deliveryChargePending: false } : current))}
+                />
                 <dl className="grid grid-cols-1 gap-3 border-t border-line pt-4 min-[480px]:grid-cols-2 lg:grid-cols-1">
                   <Detail label="Payment">
                     <span className="flex flex-wrap items-center gap-2">
@@ -509,6 +611,7 @@ export default function AdminOrderPage() {
                     <Detail label="Delivery">
                       {deliveryOptionLabel(order.deliveryOption)}
                       {order.deliveryZone ? (order.deliveryZone === 'within' ? ', within the city' : ', outside the city') : ''}
+                      {order.deliveryChargePending ? ', outside the delivery area' : ''}
                     </Detail>
                   )}
                   <Detail label={order.deliveryOption === 'normal' ? 'Delivery time' : 'Delivery slot'}>{formatDeliverySlot(order.deliverySlot)}</Detail>
@@ -624,7 +727,12 @@ export default function AdminOrderPage() {
                     {order.deliveryPlace && <Detail label="Place picked">{order.deliveryPlace}</Detail>}
                     {pin && (
                       <Detail label="Pin on the map">
-                        {order.deliveryLocation?.distanceKm != null && <>{formatKm(order.deliveryLocation.distanceKm)} km by road from the shop · </>}
+                        {order.deliveryLocation?.distanceKm != null && (
+                          <>
+                            {formatKm(order.deliveryLocation.distanceKm)} km{' '}
+                            {order.deliveryLocation.distanceSource === 'straight' ? 'from the shop' : 'by road from the shop'} ·{' '}
+                          </>
+                        )}
                         <a href={googleMapsUrl(pin)} target="_blank" rel="noreferrer" className={inkLink}>
                           Open in Google Maps
                         </a>

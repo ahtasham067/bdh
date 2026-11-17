@@ -25,6 +25,8 @@ interface Order {
   /** An online payment's status; absent for cash on delivery. */
   paymentStatus?: string;
   status?: string;
+  /** The shop still sets the delivery charge (the total leaves it out). */
+  deliveryChargePending?: boolean;
 }
 
 export default function OrdersPage() {
@@ -136,7 +138,12 @@ export default function OrdersPage() {
                 </div>
 
                 <div className="flex items-center justify-between gap-5 md:flex-col md:items-end">
-                  <p className="font-display text-[22px] font-black">{formatCurrency(order.total)}</p>
+                  <p className="font-display text-[22px] font-black">
+                    {formatCurrency(order.total)}
+                    {order.deliveryChargePending && (
+                      <span className="block font-sans text-[14px] font-normal text-ink-muted">+ delivery, to be confirmed by the shop</span>
+                    )}
+                  </p>
                   <Link href={`/order-confirmation/${order.id}`} className={inkButton({ tone: 'outline', size: 'md' })}>
                     View details
                     <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />

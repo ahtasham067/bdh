@@ -21,16 +21,7 @@ function onlinePaymentsSettings() {
 import { whatsappEnabled } from '@/lib/server/whatsapp';
 import { roadDistanceKm, routesConfigured } from '@/lib/server/road-distance';
 import { authorize, can, requireAdmin } from '../auth';
-import {
-  DELIVERY_MESSAGES,
-  outsideAreaMessage,
-  DELIVERY_FIELDS,
-  parseDeliverySettingsUpdate,
-  parseLocation,
-  publicSettings,
-  quoteDelivery,
-  unavailableMessage,
-} from '../delivery';
+import { DELIVERY_MESSAGES, DELIVERY_FIELDS, parseDeliverySettingsUpdate, parseLocation, publicSettings, quoteDelivery, unavailableMessage } from '../delivery';
 import { renderJson, type ParamValue } from '../http';
 import { quoteItems } from '../pricing';
 import type { ActionContext } from '../router';
@@ -52,9 +43,14 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
   const asked = parseDeliveryOption(ctx.params.deliveryOption);
   const option = asked === 'invalid' ? null : asked;
   const settings = await deliverySettings();
+  // The checkout says so when its map couldn't load: no pin is coming (the shop confirms the charge).
+  const noPin = ctx.params.noDeliveryPin === true;
   const delivery =
-    entries.length > 0 ? await quoteDelivery(quote.subtotal, parseLocation(ctx.params.deliveryLocation).location, settings, roadDistanceKm, option) : null;
-  const deliveryCharges = delivery ? delivery.charge : 0;
+    entries.length > 0
+      ? await quoteDelivery(quote.subtotal, parseLocation(ctx.params.deliveryLocation).location, settings, roadDistanceKm, option, { noPin })
+      : null;
+  // A charge to be confirmed by the shop is no charge yet: the bill shows the items alone.
+  const deliveryCharges = delivery ? (delivery.status === 'to_confirm' ? 0 : delivery.charge) : 0;
   // The bill (lib/bill.ts): exact to the paisa, only the total rounded to a whole rupee, the difference
   // its own line. No total (nor adjustment) while the delivery charge isn't known.
   const totals = bill(quote.subtotal, deliveryCharges);
@@ -69,23 +65,14 @@ export async function cartQuote(ctx: ActionContext): Promise<Response> {
     delivery: delivery
       ? {
           status: delivery.status,
-          // Road km by distance; with city zones the distance from the city's centre stays on the server.
-          distanceKm: delivery.pricing === 'zones' ? null : delivery.distanceKm,
+          distanceKm: delivery.distanceKm,
+          distanceSource: delivery.distanceSource ?? null,
           maxKm: delivery.maxKm,
           problem: delivery.problem ?? null,
-          // What to tell the customer when there is no charge to show.
           option: delivery.option ?? null,
-          zone: delivery.zone ?? null,
+          // What to tell the customer when there is no charge to show.
           message:
-            delivery.status === 'outside_area'
-              ? delivery.option === 'urgent' && delivery.zone === 'outside'
-                ? DELIVERY_MESSAGES.urgentOutside
-                : outsideAreaMessage(delivery.maxKm ?? 0)
-              : delivery.status === 'unavailable'
-                ? delivery.pricing === 'zones' && delivery.problem === 'not_configured'
-                  ? DELIVERY_MESSAGES.zonesNotConfigured
-                  : unavailableMessage(delivery.problem)
-                : null,
+            delivery.status === 'to_confirm' ? DELIVERY_MESSAGES.toConfirm : delivery.status === 'unavailable' ? unavailableMessage(delivery.problem) : null,
         }
       : { status: 'priced', distanceKm: null, maxKm: settings.deliveryPricing === 'distance' ? settings.deliveryMaxKm : null, problem: null, message: null },
   });
@@ -98,6 +85,8 @@ export async function showSettings(): Promise<Response> {
     ...publicSettings(await deliverySettings()),
     storeHours: await loadStoreHours(),
     placesEnabled: placesEnabled(),
+    // Whether road distances can be asked for (else delivery by distance uses the straight line).
+    roadDistance: routesConfigured(),
     whatsappConfirmation: whatsappEnabled(),
     onlinePayments: onlinePaymentsSettings(),
   });
@@ -116,13 +105,15 @@ export async function updateSettings(ctx: ActionContext): Promise<Response> {
   const sends = (key: string) => Object.prototype.hasOwnProperty.call(ctx.params, key);
   if (sends('minimumOrderAmount')) authorize(admin, 'settings.update');
   if (DELIVERY_FIELDS.some(sends) || !sends('minimumOrderAmount')) authorize(admin, 'delivery.update');
-  const { next, errors } = parseDeliverySettingsUpdate(ctx.params, await deliverySettings(), routesConfigured());
+  const { next, errors } = parseDeliverySettingsUpdate(ctx.params, await deliverySettings());
   if (errors.length > 0) return renderJson({ message: errors.join(' '), errors }, 422);
   await saveDeliverySettings(next);
   return renderJson({
     ...publicSettings(await deliverySettings()),
     storeHours: await loadStoreHours(),
     placesEnabled: placesEnabled(),
+    // Whether road distances can be asked for (else delivery by distance uses the straight line).
+    roadDistance: routesConfigured(),
     whatsappConfirmation: whatsappEnabled(),
     onlinePayments: onlinePaymentsSettings(),
   });

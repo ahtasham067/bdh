@@ -13,7 +13,9 @@ export interface RiderOrder {
   /** Already formatted for people ("Tomorrow, 3:00 – 4:00 PM"). */
   deliverySlot: string;
   shippingAddress: { name: string; phone: string; address: string; city: string | null; zipCode: string | null } | null;
-  deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null } | null;
+  deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null; distanceSource?: string | null } | null;
+  /** The shop hasn't set the delivery charge yet (outside the delivery area). */
+  deliveryChargePending?: boolean;
   /** Normal or urgent delivery, within or outside the city, and the place searched for (newer orders). */
   deliveryOption?: DeliveryOption | null;
   deliveryZone?: 'within' | 'outside' | null;
@@ -49,7 +51,10 @@ export function riderMessage(order: RiderOrder, shop: LatLng): string {
   if (order.deliveryLocation) {
     const pin = { lat: order.deliveryLocation.latitude, lng: order.deliveryLocation.longitude };
     lines.push(`Directions from the shop: ${directionsUrl(shop, pin)}`);
-    if (order.deliveryLocation.distanceKm !== null) lines.push(`Distance: ${formatKm(order.deliveryLocation.distanceKm)} km by road`);
+    if (order.deliveryLocation.distanceKm !== null) {
+      const how = order.deliveryLocation.distanceSource === 'straight' ? 'in a straight line' : 'by road';
+      lines.push(`Distance: ${formatKm(order.deliveryLocation.distanceKm)} km ${how}`);
+    }
   }
   if (order.deliveryOption) {
     const zone = order.deliveryZone === 'within' ? ', within the city' : order.deliveryZone === 'outside' ? ', outside the city' : '';
@@ -65,7 +70,8 @@ export function riderMessage(order: RiderOrder, shop: LatLng): string {
   }
   lines.push('');
   // Cash to collect, or nothing to collect once paid online; an online order not (yet) paid is said so.
-  if (order.paymentMethod === 'cod') lines.push(`Collect: ${formatCurrency(order.total)} (cash on delivery)`);
+  if (order.deliveryChargePending) lines.push(`Collect: ${formatCurrency(order.total)} + delivery charge (TO BE CONFIRMED by the shop)`);
+  else if (order.paymentMethod === 'cod') lines.push(`Collect: ${formatCurrency(order.total)} (cash on delivery)`);
   else if (order.payment && order.payment.status !== 'paid') lines.push(`Total: ${formatCurrency(order.total)} (NOT PAID YET: do not deliver)`);
   else lines.push(`Total: ${formatCurrency(order.total)} (${order.payment ? 'paid online' : 'already paid'})`);
   return lines.join('\n');

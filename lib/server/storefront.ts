@@ -109,16 +109,15 @@ export const storeSettings = cache(async (): Promise<FaqSettings | null> => {
   const data = await json<Record<string, unknown>>('/settings');
   if (!data || !Number.isFinite(Number(data.deliveryCharge))) return null;
   return {
-    deliveryPricing: data.deliveryPricing === 'distance' ? 'distance' : data.deliveryPricing === 'zones' ? 'zones' : 'flat',
+    deliveryPricing: data.deliveryPricing === 'distance' ? 'distance' : 'flat',
     deliveryCharge: Number(data.deliveryCharge),
     freeDeliveryThreshold: Number(data.freeDeliveryThreshold) || 0,
+    deliveryBaseCharge: numberOrNull(data.deliveryBaseCharge),
     deliveryRatePerKm: numberOrNull(data.deliveryRatePerKm),
     deliveryMinCharge: numberOrNull(data.deliveryMinCharge),
     deliveryMaxKm: numberOrNull(data.deliveryMaxKm),
     minimumOrderAmount: Number(data.minimumOrderAmount) || 0,
     storeHours: storedStoreHours(data.storeHours),
-    withinCityCharge: numberOrNull(data.withinCityCharge),
-    outsideCityCharge: numberOrNull(data.outsideCityCharge),
     urgentEnabled: data.urgentEnabled === true,
     urgentCharge: numberOrNull(data.urgentCharge),
     onlinePayments: (data.onlinePayments as { enabled?: unknown } | undefined)?.enabled === true,
