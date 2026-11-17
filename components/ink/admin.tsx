@@ -169,6 +169,17 @@ export function allows(admin: AdminIdentity | null, ...actions: Action[]): boole
   return admin !== null && actions.some((action) => admin.actions.includes(action));
 }
 
+/**
+ * Whether the signed-in admin may do one of `actions`, for a page to wait on before it asks the API
+ * (AdminShell hides a page from everyone else, but the page's own requests would still go out and be
+ * refused): null until the account's rights are known.
+ */
+export function useAdminAllowed(...actions: Action[]): boolean | null {
+  const admin = useAdminIdentity();
+  if (admin === null || !admin.known) return null;
+  return allows(admin, ...actions);
+}
+
 function Logo() {
   return <StoreLogo tone="light" href="/admin/dashboard" subtitle="Admin panel" className="min-w-0" />;
 }

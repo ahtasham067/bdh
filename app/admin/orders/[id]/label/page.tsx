@@ -1,13 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Printer } from 'lucide-react';
 import type { Shipment } from '@/components/admin/courier-card';
+import { useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Notice } from '@/components/ink/notice';
-import { authFetch } from '@/lib/client/auth-session';
+import { saveAdminAccess } from '@/lib/client/admin-access';
+import { authFetch, readSession } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { formatOrderTime } from '@/lib/client/orders';
 import { BRAND } from '@/lib/brand';
@@ -16,7 +18,8 @@ import { STORE_CONTACT } from '@/lib/store-contact';
 
 // A booked order's parcel label (docs/COURIER.md), opened from the courier card's "Print label": the
 // consignment number, who it goes to, the cash the rider collects, weight and parcels. Only the label
-// prints. The courier's own slip, when it gives one, is linked too.
+// prints. The courier's own slip, when it gives one, is linked too. It has no admin menu (it prints),
+// so it checks the session and the account's rights itself, as AdminShell does.
 
 interface LabelOrder {
   id: number;
@@ -59,8 +62,23 @@ export default function OrderLabelPage() {
   const id = encodeURIComponent(String(params.id));
   const [data, setData] = useState<LabelData | null>(null);
   const [error, setError] = useState('');
+  const router = useRouter();
+  const allowed = useAdminAllowed('order.show');
 
   useEffect(() => {
+    if (!readSession('admin')) {
+      router.replace('/admin/login');
+      return;
+    }
+    authFetch('admin', '/api/admin/session')
+      .then(async (response) => {
+        if (response.ok) saveAdminAccess(((await response.json()) as { admin?: unknown }).admin);
+      })
+      .catch(() => {});
+  }, [router]);
+
+  useEffect(() => {
+    if (!allowed) return;
     let active = true;
     Promise.all([
       load<LabelOrder>(`/api/admin/orders/${id}`, 'load this order'),
@@ -71,7 +89,7 @@ export default function OrderLabelPage() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, allowed]);
 
   const shipment = data?.shipment?.status === 'booked' && data.shipment.trackingNumber ? data.shipment : null;
   const to = data?.order.shippingAddress;
@@ -91,7 +109,11 @@ export default function OrderLabelPage() {
         )}
       </div>
 
-      {error ? (
+      {allowed === false ? (
+        <div className="mx-auto max-w-[420px]">
+          <Notice tone="error">You don&apos;t have access to orders. Please ask the owner if you need it.</Notice>
+        </div>
+      ) : error ? (
         <div className="mx-auto max-w-[420px]">
           <Notice tone="error">{error}</Notice>
         </div>

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { AdminPagination, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminPagination, AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
@@ -93,6 +93,8 @@ const orderHref = (order: Order) => `/admin/orders/${order.id}`;
 const totalOf = (order: Order) => Number(order.total) || 0;
 
 export default function AdminOrdersPage() {
+  // Only for those who see orders: nobody else's browser asks for them.
+  const allowed = useAdminAllowed('order.index');
   const [orders, setOrders] = useState<Order[]>([]);
   // Every order in the date range (all statuses), for the revenue breakdown.
   const [inRange, setInRange] = useState<Order[]>([]);
@@ -120,7 +122,7 @@ export default function AdminOrdersPage() {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !allowed) return;
     let active = true;
     const dates = new URLSearchParams();
     if (startDate) dates.set('startDate', startDate);
@@ -154,7 +156,7 @@ export default function AdminOrdersPage() {
     return () => {
       active = false;
     };
-  }, [ready, page, status, payment, chargePending, startDate, endDate, reload]);
+  }, [ready, allowed, page, status, payment, chargePending, startDate, endDate, reload]);
 
   const updateStatus = async (order: Order, next: string) => {
     const action = { action: 'update the order status' };

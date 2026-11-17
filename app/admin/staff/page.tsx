@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
@@ -161,6 +161,8 @@ const roleText = (account: StaffAccount) =>
     : ROLE_LABELS[account.role];
 
 export default function AdminStaffPage() {
+  // The super admin only: nobody else's browser asks for the team.
+  const allowed = useAdminAllowed('staff.manage');
   const [accounts, setAccounts] = useState<StaffAccount[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -175,6 +177,7 @@ export default function AdminStaffPage() {
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
+    if (!allowed) return;
     let active = true;
     (async () => {
       try {
@@ -190,7 +193,7 @@ export default function AdminStaffPage() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, allowed]);
 
   const replace = (account: StaffAccount) => setAccounts((current) => (current ?? []).map((entry) => (entry.id === account.id ? account : entry)));
 

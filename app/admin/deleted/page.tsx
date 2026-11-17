@@ -12,7 +12,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
-import { AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
@@ -76,6 +76,8 @@ const imageFailure = (name: string) =>
  * permanently, with their sizes and images, one at a time or a selection at once.
  */
 export default function DeletedItemsPage() {
+  // The super admin only: nobody else's browser asks for the archive.
+  const allowed = useAdminAllowed('archive.index');
   const [kind, setKind] = useState<Kind>('products');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -94,6 +96,7 @@ export default function DeletedItemsPage() {
   const busy = bulkBusy || busyId !== null;
 
   useEffect(() => {
+    if (!allowed) return;
     const action = { action: `load the deleted ${LABEL[kind].tab.toLowerCase()}` };
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -117,7 +120,7 @@ export default function DeletedItemsPage() {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [kind, search, page, reload]);
+  }, [kind, search, page, reload, allowed]);
 
   // The selection only ever holds products listed on this page.
   const chosen = items.filter((item) => selected.includes(item.id));

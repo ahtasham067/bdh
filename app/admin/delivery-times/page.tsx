@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
@@ -39,6 +39,8 @@ let nextKey = 1;
 const toRows = (schedule: DeliverySchedule): SlotRow[] => schedule.slots.map((slot) => ({ key: nextKey++, ...slot }));
 
 export default function AdminDeliveryTimesPage() {
+  // Only for those who may change delivery: nobody else's browser asks for the schedule.
+  const allowed = useAdminAllowed('delivery.update');
   const [rows, setRows] = useState<SlotRow[] | null>(null);
   const [lead, setLead] = useState('');
   const [offered, setOffered] = useState<OrderingStatus | null>(null);
@@ -55,6 +57,7 @@ export default function AdminDeliveryTimesPage() {
   };
 
   useEffect(() => {
+    if (!allowed) return;
     let active = true;
     (async () => {
       try {
@@ -69,7 +72,7 @@ export default function AdminDeliveryTimesPage() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, allowed]);
 
   const update = (key: number, patch: Partial<SlotRow>) => {
     setSuccess('');

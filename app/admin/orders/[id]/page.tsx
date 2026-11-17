@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { CourierCard } from '@/components/admin/courier-card';
 import { Copy, MessageSquareText } from 'lucide-react';
 import { inkButton, inkLink } from '@/components/ink/button';
@@ -504,6 +504,8 @@ function ItemRow({ item, index }: { item: OrderItem; index: number }) {
 
 export default function AdminOrderPage() {
   const params = useParams();
+  // Only for those who see orders: nobody else's browser asks for this one.
+  const allowed = useAdminAllowed('order.show');
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const settings = useStoreSettings();
   const [error, setError] = useState('');
@@ -512,6 +514,7 @@ export default function AdminOrderPage() {
   const [savingStatus, setSavingStatus] = useState(false);
 
   useEffect(() => {
+    if (!allowed) return;
     let active = true;
     (async () => {
       try {
@@ -526,7 +529,7 @@ export default function AdminOrderPage() {
     return () => {
       active = false;
     };
-  }, [params.id, attempt]);
+  }, [params.id, attempt, allowed]);
 
   const changeStatus = async (next: string) => {
     if (!order) return;
