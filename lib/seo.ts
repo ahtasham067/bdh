@@ -144,6 +144,13 @@ export const pageSEO = {
     imageAlt: category.name,
   }),
 
+  /** Every category, as tiles (the home page's "View all"). */
+  categories: (): SEOData => ({
+    title: 'All Stationery Categories in Sahiwal',
+    description: `Every category at ${BRAND.name}, Sahiwal: school, office and art supplies and everyday essentials. Pick one to see prices and stock, cash on delivery.`,
+    path: '/categories',
+  }),
+
   /** Every brand the shop sells (added after the port). */
   brands: (): SEOData => ({
     title: 'Stationery Brands in Sahiwal',

@@ -4,7 +4,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { categoryPath, findBySlug } from '@/lib/categories';
 import { generateMetadata as seoMetadata, pageSEO } from '@/lib/seo';
 import { breadcrumbSchema } from '@/lib/seo-schema';
-import { firstProductPage, liveCategories, savedProductView } from '@/lib/server/storefront';
+import { brandsInCategory, chosenBrand, firstProductPage, liveCategories, savedProductView } from '@/lib/server/storefront';
 import { filtersFromSearchParams } from '@/lib/listing-filters';
 import ProductsPageClient from '../../products/products-client';
 
@@ -32,9 +32,10 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   const category = await categoryFor((await params).slug);
   if (!category) return seoMetadata(pageSEO.notFound());
   const query = await searchParams;
-  const search = query.search;
-  const searching = (typeof search === 'string' && search.trim() !== '') || filtersFromSearchParams(query).filtered;
-  return seoMetadata({ ...pageSEO.category(category, categoryPath(category.name)), ...(searching && { noIndex: true }) });
+  // Searching in it, sorting or pricing it, or narrowing it to a brand: the canonical stays the category's page.
+  const narrowed =
+    [query.search, query.brand].some((value) => typeof value === 'string' && value.trim() !== '') || filtersFromSearchParams(query).filtered;
+  return seoMetadata({ ...pageSEO.category(category, categoryPath(category.name)), ...(narrowed && { noIndex: true }) });
 }
 
 export default async function CategoryPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
@@ -42,8 +43,12 @@ export default async function CategoryPage({ params, searchParams }: { params: P
   const category = findBySlug(categories, (await params).slug) ?? null;
   // Unknown, renamed or deleted categories: 404.
   if (!category) notFound();
-  const { sort, price } = filtersFromSearchParams(await searchParams);
-  const [initial, view] = await Promise.all([firstProductPage(category.name, undefined, sort, price.min, price.max), savedProductView()]);
+  const query = await searchParams;
+  // The brands with products in it, as filter chips; `?brand=` narrows the list to one.
+  const brands = await brandsInCategory(category.name);
+  const brand = chosenBrand(brands, query.brand);
+  const { sort, price } = filtersFromSearchParams(query);
+  const [initial, view] = await Promise.all([firstProductPage(category.name, brand || undefined, sort, price.min, price.max), savedProductView()]);
   return (
     <>
       <JsonLd
@@ -58,6 +63,8 @@ export default async function CategoryPage({ params, searchParams }: { params: P
         initial={initial}
         initialCategories={categories}
         initialView={view}
+        brandOptions={brands}
+        brandFilter={brand}
       />
     </>
   );

@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { sectionTitle } from '@/components/ink/section-styles';
 import { ClockIcon, PhoneIcon, PinIcon } from '@/components/ink/icons';
@@ -90,9 +89,6 @@ export function StoreInfoCards({ storeHours }: { storeHours?: StoreHours }) {
           <a href={STORE_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className={cardLink}>
             Chat on WhatsApp
           </a>
-          <Link href="/orders" className={cardLink}>
-            Track your order
-          </Link>
         </div>
       </InfoCard>
     </div>

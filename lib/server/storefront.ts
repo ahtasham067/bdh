@@ -70,6 +70,19 @@ export const allBrands = cache(async (): Promise<BrandSummary[] | null> => {
   return Array.isArray(data) ? data : null;
 });
 
+/** The brands with products on sale in a category, with their count there; null on failure. */
+export const brandsInCategory = cache(async (category: string): Promise<BrandSummary[] | null> => {
+  const data = await json<BrandSummary[]>(`/brands?category=${encodeURIComponent(category)}`);
+  return Array.isArray(data) ? data : null;
+});
+
+/** The brand chosen with `?brand=<slug>` on a product list, when it is one of `options` with products. */
+export function chosenBrand(options: BrandSummary[] | null, slug: string | string[] | undefined): string {
+  if (typeof slug !== 'string' || !slug.trim()) return '';
+  const wanted = slug.trim().toLowerCase();
+  return options?.find((brand) => brand.slug === wanted && brand.productCount > 0)?.slug ?? '';
+}
+
 /** A brand by its slug, with the categories that hold its products; null when there is none. */
 export const brandBySlug = cache(async (slug: string): Promise<(BrandSummary & { categories: BrandCategory[] }) | null> => {
   const data = await json<BrandSummary & { categories?: BrandCategory[] }>(`/brands/${encodeURIComponent(slug)}`);

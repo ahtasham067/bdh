@@ -1,10 +1,10 @@
 'use client';
 
-import { useId, useState } from 'react';
 import Link from 'next/link';
 import { inkLink } from '@/components/ink/button';
 import { ArrowRightIcon, WhatsAppIcon } from '@/components/ink/icons';
 import { kindFor } from '@/components/ink/kinds';
+import { PastelTile, tileFill, tileGrid } from '@/components/ink/pastel-tile';
 import { Notice } from '@/components/ink/notice';
 import type { InkProduct } from '@/components/ink/product-card';
 import { ProductImage } from '@/components/ink/product-image';
@@ -12,7 +12,7 @@ import { Blob, Sparkle, Squiggle } from '@/components/ink/pastel-decor';
 import { sectionTitle, sectionTitleLink } from '@/components/ink/section-styles';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import type { StoreCategory } from '@/hooks/use-categories';
-import { categoryPath } from '@/lib/categories';
+import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { listingPrice } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
@@ -55,30 +55,21 @@ export function HomeHero({ categories, categoriesStatus, categoriesError, onRetr
 }
 
 /**
- * How many categories show until "See all" opens the rest: two rows of 6 tiles from 1024px; below,
- * two rows of 3 (one row of 6 from 768).
+ * How many categories the home page shows: two rows of 6 tiles from 1024px; below, two rows of 3 (one
+ * row of 6 from 768). The rest are on /categories ("View all").
  */
 const LIST_LIMIT = { narrow: 6, wide: 12 };
 
-/** The tiles' fills, in turn: pink, butter, mint, lilac, blue, soft pink; deep at night (app/theme-pastel.css). */
-const TILE_FILLS = [
-  'bg-pastel-pink',
-  'bg-pastel-butter dark:bg-pastel-butter-soft',
-  'bg-pastel-mint-soft',
-  'bg-pastel-lilac-soft',
-  'bg-pastel-sky-soft',
-  'bg-pastel-pink-soft',
-];
-
-/** Hides the `index`th category (0-based) until the list is opened. */
+/** Hides the `index`th category (0-based) below 1024, where only the first 6 fit. */
 function beyondLimit(index: number) {
-  return cn(index >= LIST_LIMIT.narrow && 'max-lg:hidden', index >= LIST_LIMIT.wide && 'lg:hidden');
+  return cn(index >= LIST_LIMIT.narrow && 'max-lg:hidden');
 }
 
 /**
- * "Shop by category" on the page's blue: a heading with "See all" and "Browse all products" at its
- * right (from 1024; "Browse all products" sits under the tiles below that), then a tile per category:
- * a white icon square, an arrow and the name on a pastel fill.
+ * "Shop by category" on the page's blue: a heading with "View all" and "Browse all products" at its
+ * right (from 1024; "Browse all products" sits under the tiles below that), then a tile per category
+ * (at most 12): a white icon square, an arrow and the name on a pastel fill. However many categories
+ * the shop has, the section keeps its two rows; "View all" opens /categories with every one.
  */
 function CategoryTiles({
   categories,
@@ -91,24 +82,19 @@ function CategoryTiles({
   error: string;
   onRetry: () => void;
 }) {
-  const listId = useId();
-  const [open, setOpen] = useState(false);
-  // "See all" only where some are hidden: on phones and tablets past 6, from 1024 past 12.
+  // "View all" only where some are left out: on phones and tablets past 6, from 1024 past 12.
   const moreNarrow = status === 'ready' && categories.length > LIST_LIMIT.narrow;
   const moreWide = status === 'ready' && categories.length > LIST_LIMIT.wide;
   return (
     // A grid, so "Browse all products" sits beside the heading from 1024 and under the tiles below it.
     <section aria-labelledby="home-categories" className="grid grid-cols-[1fr_auto] items-center gap-x-5 max-lg:order-2 lg:grid-cols-[1fr_auto_auto]">
-      <h2 id="home-categories" className={cn(sectionTitle, 'col-start-1 row-start-1 whitespace-nowrap')}>
+      <h2 id="home-categories" className={cn(sectionTitle, 'col-start-1 row-start-1 min-w-0')}>
         Shop by category
       </h2>
       {(moreNarrow || moreWide) && (
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-label={open ? undefined : `See all ${categories.length} categories`}
-          onClick={() => setOpen((value) => !value)}
+        <Link
+          href={CATEGORIES_PATH}
+          aria-label={`View all ${categories.length} categories`}
           className={cn(
             sectionTitleLink,
             'col-start-2 row-start-1 text-[14px] lg:text-[15px]',
@@ -116,8 +102,8 @@ function CategoryTiles({
             !moreWide && 'lg:hidden',
           )}
         >
-          {open ? 'See less' : 'See all'}
-        </button>
+          View all
+        </Link>
       )}
       {status === 'error' ? (
         <Notice tone="error" className="col-span-full row-start-2 mt-3.5 lg:mt-[18px]">
@@ -127,41 +113,25 @@ function CategoryTiles({
           </button>
         </Notice>
       ) : (
-        <ul
-          id={listId}
-          className="col-span-full row-start-2 mt-3.5 grid grid-cols-3 gap-2.5 md:grid-cols-6 lg:mt-[18px] lg:gap-3.5"
-          aria-busy={status === 'loading'}
-        >
+        <ul className={cn(tileGrid, 'col-span-full row-start-2 mt-3.5 lg:mt-[18px]')} aria-busy={status === 'loading'}>
           {status === 'loading'
             ? Array.from({ length: LIST_LIMIT.wide }, (_, index) => (
                 <li
                   key={index}
                   aria-hidden="true"
-                  className={cn('h-[112px] animate-pulse rounded-[20px] lg:h-[150px] lg:rounded-[26px]', TILE_FILLS[index % TILE_FILLS.length], beyondLimit(index))}
+                  className={cn('h-[112px] animate-pulse rounded-[20px] lg:h-[150px] lg:rounded-[26px]', tileFill(index), beyondLimit(index))}
                 />
               ))
-            : categories.map((category, index) => {
+            : categories.slice(0, LIST_LIMIT.wide).map((category, index) => {
                 const Icon = kindFor(category.name, index).icon;
                 return (
-                  <li key={`${category.id}-${category.name}`} className={cn(!open && beyondLimit(index))}>
-                    <Link
+                  <li key={`${category.id}-${category.name}`} className={cn('min-w-0', beyondLimit(index))}>
+                    <PastelTile
                       href={categoryPath(category.name)}
-                      className={cn(
-                        'relative flex h-full min-h-[112px] flex-col justify-between gap-3 rounded-[20px] p-3 text-ink no-underline shadow-(--shadow-card) outline-brand-strong transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none sm:p-4 lg:min-h-[150px] lg:rounded-[26px] lg:p-[18px]',
-                        TILE_FILLS[index % TILE_FILLS.length],
-                      )}
-                    >
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-surface lg:size-[52px] lg:rounded-[18px]">
-                        <Icon size={22} strokeWidth={1.8} className="lg:size-[26px]" />
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="absolute right-3 top-3 hidden size-[30px] items-center justify-center rounded-full bg-surface/70 sm:flex lg:right-4 lg:top-[18px]"
-                      >
-                        <ArrowRightIcon size={16} />
-                      </span>
-                      <span className="line-clamp-2 text-[14px] font-extrabold leading-tight lg:text-[17px] lg:font-black">{category.name}</span>
-                    </Link>
+                      index={index}
+                      name={category.name}
+                      media={<Icon size={22} strokeWidth={1.8} className="lg:size-[26px]" />}
+                    />
                   </li>
                 );
               })}

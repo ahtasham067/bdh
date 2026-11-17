@@ -266,7 +266,7 @@ stroke 1.8–2, in a token colour. Icon-only buttons carry an `aria-label`.
 15px `on-deep-icon` glyph: free delivery from the admin's threshold (or "Cash on delivery available"
 while it loads or when free delivery is off), "Same-day delivery" (from 768), "Cash on delivery"
 (from 1024). Right (from 768): "WhatsApp orders: <number>" (from 1280), then `nav "Store"` with
-How to order (from 1024), Track order and Contact, split by a 16px `white/25` rule. Phones show the
+How to order (from 1024) and Contact, split by a 16px `white/25` rule. Phones show the
 first item only.
 
 ### Header
@@ -285,7 +285,7 @@ the logo, cart and menu button share one row from 320px):
   menu (My orders, Change password, Log out) from 1024, the wishlist (a heart, no label, from 640:
   "Wishlist, N items") and the cart ("N items / Cart", label hidden on phones), each with a 21px
   `highlight-bright` count, and a "Toggle menu" button below 1024.
-- **Mobile menu**: a `surface` panel under the bar with Shop all products, How to order, Track order, Contact,
+- **Mobile menu**: a `surface` panel under the bar with Shop all products, How to order, Contact,
   Cart, Wishlist (with its count: the phone header has no room for the heart), the theme pills
   (phones) and the account links or Log in; 44px rows. It is never taller than the screen below the
   header and scrolls on its own when it would be.
@@ -312,13 +312,26 @@ weight 900 (`homeHeading` in `components/home/styles.ts`), with a link at the ri
   banner, below 1024 under it. A grid of tiles, 3 across (6 from 768): each a link with a pastel fill
   in turn (pink, butter, mint, lilac, blue, soft pink; deep at night), radius 20 (26 from 1024),
   min-height 112 (150), `shadow-card`; a 40px white icon square (52, radius 18), a 30px `white/70`
-  arrow circle at the top right (from 640) and the name, 14/800 (17/900), two lines at most. It lifts
-  2px on hover. Loading shows pulsing tiles; an error shows the error notice with "Try again". No
-  `img` elements: the icons are SVG, picked by keyword.
+  arrow circle at the top right (from 640) and the name, 14/800 (17/900), two lines at most, wrapping
+  anywhere (a long single word too), so a tile never grows past its column. It lifts 2px on hover.
+  Loading shows pulsing tiles; an error shows the error notice with "Try again". No `img` elements:
+  the icons are SVG, picked by keyword. The tile is `PastelTile` (`components/ink/pastel-tile.tsx`),
+  shared with the brand tiles and the `/categories` and `/brands` pages.
   - **The first few only.** Two rows of 6 (12) from 1024; 6 below (two rows of 3, one of 6 from
-    768). More than that and a "See all" button (`aria-expanded`) at the heading's right shows the
-    rest in place, then "See less". "Browse all products" (to `/products`) sits at the heading's
-    right from 1024, under the tiles below. The header's category row lists every category anyway.
+    768); the page holds at most 12, however many categories the shop has. More than fit and a
+    "View all" link (`aria-label` "View all N categories") at the heading's right opens
+    `/categories`: every category as the same tiles (2 across, 3 from 480, 4 from 768, 6 from 1024)
+    with a "Find a category" field past 12 (`components/ink/tile-directory.tsx`). "Browse all
+    products" (to `/products`) sits at the heading's right from 1024, under the tiles below.
+- **Brand tiles** (`section` "Shop by brand", `components/home/brand-tiles.tsx`), under the trust
+  row: the category tiles' twin, for up to 12 brands with products on sale (most products first),
+  6 below 1024. The white square holds the brand's logo (`object-contain`, Cloudinary-sized) or its
+  initial (Poppins 20/900, 24 from 1024); under the name, "N products" (12/700 `ink-soft`). "View
+  all" opens `/brands` (the same tiles for every brand with products, "Find a brand" past 12). No
+  brand with products: no section.
+  - **Pill rows** (the home page's and `/products`' category filters, the brand filters):
+    `components/ink/chip-row.tsx`, one scrolling row below 1024 and wrapping from 1024; past 12 pills
+    a "+N more" pill shows the rest (then "Show fewer"), the chosen pill always showing.
 - **Banner** (`section`, H1), two thirds of the row from 1280: `pastel-pink`, radius 28 (30 from
   1280), min-height 410, padding 40 (48 sides from 1280). A butter address chip, the H1 (28px, 36
   from 768, 44 from 1280, weight 900) with "in Sahiwal" marked in white on one line, the lead, then
@@ -590,7 +603,7 @@ lines, status tints) stays Emerald & Mint.
 below, the brand and contact columns full width). Brand column: the `deep` logo, a 1.6 blurb (max
 360px) and three chips (13px, 1px `white/25`, radius 6: Cash on delivery, Same-day delivery,
 WhatsApp orders). `nav "Shop"` (All products and up to three categories) and `nav "Help"` (How to
-order, Track order, Contact): Poppins 15/600 `on-deep` h3 titles, links 10px apart (44px rows
+order, Contact): Poppins 15/600 `on-deep` h3 titles, links 10px apart (44px rows
 on touch screens: below 1024, or any coarse pointer such as a tablet held sideways), white and underlined on hover. Contact column: phone, WhatsApp, directions and a 44px
 white "Rate us on Google" button
 (`brand-deep` text, a star, `highlight-bright` on hover, opens in a new tab). Bottom row above a 1px
@@ -625,10 +638,10 @@ matches the mockup.
 
 | Area | < 640 | 640–1023 | ≥ 1024 |
 |---|---|---|---|
-| Utility bar | First item only | Adds Same-day delivery, Track order and Contact from 768 | All promises and How to order; the WhatsApp number from 1280 |
+| Utility bar | First item only | Adds Same-day delivery and Contact from 768 | All promises and How to order; the WhatsApp number from 1280 |
 | Header | Logo (no N mark below 360), cart (no label), menu button in one row; the search as a full-width second row | Adds the theme button and the cart label | One 78px row: logo, "Search in" + search, theme, account, cart |
 | Category row | 46px, scrolls sideways | Same; "Shop all products" from 768 | 50px |
-| Home hero | Banner (collage under the text), then 6 category tiles 3 across, "See all" for more | 6 tiles in a row from 768 | Two rows of 6 tiles above the banner; the promos beside it from 1280 |
+| Home hero | Banner (collage under the text), then 6 category tiles 3 across, "View all" for more | 6 tiles in a row from 768 | Two rows of 6 tiles above the banner; the promos beside it from 1280 |
 | Trust row | 2 × 2 (icons above the text below 420) | Same | 4 across |
 | Featured rail | A sideways row of 160px cards | 200px cards | 5 across |
 | Shop section head | Title and count, then the view toggle and search side by side, then the pills in one scrolling row | Same | Title and count left, the toggle and a 420px search at the right, the pills wrapping below |

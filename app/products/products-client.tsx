@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { inkButton, inkLink } from '@/components/ink/button';
+import { ChipRow } from '@/components/ink/chip-row';
 import { Notice } from '@/components/ink/notice';
 import { PageHead } from '@/components/ink/page-head';
 import { InkProductCard, productListing, type InkProduct } from '@/components/ink/product-card';
@@ -16,7 +17,7 @@ import { useCategories, type LoadedCategory } from '@/hooks/use-categories';
 import { useProductView } from '@/hooks/use-product-view';
 import { useBrands } from '@/hooks/use-brands';
 import { useSearchEvent } from '@/hooks/use-search-event';
-import { brandCategoryPath, brandPath, BRANDS_PATH, type BrandCategory, type BrandMatch } from '@/lib/brands';
+import { brandCategoryPath, brandPath, BRANDS_PATH, type BrandCategory, type BrandMatch, type BrandSummary } from '@/lib/brands';
 import { categoryPath } from '@/lib/categories';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import type { ProductView } from '@/lib/product-view';
@@ -48,9 +49,16 @@ interface ProductsPageProps {
   initialCategories?: LoadedCategory[] | null;
   /** Cards or list, from the customer's last choice (the server reads the cookie). */
   initialView?: ProductView;
+  /**
+   * The brands with products on sale here (all products, or this category), as filter chips
+   * (`?brand=<slug>`); null or empty: no brand row.
+   */
+  brandOptions?: BrandSummary[] | null;
+  /** The brand chosen with `?brand=` (its slug), one of `brandOptions`. */
+  brandFilter?: string;
 }
 
-function ProductsPageContent({ category, brand, missingCategory, initial, initialCategories, initialView = 'grid' }: ProductsPageProps) {
+function ProductsPageContent({ category, brand, missingCategory, initial, initialCategories, initialView = 'grid', brandOptions, brandFilter = '' }: ProductsPageProps) {
   const [view, setView] = useProductView(initialView);
   const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>(initial?.products ?? []);
@@ -92,6 +100,7 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
       params.append('category', selectedCategory);
     }
     if (brand) params.append('brand', brand.slug);
+    else if (brandFilter) params.append('brand', brandFilter);
 
     if (searchTerm.trim()) {
       params.append('search', searchTerm.trim());
@@ -181,8 +190,11 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
       ? [{ name: 'Home', href: '/' }, { name: 'Products', href: '/products' }, { name: category.name }]
       : undefined;
   const brandTotal = brand ? brand.categories.reduce((sum, entry) => sum + entry.productCount, 0) : 0;
-  // Brands with products on sale: the product list's "Shop by brand" row, and a search that names one.
+  // Brands with products on sale: a search that names one.
   const brandsOnSale = brands.filter((entry) => entry.productCount > 0);
+  // The brand chips: the brands with products on sale in this list (all products or this category).
+  const filterBrands = (brandOptions ?? []).filter((entry) => entry.productCount > 0);
+  const listPath = category ? categoryPath(category.name) : '/products';
   const term = searchTerm.trim().toLowerCase();
   // A search that names a brand: its page and its categories (GET /api/brands?search=), shortly after
   // typing rests. The brand list stands in until they arrive.
@@ -228,90 +240,113 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
               {brand.categories.length > 0 ? `${brand.name} by category` : `No ${brand.name} products on sale right now`}
             </h2>
             {brand.categories.length > 0 && (
-              <div
-                role="group"
-                aria-labelledby="brand-categories"
-                className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
-              >
-                {[{ name: 'All', productCount: brandTotal }, ...brand.categories].map((entry) => (
-                  <button
-                    key={entry.name}
-                    type="button"
-                    aria-pressed={brandCategory === entry.name}
-                    onClick={() => setBrandCategory(entry.name)}
-                    className={pill(brandCategory === entry.name)}
-                  >
-                    {entry.name === 'All' ? 'All categories' : entry.name}
-                    <span className="font-semibold opacity-80">{entry.productCount}</span>
-                  </button>
-                ))}
-              </div>
+              <ChipRow
+                labelledBy="brand-categories"
+                chips={[{ name: 'All', productCount: brandTotal }, ...brand.categories].map((entry) => ({
+                  key: entry.name,
+                  active: brandCategory === entry.name,
+                  node: (
+                    <button
+                      type="button"
+                      aria-pressed={brandCategory === entry.name}
+                      onClick={() => setBrandCategory(entry.name)}
+                      className={pill(brandCategory === entry.name)}
+                    >
+                      {entry.name === 'All' ? 'All categories' : entry.name}
+                      <span className="font-semibold opacity-80">{entry.productCount}</span>
+                    </button>
+                  ),
+                }))}
+              />
             )}
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
-            <p id="category-filter" className="text-[16px] font-extrabold">
-              Filter by category
-            </p>
-            {/* One scrolling row on narrow screens, wrapping on wide ones (as on the home page). */}
-            <nav
-              aria-labelledby="category-filter"
-              className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
-            >
-              {filterPills.map(({ key, name, label, href }) => {
+        <div className="flex flex-col gap-3">
+          <p id="category-filter" className="text-[16px] font-extrabold">
+            Filter by category
+          </p>
+          {/* One scrolling row on narrow screens, wrapping on wide ones; past 12, "+N more" (as on the home page). */}
+          <ChipRow
+            as="nav"
+            labelledBy="category-filter"
+            chips={[
+              ...filterPills.map(({ key, name, label, href }) => {
                 const active = selectedCategory === name;
-                return (
-                  <Link
-                    key={key}
-                    href={href}
-                    aria-current={active ? 'page' : undefined}
-                    // White pills without a rim on the blue, the chosen one navy (as on the home page).
-                    className={cn(
-                      inkButton({ tone: 'control', size: 'pill' }),
-                      'shrink-0 border-transparent font-extrabold no-underline',
-                      active && 'bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand',
-                    )}
-                  >
-                    {label}
-                  </Link>
-                );
-              })}
-              {categoriesStatus === 'loading' &&
-                Array.from({ length: 3 }, (_, index) => (
-                  <span key={index} aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />
-                ))}
-            </nav>
-            {categoriesStatus === 'error' && (
-              <Notice tone="error">
-                {categoriesError}{' '}
-                <button type="button" onClick={retryCategories} className={inkLink}>
-                  Try again
-                </button>
-              </Notice>
-            )}
-            {missingCategory && <Notice tone="info">The category &ldquo;{missingCategory}&rdquo; is no longer available. Showing all products.</Notice>}
-          </div>
+                return {
+                  key,
+                  active,
+                  node: (
+                    <Link
+                      href={href}
+                      aria-current={active ? 'page' : undefined}
+                      // White pills without a rim on the blue, the chosen one navy (as on the home page).
+                      className={pill(active)}
+                    >
+                      {label}
+                    </Link>
+                  ),
+                };
+              }),
+              ...(categoriesStatus === 'loading'
+                ? Array.from({ length: 3 }, (_, index) => ({
+                    key: `loading-${index}`,
+                    node: <span aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />,
+                  }))
+                : []),
+            ]}
+          />
+          {categoriesStatus === 'error' && (
+            <Notice tone="error">
+              {categoriesError}{' '}
+              <button type="button" onClick={retryCategories} className={inkLink}>
+                Try again
+              </button>
+            </Notice>
+          )}
+          {missingCategory && (
+            <Notice tone="info">
+              The category &ldquo;{missingCategory}&rdquo; is no longer available. Showing all products.
+            </Notice>
+          )}
+        </div>
         )}
 
-        {/* Shop by brand: on the full product list, when the shop has brands. */}
-        {!brand && !category && brandsOnSale.length > 0 && (
+        {/* Brand filter: the brands with products on sale here, as chips (`?brand=`); past 12, "+N more". */}
+        {!brand && filterBrands.length > 0 && (
           <div className="flex flex-col gap-3">
-            <p id="brand-filter" className="text-[16px] font-extrabold">
-              Shop by brand
-            </p>
-            <nav
-              aria-labelledby="brand-filter"
-              className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
-            >
-              {brandsOnSale.map((entry) => (
-                <Link key={entry.id} href={brandPath(entry.slug)} className={pill(false)}>
-                  {entry.name}
-                </Link>
-              ))}
-              <Link href={BRANDS_PATH} className={cn(inkLink, 'inline-flex min-h-11 shrink-0 items-center px-2')}>
+            <div className="flex items-baseline justify-between gap-4">
+              <p id="brand-filter" className="text-[16px] font-extrabold">
+                Filter by brand
+              </p>
+              <Link href={BRANDS_PATH} className={cn(inkLink, 'inline-flex min-h-11 shrink-0 items-center text-[15px]')}>
                 All brands
               </Link>
-            </nav>
+            </div>
+            <ChipRow
+              as="nav"
+              labelledBy="brand-filter"
+              chips={[
+                { key: 'all', slug: '', name: category ? `All in ${category.name}` : 'All brands', count: null as number | null },
+                ...filterBrands.map((entry) => ({ key: entry.id, slug: entry.slug, name: entry.name, count: entry.productCount as number | null })),
+              ].map((entry) => {
+                const active = brandFilter === entry.slug;
+                return {
+                  key: entry.key,
+                  active,
+                  node: (
+                    <Link
+                      href={entry.slug ? `${listPath}?brand=${encodeURIComponent(entry.slug)}` : listPath}
+                      aria-current={active ? 'page' : undefined}
+                      scroll={false}
+                      className={pill(active)}
+                    >
+                      {entry.name}
+                      {entry.count !== null && <span className="font-semibold opacity-80">{entry.count}</span>}
+                    </Link>
+                  ),
+                };
+              })}
+            />
           </div>
         )}
 
@@ -429,7 +464,8 @@ function ProductsPageContent({ category, brand, missingCategory, initial, initia
 export default function ProductsPage(props: ProductsPageProps) {
   return (
     <StoreShell categories={props.initialCategories?.map((entry) => entry.name)}>
-      <ProductsPageContent {...props} />
+      {/* A brand chip (`?brand=`) starts the list afresh, with the server's first page for it. */}
+      <ProductsPageContent key={props.brandFilter ?? ''} {...props} />
     </StoreShell>
   );
 }

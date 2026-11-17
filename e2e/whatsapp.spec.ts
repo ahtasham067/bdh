@@ -167,3 +167,102 @@ test("staff's phone orders get no WhatsApp message", async ({ request }) => {
   await new Promise((done) => setTimeout(done, 1500));
   expect((await sentMessages()).length).toBe(before);
 });
+
+/** Sara's checkout order (her number is 923007654321 on WhatsApp); its id. */
+async function saraOrder(request: APIRequestContext): Promise<string> {
+  const login = await request.post('/api/auth/user-login', { data: { emailOrPhone: ACCOUNTS.sara.email, password: ACCOUNTS.sara.password } });
+  const headers = { Authorization: `Bearer ${((await login.json()) as { token: string }).token}` };
+  const { options } = await ordering(request);
+  const placed = await request.post('/api/orders', {
+    headers,
+    data: {
+      items: [{ id: 3, product_id: 3, quantity: 1 }],
+      shippingAddress: { name: 'Sara Customer', email: ACCOUNTS.sara.email, phone: ACCOUNTS.sara.phone, address: 'Flat 5, Gulberg, Lahore' },
+      paymentMethod: 'cod',
+      deliverySlot: options[0].id,
+    },
+  });
+  expect(placed.status(), await placed.text()).toBe(201);
+  return String((await placed.json()).orderId);
+}
+
+/** Meta's id of the confirmation sent for an order (the Graph mock numbers what it receives). */
+async function messageIdFor(id: string): Promise<string> {
+  const index = (await sentMessages()).findIndex((sent) => sent.type === 'template' && sent.body.template?.components[0].parameters[1].text === `#${id}`);
+  expect(index).toBeGreaterThanOrEqual(0);
+  return `wamid.mock-${index + 1}`;
+}
+
+/** Makes the Graph mock refuse the next `times` sends with Meta's error `code`. */
+async function failNextSends(code: number, status: number, times = 1) {
+  const response = await fetch(`${CONTROL_URL}/whatsapp/fail`, { method: 'POST', body: JSON.stringify({ code, status, times }) });
+  expect(response.ok).toBe(true);
+}
+
+/** A webhook call as Meta makes it: what became of a message the shop sent. */
+function statusEvent(messageId: string, status: string, errors?: unknown[]) {
+  return {
+    object: 'whatsapp_business_account',
+    entry: [{ id: 'waba', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', statuses: [{ id: messageId, status, recipient_id: '923007654321', ...(errors && { errors }) }] } }] }],
+  };
+}
+
+test("a refused confirmation keeps Meta's reason on the order; the admin resends it", async ({ page, request }) => {
+  // The template isn't there in that language (Meta's 132001): not tried again, the reason stored.
+  await failNextSends(132001, 400);
+  const id = await saraOrder(request);
+  await expect.poll(async () => (await orderDetails(request, id)).whatsapp?.status).toBe('failed');
+  const failed = (await orderDetails(request, id)).whatsapp;
+  expect(failed).toMatchObject({ status: 'failed', attempts: 1, delivery: null });
+  expect(failed.error).toContain('Meta error 132001');
+  expect(failed.error).toContain('does not exist in en');
+
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto(`/admin/orders/${id}`);
+  await expect(page.locator('main')).toContainText("Couldn't be sent: please confirm by phone");
+  await expect(page.locator('main')).toContainText('Reason: Meta error 132001');
+  await page.getByRole('button', { name: 'Resend confirmation' }).click();
+  await expect(page.getByText('Confirmation sent on WhatsApp.')).toBeVisible();
+  await expect(page.locator('main')).toContainText('Sent, waiting for the customer');
+  await expect(page.locator('main')).toContainText('2 tries');
+  expect((await orderDetails(request, id)).whatsapp).toMatchObject({ status: 'sent', error: null, attempts: 2, delivery: 'sent' });
+  expect((await confirmationFor(id)).to).toBe('923007654321');
+});
+
+test("Meta's outages are tried again; its delivery reports reach the order", async ({ request }) => {
+  // Two refusals Meta may lift (an outage): the third try goes through.
+  await failNextSends(131000, 500, 2);
+  const id = await saraOrder(request);
+  await expect.poll(async () => (await orderDetails(request, id)).whatsapp?.status, { timeout: 15_000 }).toBe('sent');
+  expect((await orderDetails(request, id)).whatsapp.attempts).toBe(3);
+
+  const messageId = await messageIdFor(id);
+  expect((await webhook(request, statusEvent(messageId, 'delivered'))).status()).toBe(200);
+  expect((await orderDetails(request, id)).whatsapp.delivery).toBe('delivered');
+  // Read, then a late "delivered": it only moves forward.
+  expect((await webhook(request, statusEvent(messageId, 'read'))).status()).toBe(200);
+  expect((await webhook(request, statusEvent(messageId, 'delivered'))).status()).toBe(200);
+  expect((await orderDetails(request, id)).whatsapp.delivery).toBe('read');
+
+  // Accepted by Meta, then not delivered (the number isn't on WhatsApp): failed, with the reason.
+  const other = await saraOrder(request);
+  await expect.poll(async () => (await orderDetails(request, other)).whatsapp?.status).toBe('sent');
+  const failedReport = statusEvent(await messageIdFor(other), 'failed', [{ code: 131026, title: 'Message undeliverable', error_data: { details: 'The number is not on WhatsApp' } }]);
+  expect((await webhook(request, failedReport)).status()).toBe(200);
+  const details = (await orderDetails(request, other)).whatsapp;
+  expect(details).toMatchObject({ status: 'failed', delivery: 'failed' });
+  expect(details.error).toContain('131026');
+});
+
+test('a confirmation is resent only for a pending order the customer has not answered, and only by admins', async ({ request }) => {
+  const admin = { Authorization: `Bearer ${await adminToken(request)}` };
+  // The guest confirmed the first order: nothing to resend.
+  const answered = await request.post(`/api/admin/orders/${orderId}/whatsapp`, { headers: admin });
+  expect(answered.status()).toBe(422);
+  expect((await answered.json()).message).toBeTruthy();
+  const login = await request.post('/api/admin/login', { data: { username: ACCOUNTS.stockManager.username, password: ACCOUNTS.stockManager.password } });
+  const stock = { Authorization: `Bearer ${((await login.json()) as { token: string }).token}` };
+  expect((await request.post(`/api/admin/orders/${orderId}/whatsapp`, { headers: stock })).status()).toBe(403);
+  expect((await request.post(`/api/admin/orders/${orderId}/whatsapp`)).status()).toBe(401);
+  expect((await request.post('/api/admin/orders/999999/whatsapp', { headers: admin })).status()).toBe(404);
+});

@@ -1,6 +1,9 @@
 // Category page URLs: /categories/<slug>, the slug made from the category's name (categories have
 // no slug column; names are unique among live categories).
 
+/** Every category, as tiles (the home page's "View all"). */
+export const CATEGORIES_PATH = '/categories';
+
 /** "Pens & Markers" → "pens-markers"; letters of any script are kept. */
 export function categorySlug(name: string): string {
   return name

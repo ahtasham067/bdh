@@ -84,7 +84,9 @@ interface OrderDetail {
   deliveryZone?: 'within' | 'outside' | null;
   deliveryPlace?: string | null;
   /** The customer's WhatsApp confirmation (newer checkout orders, when WhatsApp is set up). */
-  whatsapp?: { status: 'sent' | 'failed' | 'confirmed' | 'declined'; confirmedAt: string | null } | null;
+  whatsapp?: WhatsAppState | null;
+  /** Whether the site can send WhatsApp confirmations ("Resend confirmation"). */
+  whatsappEnabled?: boolean;
   /** The customer's instructions for the order, as plain text; null when none were given. */
   instructions?: string | null;
   /** An online payment (PayFast): its status, when it was paid, and each attempt; null for cash on delivery. */
@@ -117,12 +119,92 @@ const ATTEMPT_LABELS: Record<string, string> = {
 
 const card = 'flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-5';
 
+/** The order's WhatsApp confirmation: where it stands, why it failed, the tries and Meta's delivery report. */
+interface WhatsAppState {
+  status: 'sent' | 'failed' | 'confirmed' | 'declined' | null;
+  confirmedAt: string | null;
+  error?: string | null;
+  attempts?: number;
+  lastAttemptAt?: string | null;
+  delivery?: 'sent' | 'delivered' | 'read' | 'failed' | null;
+}
+
 /** Where the customer's WhatsApp confirmation stands, for the admin. */
-function whatsappLabel(whatsapp: NonNullable<OrderDetail['whatsapp']>): string {
+function whatsappLabel(whatsapp: WhatsAppState): string {
   if (whatsapp.status === 'confirmed') return `Confirmed by the customer${whatsapp.confirmedAt ? `, ${formatOrderTime(whatsapp.confirmedAt)}` : ''}`;
   if (whatsapp.status === 'declined') return 'The customer tapped Cancel: please call them';
   if (whatsapp.status === 'failed') return "Couldn't be sent: please confirm by phone";
+  if (whatsapp.delivery === 'read') return 'Read by the customer, waiting for an answer';
+  if (whatsapp.delivery === 'delivered') return 'Delivered to the customer, waiting for an answer';
   return 'Sent, waiting for the customer';
+}
+
+/**
+ * The order's WhatsApp confirmation, and "Resend confirmation" while the order is pending and the
+ * customer hasn't answered (POST /api/admin/orders/:id/whatsapp, which answers once Meta has).
+ */
+function WhatsAppConfirmation({
+  orderId,
+  orderStatus,
+  whatsapp,
+  enabled,
+  onChange,
+}: {
+  orderId: number;
+  orderStatus: string;
+  whatsapp: WhatsAppState | null;
+  enabled: boolean;
+  onChange: (whatsapp: WhatsAppState | null) => void;
+}) {
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const answered = whatsapp?.status === 'confirmed' || whatsapp?.status === 'declined';
+  const canResend = enabled && normalizeOrderStatus(orderStatus) === 'pending' && !answered;
+  if (!whatsapp && !canResend) {
+    return enabled ? null : (
+      <Detail label="WhatsApp confirmation">
+        <span className="text-ink-muted">Off: WhatsApp isn&apos;t set up on this site.</span>
+      </Detail>
+    );
+  }
+  const resend = async () => {
+    setSending(true);
+    setNotice(null);
+    try {
+      const response = await authFetch('admin', `/api/admin/orders/${orderId}/whatsapp`, { method: 'POST' });
+      if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, { action: 'send the confirmation' }));
+      const data: { result: 'sent' | 'failed'; error: string | null; whatsapp: WhatsAppState | null } = await response.json();
+      onChange(data.whatsapp);
+      setNotice(data.result === 'sent' ? { tone: 'success', text: 'Confirmation sent on WhatsApp.' } : { tone: 'error', text: data.error ?? "The confirmation couldn't be sent." });
+    } catch (failure) {
+      setNotice({ tone: 'error', text: thrownErrorMessage(failure, { action: 'send the confirmation' }) });
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <div className="flex min-w-0 flex-col gap-2 min-[480px]:col-span-2 lg:col-span-1">
+      <Detail label="WhatsApp confirmation">
+        {whatsapp ? whatsappLabel(whatsapp) : 'Not sent yet'}
+        {whatsapp?.error && whatsapp.status === 'failed' && <span className="mt-1 block text-[14px] text-sale">Reason: {whatsapp.error}</span>}
+        {whatsapp && (whatsapp.attempts ?? 0) > 0 && (
+          <span className="mt-1 block text-[13px] text-ink-muted">
+            {whatsapp.attempts} {whatsapp.attempts === 1 ? 'try' : 'tries'}
+            {whatsapp.lastAttemptAt ? `, last ${formatOrderTime(whatsapp.lastAttemptAt)}` : ''}
+          </span>
+        )}
+      </Detail>
+      {canResend && (
+        <button type="button" onClick={resend} disabled={sending} className={inkButton({ tone: 'outline', size: 'card', className: 'w-fit' })}>
+          <WhatsAppIcon size={16} aria-hidden="true" />
+          {sending ? 'Sending...' : whatsapp ? 'Resend confirmation' : 'Send confirmation'}
+        </button>
+      )}
+      {notice && (
+        <Notice tone={notice.tone}>{notice.text}</Notice>
+      )}
+    </div>
+  );
 }
 const heading = 'font-display text-[17px] font-semibold leading-tight';
 
@@ -414,7 +496,13 @@ export default function AdminOrderPage() {
                     </span>
                   </Detail>
                   {order.payment?.paidAt && <Detail label="Paid">{formatOrderTime(order.payment.paidAt)}</Detail>}
-                  {order.whatsapp && <Detail label="WhatsApp confirmation">{whatsappLabel(order.whatsapp)}</Detail>}
+                  <WhatsAppConfirmation
+                    orderId={order.id}
+                    orderStatus={order.status}
+                    whatsapp={order.whatsapp ?? null}
+                    enabled={order.whatsappEnabled === true}
+                    onChange={(whatsapp) => setOrder((current) => (current ? { ...current, whatsapp } : current))}
+                  />
                   {order.deliveryOption && (
                     <Detail label="Delivery">
                       {deliveryOptionLabel(order.deliveryOption)}

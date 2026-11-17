@@ -80,11 +80,15 @@ const nextConfig = {
     // (lib/images.ts), so no Vercel image optimization quota is used.
     unoptimized: true,
   },
-  // Brand pages live at /brands/<slug>; the singular form people type (and older links) lands there.
   async redirects() {
     return [
+      // Brand pages live at /brands/<slug>; the singular form people type (and older links) lands there.
       { source: '/brand', destination: '/brands', permanent: true },
       { source: '/brand/:slug', destination: '/brands/:slug', permanent: true },
+      // There is no order tracking page: a customer's orders are under "My orders" (/orders), so old
+      // links and bookmarks to a tracking address land there.
+      { source: '/track-order', destination: '/orders', permanent: true },
+      { source: '/track', destination: '/orders', permanent: true },
     ];
   },
   async headers() {

@@ -377,6 +377,11 @@ export interface OrderDetailRow {
   /** The WhatsApp confirmation (added after the port; null when none was sent). */
   whatsapp_status?: string | null;
   whatsapp_confirmed_at?: string | null;
+  /** What happened to the confirmation (20261116000003): the reason it failed, the tries, Meta's delivery report. */
+  whatsapp_error?: string | null;
+  whatsapp_attempts?: number | null;
+  whatsapp_last_attempt_at?: string | null;
+  whatsapp_delivery?: string | null;
   instructions: string | null;
   /** An online payment (added after the port): its status, when it was paid; null for cash on delivery. */
   payment_status?: string | null;
@@ -405,7 +410,8 @@ export interface OrderDetailRow {
 
 export const ORDER_DETAIL_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, updated_at, ' +
-  'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, instructions, payment_status, paid_at, ' +
+  'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, ' +
+  'whatsapp_error, whatsapp_attempts, whatsapp_last_attempt_at, whatsapp_delivery, instructions, payment_status, paid_at, ' +
   'users(name, email, phone_number, address, created_at), ' +
   'order_items(id, product_id, product_size_id, name, price, image, quantity, pack_size, size_name, color, original_price, sku, ' +
   'extra_discount_type, extra_discount_value, extra_discount_amount), ' +
@@ -427,6 +433,19 @@ const amount = (value: Decimal) => (value === null ? null : Number(value));
  * order's own rows, so later product edits don't change it. The catalog only supplies a picture when
  * the item recorded none, and whether the product still exists.
  */
+/** An order's WhatsApp confirmation for the admin; null when none was tried. */
+export function whatsappJson(row: Pick<OrderDetailRow, 'whatsapp_status' | 'whatsapp_confirmed_at' | 'whatsapp_error' | 'whatsapp_attempts' | 'whatsapp_last_attempt_at' | 'whatsapp_delivery'>) {
+  if (!row.whatsapp_status && !row.whatsapp_attempts) return null;
+  return {
+    status: row.whatsapp_status ?? null,
+    confirmedAt: row.whatsapp_confirmed_at ? railsIso8601(row.whatsapp_confirmed_at) : null,
+    error: row.whatsapp_error ?? null,
+    attempts: row.whatsapp_attempts ?? 0,
+    lastAttemptAt: row.whatsapp_last_attempt_at ? railsIso8601(row.whatsapp_last_attempt_at) : null,
+    delivery: row.whatsapp_delivery ?? null,
+  };
+}
+
 export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, OrderedProductRow>) {
   const address = [...row.shipping_addresses].sort((a, b) => a.id - b.id)[0];
   const items = [...row.order_items]
@@ -512,10 +531,9 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
     deliveryOption: row.delivery_option ?? null,
     deliveryZone: row.delivery_zone ?? null,
     deliveryPlace: row.delivery_place ?? null,
-    // The customer's WhatsApp confirmation: sent, failed, confirmed or declined; null when none was sent.
-    whatsapp: row.whatsapp_status
-      ? { status: row.whatsapp_status, confirmedAt: row.whatsapp_confirmed_at ? railsIso8601(row.whatsapp_confirmed_at) : null }
-      : null,
+    // The customer's WhatsApp confirmation: sent, failed, confirmed or declined, with why it failed, how
+    // many tries and Meta's delivery report; null when none was tried.
+    whatsapp: whatsappJson(row),
     // An online payment: its status and when it was paid (the attempts are added by the controller);
     // null for cash on delivery and phone orders.
     payment: row.payment_status ? { status: row.payment_status, paidAt: row.paid_at ? railsIso8601(row.paid_at) : null } : null,

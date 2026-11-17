@@ -4,11 +4,15 @@ import { rubyToI } from '@/lib/server/rails-compat/integer';
 import { authorize, requireAdmin } from '../auth';
 import { check, db } from '../data';
 import { RecordNotFound, renderJson, stringParam, type Params } from '../http';
+import { attachmentChange, purgeLater, purgeUnlessShared, storeImage, validateImage, type AttachmentChange } from '../images';
+import { Errors } from '../model';
 import type { ActionContext } from '../router';
 
 // Brands (added after the port): anyone lists them and opens one (with the categories that hold its
 // products); admins create, rename, switch off and delete them. A brand still on a product can't be
 // deleted. An inactive brand is the admin's only: customers neither list nor open it.
+// A brand may have a logo (brand[image], multipart, added later), stored on Cloudinary like a
+// category's picture; `image` is in its JSON only when it has one.
 
 interface BrandRow {
   id: number;
@@ -16,18 +20,25 @@ interface BrandRow {
   slug: string;
   description: string | null;
   active: boolean;
+  image_url: string | null;
+  image_public_id: string | null;
 }
 
-const COLUMNS = 'id, name, slug, description, active';
+const COLUMNS = 'id, name, slug, description, active, image_url, image_public_id';
 
 /** The most brands a search (the header's suggestions) returns. */
 const SEARCH_LIMIT = 3;
 
+/** The logo types a brand takes (a category's). */
+const LOGO_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif'] as const;
+
 /** Published, live products per brand (products_api leaves archived ones out). */
-async function productCounts(brandIds: number[]): Promise<Map<number, number>> {
+async function productCounts(brandIds: number[], category?: string): Promise<Map<number, number>> {
   const counts = new Map<number, number>();
   if (brandIds.length === 0) return counts;
-  const rows = check(await db().from('products_api').select('brand_id').in('brand_id', brandIds).eq('status', 'published')) as { brand_id: number }[];
+  let query = db().from('products_api').select('brand_id').in('brand_id', brandIds).eq('status', 'published');
+  if (category !== undefined) query = query.eq('category_name', category);
+  const rows = check(await query) as { brand_id: number }[];
   for (const row of rows) counts.set(row.brand_id, (counts.get(row.brand_id) ?? 0) + 1);
   return counts;
 }
@@ -39,6 +50,7 @@ const summary = (row: BrandRow, count: number): BrandSummary => ({
   description: row.description,
   productCount: count,
   active: row.active,
+  ...(row.image_url && { image: row.image_url }),
 });
 
 /** The categories that hold a brand's products on sale, each with its count, most products first. */
@@ -59,7 +71,9 @@ const containing = (text: string) => `%${text.replace(/[\\%_]/g, (character) => 
 
 // GET /brands: every brand, by name, with its count of products on sale. Customers get the active
 // ones; admins all of them. `search` (the header's suggestions) narrows to the active brands whose
-// name holds it, with products on sale, each with its categories.
+// name holds it, with products on sale, each with its categories. `category=<name>` (the category
+// pages' brand filter) gives only the brands with products on sale in that category, with their
+// count there.
 export async function index(ctx: ActionContext): Promise<Response> {
   const search = (stringParam(ctx.params.search) ?? '').trim().slice(0, BRAND_NAME_MAX);
   if (ctx.params.search !== undefined) {
@@ -73,12 +87,17 @@ export async function index(ctx: ActionContext): Promise<Response> {
     }
     return renderJson(found);
   }
+  const category = stringParam(ctx.params.category)?.trim() || undefined;
   const admin = await ctx.auth.currentAdmin();
   let query = db().from('brands').select(COLUMNS);
   if (!admin) query = query.eq('active', true);
   const rows = check(await query.order('name')) as BrandRow[];
-  const counts = await productCounts(rows.map((row) => row.id));
-  return renderJson(rows.map((row) => summary(row, counts.get(row.id) ?? 0)));
+  const counts = await productCounts(
+    rows.map((row) => row.id),
+    category,
+  );
+  const listed = category === undefined ? rows : rows.filter((row) => (counts.get(row.id) ?? 0) > 0);
+  return renderJson(listed.map((row) => summary(row, counts.get(row.id) ?? 0)));
 }
 
 /** A brand by its slug (the storefront) or its id (the admin). */
@@ -108,9 +127,26 @@ interface BrandFields {
   active?: boolean | 'invalid';
 }
 
+/** `{ brand: { … } }`, or the top level. */
+function brandSource(params: Params): Params {
+  return (params.brand && typeof params.brand === 'object' && !Array.isArray(params.brand) && !(params.brand instanceof File) ? params.brand : params) as Params;
+}
+
+/** The logo change in a request (none unless `image` is sent; "" removes it). */
+async function logoChange(params: Params): Promise<AttachmentChange> {
+  return attachmentChange(brandSource(params), 'image');
+}
+
+/** The logo's problems (type, size), in the admin's words. */
+function logoErrors(change: AttachmentChange): string[] {
+  const errors = new Errors();
+  validateImage(errors, 'image', change, LOGO_TYPES);
+  return errors.fullMessages().map((message) => message.replace(/^Image /, 'Logo: '));
+}
+
 /** The brand fields from `{ brand: { name, description, active } }` (or the top level), trimmed. */
 function brandFields(params: Params): BrandFields {
-  const source = (params.brand && typeof params.brand === 'object' && !Array.isArray(params.brand) ? params.brand : params) as Params;
+  const source = brandSource(params);
   const fields: BrandFields = {};
   if ('name' in source) fields.name = (stringParam(source.name) ?? '').trim().replace(/\s+/g, ' ');
   if ('description' in source) fields.description = (stringParam(source.description) ?? '').trim() || null;
@@ -150,16 +186,28 @@ export async function create(ctx: ActionContext): Promise<Response> {
   authorize(await ctx.auth.currentAdmin(), 'brand.create');
   const fields = brandFields(ctx.params);
   if (fields.name === undefined) fields.name = '';
-  const errors = await brandErrors(fields, null);
+  const logo = await logoChange(ctx.params);
+  const errors = [...(await brandErrors(fields, null)), ...logoErrors(logo)];
   if (errors.length > 0) return invalid(errors);
-  const row = check(
-    await db()
-      .from('brands')
-      .insert({ name: fields.name, slug: brandSlug(fields.name), description: fields.description ?? null, active: fields.active !== false })
-      .select(COLUMNS)
-      .single(),
-  ) as BrandRow;
-  return renderJson(summary(row, 0), 201);
+  // The logo goes up first: a refused upload saves nothing (a 422 with a message).
+  const stored = await storeImage(logo);
+  const inserted = await db()
+    .from('brands')
+    .insert({
+      name: fields.name,
+      slug: brandSlug(fields.name),
+      description: fields.description ?? null,
+      active: fields.active !== false,
+      image_url: stored?.url ?? null,
+      image_public_id: stored?.publicId ?? null,
+    })
+    .select(COLUMNS)
+    .single();
+  if (inserted.error) {
+    purgeLater(stored?.publicId);
+    throw new Error(`${inserted.error.code} ${inserted.error.message}`);
+  }
+  return renderJson(summary(inserted.data as BrandRow, 0), 201);
 }
 
 // PUT /brands/:id { brand: { name?, description? } }: a new name gives the brand a new slug (its page's address).
@@ -169,13 +217,24 @@ export async function update(ctx: ActionContext): Promise<Response> {
   authorize(await ctx.auth.currentAdmin(), 'brand.update');
   const brand = await findBrand(ctx.params.id);
   const fields = brandFields(ctx.params);
-  const errors = await brandErrors(fields, brand.id);
+  const logo = await logoChange(ctx.params);
+  const errors = [...(await brandErrors(fields, brand.id)), ...logoErrors(logo)];
   if (errors.length > 0) return invalid(errors);
   const changes: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (fields.name !== undefined) Object.assign(changes, { name: fields.name, slug: brandSlug(fields.name) });
   if (fields.description !== undefined) changes.description = fields.description;
   if (typeof fields.active === 'boolean') changes.active = fields.active;
-  const row = check(await db().from('brands').update(changes).eq('id', brand.id).select(COLUMNS).single()) as BrandRow;
+  const replacesLogo = logo.kind === 'attach' || (logo.kind === 'remove' && brand.image_url !== null);
+  const stored = await storeImage(logo);
+  if (replacesLogo) Object.assign(changes, { image_url: stored?.url ?? null, image_public_id: stored?.publicId ?? null });
+  const updated = await db().from('brands').update(changes).eq('id', brand.id).select(COLUMNS).single();
+  if (updated.error) {
+    purgeLater(stored?.publicId);
+    throw new Error(`${updated.error.code} ${updated.error.message}`);
+  }
+  const row = updated.data as BrandRow;
+  // The old logo goes after the response, unless a product, a category or another brand shows it.
+  if (replacesLogo) purgeUnlessShared(brand.image_public_id, { brand: brand.id });
   const counts = await productCounts([row.id]);
   return renderJson(summary(row, counts.get(row.id) ?? 0));
 }
@@ -198,5 +257,6 @@ export async function destroy(ctx: ActionContext): Promise<Response> {
     );
   }
   check(await db().from('brands').delete().eq('id', brand.id));
+  purgeUnlessShared(brand.image_public_id, { brand: brand.id });
   return new Response(null, { status: 204 });
 }

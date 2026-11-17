@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { ACCOUNTS, adminToken, contrastProblems, fitsWidth, loginAdmin, resetData } from './support';
+import { ACCOUNTS, adminToken, cloudinaryCalls, contrastProblems, fitsWidth, loginAdmin, resetData } from './support';
 
 // Brands: the admin adds them (Catalog → Brands) and gives products one (the product form's Brand);
 // customers open /brands and a brand's page, where its products are filtered by the categories that
@@ -15,6 +15,13 @@ async function updateProduct(request: APIRequestContext, id: number, multipart: 
 }
 
 let dollar = 0;
+
+/** A 1×1 PNG, for a logo. */
+const LOGO = {
+  name: 'logo.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+};
 
 test('the admin adds a brand; the same name in other capitals is refused', async ({ page }) => {
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
@@ -93,15 +100,91 @@ test('customers browse brands, a brand by category, and find it by search', asyn
   await page.getByRole('status').filter({ hasText: 'A brand matches your search' }).getByRole('link', { name: 'Dollar' }).click();
   await expect(page).toHaveURL('/brands/dollar');
 
-  // The full product list offers the brands; the sitemap lists the brand's page.
+  // The full product list filters by brand; the sitemap lists the brand's page.
   await page.goto('/products');
-  await expect(page.getByRole('navigation', { name: 'Shop by brand' }).getByRole('link', { name: 'Dollar' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Filter by brand' }).getByRole('link', { name: /^Dollar/ })).toBeVisible();
   const sitemap = await (await request.get('/sitemap.xml')).text();
   expect(sitemap).toContain('/brands/dollar');
   expect(sitemap).not.toContain('/brands/piano');
 
   // An unknown brand is a 404.
   expect((await request.get('/brands/no-such-brand')).status()).toBe(404);
+});
+
+test('shop by brand: the home section, the header, the phone menu and the filter chips', async ({ page }) => {
+  // The home page's "Shop by brand": only brands with products on sale (Piano has none).
+  await page.goto('/');
+  const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Shop by brand' }) });
+  await expect(section.getByRole('listitem')).toHaveCount(1);
+  await expect(section.getByRole('link', { name: /Dollar/ })).toHaveAttribute('href', '/brands/dollar');
+  await expect(section).toContainText('2 products');
+  await expect(section.getByRole('link', { name: /^View all/ })).toBeHidden();
+
+  // The category row starts with all categories and the brands, however many categories follow.
+  const main = page.getByRole('navigation', { name: 'Main' }).getByRole('link');
+  await expect(main.nth(0)).toHaveText('All categories');
+  await expect(main.nth(0)).toHaveAttribute('href', '/categories');
+  await expect(main.nth(1)).toHaveText('Brands');
+  await expect(main.nth(1)).toHaveAttribute('href', '/brands');
+
+  // The phone menu has it too.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Toggle menu' }).click();
+  await page.getByRole('navigation', { name: 'Mobile' }).getByRole('link', { name: 'Shop by brand' }).click();
+  await expect(page).toHaveURL('/brands');
+
+  // Brand chips filter the product list in place, in the address; the narrowed list isn't indexed.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/products');
+  const chips = page.getByRole('navigation', { name: 'Filter by brand' });
+  await expect(chips.getByRole('link', { name: 'All brands' })).toHaveAttribute('aria-current', 'page');
+  await chips.getByRole('link', { name: /^Dollar/ }).click();
+  await expect(page).toHaveURL('/products?brand=dollar');
+  await expect(chips.getByRole('link', { name: /^Dollar/ })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('main [data-view] article')).toHaveCount(2);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  await chips.getByRole('link', { name: 'All brands' }).click();
+  await expect(page).toHaveURL('/products');
+  await expect(page.locator('main [data-view] article')).not.toHaveCount(2);
+
+  // A category page offers the brands in it, with their count there.
+  await page.goto('/categories/stationery');
+  const inCategory = page.getByRole('navigation', { name: 'Filter by brand' });
+  await expect(inCategory.getByRole('link', { name: 'All in Stationery' })).toHaveAttribute('aria-current', 'page');
+  await inCategory.getByRole('link', { name: /^Dollar/ }).click();
+  await expect(page).toHaveURL('/categories/stationery?brand=dollar');
+  await expect(page.locator('main [data-view] article')).toHaveCount(1);
+  await expect(page.locator('main [data-view]')).toContainText('Blue Ball Pen');
+  const inStationery = (await (await page.request.get('/api/brands?category=Stationery')).json()) as { name: string; productCount: number }[];
+  expect(inStationery.map((brand) => [brand.name, brand.productCount])).toEqual([['Dollar', 1]]);
+});
+
+test('the admin gives a brand a logo; the shop shows it, else the initial', async ({ page }) => {
+  await page.goto('/brands');
+  await expect(page.getByRole('region', { name: 'Brands' }).getByRole('link', { name: /Dollar/ }).locator('img')).toHaveCount(0);
+
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto('/admin/brands');
+  const row = page.getByRole('list', { name: 'Brands' }).getByRole('listitem').filter({ hasText: 'Dollar' });
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Logo').setInputFiles(LOGO);
+  await page.getByRole('button', { name: 'Save brand' }).click();
+  await expect(page.getByText('Dollar saved.')).toBeVisible();
+  const saved = ((await (await page.request.get('/api/brands')).json()) as { name: string; image?: string }[]).find((brand) => brand.name === 'Dollar')!;
+  expect(saved.image).toMatch(/^https:\/\//);
+  expect((await cloudinaryCalls()).filter((call) => call.action === 'upload')).toHaveLength(1);
+
+  await page.goto('/');
+  await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Shop by brand' }) }).locator('img')).toHaveCount(1);
+
+  // Removing it brings the initial back.
+  await page.goto('/admin/brands');
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Remove logo').check();
+  await page.getByRole('button', { name: 'Save brand' }).click();
+  await expect(page.getByText('Dollar saved.')).toBeVisible();
+  const cleared = ((await (await page.request.get('/api/brands')).json()) as { name: string; image?: string }[]).find((brand) => brand.name === 'Dollar')!;
+  expect(cleared.image).toBeUndefined();
 });
 
 test('brand pages fit phones and read well', async ({ page }) => {

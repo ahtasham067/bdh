@@ -44,6 +44,8 @@ export interface BrandSummary {
   productCount: number;
   /** Switched on (shown to customers) or off (the admin's only). */
   active?: boolean;
+  /** Its logo (Cloudinary), when the admin uploaded one. */
+  image?: string;
 }
 
 /** A brand a search names (GET /brands?search=), with the categories that hold its products. */

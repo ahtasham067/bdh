@@ -7,7 +7,16 @@ import { check, db, fetchRange, isInvalidLookup } from '../data';
 import { HttpException, permit, present, RecordInvalid, RecordNotFound, renderJson, stringParam, type Params, type ParamValue } from '../http';
 import { castDecimal, castInteger, castString, Errors, MESSAGES } from '../model';
 import type { ActionContext } from '../router';
-import { adminOrderDetailJson, ORDER_DETAIL_SELECT, ORDER_SELECT, orderJson, type OrderDetailRow, type OrderedProductRow, type OrderRow } from '../serializers';
+import {
+  adminOrderDetailJson,
+  ORDER_DETAIL_SELECT,
+  whatsappJson,
+  ORDER_SELECT,
+  orderJson,
+  type OrderDetailRow,
+  type OrderedProductRow,
+  type OrderRow,
+} from '../serializers';
 import { billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
 import { MAX_PLACE_LENGTH, NORMAL_DELIVERY_SLOT, parseDeliveryOption, type DeliveryOption } from '@/lib/delivery-options';
@@ -30,6 +39,7 @@ import { createGuestToken, GUEST_TOKEN_PATTERN, guestTokenMatches } from '../gue
 import { quoteItems, type QuoteItemInput, type QuotedLine } from '../pricing';
 import { closedToday, loadSchedule, storeNow, unavailableSlot, type OrderRefusal } from '../schedule';
 import { deliverySettings } from '../settings';
+import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
 import { positiveInt } from './products';
 import { parseDate } from './revenues';
 import { paymentAttempts, releaseOverdue } from './payments';
@@ -153,7 +163,27 @@ export async function details(ctx: ActionContext): Promise<Response> {
   const json = adminOrderDetailJson(order, products);
   // An online payment's attempts at PayFast (added after the port): references and outcomes only.
   if (json.payment) Object.assign(json.payment, { attempts: await paymentAttempts(order.id) });
-  return renderJson(json);
+  // Whether the site can send WhatsApp confirmations (the order page's "Resend confirmation").
+  return renderJson({ ...json, whatsappEnabled: whatsappEnabled() });
+}
+
+const WHATSAPP_COLUMNS = 'whatsapp_status, whatsapp_confirmed_at, whatsapp_error, whatsapp_attempts, whatsapp_last_attempt_at, whatsapp_delivery';
+
+// POST /orders/:id/whatsapp (added later): the admin's "Resend confirmation" on the order page. Sends
+// the WhatsApp confirmation again (or for the first time) and answers once Meta has: the order's
+// WhatsApp state, and what happened. Only for a pending order the customer hasn't answered yet.
+export async function resendWhatsApp(ctx: ActionContext): Promise<Response> {
+  const denied = await requireAdmin(ctx.auth);
+  if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'order.update');
+  const id = rubyToI(ctx.params.id);
+  const found = check(await db().from('orders').select('id').eq('id', id).limit(1)) as { id: number }[];
+  if (found.length === 0) throw new RecordNotFound(`order ${String(ctx.params.id)}`);
+  if (!whatsappEnabled()) return renderJson({ message: "WhatsApp isn't set up on this site, so no confirmation can be sent." }, 422);
+  const result = await sendOrderConfirmation(id, { resend: true });
+  if (result.status === 'skipped') return renderJson({ message: result.reason }, 422);
+  const rows = check(await db().from('orders').select(WHATSAPP_COLUMNS).eq('id', id).limit(1)) as Parameters<typeof whatsappJson>[0][];
+  return renderJson({ result: result.status, error: result.status === 'failed' ? result.error : null, whatsapp: rows[0] ? whatsappJson(rows[0]) : null });
 }
 
 /** A manual order's customer: found by email, else by phone; otherwise a guest account is created. */
