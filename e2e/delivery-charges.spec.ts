@@ -389,6 +389,9 @@ test.describe('distance-based delivery charges', () => {
     await stubGoogleMaps(refused, { authFailure: true });
     await checkoutAsGuest(refused);
     await expect(deliveryCard(refused).getByRole('status').filter({ hasText: "The map couldn't load." })).toBeVisible();
+    // Nothing to expand or drag without the map.
+    await expect(deliveryCard(refused).getByRole('button', { name: 'Expand map' })).toHaveCount(0);
+    await expect(deliveryCard(refused).getByText('Drag the pin')).toHaveCount(0);
     await deliveryCard(refused).getByRole('button', { name: 'Use my current location' }).click();
     await expect(refused.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
     await refused.close();

@@ -64,6 +64,8 @@ export function LocationPicker({
   const [note, setNote] = useState('');
   const [locating, setLocating] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // The map couldn't load: nothing to expand, drag or check, only the GPS button and typed coordinates.
+  const [mapDown, setMapDown] = useState(false);
   const [typed, setTyped] = useState('');
   const [typedError, setTypedError] = useState('');
   const recalled = useRef(false);
@@ -123,7 +125,11 @@ export function LocationPicker({
   useEffect(() => {
     reportUnavailable.current = onUnavailable;
   }, [onUnavailable]);
-  const unavailable = useCallback(() => reportUnavailable.current?.(true), []);
+  const unavailable = useCallback(() => {
+    setMapDown(true);
+    setExpanded(false);
+    reportUnavailable.current?.(true);
+  }, []);
 
   const moved = (pin: LatLng) => {
     onChange(pin);
@@ -139,7 +145,7 @@ export function LocationPicker({
     }
     setTypedError('');
     onChange(parsed.point);
-    setNote('Location set from what you entered. Check the pin on the map.');
+    setNote(mapDown ? 'Location set from what you entered.' : 'Location set from what you entered. Check the pin on the map.');
   };
 
   return (
@@ -154,18 +160,20 @@ export function LocationPicker({
           <LocateFixed size={18} aria-hidden="true" />
           {locating ? 'Finding your location…' : 'Use my current location'}
         </button>
-        <button
-          ref={toggle}
-          type="button"
-          onClick={() => setExpanded((open) => !open)}
-          aria-expanded={expanded}
-          className={inkButton({ tone: expanded ? 'solid' : 'outline', size: 'md' })}
-        >
-          {expanded ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
-          {expanded ? 'Exit full map' : 'Expand map'}
-        </button>
+        {!mapDown && (
+          <button
+            ref={toggle}
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={expanded}
+            className={inkButton({ tone: expanded ? 'solid' : 'outline', size: 'md' })}
+          >
+            {expanded ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
+            {expanded ? 'Exit full map' : 'Expand map'}
+          </button>
+        )}
       </div>
-      <p className="text-[14px] text-ink-muted">Drag the pin, or tap the map where it should be. Use + and − to zoom.</p>
+      {!mapDown && <p className="text-[14px] text-ink-muted">Drag the pin, or tap the map where it should be. Use + and − to zoom.</p>}
       <div className={cn(expanded && 'min-h-0 flex-1')}>
         <LocationMap
           start={start}
