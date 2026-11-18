@@ -1,6 +1,8 @@
 # Static analysis (GitHub CodeQL) of the TypeScript and JavaScript: injection, unsafe redirects, missing
 # validation, secrets in code and similar. Findings show under Security → Code scanning, and on the pull
 # request. docs/CI.md: turn CodeQL's "default setup" off when this workflow is used, or the two clash.
+# Code scanning needs a public repository, or a private one with GitHub Code Security: there, set the
+# repository variable CODE_SECURITY to true. Without it the job is skipped (shown as skipped, not failed).
 name: CodeQL
 
 on:
@@ -22,6 +24,7 @@ permissions:
 jobs:
   analyze:
     name: CodeQL (javascript-typescript)
+    if: ${{ !github.event.repository.private || vars.CODE_SECURITY == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
