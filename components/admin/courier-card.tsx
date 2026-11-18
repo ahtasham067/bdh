@@ -189,8 +189,8 @@ export function CourierCard({ orderId }: { orderId: number }) {
                 Book with {state.courier}. The rider collects{' '}
                 <span className="font-bold">{state.codAmount > 0 ? formatCurrency(state.codAmount) : 'nothing (paid online)'}</span>.
               </p>
-              <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
-                <Field label="City" htmlFor="courier-city">
+              <div className="grid grid-cols-2 gap-3 min-[480px]:grid-cols-3 lg:grid-cols-2">
+                <Field label="City" htmlFor="courier-city" className="col-span-2 min-[480px]:col-span-1 lg:col-span-2">
                   <NativeSelect id="courier-city" value={cityId} onChange={(event) => setCityId(event.target.value)} disabled={cities === null}>
                     <option value="">{cities === null ? 'Loading...' : 'Choose a city'}</option>
                     {(cities ?? []).map((city) => (
