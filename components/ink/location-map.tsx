@@ -100,6 +100,8 @@ export default function LocationMap({
   const appliedRadius = useRef<number | null>(null);
   // The area last fitted into view: a radius dragged on the map isn't fitted again.
   const fittedArea = useRef('');
+  // Set when Google refuses the key: its objects then throw on any use, so they are dropped untouched.
+  const broken = useRef(false);
 
   useEffect(() => {
     onChange.current = onPinChange;
@@ -109,15 +111,23 @@ export default function LocationMap({
     areaRef.current = area;
   }, [onPinChange, onAreaRadiusChange, onUnavailable, pin, area]);
 
-  // Google Maps, once; a key Google refuses later also takes the map away.
+  // Google Maps, once; a key Google refuses later also takes the map away. Google calls that after it
+  // has built the map, and from then on its map and markers throw when touched (a new pin, the shop
+  // moved), which would take the whole page down: they are forgotten, never cleaned up.
   useEffect(() => {
     let active = true;
     const fail = () => {
       if (!active) return;
+      broken.current = true;
+      map.current = null;
+      marker.current = null;
+      shopMarker.current = null;
+      circle.current = null;
+      setLibraries(null);
       setFailed(true);
       onFailure.current?.();
     };
-    loadGoogleMaps().then((loaded) => active && setLibraries(loaded), fail);
+    loadGoogleMaps().then((loaded) => active && !broken.current && setLibraries(loaded), fail);
     const stop = onMapsAuthFailure(fail);
     return () => {
       active = false;
@@ -202,10 +212,12 @@ export default function LocationMap({
     resized.observe(element);
     return () => {
       resized.disconnect();
-      listeners.forEach((listener) => listener.remove());
-      ring.setMap(null);
-      if (marker.current) marker.current.map = null;
-      if (shopMarker.current) shopMarker.current.map = null;
+      if (!broken.current) {
+        listeners.forEach((listener) => listener.remove());
+        ring.setMap(null);
+        if (marker.current) marker.current.map = null;
+        if (shopMarker.current) shopMarker.current.map = null;
+      }
       map.current = null;
       marker.current = null;
       shopMarker.current = null;
