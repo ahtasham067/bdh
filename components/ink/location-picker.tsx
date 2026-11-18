@@ -6,7 +6,16 @@ import { LocateFixed, Maximize2, Minimize2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { cn } from '@/lib/utils';
-import { accuracyNote, currentPosition, isRoughAccuracy, parseLocationText, recallPin, rememberPin, type LatLng } from '@/lib/client/delivery-location';
+import {
+  accuracyNote,
+  currentPosition,
+  isRoughAccuracy,
+  NO_MAP_LOCATION_MESSAGES,
+  parseLocationText,
+  recallPin,
+  rememberPin,
+  type LatLng,
+} from '@/lib/client/delivery-location';
 import type { LocationMapProps } from './location-map';
 
 // A location on a map: "Use my current location" (the device's GPS), a draggable pin, a tap on the
@@ -61,7 +70,9 @@ export function LocationPicker({
   onUnavailable,
   onAreaRadiusChange,
 }: LocationPickerProps) {
-  const [note, setNote] = useState('');
+  // What the picker last said, and how to say it when the map couldn't load (no pin to drag or check).
+  const [note, setNote] = useState<{ map: string; noMap?: string } | null>(null);
+  const say = (map: string, noMap?: string) => setNote({ map, noMap });
   const [locating, setLocating] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // The map couldn't load: nothing to expand, drag or check, only the GPS button and typed coordinates.
@@ -80,7 +91,10 @@ export function LocationPicker({
     const last = recallPin(rememberKey);
     if (last) {
       onChange(last);
-      setNote('Using your last delivery location on this device. Drag the pin if this order goes elsewhere.');
+      setNote({
+        map: 'Using your last delivery location on this device. Drag the pin if this order goes elsewhere.',
+        noMap: 'Using your last delivery location on this device. Enter another below if this order goes elsewhere.',
+      });
     }
   }, [rememberKey, value, onChange]);
 
@@ -108,16 +122,16 @@ export function LocationPicker({
 
   const locate = async () => {
     setLocating(true);
-    setNote('Finding your location…');
+    say('Finding your location…');
     const result = await currentPosition();
     setLocating(false);
     if (!result.ok) {
-      setNote(result.message);
+      say(result.message, NO_MAP_LOCATION_MESSAGES[result.reason]);
       return;
     }
     // Too rough to price a delivery by: the customer places the pin instead.
     if (!isRoughAccuracy(result.accuracy)) onChange(result.location);
-    setNote(accuracyNote(result.accuracy));
+    say(accuracyNote(result.accuracy), accuracyNote(result.accuracy, false));
   };
 
   // Stable, so the map's effects don't start again on every render.
@@ -133,7 +147,7 @@ export function LocationPicker({
 
   const moved = (pin: LatLng) => {
     onChange(pin);
-    setNote('Pin set on the map.');
+    say('Pin set on the map.');
   };
 
   const applyTyped = (event: { preventDefault: () => void }) => {
@@ -145,7 +159,7 @@ export function LocationPicker({
     }
     setTypedError('');
     onChange(parsed.point);
-    setNote(mapDown ? 'Location set from what you entered.' : 'Location set from what you entered. Check the pin on the map.');
+    say('Location set from what you entered. Check the pin on the map.', 'Location set from what you entered.');
   };
 
   return (
@@ -189,7 +203,7 @@ export function LocationPicker({
         />
       </div>
       <div aria-live="polite" className="flex flex-col gap-1 text-[15px]">
-        {note && <p className="text-ink-soft">{note}</p>}
+        {note && <p className="text-ink-soft">{mapDown ? (note.noMap ?? note.map) : note.map}</p>}
         {children}
       </div>
       {manualEntry && !expanded && (

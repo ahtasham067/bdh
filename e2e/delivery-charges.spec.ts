@@ -394,6 +394,10 @@ test.describe('distance-based delivery charges', () => {
     await expect(deliveryCard(refused).getByText('Drag the pin')).toHaveCount(0);
     await deliveryCard(refused).getByRole('button', { name: 'Use my current location' }).click();
     await expect(refused.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
+    // Typed coordinates work too, and the note doesn't send the customer to a map that isn't there.
+    await deliveryCard(refused).getByLabel('Or enter coordinates or paste a Google Maps link').fill(`${NEAR.lat}, ${NEAR.lng}`);
+    await deliveryCard(refused).getByRole('button', { name: 'Use this location' }).click();
+    await expect(deliveryCard(refused).getByText('Location set from what you entered.', { exact: true })).toBeVisible();
     await refused.close();
   });
 
