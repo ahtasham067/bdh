@@ -171,6 +171,8 @@ test('the shop sets the charge: the bill is worked out again everywhere, rounded
   await expect(main).toContainText('Saved. The total is now ₨521.');
   await expect(main).toContainText('₨420.70');
   await expect(main).toContainText('+₨0.30');
+  // The WhatsApp confirmation, which waited for the charge, goes out now; the page reads it without a reload.
+  await expect(main).toContainText('Sent, waiting for the customer', { timeout: 10_000 });
 
   const details = await (await request.get(`/api/admin/orders/${outsideOrder}`, { headers: await admin(request) })).json();
   expect(details).toMatchObject({ deliveryCharges: 420.7, roundingAdjustment: 0.3, total: 521, deliveryChargePending: false });

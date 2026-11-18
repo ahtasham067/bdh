@@ -659,7 +659,11 @@ export default function AdminOrderPage() {
                 )}
                 <DeliveryChargeEditor
                   order={order}
-                  onSaved={(saved) => setOrder((current) => (current ? { ...current, ...saved, deliveryChargePending: false } : current))}
+                  onSaved={(saved) => {
+                    setOrder((current) => (current ? { ...current, ...saved, deliveryChargePending: false } : current));
+                    // A charge set for the first time sends the WhatsApp confirmation just after the answer: read it again.
+                    if (order.deliveryChargePending && order.whatsappEnabled) setTimeout(() => setAttempt((count) => count + 1), 3000);
+                  }}
                 />
                 <dl className="grid grid-cols-1 gap-3 border-t border-line pt-4 min-[480px]:grid-cols-2 lg:grid-cols-1">
                   <Detail label="Payment">
