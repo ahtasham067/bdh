@@ -21,9 +21,15 @@ async function visit(page: Page, path: string) {
     await page.locator('main').getByRole('button', { name: 'Add to cart' }).click();
   }
   if (path === '/wishlist') {
+    // The server renders the heart as "Add to wishlist"; it reads the saved wishlist only once the page
+    // is running, so ask the browser's storage, not the button's first look.
     await page.goto('/products/marker-set');
-    const add = page.locator('main').getByRole('button', { name: 'Add to wishlist' });
-    if (await add.isVisible()) await add.click();
+    await page.waitForLoadState('networkidle');
+    const saved = await page.evaluate(() => (localStorage.getItem('wishlist') ?? '').includes('"marker-set"'));
+    if (!saved) {
+      await page.locator('main').getByRole('button', { name: 'Add to wishlist' }).click();
+      await expect(page.locator('main').getByRole('button', { name: 'Remove from wishlist' })).toBeVisible();
+    }
   }
   await page.goto(path);
   await page.waitForLoadState('networkidle');
