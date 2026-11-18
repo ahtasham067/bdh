@@ -5,7 +5,8 @@
 // (an element; draggable with the mouse or a finger, firing gmp-dragend) and LatLng / LatLngBounds.
 // The map's element records the gesture handling (data-gesture-handling) so tests can read it.
 // With window.__fakeGoogleMapsAuthFailure set first, it calls gm_authFailure after loading, as Google
-// does for a key it refuses.
+// does for a key it refuses; from then on a marker's position or map can't be set (a TypeError, as
+// Google's own throw once it has refused the key).
 (() => {
   const script = document.currentScript;
   const source = new URL(script.src);
@@ -14,6 +15,10 @@
   const maps = (google.maps = google.maps || {});
 
   const toRadians = (degrees) => (degrees * Math.PI) / 180;
+  let keyRefused = false;
+  const alive = () => {
+    if (keyRefused) throw new TypeError("Cannot read properties of undefined (reading 'get')");
+  };
 
   class LatLng {
     constructor(lat, lng) {
@@ -333,6 +338,7 @@
       return this._position ? this._position.toJSON() : null;
     }
     set position(value) {
+      alive();
       this._position = value ? point(value) : null;
       this._draw();
     }
@@ -340,6 +346,7 @@
       return this._map;
     }
     set map(map) {
+      alive();
       if (this._map) this._map.overlays.delete(this);
       this.remove();
       this._map = map || null;
@@ -400,5 +407,10 @@
   const callback = source.searchParams.get('callback');
   const resolve = callback ? callback.split('.').reduce((value, key) => value?.[key], window) : null;
   if (typeof resolve === 'function') resolve();
-  if (window.__fakeGoogleMapsAuthFailure) setTimeout(() => window.gm_authFailure?.(), 50);
+  if (window.__fakeGoogleMapsAuthFailure) {
+    setTimeout(() => {
+      keyRefused = true;
+      window.gm_authFailure?.();
+    }, 50);
+  }
 })();

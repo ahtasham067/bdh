@@ -394,6 +394,23 @@ test.describe('distance-based delivery charges', () => {
     await refused.close();
   });
 
+  test('a key Google refuses after the map has loaded leaves the settings page up: the shop is typed and saved', async ({ page, request }) => {
+    const refused = await page.context().newPage();
+    await stubGoogleMaps(refused, { authFailure: true });
+    await loginAdmin(refused, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+    await refused.goto('/admin/settings');
+    await expect(refused.getByRole('status').filter({ hasText: "The map couldn't load." })).toBeVisible();
+    // The pin moves while the map's markers are already refused: nothing touches them.
+    const coordinates = refused.getByLabel('Coordinates (latitude, longitude) or a Google Maps link');
+    await coordinates.fill(`${NEAR.lat}, ${NEAR.lng}`);
+    await coordinates.fill(`${SHOP.lat}, ${SHOP.lng}`);
+    await expect(refused.getByText('Something went wrong')).toHaveCount(0);
+    await refused.getByRole('button', { name: 'Save settings' }).click();
+    await expect(refused.getByText(/^Saved\. Delivery by distance/)).toBeVisible();
+    expect((await (await request.get('/api/settings')).json()).storeLocation).toEqual(SHOP);
+    await refused.close();
+  });
+
   test("the admin drags the delivery area's edge on the map, and the radius field follows", async ({ page }) => {
     await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
     await page.goto('/admin/settings');
