@@ -4,21 +4,21 @@
  * rings, soft pink tints. Only these roles change; the admin's layout, surfaces, text and lines stay
  * Emerald & Mint. AdminShell (components/ink/admin.tsx) and the admin login set data-admin-skin, and
  * `:root:has()` recolors the whole document, so the dialogs and menus they open follow. The admin is
- * always light (lib/theme.ts): there are no night values.
+ * always light, like the whole site: there are no night values.
  */
 :root:has([data-admin-skin]) {
   --color-brand: var(--color-pastel-navy);
-  --color-brand-hover: #2A378F;
-  --color-on-brand: #FFFFFF;
-  --color-on-brand-muted: #DCE6FF;
-  --color-brand-strong: #2D41A8;
+  --color-brand-hover: #2a378f;
+  --color-on-brand: #ffffff;
+  --color-on-brand-muted: #dce6ff;
+  --color-brand-strong: #2d41a8;
   --color-cta: var(--color-pastel-navy);
-  --color-cta-hover: #2A378F;
-  --color-on-cta: #FFFFFF;
+  --color-cta-hover: #2a378f;
+  --color-on-cta: #ffffff;
   --color-highlight: var(--color-pastel-butter);
   --color-highlight-hover: var(--color-pastel-butter-hover);
   --color-on-highlight: var(--color-pastel-navy);
   --color-highlight-bright: var(--color-pastel-butter);
   --color-tint-brand: var(--color-pastel-pink-soft);
-  --color-tint-brand-line: #F6CBD3;
+  --color-tint-brand-line: #f6cbd3;
 }

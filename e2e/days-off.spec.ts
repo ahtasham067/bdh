@@ -73,7 +73,12 @@ test('closed today: told once, browsing open, cart and checkout wait, every onli
   const customer = await request.post('/api/orders', { headers: await customerHeaders(request), data: order(`${addDays(today, 1)} 11:00-12:00`) });
   expect(customer.status()).toBe(422);
   expect(await customer.json()).toMatchObject({ code: 'store_closed', message: `${REASON} Orders open again tomorrow.` });
-  const guest = await request.post('/api/orders', { data: order(`${addDays(today, 1)} 11:00-12:00`, { guest: true, shippingAddress: { name: 'Guest Buyer', phone: '03335550101', email: '', address: 'House 9, Street 4, Sahiwal' } }) });
+  const guest = await request.post('/api/orders', {
+    data: order(`${addDays(today, 1)} 11:00-12:00`, {
+      guest: true,
+      shippingAddress: { name: 'Guest Buyer', phone: '03335550101', email: '', address: 'House 9, Street 4, Sahiwal' },
+    }),
+  });
   expect(guest.status()).toBe(422);
   expect((await guest.json()).code).toBe('store_closed');
 });
@@ -85,19 +90,20 @@ test('staff can still enter a phone order on a day off, told the shop is closed'
   const { options } = await ordering(request);
   const manual = await request.post('/api/orders', {
     headers: { Authorization: `Bearer ${await adminToken(request)}` },
-    data: order(options[0].id, { adminCreated: true, shippingAddress: { name: 'Phone Customer', email: 'phone.customer@example.com', phone: '03335550102', address: 'House 3, Sahiwal' } }),
+    data: order(options[0].id, {
+      adminCreated: true,
+      shippingAddress: { name: 'Phone Customer', email: 'phone.customer@example.com', phone: '03335550102', address: 'House 3, Sahiwal' },
+    }),
   });
   expect(manual.status(), await manual.text()).toBe(201);
 });
 
-test('the notice reads well on a phone and at night', async ({ page }) => {
+test('the notice reads well on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/products');
   const notice = page.getByRole('status', { name: 'The shop is closed today' });
   await expect(notice).toBeVisible();
   expect(await fitsWidth(page)).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
   expect(await contrastProblems(page)).toEqual([]);
 });
 

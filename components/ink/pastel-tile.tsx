@@ -4,14 +4,7 @@ import { ArrowRightIcon } from '@/components/ink/icons';
 import { cn } from '@/lib/utils';
 
 /** The tiles' fills, in turn: pink, butter, mint, lilac, blue, soft pink; deep at night (app/theme-pastel.css). */
-export const TILE_FILLS = [
-  'bg-pastel-pink',
-  'bg-pastel-butter dark:bg-pastel-butter-soft',
-  'bg-pastel-mint-soft',
-  'bg-pastel-lilac-soft',
-  'bg-pastel-sky-soft',
-  'bg-pastel-pink-soft',
-];
+export const TILE_FILLS = ['bg-pastel-pink', 'bg-pastel-butter', 'bg-pastel-mint-soft', 'bg-pastel-lilac-soft', 'bg-pastel-sky-soft', 'bg-pastel-pink-soft'];
 
 export const tileFill = (index: number) => TILE_FILLS[index % TILE_FILLS.length];
 

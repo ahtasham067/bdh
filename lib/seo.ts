@@ -14,7 +14,7 @@ import { STORE_CONTACT } from '@/lib/store-contact';
 export const SITE_CONFIG = {
   name: BRAND.name,
   shortName: BRAND.shortName,
-  description: `Stationery, school and office supplies and everyday essentials from ${BRAND.name} in Sahiwal. Order online or on WhatsApp, cash on delivery.`,
+  description: `Toys, stationery, school and office supplies and everyday essentials from ${BRAND.name} in Sahiwal. Order online or on WhatsApp, cash on delivery.`,
   /** 1200 × 630, for pages without a photo of their own. */
   ogImage: '/og-default-image.jpg',
   locale: 'en_PK',
@@ -112,10 +112,11 @@ function productDescription(product: ProductForSEO): string {
 /** SEO data of the public pages; private pages are `noIndex`. */
 export const pageSEO = {
   home: (): SEOData => ({
-    absoluteTitle: `Stationery Shop in Sahiwal | ${BRAND.name}`,
-    description: 'Stationery shop in Sahiwal: pens, notebooks, school, office and art supplies. Order online or on WhatsApp, home delivery, cash on delivery.',
+    absoluteTitle: `Kids, Toys & Stationery Shop in Sahiwal | ${BRAND.name}`,
+    description:
+      'Kids, toys & stationery shop in Sahiwal: pens, notebooks, school, office and art supplies. Order online or on WhatsApp, home delivery, cash on delivery.',
     path: '/',
-    keywords: ['stationery shop Sahiwal', 'school supplies Sahiwal', 'office supplies', BRAND.name],
+    keywords: ['stationery shop Sahiwal', 'toy shop Sahiwal', 'school supplies Sahiwal', 'office supplies', BRAND.name],
   }),
 
   products: (): SEOData => ({

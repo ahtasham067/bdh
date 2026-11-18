@@ -3,7 +3,7 @@
  * contact page, checkout, product page and structured data all read them from here. The opening hours
  * are the admin's (Store → Store hours, lib/store-hours.ts).
  *
- * TODO(BDH): the outlets' street addresses and map pins are placeholders until they are known.
+ * TODO(BDH): the outlets' street addresses, until they are known.
  */
 
 /** TODO(BDH): the shop's map pin. A placeholder in the centre of Sahiwal until then. */
@@ -17,23 +17,27 @@ const MAPS_SEARCH = mapsSearch('Bharawan Di Hatti Sahiwal');
 export interface StoreOutlet {
   /** "Outlet 1". */
   name: string;
-  /** The bazaar it is in: "Urdu Bazaar". */
+  /** The bazaar it is in, the branch's name on the site: "Urdu Bazar". */
   area: string;
-  /** Its Google Maps link (a search for it until each outlet's pin is known). */
+  /** Its pin on Google Maps (the footer's "Our locations" and the outlet cards open it in a new tab). */
   mapsUrl: string;
 }
 
-/** The shop's three outlets, all in Sahiwal. TODO(BDH): each outlet's street address and map pin. */
+/**
+ * The shop's three branches, all in Sahiwal: edit them here, and the footer's "Our locations", the
+ * outlet cards (home and contact pages), the FAQ, llms.txt and the structured data follow.
+ * TODO(BDH): each outlet's street address.
+ */
 export const STORE_OUTLETS: readonly StoreOutlet[] = [
-  { name: 'Outlet 1', area: 'Urdu Bazaar', mapsUrl: mapsSearch('Urdu Bazaar Sahiwal') },
-  { name: 'Outlet 2', area: 'Pak Pattan Bazaar', mapsUrl: mapsSearch('Pak Pattan Bazaar Sahiwal') },
-  { name: 'Outlet 3', area: 'Sadar Bazaar', mapsUrl: mapsSearch('Sadar Bazaar Sahiwal') },
+  { name: 'Outlet 1', area: 'Urdu Bazar', mapsUrl: 'https://www.google.com/maps?q=30.663578033447266,73.1095962524414&z=17&hl=en' },
+  { name: 'Outlet 2', area: 'Pakpattan Bazar', mapsUrl: 'https://www.google.com/maps?q=30.663490295410156,73.10984802246094&z=17&hl=en' },
+  { name: 'Outlet 3', area: 'Sadar Bazar', mapsUrl: 'https://www.google.com/maps?q=30.66405487060547,73.10975646972656&z=17&hl=en' },
 ];
 
-/** "Outlet 1, Urdu Bazaar": one outlet in a line. */
+/** "Outlet 1, Urdu Bazar": one outlet in a line. */
 export const outletLine = (outlet: StoreOutlet) => `${outlet.name}, ${outlet.area}`;
 
-/** "Urdu Bazaar, Pak Pattan Bazaar and Sadar Bazaar": where the outlets are, in a sentence. */
+/** "Urdu Bazar, Pakpattan Bazar and Sadar Bazar": where the outlets are, in a sentence. */
 export function outletAreas(): string {
   const areas = STORE_OUTLETS.map((outlet) => outlet.area);
   return areas.length > 1 ? `${areas.slice(0, -1).join(', ')} and ${areas[areas.length - 1]}` : areas.join('');

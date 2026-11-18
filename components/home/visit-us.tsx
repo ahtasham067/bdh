@@ -49,7 +49,7 @@ export function StoreInfoCards({ storeHours }: { storeHours?: StoreHours }) {
   const hours = storeHours ?? settings?.storeHours ?? DEFAULT_STORE_HOURS;
   const note = hoursNote(hours);
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 pastel:[&>div:nth-child(1)]:bg-pastel-pink pastel:[&>div:nth-child(2)]:bg-pastel-butter pastel:dark:[&>div:nth-child(2)]:bg-pastel-butter-soft pastel:[&>div:nth-child(3)]:bg-pastel-mint-soft">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 pastel:[&>div:nth-child(1)]:bg-pastel-pink pastel:[&>div:nth-child(2)]:bg-pastel-butter pastel:[&>div:nth-child(3)]:bg-pastel-mint-soft">
       <InfoCard icon={<PinIcon size={20} />} title="Our outlets">
         {/* Each outlet with its own directions link (named for screen readers: "Get directions to Outlet 1"). */}
         <ul className="flex flex-col gap-3">

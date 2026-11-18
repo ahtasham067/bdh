@@ -4,20 +4,20 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AnnouncementBar } from '@/components/ink/announcement-bar';
 import { ClosureNotice } from '@/components/ink/closure-notice';
 import { InkFooter } from '@/components/ink/footer';
-import { CategoryNav, InkHeader } from '@/components/ink/header';
+import { InkHeader } from '@/components/ink/header';
 import { OrderTutorialPopup } from '@/components/ink/order-tutorial-popup';
 import { cn } from '@/lib/utils';
 
 interface StoreShellProps {
   children: ReactNode;
-  /** Category names for the header's search scope, the category row and the footer; fetched when not given. */
+  /** Category names for the header's search scope and the footer; fetched when not given. */
   categories?: string[];
   mainClassName?: string;
 }
 
 /**
- * The storefront frame shared by every customer page: utility bar, header, category row, the notice
- * of a day off, `<main>`, footer, and the first-visit popup about the ordering tutorial. It wears the
+ * The storefront frame shared by every customer page: utility bar, header, the notice of a day off,
+ * `<main>`, footer, and the first-visit popup about the ordering tutorial. It wears the
  * pastel skin (`data-skin="pastel"`, app/theme-pastel.css), which recolours the whole document while
  * it is on the page; the admin, which never renders it, keeps Emerald & Mint.
  */
@@ -43,7 +43,6 @@ export function StoreShell({ children, categories, mainClassName }: StoreShellPr
     <div data-skin="pastel" className="flex min-h-screen flex-col bg-paper">
       <AnnouncementBar />
       <InkHeader categories={names} />
-      <CategoryNav categories={names} />
       <ClosureNotice />
       <main className={cn('flex-1', mainClassName)}>{children}</main>
       <InkFooter categories={names} />

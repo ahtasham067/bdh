@@ -7,8 +7,8 @@ const pastelTile = 'pastel:rounded-[14px] pastel:bg-pastel-butter pastel:text-pa
 
 const TONES = {
   // On the emerald header and the deep emerald footer: a white tile with an emerald letter, white wordmark.
-  brand: { tile: `bg-white text-brand-strong dark:text-on-highlight ${pastelTile}`, name: 'text-on-header', sub: 'text-on-header-muted' },
-  deep: { tile: `bg-white text-brand-strong dark:text-on-highlight ${pastelTile}`, name: 'text-on-deep', sub: 'text-on-deep-muted' },
+  brand: { tile: `bg-white text-brand-strong ${pastelTile}`, name: 'text-on-header', sub: 'text-on-header-muted' },
+  deep: { tile: `bg-white text-brand-strong ${pastelTile}`, name: 'text-on-deep', sub: 'text-on-deep-muted' },
   // On a light surface (the admin): an emerald tile with a white letter; the wordmark at 18px fits the sidebar.
   // A narrower tile and a 17px wordmark there, so the name stays on one line in the 264px sidebar.
   light: { tile: 'bg-brand text-on-brand px-1.5 text-[15px]', name: 'text-ink text-[17px] whitespace-nowrap', sub: 'text-ink-muted' },

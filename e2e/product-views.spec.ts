@@ -62,23 +62,21 @@ test('a list row adds to the cart and opens the size dialog like a card', async 
   await expect(page.getByRole('dialog')).toContainText('Marker Set');
 });
 
-test('both views fit phones and desktops, light and dark, and stay readable', async ({ browser }) => {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    const { baseURL, storageState } = test.info().project.use;
-    const context = await browser.newContext({ colorScheme, baseURL, storageState });
-    const page = await context.newPage();
-    for (const view of ['grid', 'list'] as const) {
-      await context.addCookies([{ name: 'product_view', value: view, url: test.info().project.use.baseURL ?? 'http://127.0.0.1:3100' }]);
-      for (const width of [390, 1280]) {
-        await page.setViewportSize({ width, height: 900 });
-        await page.goto('/products');
-        await page.waitForLoadState('networkidle');
-        await expect(listing(page)).toHaveAttribute('data-view', view);
-        expect(await fitsWidth(page), `${view} ${colorScheme} ${width}px`).toBe(true);
-        expect(await contrastProblems(page), `${view} ${colorScheme} ${width}px`).toEqual([]);
-        await page.screenshot({ path: test.info().outputPath(`products-${view}-${colorScheme}-${width}.png`), fullPage: true });
-      }
+test('both views fit phones and desktops and stay readable', async ({ browser }) => {
+  const { baseURL, storageState } = test.info().project.use;
+  const context = await browser.newContext({ baseURL, storageState });
+  const page = await context.newPage();
+  for (const view of ['grid', 'list'] as const) {
+    await context.addCookies([{ name: 'product_view', value: view, url: test.info().project.use.baseURL ?? 'http://127.0.0.1:3100' }]);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/products');
+      await page.waitForLoadState('networkidle');
+      await expect(listing(page)).toHaveAttribute('data-view', view);
+      expect(await fitsWidth(page), `${view} ${width}px`).toBe(true);
+      expect(await contrastProblems(page), `${view} ${width}px`).toEqual([]);
+      await page.screenshot({ path: test.info().outputPath(`products-${view}-${width}.png`), fullPage: true });
     }
-    await context.close();
   }
+  await context.close();
 });

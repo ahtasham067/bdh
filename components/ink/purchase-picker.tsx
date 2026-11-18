@@ -107,7 +107,7 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
     return start && start.single === null ? (start.pack?.unit ?? 'pack') : 'single';
   });
   const offerFor = (next: Variant, wanted: Unit) => (wanted === 'single' ? next.single : next.pack);
-  const offer = variant ? offerFor(variant, unit) ?? offersOf(variant)[0] : undefined;
+  const offer = variant ? (offerFor(variant, unit) ?? offersOf(variant)[0]) : undefined;
   const [color, setColor] = useState<string | null>(() =>
     initialColor && colors.some((option) => option.name === initialColor) ? initialColor : startingChoice(product).color,
   );
@@ -211,7 +211,9 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
   const page = layout === 'page';
   const stock = variant && offer ? stockText(variant, offer) : 'Out of stock';
   const canAdd = available >= minToAdd;
-  const summary = [variant?.sizeName, offer?.unit === 'pack' ? `pack of ${offer.pieces}` : offer?.unit === 'bulk' ? 'bulk' : null, color].filter(Boolean).join(', ');
+  const summary = [variant?.sizeName, offer?.unit === 'pack' ? `pack of ${offer.pieces}` : offer?.unit === 'bulk' ? 'bulk' : null, color]
+    .filter(Boolean)
+    .join(', ');
   const sized = variants.length > 0 && variants[0].sizeId !== null;
   // Before a size is chosen: the cheapest way in, as on the product card.
   const from = listingPrice(product);
@@ -238,7 +240,9 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
       {offer && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
-            <span className={cn('font-display font-bold leading-none', page ? 'text-[32px]' : 'text-[24px]', offer.hasDiscount ? 'text-brand-strong' : 'text-ink')}>
+            <span
+              className={cn('font-display font-bold leading-none', page ? 'text-[32px]' : 'text-[24px]', offer.hasDiscount ? 'text-brand-strong' : 'text-ink')}
+            >
               {formatCurrency(offer.price)}
             </span>
             {offer.hasDiscount && <s className={cn('text-ink-muted', page ? 'text-[19px]' : 'text-[16px]')}>{formatCurrency(offer.originalPrice)}</s>}
@@ -265,12 +269,7 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
           <h2 className={cn('text-[16px] font-bold', asked('size') && 'text-sale')}>
             Choose a size{variant?.sizeName && <span className="font-normal text-ink-soft">: {variant.sizeName}</span>}
           </h2>
-          <div
-            role="group"
-            aria-label="Sizes"
-            aria-describedby={describedBy('size')}
-            className="grid grid-cols-2 gap-3 sm:grid-cols-3"
-          >
+          <div role="group" aria-label="Sizes" aria-describedby={describedBy('size')} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {variants.map((option) => {
               const shown = option.single ?? option.pack!;
               const buyable = offersOf(option).some((entry) => unitsAvailable(option, entry, 0) > 0);
@@ -286,8 +285,14 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
                   onSelect={() => chooseSize(option)}
                 >
                   {shown.unit !== 'single' && <span>{offerName(shown)}</span>}
-                  {option.tracked && buyable && <span>{option.stock} {option.stock === 1 ? 'piece' : 'pieces'} in stock</span>}
-                  {option.single && option.pack && <span>Single or {option.pack.unit === 'bulk' ? `bulk (${option.pack.minQuantity}+)` : `pack of ${option.pack.pieces}`}</span>}
+                  {option.tracked && buyable && (
+                    <span>
+                      {option.stock} {option.stock === 1 ? 'piece' : 'pieces'} in stock
+                    </span>
+                  )}
+                  {option.single && option.pack && (
+                    <span>Single or {option.pack.unit === 'bulk' ? `bulk (${option.pack.minQuantity}+)` : `pack of ${option.pack.pieces}`}</span>
+                  )}
                 </SizeOption>
               );
             })}
@@ -339,7 +344,7 @@ export function PurchasePicker({ product, layout = 'page', cart, onAdded, initia
               >
                 <span
                   aria-hidden="true"
-                  className="size-8 shrink-0 rounded-full border border-black/15 shadow-[inset_0_0_0_2px_rgba(255,255,255,0.6)] dark:border-white/40"
+                  className="size-8 shrink-0 rounded-full border border-black/15 shadow-[inset_0_0_0_2px_rgba(255,255,255,0.6)]"
                   style={{ backgroundColor: option.hex }}
                 />
                 {option.name}

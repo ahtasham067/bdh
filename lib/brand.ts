@@ -7,7 +7,7 @@ export const BRAND = {
   /** The short name: browser tabs (" | BDH"), the app name. */
   shortName: 'BDH',
   /** The line under the name in the logo. */
-  tagline: "Kids' Stationery, Sahiwal",
+  tagline: 'Kids, Toys & Stationery',
   /** The letters on the logo tile (and on the app icons, lib/logo-mark.ts). */
   mark: 'BDH',
 } as const;

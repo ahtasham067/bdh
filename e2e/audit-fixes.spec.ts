@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ACCOUNTS, loginAdmin, resetData } from './support';
-import { STORE_CONTACT } from '../lib/store-contact';
+import { STORE_CONTACT, STORE_OUTLETS } from '../lib/store-contact';
 
 // The site-wide audit: search, the dashboard's old tab links and totals, product visibility (drafts),
 // admin pages behind the admin login, the login redirect, sharing, images, SEO and the CSV import.
@@ -146,6 +146,16 @@ test('share images, the sitemap and the footer point at pages that exist', async
   const review = page.locator('footer').getByRole('link', { name: 'Rate us on Google' });
   await expect(review).toHaveAttribute('href', STORE_CONTACT.reviewUrl);
   await expect(review).toHaveAttribute('target', '_blank');
+  // Our locations: each branch's pin on Google Maps, in a new tab.
+  const locations = page.locator('footer').getByRole('list', { name: 'Our locations' });
+  await expect(locations.getByRole('listitem')).toHaveCount(3);
+  for (const outlet of STORE_OUTLETS) {
+    await expect(locations.getByRole('listitem').filter({ hasText: outlet.area })).toHaveCount(1);
+    const map = locations.getByRole('link', { name: `Open in Google Maps: ${outlet.area}` });
+    await expect(map).toHaveAttribute('href', outlet.mapsUrl);
+    await expect(map).toHaveAttribute('target', '_blank');
+    await expect(map).toHaveAttribute('rel', 'noopener noreferrer');
+  }
 });
 
 test('the CSV import keeps a quoted name with a comma in one field, and explains other files', async ({ page }) => {
@@ -161,11 +171,15 @@ test('the CSV import keeps a quoted name with a comma in one field, and explains
   const eraser = await (await page.request.get('/api/products/7', { headers })).json();
   expect(eraser).toMatchObject({ name: 'Eraser, white', stock: 42, sellingPrice: '20.0', purchasingPrice: '10.0', trackStockQuantity: false });
 
-  await page.locator('#import-file').setInputFiles({ name: 'products.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0]) });
+  await page
+    .locator('#import-file')
+    .setInputFiles({ name: 'products.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0]) });
   await page.getByRole('button', { name: 'Import file' }).click();
   await expect(page.locator('main').getByRole('alert')).toContainText('This is an old Excel file (.xls).');
 
-  await page.locator('#import-file').setInputFiles({ name: 'products.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]) });
+  await page
+    .locator('#import-file')
+    .setInputFiles({ name: 'products.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]) });
   await page.getByRole('button', { name: 'Import file' }).click();
   await expect(page.locator('main').getByRole('alert')).toContainText("This file couldn't be read.");
 });

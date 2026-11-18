@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 
-// The admin is always light (lib/theme.ts) and Emerald & Mint: the browser bar in its deep emerald.
+// The admin keeps Emerald & Mint: the browser bar in its deep emerald.
 export const viewport: Viewport = { themeColor: '#064E3B' };
 
 export default function AdminLayout({ children }: { children: ReactNode }) {

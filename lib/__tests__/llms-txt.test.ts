@@ -35,12 +35,12 @@ describe('/llms.txt', () => {
 
   test('the llmstxt.org shape: a title, a summary quote, then sections of links', () => {
     expect(lines[0]).toBe('# Bharawan Di Hatti');
-    expect(lines[2]).toMatch(/^> Stationery, school, office and art supplies .* Sahiwal, Punjab, Pakistan\. Order online at example\.com/);
+    expect(lines[2]).toMatch(/^> Toys, stationery, school, office and art supplies .* Sahiwal, Punjab, Pakistan\. Order online at example\.com/);
     for (const heading of ['## Key facts', '## Shop', '## Help', '## Optional']) expect(lines).toContain(heading);
   });
 
   test('the facts people ask about: address, phone, timings, delivery, minimum order, payment, returns', () => {
-    expect(text).toContain('- Outlets: Outlet 1, Urdu Bazaar; Outlet 2, Pak Pattan Bazaar; Outlet 3, Sadar Bazaar (all in Sahiwal, Punjab, Pakistan)');
+    expect(text).toContain('- Outlets: Outlet 1, Urdu Bazar; Outlet 2, Pakpattan Bazar; Outlet 3, Sadar Bazar (all in Sahiwal, Punjab, Pakistan)');
     expect(text).toContain(`- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`);
     expect(text).toContain('Saturday to Thursday 8:00 AM – 9:00 PM');
     expect(text).toContain('₨25 per km (minimum ₨70) within 12 km of our shop');

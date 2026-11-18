@@ -8,12 +8,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { inkButton } from '@/components/ink/button';
 import { CartIcon, ChevronDownIcon, CloseIcon, HeartIcon, MenuIcon, SearchIcon, UserIcon } from '@/components/ink/icons';
 import { StoreLogo } from '@/components/ink/logo';
-import { ThemeChoices, ThemeMenu } from '@/components/ink/theme-toggle';
 import { logOut, readSession, SESSION_CHANGED_EVENT } from '@/lib/client/auth-session';
 import { cartItemCount, subscribeCart } from '@/lib/client/cart';
 import { subscribeWishlist, wishlistCount } from '@/lib/client/wishlist';
 import { BRANDS_PATH } from '@/lib/brands';
-import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
+import { categoryPath } from '@/lib/categories';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { cn } from '@/lib/utils';
 
@@ -102,7 +101,7 @@ function HeaderSearch({ categories, className }: { categories: string[]; classNa
   );
 }
 
-/** Emerald & Mint site header (DESIGN.md §7 "Header"): logo, search, theme, account, wishlist, cart. */
+/** Emerald & Mint site header (DESIGN.md §7 "Header"): logo, search, account, wishlist, cart. */
 export function InkHeader({ categories = [] }: { categories?: string[] }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -143,9 +142,6 @@ export function InkHeader({ categories = [] }: { categories?: string[] }) {
         <HeaderSearch categories={categories} className="order-last basis-full lg:order-none lg:basis-auto lg:flex-1" />
 
         <div className="ml-auto flex items-center gap-2 sm:gap-[18px] lg:ml-0">
-          {/* On phones the theme choice sits in the menu: the header row has no room for it. */}
-          <ThemeMenu className={cn(headerIconButton, 'max-sm:hidden')} />
-
           <div className="max-lg:hidden">
             {isLoggedIn ? (
               <DropdownMenu>
@@ -237,10 +233,6 @@ export function InkHeader({ categories = [] }: { categories?: string[] }) {
             <Link href="/wishlist" onClick={closeMenu} className={menuLink}>
               Wishlist {savedCount > 0 && `(${savedCount})`}
             </Link>
-            <div className="flex flex-col gap-2 py-2 sm:hidden">
-              <span className="text-[14px] font-normal text-ink-muted">Theme</span>
-              <ThemeChoices />
-            </div>
             {isLoggedIn ? (
               <>
                 <Link href="/orders" onClick={closeMenu} className={menuLink}>
@@ -262,43 +254,5 @@ export function InkHeader({ categories = [] }: { categories?: string[] }) {
         </div>
       )}
     </header>
-  );
-}
-
-/**
- * The category row under the header: all categories and the brands first (always in view, however
- * many categories follow), then every category, and the way to all products.
- */
-export function CategoryNav({ categories = [] }: { categories?: string[] }) {
-  // On the pastel skin the links are pills on the page's blue.
-  const link =
-    'flex h-full shrink-0 items-center no-underline transition-colors hover:text-brand-strong pastel:h-9 pastel:rounded-full pastel:bg-surface pastel:px-4 pastel:hover:bg-pastel-pink pastel:hover:text-ink';
-  return (
-    <nav aria-label="Main" className="border-b border-line bg-surface pastel:border-b-0 pastel:bg-transparent">
-      <div className="ink-container flex h-[50px] items-center gap-[26px] overflow-x-auto whitespace-nowrap text-[14px] font-semibold text-ink-soft scrollbar-hide max-md:h-[46px] max-md:gap-5 pastel:h-[58px] pastel:gap-2 pastel:max-md:h-[54px] pastel:max-md:gap-2">
-        <Link
-          href={CATEGORIES_PATH}
-          className={cn(
-            link,
-            'gap-2 border-r border-line pr-[22px] font-bold text-brand-strong max-md:pr-3.5',
-            'pastel:border-r-0 pastel:bg-pastel-butter pastel:pr-4 pastel:text-pastel-navy pastel:hover:bg-pastel-butter-hover pastel:hover:text-pastel-navy pastel:max-md:pr-4',
-          )}
-        >
-          <MenuIcon size={18} />
-          All categories
-        </Link>
-        <Link href={BRANDS_PATH} className={cn(link, 'font-bold text-brand-strong')}>
-          Brands
-        </Link>
-        {categories.map((name) => (
-          <Link key={name} href={categoryPath(name)} className={link}>
-            {name}
-          </Link>
-        ))}
-        <Link href="/products" className={cn(link, 'ml-auto font-bold text-brand-strong max-md:hidden')}>
-          Shop all products
-        </Link>
-      </div>
-    </nav>
   );
 }
