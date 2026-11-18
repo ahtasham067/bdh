@@ -1,4 +1,5 @@
 import 'server-only';
+import { canDo, type Action } from '@/lib/admin-permissions';
 import { supabaseAdmin } from '@/lib/server/supabase';
 import { NotAuthorized, renderJson } from './http';
 
@@ -20,10 +21,14 @@ export interface CurrentAdmin {
   role: string;
   auth_user_id: string | null;
   auth_email: string | null;
+  /** Added with sub-users: the person's name, whether the account is on, a staff account's sections. */
+  name: string | null;
+  active: boolean;
+  permissions: string[] | null;
 }
 
 const USER_COLUMNS = 'id, email, name, phone_number, address, auth_user_id, auth_email';
-const ADMIN_COLUMNS = 'id, original_id, username, email, role, auth_user_id, auth_email';
+export const ADMIN_COLUMNS = 'id, original_id, username, email, role, auth_user_id, auth_email, name, active, permissions';
 
 /** Rails: `request.headers['Authorization']&.split(' ')&.last` (so a bare token works too). */
 export function bearerToken(request: Request): string | undefined {
@@ -77,7 +82,9 @@ export class Authentication {
       const metadata = await this.appMetadata();
       if (metadata?.actor !== 'admin' || typeof metadata.admin_id !== 'number') return null;
       const { data } = await supabaseAdmin().from('admin_users').select(ADMIN_COLUMNS).eq('id', metadata.admin_id).maybeSingle();
-      return (data as CurrentAdmin | null) ?? null;
+      const admin = (data as CurrentAdmin | null) ?? null;
+      // A switched-off account's tokens stop working at once, like a deleted one's.
+      return admin?.active === false ? null : admin;
     })();
     return this.admin;
   }
@@ -95,69 +102,14 @@ export async function requireAdmin(auth: Authentication): Promise<Response | nul
 }
 
 // --- Pundit policies --------------------------------------------------------------------------
+// The rules live in lib/admin-permissions.ts (the admin pages read them too): the original roles keep
+// the Rails table, and a staff account gets the sections the super admin gave it.
 
-type Action =
-  | 'product.create'
-  | 'product.update'
-  | 'product.destroy'
-  | 'category.create'
-  | 'category.update'
-  | 'category.destroy'
-  | 'brand.create'
-  | 'brand.update'
-  | 'brand.destroy'
-  | 'order.index'
-  | 'order.show'
-  | 'order.create'
-  | 'order.update'
-  | 'revenue.index'
-  | 'product.import'
-  | 'product.export'
-  | 'category.import'
-  | 'category.export'
-  | 'settings.update'
-  | 'archive.index'
-  | 'product.restore'
-  | 'product.purge'
-  | 'category.restore';
+export type { Action };
 
-// super_admin (added after the port) can do everything admin can, and alone sees and restores the
-// archived (deleted) products and categories, and permanently deletes archived products.
-const ADMIN = ['super_admin', 'admin'] as const;
-const STAFF = ['super_admin', 'admin', 'stock_manager'] as const;
-const SUPER_ADMIN = ['super_admin'] as const;
-
-const RULES: Record<Action, readonly string[]> = {
-  'product.create': STAFF,
-  'product.update': STAFF,
-  'product.destroy': ADMIN,
-  'category.create': ADMIN,
-  'category.update': ADMIN,
-  'category.destroy': ADMIN,
-  'brand.create': ADMIN,
-  'brand.update': ADMIN,
-  'brand.destroy': ADMIN,
-  'order.index': ADMIN,
-  'order.show': ADMIN,
-  'order.create': ADMIN,
-  'order.update': ADMIN,
-  'revenue.index': ADMIN,
-  // Added after the port.
-  'product.import': STAFF,
-  'product.export': STAFF,
-  // The category workbook changes categories: for those who may edit them.
-  'category.import': ADMIN,
-  'category.export': ADMIN,
-  'settings.update': ADMIN,
-  'archive.index': SUPER_ADMIN,
-  'product.restore': SUPER_ADMIN,
-  'product.purge': SUPER_ADMIN,
-  'category.restore': SUPER_ADMIN,
-};
-
-/** Whether an admin's role allows an action (for pages that show or hide what the API enforces). */
+/** Whether an admin may do an action (for pages that show or hide what the API enforces). */
 export function can(admin: CurrentAdmin | null, action: Action): boolean {
-  return Boolean(admin && RULES[action].includes(admin.role));
+  return canDo(admin, action);
 }
 
 /** `authorize record`; the Pundit user is `current_admin || current_user`, and customers have no role. */

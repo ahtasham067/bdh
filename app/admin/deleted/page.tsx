@@ -12,7 +12,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
-import { AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
@@ -52,8 +52,7 @@ const LABEL: Record<Kind, { tab: string; one: string }> = {
   categories: { tab: 'Categories', one: 'category' },
 };
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-PK', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (iso: string) => new Date(iso).toLocaleString('en-PK', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 const quoted = (name: string) => `“${name}”`;
 
@@ -77,6 +76,8 @@ const imageFailure = (name: string) =>
  * permanently, with their sizes and images, one at a time or a selection at once.
  */
 export default function DeletedItemsPage() {
+  // The super admin only: nobody else's browser asks for the archive.
+  const allowed = useAdminAllowed('archive.index');
   const [kind, setKind] = useState<Kind>('products');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -95,6 +96,7 @@ export default function DeletedItemsPage() {
   const busy = bulkBusy || busyId !== null;
 
   useEffect(() => {
+    if (!allowed) return;
     const action = { action: `load the deleted ${LABEL[kind].tab.toLowerCase()}` };
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -118,7 +120,7 @@ export default function DeletedItemsPage() {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [kind, search, page, reload]);
+  }, [kind, search, page, reload, allowed]);
 
   // The selection only ever holds products listed on this page.
   const chosen = items.filter((item) => selected.includes(item.id));
@@ -147,7 +149,10 @@ export default function DeletedItemsPage() {
         what === 'restore'
           ? await authFetch('admin', `/api/admin/archive/${kind}/${item.id}/restore`, { method: 'POST' })
           : await authFetch('admin', `/api/admin/archive/products/${item.id}`, { method: 'DELETE' });
-      const data = await response.clone().json().catch(() => null);
+      const data = await response
+        .clone()
+        .json()
+        .catch(() => null);
       if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, action));
       setDone(typeof data?.message === 'string' ? data.message : what === 'restore' ? 'Restored.' : 'Deleted permanently.');
       setSelected((current) => current.filter((id) => id !== item.id));
@@ -205,7 +210,7 @@ export default function DeletedItemsPage() {
   };
 
   return (
-    <AdminShell superAdminOnly>
+    <AdminShell requires="archive.index">
       <AdminTitle
         title="Deleted items"
         lead="Products and categories admins deleted. They are kept, out of the shop and the admin's lists, and can be restored here. Products can also be deleted permanently."
@@ -214,7 +219,13 @@ export default function DeletedItemsPage() {
       <div className="flex flex-col gap-4">
         <div role="group" aria-label="Show" className="flex gap-2">
           {(Object.keys(LABEL) as Kind[]).map((entry) => (
-            <button key={entry} type="button" aria-pressed={kind === entry} onClick={() => switchTo(entry)} className={inkButton({ tone: 'control', size: 'pill' })}>
+            <button
+              key={entry}
+              type="button"
+              aria-pressed={kind === entry}
+              onClick={() => switchTo(entry)}
+              className={inkButton({ tone: 'control', size: 'pill' })}
+            >
               {LABEL[entry].tab}
             </button>
           ))}
@@ -314,7 +325,10 @@ export default function DeletedItemsPage() {
         )}
         <ul className={cn('flex flex-col gap-3', loading && 'opacity-60')}>
           {items.map((item) => (
-            <li key={item.id} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <li
+              key={item.id}
+              className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+            >
               <div className="flex min-w-0 items-start gap-3">
                 {kind === 'products' && (
                   <input
@@ -322,9 +336,7 @@ export default function DeletedItemsPage() {
                     aria-label={`Select ${item.name}`}
                     checked={selected.includes(item.id)}
                     disabled={busy}
-                    onChange={(event) =>
-                      setSelected((current) => (event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id)))
-                    }
+                    onChange={(event) => setSelected((current) => (event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id)))}
                     className={cn(checkbox, 'mt-0.5')}
                   />
                 )}

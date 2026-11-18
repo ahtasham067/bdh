@@ -7,7 +7,8 @@ import { ArrowRight, Package } from 'lucide-react';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Notice } from '@/components/ink/notice';
 import { PageHead } from '@/components/ink/page-head';
-import { InkPill, OrderStatusPill } from '@/components/ink/pill';
+import { InkPill, OrderStatusPill, PaymentStatusPill } from '@/components/ink/pill';
+import { parcelLine, type ParcelShipment } from '@/components/ink/parcel-tracking';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { formatCurrency } from '@/lib/currency';
 import { authFetch, getAccessToken, readSession } from '@/lib/client/auth-session';
@@ -22,7 +23,13 @@ interface Order {
   total: number;
   createdAt: string;
   paymentMethod: string;
+  /** An online payment's status; absent for cash on delivery. */
+  paymentStatus?: string;
   status?: string;
+  /** The shop still sets the delivery charge (the total leaves it out). */
+  deliveryChargePending?: boolean;
+  /** The parcel, once the shop has booked it with the courier. */
+  shipment?: ParcelShipment;
 }
 
 export default function OrdersPage() {
@@ -58,11 +65,7 @@ export default function OrdersPage() {
         if (response.ok) {
           const data = await response.json();
           // Handle both paginated format and array format
-          const ordersArray = data.orders && Array.isArray(data.orders)
-            ? data.orders
-            : Array.isArray(data)
-            ? data
-            : [];
+          const ordersArray = data.orders && Array.isArray(data.orders) ? data.orders : Array.isArray(data) ? data : [];
           setOrders(ordersArray);
         } else {
           setLoadError(await responseErrorMessage(response, LOAD_ORDERS));
@@ -87,7 +90,7 @@ export default function OrdersPage() {
 
   return (
     <StoreShell>
-      <PageHead title="My orders" lead="View and track your orders" />
+      <PageHead title="My orders" lead="Your orders and where they are" />
 
       <div className="ink-container pb-20 pt-10">
         {loadError ? (
@@ -119,6 +122,7 @@ export default function OrdersPage() {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h2 className="font-display text-[18px] font-black">Order #{String(order.id).substring(0, 8)}</h2>
                     <OrderStatusPill status={order.status} />
+                    <PaymentStatusPill status={order.paymentStatus} />
                     <InkPill tone="stone">COD</InkPill>
                   </div>
                   <p className="text-[15px] text-ink-soft">
@@ -134,10 +138,16 @@ export default function OrdersPage() {
                     {order.items.length} item{order.items.length !== 1 ? 's' : ''}
                     {order.userPhoneNumber && ` · Phone: ${order.userPhoneNumber}`}
                   </p>
+                  {order.shipment && <p className="break-words text-[15px] text-ink-soft">{parcelLine(order.shipment)}</p>}
                 </div>
 
                 <div className="flex items-center justify-between gap-5 md:flex-col md:items-end">
-                  <p className="font-display text-[22px] font-black">{formatCurrency(order.total)}</p>
+                  <p className="font-display text-[22px] font-black">
+                    {formatCurrency(order.total)}
+                    {order.deliveryChargePending && (
+                      <span className="block font-sans text-[14px] font-normal text-ink-muted">+ delivery, to be confirmed by the shop</span>
+                    )}
+                  </p>
                   <Link href={`/order-confirmation/${order.id}`} className={inkButton({ tone: 'outline', size: 'md' })}>
                     View details
                     <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />

@@ -5,7 +5,8 @@ import { isSpreadsheetBinary, parseCsv } from '@/lib/csv';
 import { isPlaceholderImage } from '@/lib/images';
 import { destroyImage, uploadImageFromUrl } from '@/lib/server/cloudinary';
 import { productPage, submitCategoryChanges, submitProductChanges } from '@/lib/server/indexnow';
-import { authorize, requireAdmin } from '../auth';
+import { authorize, can, requireAdmin } from '../auth';
+import { DISCOUNT_REFUSED, discountChanged, type DiscountFields } from '../discount-guard';
 import { CATEGORY_COLUMNS, CATEGORY_INSTRUCTIONS, categoryExportRows, planCategoryImport, readCategoryTable, type CategoryRecord } from '../category-sheet';
 import { check, db, fetchRange } from '../data';
 import { renderJson, stringParam } from '../http';
@@ -22,6 +23,7 @@ import {
   readTable,
   type ImportContext,
   type ImportError,
+  type ProductChange,
 } from '../product-sheet';
 import type { ActionContext } from '../router';
 import type { ProductRow, SizeRow } from '../serializers';
@@ -41,10 +43,14 @@ const PICTURE_SIZE = 150;
 const NOT_AVAILABLE = 'Picture not available (link in Image URL)';
 
 async function allProducts(filter?: (query: any) => any): Promise<ProductRow[]> {
-  return fetchRange<ProductRow>((from, to) => {
-    const query = db().from('products_api').select('*').order('id').range(from, to);
-    return filter ? filter(query) : query;
-  }, 0, 100_000);
+  return fetchRange<ProductRow>(
+    (from, to) => {
+      const query = db().from('products_api').select('*').order('id').range(from, to);
+      return filter ? filter(query) : query;
+    },
+    0,
+    100_000,
+  );
 }
 
 async function sizesOf(productIds: number[]): Promise<Map<number, SizeRow[]>> {
@@ -79,7 +85,9 @@ export async function exportProducts(ctx: ActionContext): Promise<Response> {
     const products = await allProducts((query) => query.eq('rate_changes_frequently', true));
     if (products.length === 0) {
       return renderJson(
-        { message: 'No products are marked “Rate changes frequently”. Tick it in a product’s form, or set Rate Changes Frequently to Yes in the product file.' },
+        {
+          message: 'No products are marked “Rate changes frequently”. Tick it in a product’s form, or set Rate Changes Frequently to Yes in the product file.',
+        },
         422,
       );
     }
@@ -124,7 +132,11 @@ async function productWorkbook(products: ProductRow[], fileName: string, instruc
   for (const key of ['sku', 'size_code'] as const) sheet.getColumn(key).numFmt = '@';
   // Descriptions show their line breaks (bullet points).
   sheet.getColumn('description').alignment = { wrapText: true, vertical: 'top' };
-  const missingPictures = await addPictures(workbook, sheet, rows.map((row) => String(row.image ?? '')));
+  const missingPictures = await addPictures(
+    workbook,
+    sheet,
+    rows.map((row) => String(row.image ?? '')),
+  );
   // Yes / No columns offer a drop-down.
   const lastRow = Math.max(rows.length + 200, 500);
   for (const column of COLUMNS) {
@@ -285,11 +297,33 @@ async function readImportFile(file: unknown, kind: ImportFileKind): Promise<unkn
   return table;
 }
 
+/** The names of the products an import would change a discount of (a missing percentage column keeps the stored one). */
+function discountChangesOf(changes: ProductChange[], context: ImportContext): string[] {
+  const keepPercent = <T extends DiscountFields>(attrs: T, stored: DiscountFields | undefined): DiscountFields => ({
+    ...attrs,
+    discount_percent: 'discount_percent' in attrs ? attrs.discount_percent : stored?.discount_percent,
+    pack_discount_percent: 'pack_discount_percent' in attrs ? attrs.pack_discount_percent : stored?.pack_discount_percent,
+  });
+  return changes
+    .filter((change) => {
+      const product = change.id === null ? undefined : context.products.get(change.id);
+      if (change.sizes.length > 0) {
+        const stored = new Map((change.id === null ? [] : (context.sizes.get(change.id) ?? [])).map((size) => [size.id, size as DiscountFields]));
+        return change.sizes.some((size) =>
+          discountChanged(size.id === null ? null : (stored.get(size.id) ?? null), keepPercent(size.attrs, size.id === null ? undefined : stored.get(size.id))),
+        );
+      }
+      return discountChanged((product as DiscountFields | undefined) ?? null, keepPercent(change.attrs, product as DiscountFields | undefined));
+    })
+    .map((change) => change.attrs.name);
+}
+
 // POST /products/import (multipart `file`): every row checked first; all applied, or nothing.
 export async function importProducts(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
-  authorize(await ctx.auth.currentAdmin(), 'product.import');
+  const admin = await ctx.auth.currentAdmin();
+  authorize(admin, 'product.import');
 
   const read = await readImportFile(ctx.params.file, PRODUCT_FILE);
   if (read instanceof Response) return read;
@@ -327,6 +361,16 @@ export async function importProducts(ctx: ActionContext): Promise<Response> {
   if (plan.errors.length > 0) {
     return failure('The import file contains invalid data. Nothing was changed: please correct the rows listed below and import the file again.', plan.errors);
   }
+  // Added with sub-users: without the Discounts section, a file may not change a discount.
+  if (!can(admin, 'discount.update')) {
+    const changing = discountChangesOf(plan.changes, context);
+    if (changing.length > 0) {
+      return failure(
+        `${DISCOUNT_REFUSED} This file changes the discounts of the products listed below; put their discounts back as they were and import it again. Nothing was changed.`,
+        changing.map((name) => ({ row: null, message: name })),
+      );
+    }
+  }
 
   // New pictures (Image Changed = Yes) are uploaded first: all of them, or nothing changes.
   const jobs: PictureJob[] = plan.changes.flatMap((change, key) => (change.image ? [{ key, row: change.image.row, source: change.image.source }] : []));
@@ -362,7 +406,12 @@ export async function importProducts(ctx: ActionContext): Promise<Response> {
         return {
           before: stored ? productPage(stored) : null,
           // A new product always has its slug, so its page needs no id (not known yet).
-          after: { id: stored?.id ?? 0, slug: stored ? stored.slug : (attrs.slug ?? null), category: categoryNames.get(attrs.category_id) ?? null, visible: attrs.status !== 'draft' },
+          after: {
+            id: stored?.id ?? 0,
+            slug: stored ? stored.slug : (attrs.slug ?? null),
+            category: categoryNames.get(attrs.category_id) ?? null,
+            visible: attrs.status !== 'draft',
+          },
         };
       }),
     );
@@ -402,7 +451,11 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 async function categoryRecords(): Promise<CategoryRecord[]> {
   const [categories, products] = await Promise.all([
     check(await db().from('categories').select('id, name, description, image_url').is('deleted_at', null).order('id')) as Omit<CategoryRecord, 'products'>[],
-    fetchRange<{ category_id: number }>((from, to) => db().from('products').select('category_id').is('deleted_at', null).order('id').range(from, to), 0, 100_000),
+    fetchRange<{ category_id: number }>(
+      (from, to) => db().from('products').select('category_id').is('deleted_at', null).order('id').range(from, to),
+      0,
+      100_000,
+    ),
   ]);
   const counts = new Map<number, number>();
   for (const product of products) counts.set(product.category_id, (counts.get(product.category_id) ?? 0) + 1);

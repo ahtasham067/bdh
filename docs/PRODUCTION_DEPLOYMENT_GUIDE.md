@@ -68,17 +68,19 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 | `EMAIL_FROM`                                        | server                       | `Bharawan Di Hatti <no-reply@example.com>` | a sender on the domain verified in Resend                                                                                                                                                              |
 | `CONTACT_EMAIL_TO`                                  | server                       | the shop's inbox                           | the owner                                                                                                                                                                                              |
 | `DELIVERY_STANDARD_CHARGE`                          | server                       | `89`                                       | the shop (the fixed delivery charge until the admin saves one in Settings)                                                                                                                             |
-| `ORS_API_KEY`                                       | server, **secret**           | the openrouteservice key                   | https://account.heigit.org (free Standard plan, email signup, no card). Needed only for distance-based delivery charges                                                                                |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`                   | public, optional             | the browser key                            | Google Cloud (billing on), Maps JavaScript API, key restricted to it and to the site (HTTP referrers). Built into the pages: rerun the Deploy workflow after changing it. `docs/GOOGLE_MAPS.md`        |
+| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`                    | public, optional             | the Map ID                                 | Google Cloud → Map Management. Unset = `DEMO_MAP_ID` (not for production). Built into the pages                                                                                                        |
+| `GOOGLE_MAPS_SERVER_API_KEY`                        | server, **secret**, optional | the server key                             | Same project; Places API (New) and Routes API, key restricted to those two. Unset = no place search, straight-line distances                                                                           |
 | `AUTH_INTERNAL_EMAIL_DOMAIN`                        | server, optional             | `accounts.example.com` (default)           | –                                                                                                                                                                                                      |
 | `NEXT_PUBLIC_META_PIXEL_ID`                         | public, optional             | the Pixel ID (digits)                      | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the Deploy workflow. Unset = no Meta Pixel                                                   |
 | `META_CAPI_TOKEN`                                   | server, **secret**, optional | the Conversions API token                  | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase                                                                                       |
 | `META_CAPI_TEST_EVENT_CODE`                         | server, optional             | unset                                      | Events Manager → Test Events, only while testing the Conversions API; remove afterwards                                                                                                                |
-| `GOOGLE_MAPS_API_KEY`                               | server, **secret**, optional | a Google Maps Platform key                 | Google Cloud console (billing on), Places API (New) enabled, key restricted to it. Unset = no place search at checkout (the map still works). Section 38                                               |
 | `WHATSAPP_TOKEN`                                    | server, **secret**, optional | a permanent System User token              | Meta Business Settings → System users. Section 39                                                                                                                                                      |
 | `WHATSAPP_PHONE_NUMBER_ID`                          | server, optional             | digits                                     | Meta app → WhatsApp → API Setup                                                                                                                                                                        |
 | `WHATSAPP_APP_SECRET`                               | server, **secret**, optional | the app secret                             | Meta app → App settings → Basic                                                                                                                                                                        |
 | `WHATSAPP_VERIFY_TOKEN`                             | server, **secret**, optional | any long random string                     | you choose it; the same in the webhook set-up                                                                                                                                                          |
-| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG` | server, optional             | `order_confirmation` / `en`                | the approved template's name and language                                                                                                                                                              |
+| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG` | server, optional             | `order_confirmation` / `en`                | the approved template's name and language code, exactly as WhatsApp Manager shows them (`en` and `en_US` are different)                                                                                |
+| `WHATSAPP_API_VERSION`                              | server, optional             | `v26.0`                                    | Meta's Graph API version; only when Meta retires the default                                                                                                                                           |
 
 Never set in production: `RATE_LIMIT_IP_SCALE` (tests only), `FRONTEND_URL` (retired). Vercel provides
 `VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` itself. A production server logs the names of missing
@@ -334,7 +336,7 @@ After each production deployment (the smoke job does the first four):
 ## 25. Post-deployment testing checklist
 
 - [ ] Customer: register, log in, add a simple product and a sized product (modal) to the cart,
-      checkout with cash on delivery, see the order under Track order
+      checkout with cash on delivery, see the order under My orders
 - [ ] Password reset email arrives from `EMAIL_FROM` and the link opens `/reset-password`
 - [ ] Contact form email arrives at `CONTACT_EMAIL_TO`
 - [ ] Admin: create a product with an image (uploads to `bdh/production`), edit it, delete it;
@@ -458,29 +460,29 @@ gitleaks scan fails a PR that contains a secret.
 
 ## 35. Delivery charges and guest orders
 
-Design and reasoning: `docs/DELIVERY_AND_GUEST_CHECKOUT.md`. Nothing here costs money: a fixed charge
-needs nothing extra; distance-based charges use OpenStreetMap maps (no key) and openrouteservice road
-distances (`ORS_API_KEY`, free Standard plan: 2,000 routes a day; each shop-to-pin distance is cached
-for a day and quotes are rate-limited).
+Design and reasoning: `docs/DELIVERY_AND_GUEST_CHECKOUT.md`. A fixed charge needs nothing extra;
+distance-based charges use Google Maps for the maps and Google Routes for road distances (keys, APIs,
+free monthly usage and budget alerts: `docs/GOOGLE_MAPS.md`; each shop-to-pin distance is cached for a
+day and quotes are rate-limited).
 
 - **Fixed delivery charges** (the default): Admin → Settings → "Fixed delivery charges", enter the
   amount, **Save settings**. New quotes and orders use it at once; placed orders keep theirs.
 - **Turn distance charges on:** Settings → "Distance-based delivery charges". Check the shop pin (drag
   it, tap the map, paste coordinates or a Google Maps link, or "Use my current location" at the shop),
-  the rate per km, the minimum charge and the maximum distance, then **Save settings**. Saving is
-  refused while `ORS_API_KEY` is missing. Charge = rate × road km (car route on OpenStreetMap roads),
-  to the paisa (only the order's total is rounded to whole rupees), never below the minimum; beyond the maximum distance customers can't order
-  and are offered WhatsApp.
+  the delivery radius (type it, or drag the circle's edge on the map), the optional base charge, the
+  rate per km and the optional minimum, then **Save settings**. Charge = base + rate × road km (car
+  route, Google Routes), to the paisa (only the order's total is rounded to whole rupees), never below
+  the minimum. Outside the circle customers still order and the shop sets the charge on the order.
 - **Turn it off (rollback):** choose "Fixed delivery charges" and save; the distance settings are kept.
 - **Move the shop pin / change the rate:** same page; it applies from the next quote. Orders already
   placed keep the distance and charge they were placed with.
-- **Checkout says it couldn't work out the road distance:** openrouteservice failed (key, the daily
-  quota, or an outage; the server log has "Road distance failed: …"). Nothing is charged by guess;
-  switch to the fixed charge until it is back. "No road to this location" means the pin is more than
-  1 km from any mapped road: the customer moves it onto their street.
-- **openrouteservice's address:** `https://api.heigit.org/openrouteservice` (the old
-  `api.openrouteservice.org` stops in November 2026). If it moves again, set `ORS_BASE_URL` in Vercel;
-  no code change.
+- **Distances say "from our shop" instead of "by road":** Google Routes didn't answer (no
+  `GOOGLE_MAPS_SERVER_API_KEY`, the Routes API not enabled, quota or an outage; the server log has
+  "Road distance failed: Google Routes …"). The straight line is priced meanwhile, and the order keeps
+  `distanceSource: straight`.
+- **"The map couldn't load":** the browser key is missing, restricted to other addresses, or its
+  project has no billing (the browser console names Google's error, such as `RefererNotAllowedMapError`
+  or `BillingNotEnabledMapError`). Customers still order; outside a pin, the shop confirms the charge.
 - **Sending an order to the rider:** the order page's **Share on WhatsApp** opens WhatsApp with the
   delivery details and the map link (pick the rider's chat); **Copy message** copies the same text.
 - **Guest orders** are marked **Guest** in Admin → Orders, with the phone number; the order page
@@ -534,37 +536,45 @@ the server's or the customer's clock says.
 - **Check it:** `GET /api/ordering` answers `{open, message, today, options…}` as customers see it now.
 - **Never set** `STORE_CLOCK_TIME` in production: it only fixes the time of day on the test stack.
 
-## 38. City zones, normal and urgent delivery, place search, saved addresses
+## 38. Normal and urgent delivery, place search, saved addresses
 
 Migration `20261115000005_delivery_zones_options.sql` (expand only). Until the admin changes Settings,
 delivery is priced as before; checkout offers **Normal delivery** ("Delivery will be available within 7
 days", no delivery time) and, once turned on, **Urgent delivery**.
 
-- **City zones:** Admin → Settings → "Within the city and outside the city". Drag the pin to the city's
-  centre, set the radius (km) and the two charges, **Save settings**. A customer's pin inside the circle
-  pays the within-city charge, anywhere else in Pakistan the outside-city charge. The free-delivery
-  threshold applies to normal delivery.
+- **City zones** were retired by `20261117000002_delivery_radius.sql`: a store on them moves to the
+  fixed charge when it deploys. Use **Distance-based delivery charges** instead: the shop's pin, the
+  delivery radius (the circle), an optional base charge, the rate per km and an optional minimum.
+  Outside the circle customers still order (cash on delivery, normal delivery) and the order waits on
+  Admin → Orders ("Delivery charge to confirm") until you enter the charge on its page.
 - **Urgent delivery:** same page, "Offer urgent delivery" and its charge. Customers then choose it at
-  checkout with a delivery time (Store → Delivery times); it is only offered within the city (with city
-  zones) and is never free. Untick it to stop offering it; placed orders keep theirs.
-- **Place search (Google Places):** set `GOOGLE_MAPS_API_KEY` in Vercel (server-only). In Google Cloud:
-  create a project, turn on billing, enable **Places API (New)**, create an API key restricted to that
-  API (no HTTP-referrer restriction: the server calls it). Searches are limited to Pakistan, use session
-  tokens (a search and its pick are billed as one) and are rate-limited per network. Without the key the
-  search box is hidden and customers set the pin on the map.
+  checkout with a delivery time (Store → Delivery times); it is only offered inside the delivery area (by
+  distance) and is never free. Untick it to stop offering it; placed orders keep theirs.
+- **Place search (Google Places):** the server key `GOOGLE_MAPS_SERVER_API_KEY` (set-up:
+  `docs/GOOGLE_MAPS.md`). Searches are limited to Pakistan, use session tokens (a search and its pick
+  are billed as one) and are rate-limited per network. Without the key the search box is hidden and
+  customers set the pin on the map.
 - **Saved addresses:** logged-in customers tick "Save this address to my account" at checkout (at most
   five); they pick or remove them on the next checkout. Stored in `user_addresses` (RLS on, server-only).
-- **Orders** keep the option, the zone and the place searched for; the admin's order page and the
+- **Orders** keep the option and the place searched for (older ones their zone); the admin's order page and the
   rider message show them.
 
 ## 39. WhatsApp order confirmation
+
+Set-up (the template with its four variables, where each credential comes from, Coexistence for the shop's
+existing WhatsApp Business app number, and the Settings check): `docs/WHATSAPP.md`.
 
 Migration `20261115000006_whatsapp_confirmation.sql` (expand only). After a customer's or a guest's
 order, the server sends a WhatsApp template message to the order's phone number with **Confirm** and
 **Cancel** buttons. Confirm turns the order from Pending to **Approved**; Cancel keeps it Pending and
 marks it "please call them" on the admin's order page. Staff's phone orders are placed as Approved and
 get no message. Until the four `WHATSAPP_*` variables are set nothing is sent and the admin approves
-orders by hand as before.
+orders by hand as before. Migration `20261116000003_whatsapp_send_log.sql` keeps what happened to each
+message on the order (the reason it failed, the tries, Meta's delivery report).
+
+Sending needs `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_APP_SECRET`;
+`WHATSAPP_VERIFY_TOKEN` is only for the webhook's set-up check. `GET /api/settings` answers
+`"whatsappConfirmation": true` once they are set in the running deployment: check it after every change.
 
 Set-up (once, by the shop's Meta Business account owner):
 
@@ -574,7 +584,8 @@ Set-up (once, by the shop's Meta Business account owner):
    number on the Cloud API can't also be used in the normal WhatsApp app unless WhatsApp Business app
    "coexistence" is used; a second number is the simple choice. Note its **Phone number ID**.
 3. **Template:** WhatsApp Manager → Message templates → Create: category **Utility**, name
-   `order_confirmation`, language English (`en`). Body, for example: "Hi {{1}}, thank you for your order
+   `order_confirmation`, language English. Note the language **code** WhatsApp Manager shows for it
+   (`en` or `en_US`) and set `WHATSAPP_TEMPLATE_LANG` to exactly that. Body, for example: "Hi {{1}}, thank you for your order
    {{2}} at Bharawan Di Hatti (total {{3}}). Please confirm it so we can prepare it." Add two **Quick
    reply** buttons in this order: `Confirm`, `Cancel`. Wait for approval.
 4. **Token:** Business Settings → System users → add an admin system user, assign the app and the
@@ -583,12 +594,35 @@ Set-up (once, by the shop's Meta Business account owner):
 5. **App secret:** App settings → Basic → App secret: `WHATSAPP_APP_SECRET` (the webhook's signatures).
 6. **Webhook:** WhatsApp → Configuration → Edit: callback URL `https://<site>/api/whatsapp/webhook`,
    verify token = `WHATSAPP_VERIFY_TOKEN` (any long random string you choose). Verify and save, then
-   subscribe to the **messages** field.
-7. Set the variables in Vercel (Production) and redeploy. Place a test order with your own mobile: the
-   message arrives, Confirm makes the order Approved in Admin → Orders.
+   subscribe to the **messages** field (it carries both the taps and the delivery reports).
+7. **Live mode and payment:** switch the app to Live (App settings → Basic needs a privacy policy URL:
+   `https://<site>/privacy-policy`) and add a payment method to the WhatsApp account. In development
+   mode Meta only delivers to the up to 5 numbers listed under API Setup → To (error 131030 otherwise).
+8. Set the variables in Vercel (**Production** environment) and **redeploy** (a variable reaches only
+   deployments made after it is saved). Check `https://<site>/api/settings` says
+   `"whatsappConfirmation": true`. Place a test order with your own mobile: the message arrives,
+   Confirm makes the order Approved in Admin → Orders.
 
 Notes: Meta charges per template message (utility rates for Pakistan); the replies to a tap are free
 inside the 24-hour window. Each button carries a payload signed with a key derived from the app secret,
 the webhook checks Meta's `X-Hub-Signature-256`, and only a tap from the order's own number counts.
-Admin → Orders → the order shows "WhatsApp confirmation: Sent / Confirmed / Cancel tapped / Couldn't be
-sent". To turn it off, remove `WHATSAPP_TOKEN` and redeploy.
+Admin → Orders → the order shows "WhatsApp confirmation: Sent / Delivered / Read / Confirmed / Cancel
+tapped / Couldn't be sent", Meta's reason when it failed, the number of tries, and **Resend
+confirmation** (while the order is pending and the customer hasn't answered). To turn it off, remove
+`WHATSAPP_TOKEN` and redeploy.
+
+**When messages don't arrive**, the order page (and the Vercel logs, lines starting `WhatsApp:`) say why:
+
+| What you see                                   | Cause                                                           | Fix                                                                |
+| ---------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| No WhatsApp row; `whatsappConfirmation: false` | the variables aren't set in this deployment                     | set them for Production, redeploy                                  |
+| `Meta error 132001`                            | template name or language code doesn't match an approved one    | fix `WHATSAPP_TEMPLATE_NAME` / `_LANG`, or wait for approval       |
+| `Meta error 132000` / `132012`                 | the template's variables or buttons differ                      | 3 body variables, 2 quick replies (Confirm, Cancel), in that order |
+| `Meta error 190`                               | the token expired (the 24-hour API Setup token) or was revoked  | a System User token with no expiry                                 |
+| `Meta error 131030`                            | the app is in development and the number isn't a test recipient | add it under API Setup → To, or go Live                            |
+| `Meta error 131026` (after "Sent")             | the number isn't on WhatsApp, or can't receive it               | call the customer                                                  |
+| `Meta error 131042`                            | no payment method on the WhatsApp account                       | add one in WhatsApp Manager                                        |
+| Phone isn't a Pakistani mobile                 | the order's number is a landline or foreign                     | call the customer                                                  |
+
+Meta's own outages and rate limits (HTTP 5xx, codes 1, 2, 4, 130429, 131000, 131016, 131056) are tried
+again up to 3 times; anything else is stored at once and waits for the fix and a resend.

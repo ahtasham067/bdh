@@ -243,7 +243,7 @@ export default function AdminProductsPage() {
   };
 
   return (
-    <AdminShell>
+    <AdminShell requires="product.update">
       <AdminTitle
         title="Products"
         lead="Add, edit, publish and delete products. Sizes, prices, packs and stock are set on each product."

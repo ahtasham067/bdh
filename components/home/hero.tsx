@@ -1,10 +1,10 @@
 'use client';
 
-import { useId, useState } from 'react';
 import Link from 'next/link';
 import { inkLink } from '@/components/ink/button';
 import { ArrowRightIcon, WhatsAppIcon } from '@/components/ink/icons';
 import { kindFor } from '@/components/ink/kinds';
+import { PastelTile, tileFill, tileGrid } from '@/components/ink/pastel-tile';
 import { Notice } from '@/components/ink/notice';
 import type { InkProduct } from '@/components/ink/product-card';
 import { ProductImage } from '@/components/ink/product-image';
@@ -12,7 +12,7 @@ import { Blob, Sparkle, Squiggle } from '@/components/ink/pastel-decor';
 import { sectionTitle, sectionTitleLink } from '@/components/ink/section-styles';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import type { StoreCategory } from '@/hooks/use-categories';
-import { categoryPath } from '@/lib/categories';
+import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { listingPrice } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
@@ -40,9 +40,7 @@ export function HomeHero({ categories, categoriesStatus, categoriesError, onRetr
   const showCategories = categoriesStatus !== 'ready' || categories.length > 0;
   return (
     <div className="ink-container flex flex-col gap-4 pt-4 lg:pt-[30px]">
-      {showCategories && (
-        <CategoryTiles categories={categories} status={categoriesStatus} error={categoriesError} onRetry={onRetryCategories} />
-      )}
+      {showCategories && <CategoryTiles categories={categories} status={categoriesStatus} error={categoriesError} onRetry={onRetryCategories} />}
       <div className="grid gap-4 max-lg:order-1 xl:grid-cols-[2fr_1fr]">
         <Banner showcase={showcase} />
         <div className="grid grid-rows-2 gap-4 max-xl:hidden">
@@ -55,30 +53,21 @@ export function HomeHero({ categories, categoriesStatus, categoriesError, onRetr
 }
 
 /**
- * How many categories show until "See all" opens the rest: two rows of 6 tiles from 1024px; below,
- * two rows of 3 (one row of 6 from 768).
+ * How many categories the home page shows: two rows of 6 tiles from 1024px; below, two rows of 3 (one
+ * row of 6 from 768). The rest are on /categories ("View all").
  */
 const LIST_LIMIT = { narrow: 6, wide: 12 };
 
-/** The tiles' fills, in turn: pink, butter, mint, lilac, blue, soft pink; deep at night (app/theme-pastel.css). */
-const TILE_FILLS = [
-  'bg-pastel-pink',
-  'bg-pastel-butter dark:bg-pastel-butter-soft',
-  'bg-pastel-mint-soft',
-  'bg-pastel-lilac-soft',
-  'bg-pastel-sky-soft',
-  'bg-pastel-pink-soft',
-];
-
-/** Hides the `index`th category (0-based) until the list is opened. */
+/** Hides the `index`th category (0-based) below 1024, where only the first 6 fit. */
 function beyondLimit(index: number) {
-  return cn(index >= LIST_LIMIT.narrow && 'max-lg:hidden', index >= LIST_LIMIT.wide && 'lg:hidden');
+  return cn(index >= LIST_LIMIT.narrow && 'max-lg:hidden');
 }
 
 /**
- * "Shop by category" on the page's blue: a heading with "See all" and "Browse all products" at its
- * right (from 1024; "Browse all products" sits under the tiles below that), then a tile per category:
- * a white icon square, an arrow and the name on a pastel fill.
+ * "Shop by category" on the page's blue: a heading with "View all" and "Browse all products" at its
+ * right (from 1024; "Browse all products" sits under the tiles below that), then a tile per category
+ * (at most 12): a white icon square, an arrow and the name on a pastel fill. However many categories
+ * the shop has, the section keeps its two rows; "View all" opens /categories with every one.
  */
 function CategoryTiles({
   categories,
@@ -91,33 +80,23 @@ function CategoryTiles({
   error: string;
   onRetry: () => void;
 }) {
-  const listId = useId();
-  const [open, setOpen] = useState(false);
-  // "See all" only where some are hidden: on phones and tablets past 6, from 1024 past 12.
+  // "View all" only where some are left out: on phones and tablets past 6, from 1024 past 12.
   const moreNarrow = status === 'ready' && categories.length > LIST_LIMIT.narrow;
   const moreWide = status === 'ready' && categories.length > LIST_LIMIT.wide;
   return (
     // A grid, so "Browse all products" sits beside the heading from 1024 and under the tiles below it.
     <section aria-labelledby="home-categories" className="grid grid-cols-[1fr_auto] items-center gap-x-5 max-lg:order-2 lg:grid-cols-[1fr_auto_auto]">
-      <h2 id="home-categories" className={cn(sectionTitle, 'col-start-1 row-start-1 whitespace-nowrap')}>
+      <h2 id="home-categories" className={cn(sectionTitle, 'col-start-1 row-start-1 min-w-0')}>
         Shop by category
       </h2>
       {(moreNarrow || moreWide) && (
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-label={open ? undefined : `See all ${categories.length} categories`}
-          onClick={() => setOpen((value) => !value)}
-          className={cn(
-            sectionTitleLink,
-            'col-start-2 row-start-1 text-[14px] lg:text-[15px]',
-            !moreNarrow && 'max-lg:hidden',
-            !moreWide && 'lg:hidden',
-          )}
+        <Link
+          href={CATEGORIES_PATH}
+          aria-label={`View all ${categories.length} categories`}
+          className={cn(sectionTitleLink, 'col-start-2 row-start-1 text-[14px] lg:text-[15px]', !moreNarrow && 'max-lg:hidden', !moreWide && 'lg:hidden')}
         >
-          {open ? 'See less' : 'See all'}
-        </button>
+          View all
+        </Link>
       )}
       {status === 'error' ? (
         <Notice tone="error" className="col-span-full row-start-2 mt-3.5 lg:mt-[18px]">
@@ -127,41 +106,25 @@ function CategoryTiles({
           </button>
         </Notice>
       ) : (
-        <ul
-          id={listId}
-          className="col-span-full row-start-2 mt-3.5 grid grid-cols-3 gap-2.5 md:grid-cols-6 lg:mt-[18px] lg:gap-3.5"
-          aria-busy={status === 'loading'}
-        >
+        <ul className={cn(tileGrid, 'col-span-full row-start-2 mt-3.5 lg:mt-[18px]')} aria-busy={status === 'loading'}>
           {status === 'loading'
             ? Array.from({ length: LIST_LIMIT.wide }, (_, index) => (
                 <li
                   key={index}
                   aria-hidden="true"
-                  className={cn('h-[112px] animate-pulse rounded-[20px] lg:h-[150px] lg:rounded-[26px]', TILE_FILLS[index % TILE_FILLS.length], beyondLimit(index))}
+                  className={cn('h-[112px] animate-pulse rounded-[20px] lg:h-[150px] lg:rounded-[26px]', tileFill(index), beyondLimit(index))}
                 />
               ))
-            : categories.map((category, index) => {
+            : categories.slice(0, LIST_LIMIT.wide).map((category, index) => {
                 const Icon = kindFor(category.name, index).icon;
                 return (
-                  <li key={`${category.id}-${category.name}`} className={cn(!open && beyondLimit(index))}>
-                    <Link
+                  <li key={`${category.id}-${category.name}`} className={cn('min-w-0', beyondLimit(index))}>
+                    <PastelTile
                       href={categoryPath(category.name)}
-                      className={cn(
-                        'relative flex h-full min-h-[112px] flex-col justify-between gap-3 rounded-[20px] p-3 text-ink no-underline shadow-(--shadow-card) outline-brand-strong transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none sm:p-4 lg:min-h-[150px] lg:rounded-[26px] lg:p-[18px]',
-                        TILE_FILLS[index % TILE_FILLS.length],
-                      )}
-                    >
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-surface lg:size-[52px] lg:rounded-[18px]">
-                        <Icon size={22} strokeWidth={1.8} className="lg:size-[26px]" />
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="absolute right-3 top-3 hidden size-[30px] items-center justify-center rounded-full bg-surface/70 sm:flex lg:right-4 lg:top-[18px]"
-                      >
-                        <ArrowRightIcon size={16} />
-                      </span>
-                      <span className="line-clamp-2 text-[14px] font-extrabold leading-tight lg:text-[17px] lg:font-black">{category.name}</span>
-                    </Link>
+                      index={index}
+                      name={category.name}
+                      media={<Icon size={22} strokeWidth={1.8} className="lg:size-[26px]" />}
+                    />
                   </li>
                 );
               })}
@@ -187,7 +150,10 @@ function BannerDecor() {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
       <Blob className="absolute -right-20 top-1/2 size-[400px] -translate-y-1/2 text-surface opacity-90 max-md:-bottom-28 max-md:left-1/2 max-md:right-auto max-md:top-auto max-md:size-[320px] max-md:-translate-x-1/2 max-md:translate-y-0" />
-      <Blob variant={1} className="absolute -bottom-20 right-[96px] size-[160px] text-pastel-butter dark:opacity-30 max-md:-left-12 max-md:bottom-[-70px] max-md:right-auto max-md:size-[150px]" />
+      <Blob
+        variant={1}
+        className="absolute -bottom-20 right-[96px] size-[160px] text-pastel-butter dark:opacity-30 max-md:-left-12 max-md:bottom-[-70px] max-md:right-auto max-md:size-[150px]"
+      />
       <span className="absolute -right-6 -top-8 size-[110px] rounded-full bg-pastel-sky max-md:hidden" />
       <Sparkle className="absolute right-[262px] top-10 size-6 text-pastel-pink-line max-md:hidden" />
       <Sparkle className="absolute bottom-10 right-6 size-5 text-pastel-butter-hover max-md:bottom-[150px] max-md:right-5" />
@@ -211,16 +177,18 @@ function Banner({ showcase }: { showcase: InkProduct[] }) {
     >
       <BannerDecor />
       <span className="self-start rounded-full bg-pastel-butter px-3.5 py-1.5 text-[13px] font-bold text-pastel-navy">{STORE_CONTACT.shortAddress}</span>
-      <h1 id="home-title" className="mt-4 max-w-[390px] font-display text-[28px] font-black leading-[1.08] tracking-[-0.02em] md:text-[36px] xl:max-w-[470px] xl:text-[44px]">
-        Your stationery shop{' '}
-        {/* Marked in white by day (pink at night), and kept on one line. */}
+      <h1
+        id="home-title"
+        className="mt-4 max-w-[390px] font-display text-[28px] font-black leading-[1.08] tracking-[-0.02em] md:text-[36px] xl:max-w-[470px] xl:text-[44px]"
+      >
+        Your stationery shop {/* Marked in white by day (pink at night), and kept on one line. */}
         <span className="whitespace-nowrap box-decoration-clone bg-[linear-gradient(transparent_62%,var(--color-surface)_62%,var(--color-surface)_90%,transparent_90%)] dark:bg-[linear-gradient(transparent_66%,var(--color-pastel-pink-line)_66%,var(--color-pastel-pink-line)_92%,transparent_92%)]">
           in Sahiwal
         </span>
       </h1>
       <p className="mt-3.5 max-w-[380px] text-[15px] leading-[1.6] text-ink-soft md:text-[16px] xl:max-w-[440px]">
-        Everything on your school and office list, in one place: pens, paper, files, art supplies and everyday essentials from your
-        neighbourhood store. Get it delivered to your door, or send us your list on WhatsApp.
+        Everything on your school and office list, in one place: pens, paper, files, art supplies and everyday essentials from your neighbourhood store. Get it
+        delivered to your door, or send us your list on WhatsApp.
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
         <a
@@ -328,9 +296,7 @@ function DeliveryPromo() {
   return (
     <Link href="/products" className={cn(promo, 'bg-pastel-lilac-soft')}>
       <span className={promoTag}>{freeFrom > 0 ? 'Free delivery' : 'Home delivery'}</span>
-      <p className={promoTitle}>
-        {freeFrom > 0 ? `On orders of ${formatCurrency(freeFrom)} or more` : settings?.deliveryPricing === 'zones' ? 'Delivered across Pakistan' : 'Delivered to your door'}
-      </p>
+      <p className={promoTitle}>{freeFrom > 0 ? `On orders of ${formatCurrency(freeFrom)} or more` : 'Delivered to your door'}</p>
       <p className={promoText}>{settings?.urgentEnabled ? 'Cash on delivery. Urgent delivery in Sahiwal.' : 'Cash on delivery, within 7 days.'}</p>
       <span className="mt-auto flex items-center gap-1.5 pt-3 font-extrabold text-brand-strong">
         Shop now <ArrowRightIcon size={16} />
@@ -338,4 +304,3 @@ function DeliveryPromo() {
     </Link>
   );
 }
-

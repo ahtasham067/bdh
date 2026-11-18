@@ -1,16 +1,27 @@
 import { after, NextRequest, NextResponse } from 'next/server';
-import { answersIn, applyAnswer, MAX_WEBHOOK_BYTES, sameText, sendReplies, validSignature, whatsappConfig } from '@/lib/server/whatsapp';
+import {
+  answersIn,
+  applyAnswer,
+  applyStatus,
+  MAX_WEBHOOK_BYTES,
+  sameText,
+  sendReplies,
+  statusesIn,
+  validSignature,
+  whatsappConfig,
+} from '@/lib/server/whatsapp';
 
 // Meta's WhatsApp webhook (added after the port; lib/server/whatsapp.ts): the customers' Confirm and
-// Cancel taps on the order confirmation message. Set its address in the Meta app (WhatsApp →
-// Configuration) as https://<site>/api/whatsapp/webhook, with WHATSAPP_VERIFY_TOKEN as the verify
-// token, and subscribe to "messages". Nothing here without WhatsApp set up.
+// Cancel taps on the order confirmation message, and Meta's delivery reports on it (delivered, read,
+// failed). Set its address in the Meta app (WhatsApp → Configuration) as
+// https://<site>/api/whatsapp/webhook, with WHATSAPP_VERIFY_TOKEN as the verify token, and subscribe
+// to "messages" (taps and delivery reports both come on it). Nothing here without WhatsApp set up.
 
 // GET: Meta's set-up check (hub.mode=subscribe, our verify token): answers its challenge.
 export async function GET(request: NextRequest) {
   const config = whatsappConfig();
   const params = request.nextUrl.searchParams;
-  if (!config || params.get('hub.mode') !== 'subscribe' || !sameText(params.get('hub.verify_token') ?? '', config.verifyToken)) {
+  if (!config || !config.verifyToken || params.get('hub.mode') !== 'subscribe' || !sameText(params.get('hub.verify_token') ?? '', config.verifyToken)) {
     return new NextResponse('Forbidden', { status: 403 });
   }
   const challenge = params.get('hub.challenge') ?? '';
@@ -40,6 +51,14 @@ export async function POST(request: NextRequest) {
     } catch (error) {
       // Meta sends the event again on an error answer: a database hiccup is worth a retry.
       console.error(`WhatsApp: the answer to order ${answer.orderId} was not saved:`, error);
+      return new NextResponse('Try again', { status: 500 });
+    }
+  }
+  for (const report of statusesIn(body)) {
+    try {
+      await applyStatus(report);
+    } catch (error) {
+      console.error(`WhatsApp: the delivery report for message ${report.messageId} was not saved:`, error);
       return new NextResponse('Try again', { status: 500 });
     }
   }

@@ -7,7 +7,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { CheckIcon } from '@/components/ink/icons';
 import { Notice } from '@/components/ink/notice';
-import { OrderStatusPill } from '@/components/ink/pill';
+import { OrderStatusPill, PaymentStatusPill } from '@/components/ink/pill';
+import { goToPayment } from '@/lib/client/payments';
+import { paymentMethodLabel } from '@/lib/client/orders';
+import { RELEASED_PAYMENT_STATUSES } from '@/lib/payments';
+
+const RELEASED: readonly string[] = RELEASED_PAYMENT_STATUSES;
 import { RoundingRow } from '@/components/ink/rounding-row';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { useStoreSettings } from '@/hooks/use-store-settings';
@@ -17,6 +22,7 @@ import { formatDeliverySlot } from '@/lib/delivery-slots';
 import { NORMAL_DELIVERY_SLOT } from '@/lib/delivery-options';
 import { authFetch, getAccessToken } from '@/lib/client/auth-session';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
+import { ParcelTracking, type ParcelShipment } from '@/components/ink/parcel-tracking';
 
 // Print styles
 const printStyles = `
@@ -33,7 +39,6 @@ const printStyles = `
   }
 `;
 
-
 interface Order {
   id: string;
   userId: number;
@@ -47,6 +52,10 @@ interface Order {
   total: number;
   subtotal: number;
   deliveryCharges?: number;
+  /** Outside the delivery area: the shop still sets the delivery charge (the total leaves it out). */
+  deliveryChargePending?: boolean;
+  /** The parcel, once the shop has booked it with the courier. */
+  shipment?: ParcelShipment;
   /** Only when the total was rounded to whole rupees (lib/bill.ts): what was added to or taken off. */
   roundingAdjustment?: number;
   tax?: number;
@@ -54,6 +63,8 @@ interface Order {
   createdAt: string;
   /** Placed without an account (only on a guest's own order). */
   guest?: boolean;
+  /** An online payment's status (lib/payments.ts); absent for cash on delivery. */
+  paymentStatus?: string;
 }
 
 /** The token of a guest's order link (/order-confirmation/<id>#t=<token>); fragments never reach a server. */
@@ -71,6 +82,19 @@ export default function OrderConfirmationPage() {
   const settings = useStoreSettings();
   const [attempt, setAttempt] = useState(0);
   const [guest, setGuest] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState('');
+
+  // An order still awaiting its online payment: off to PayFast again (a new attempt).
+  const payNow = async () => {
+    setPaying(true);
+    setPayError('');
+    const problem = await goToPayment({ orderId, guestToken: guestToken() ?? undefined });
+    if (problem) {
+      setPayError(problem);
+      setPaying(false);
+    }
+  };
 
   useEffect(() => {
     const loadOrder = { action: 'see this order' };
@@ -178,18 +202,38 @@ export default function OrderConfirmationPage() {
               <span className="flex size-14 items-center justify-center rounded-full bg-surface text-tint-green-ink">
                 <CheckIcon size={28} />
               </span>
-              <h1 className="font-display text-[28px] font-black leading-[1.1] tracking-[-0.02em] sm:text-[36px]">Order confirmed!</h1>
-              <p className="text-[17px] text-ink-soft">Thank you for your order</p>
+              <h1 className="font-display text-[28px] font-black leading-[1.1] tracking-[-0.02em] sm:text-[36px]">
+                {order.paymentStatus === 'pending_payment'
+                  ? 'Order awaiting payment'
+                  : RELEASED.includes(order.paymentStatus ?? '')
+                    ? 'Order cancelled'
+                    : 'Order confirmed!'}
+              </h1>
+              <p className="text-[17px] text-ink-soft">
+                {order.paymentStatus === 'pending_payment'
+                  ? 'Pay online to confirm it: the order is held for you for a short while.'
+                  : RELEASED.includes(order.paymentStatus ?? '')
+                    ? 'It was not paid online in time, so nothing was charged.'
+                    : 'Thank you for your order'}
+              </p>
               <div className="flex flex-wrap items-center gap-3 text-[16px] text-ink-soft">
                 <span>
                   Order ID: <span className="font-bold text-ink">{order.id}</span>
                 </span>
                 <OrderStatusPill status={order.status} />
+                <PaymentStatusPill status={order.paymentStatus} />
               </div>
-              {settings?.whatsappConfirmation && order.status === 'pending' && (
+              {order.paymentStatus === 'pending_payment' && (
+                <div className="flex flex-col gap-2 print:hidden">
+                  <button type="button" onClick={payNow} disabled={paying} className={inkButton({ tone: 'solid', size: 'lg' })}>
+                    {paying ? 'Opening PayFast…' : `Pay ${formatCurrency(order.total)} now`}
+                  </button>
+                  {payError && <Notice tone="error">{payError}</Notice>}
+                </div>
+              )}
+              {settings?.whatsappConfirmation && order.status === 'pending' && !order.paymentStatus && (
                 <p className="max-w-[60ch] text-[16px] text-ink">
-                  We&apos;ll send you a WhatsApp message to confirm your order. Tap <span className="font-bold">Confirm</span> and we&apos;ll get it
-                  ready.
+                  We&apos;ll send you a WhatsApp message to confirm your order. Tap <span className="font-bold">Confirm</span> and we&apos;ll get it ready.
                 </p>
               )}
             </div>
@@ -264,6 +308,17 @@ export default function OrderConfirmationPage() {
                   </CardContent>
                 </Card>
               )}
+
+              {order.shipment && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Your parcel</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ParcelTracking shipment={order.shipment} />
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
             <aside className="flex h-fit flex-col gap-5 rounded-card bg-surface shadow-(--shadow-card) p-5 sm:p-6 lg:sticky lg:top-28">
@@ -275,18 +330,32 @@ export default function OrderConfirmationPage() {
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink-soft">Delivery charges</dt>
-                  <dd className="font-bold">{Number(order.deliveryCharges ?? 0) === 0 ? 'Free' : formatCurrency(Number(order.deliveryCharges))}</dd>
+                  <dd className="font-bold">
+                    {order.deliveryChargePending
+                      ? 'To be confirmed by the shop'
+                      : Number(order.deliveryCharges ?? 0) === 0
+                        ? 'Free'
+                        : formatCurrency(Number(order.deliveryCharges))}
+                  </dd>
                 </div>
                 <RoundingRow amount={order.roundingAdjustment} />
                 <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                   <dt className="font-bold">Total</dt>
-                  <dd className="font-display text-[22px] font-black">{formatCurrency(order.total)}</dd>
+                  <dd className="font-display text-[22px] font-black">
+                    {formatCurrency(order.total)}
+                    {order.deliveryChargePending && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
+                  </dd>
                 </div>
               </dl>
+              {order.deliveryChargePending && (
+                <p role="status" className="rounded-[14px] bg-tint-amber px-3 py-2 text-[15px] text-ink">
+                  Delivery charges will be discussed. The shopkeeper will tell you.
+                </p>
+              )}
               <dl className="flex flex-col gap-3 text-[15px]">
                 <div className="flex flex-col gap-0.5 rounded-[14px] bg-tint-blue px-4 py-3">
                   <dt className="font-bold">Payment method</dt>
-                  <dd className="text-ink-soft">{order.paymentMethod}</dd>
+                  <dd className="text-ink-soft">{paymentMethodLabel(order.paymentMethod)}</dd>
                 </div>
                 {order.deliverySlot && (
                   <div className="flex flex-col gap-0.5 rounded-[14px] bg-tint-violet px-4 py-3">
@@ -318,7 +387,11 @@ export default function OrderConfirmationPage() {
                 order.guest ? "Keep this page's link: it is how you can see your order again" : 'You will receive a confirmation email shortly',
                 'Our team will prepare your order for delivery',
                 "You'll receive delivery updates via SMS or email",
-                `Pay via ${order.paymentMethod} when your order arrives`,
+                order.paymentStatus === 'paid'
+                  ? 'Your payment was received online: nothing to pay on delivery'
+                  : order.paymentStatus
+                    ? 'Pay online to confirm the order'
+                    : `Pay via ${paymentMethodLabel(order.paymentMethod).toLowerCase()} when your order arrives`,
               ].map((step) => (
                 <li key={step} className="flex items-start gap-3">
                   <span className="mt-0.5 flex size-[22px] shrink-0 items-center justify-center rounded-full bg-pastel-butter text-pastel-navy">

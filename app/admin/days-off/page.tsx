@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
@@ -32,6 +32,8 @@ type ScheduleResponse = DeliverySchedule & { ordering: OrderingStatus };
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export default function AdminDaysOffPage() {
+  // Only for those who may change delivery: nobody else's browser asks for the schedule.
+  const allowed = useAdminAllowed('delivery.update');
   const [schedule, setSchedule] = useState<ScheduleResponse | null>(null);
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -52,6 +54,7 @@ export default function AdminDaysOffPage() {
   };
 
   useEffect(() => {
+    if (!allowed) return;
     let active = true;
     (async () => {
       try {
@@ -66,7 +69,7 @@ export default function AdminDaysOffPage() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, allowed]);
 
   /** Saves part of the schedule; returns its problems (none when saved). */
   const save = async (body: Record<string, unknown>): Promise<string[]> => {
@@ -151,7 +154,7 @@ export default function AdminDaysOffPage() {
 
   const status = schedule?.ordering;
   return (
-    <AdminShell narrow adminOnly>
+    <AdminShell narrow requires="delivery.update">
       <AdminTitle
         title="Days off"
         lead="Days the shop takes no online orders and delivers nothing, in Sahiwal time. Customers can still browse; orders already placed are kept. You can still enter phone orders."

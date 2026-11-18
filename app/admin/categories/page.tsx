@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import { downloadWorkbook, ImportResultView, sendImportFile, type ImportResult } from '@/components/admin/workbook';
-import { AdminMessage, AdminShell, AdminTitle, useAdminIdentity } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, allows, useAdminIdentity } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
@@ -30,7 +30,7 @@ export default function AdminCategoriesPage() {
   const { categories, status, error: loadError, retry } = useCategories();
   const admin = useAdminIdentity();
   // The Excel workbook changes categories: for admins (a stock manager can't edit them).
-  const canEdit = admin !== null && admin.role !== 'stock_manager';
+  const canEdit = allows(admin, 'category.update');
   const [removed, setRemoved] = useState<number[]>([]);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
@@ -106,7 +106,7 @@ export default function AdminCategoriesPage() {
   };
 
   return (
-    <AdminShell>
+    <AdminShell requires={['product.update', 'category.update']}>
       <AdminTitle
         title="Categories"
         lead="The shop's categories. A category can be deleted once no product uses it; the super admin can restore it from Deleted items."
@@ -146,18 +146,26 @@ export default function AdminCategoriesPage() {
       )}
 
       {canEdit && importOpen && (
-        <section id="category-import" aria-labelledby="category-import-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">
+        <section
+          id="category-import"
+          aria-labelledby="category-import-title"
+          className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6"
+        >
           <div className="flex flex-col gap-1">
             <h2 id="category-import-title" className="font-display text-[18px] font-semibold">
               Import categories
             </h2>
             <p className="text-[15px] text-ink-soft">
-              Rows with a Category ID update that category; rows without one update the category of the same name, or add a new one. Nothing is deleted,
-              and products stay in their categories. If any row has a problem nothing changes, and every problem is listed by row.
+              Rows with a Category ID update that category; rows without one update the category of the same name, or add a new one. Nothing is deleted, and
+              products stay in their categories. If any row has a problem nothing changes, and every problem is listed by row.
             </p>
           </div>
           <form onSubmit={handleImport} noValidate className="flex flex-col gap-5">
-            <Field label="Category file" htmlFor="category-import-file" hint="The exported .xlsx file after your changes (a .csv file with the same columns works too).">
+            <Field
+              label="Category file"
+              htmlFor="category-import-file"
+              hint="The exported .xlsx file after your changes (a .csv file with the same columns works too)."
+            >
               <input
                 ref={fileInput}
                 id="category-import-file"
@@ -208,7 +216,10 @@ export default function AdminCategoriesPage() {
             <p className="py-10 text-center text-ink-muted">{term ? 'No categories match your search.' : 'No categories yet.'}</p>
           ) : (
             visible.map((category) => (
-              <div key={`${category.id}-${category.name}`} className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-4">
+              <div
+                key={`${category.id}-${category.name}`}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-4"
+              >
                 <div className="flex min-w-0 items-center gap-3">
                   {!isPlaceholderImage(category.image) && (
                     <img src={category.image} alt="" className="size-12 shrink-0 rounded-[8px] border border-line bg-tint-stone object-cover" />
@@ -236,7 +247,9 @@ export default function AdminCategoriesPage() {
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                       <AlertDialogTitle>Delete category</AlertDialogTitle>
-                      <AlertDialogDescription>Delete {category.name}? It leaves the shop; the super admin can restore it from Deleted items.</AlertDialogDescription>
+                      <AlertDialogDescription>
+                        Delete {category.name}? It leaves the shop; the super admin can restore it from Deleted items.
+                      </AlertDialogDescription>
                       <div className="flex justify-end gap-3">
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={() => remove(category)} className="bg-sale hover:bg-sale-hover">

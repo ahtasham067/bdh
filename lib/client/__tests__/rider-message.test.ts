@@ -57,3 +57,10 @@ test("the customer's instructions go to the rider, after the delivery time; none
   expect(lines.slice(7, 10)).toEqual(['Delivery time: Tomorrow, 3:00 – 4:00 PM', 'Instructions: Call before coming. Gate 2.', '']);
   expect(riderMessage({ ...order, instructions: null }, SHOP)).not.toContain('Instructions:');
 });
+
+test('an order paid online: nothing to collect, and never delivered before it is paid', () => {
+  const base = { id: 9, total: 500, paymentMethod: 'payfast_easypaisa', deliverySlot: 'Normal delivery', shippingAddress: null, items: [] };
+  expect(riderMessage({ ...base, payment: { status: 'paid' } }, SHOP)).toContain('Total: ₨500 (paid online)');
+  expect(riderMessage({ ...base, payment: { status: 'pending_payment' } }, SHOP)).toContain('NOT PAID YET: do not deliver');
+  expect(riderMessage({ ...base, paymentMethod: 'cod' }, SHOP)).toContain('Collect: ₨500 (cash on delivery)');
+});

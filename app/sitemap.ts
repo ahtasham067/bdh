@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { backendFetch } from '@/lib/server/backend';
 import { brandPath, BRANDS_PATH } from '@/lib/brands';
-import { categoryPath } from '@/lib/categories';
+import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { FAQ_PATH } from '@/lib/faq';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
@@ -28,7 +28,11 @@ async function read(path: string): Promise<unknown> {
 async function categoryPages(): Promise<MetadataRoute.Sitemap> {
   const data = await read('/categories');
   const categories = Array.isArray(data) ? (data as { name: string }[]) : [];
-  return categories.map((category) => ({ url: absoluteUrl(categoryPath(category.name)), changeFrequency: 'weekly', priority: 0.8 }));
+  if (categories.length === 0) return [];
+  return [
+    { url: absoluteUrl(CATEGORIES_PATH), changeFrequency: 'weekly', priority: 0.8 },
+    ...categories.map((category) => ({ url: absoluteUrl(categoryPath(category.name)), changeFrequency: 'weekly' as const, priority: 0.8 })),
+  ];
 }
 
 async function brandPages(): Promise<MetadataRoute.Sitemap> {

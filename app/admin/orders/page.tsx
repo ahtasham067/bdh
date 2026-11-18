@@ -4,15 +4,15 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { AdminPagination, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminPagination, AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
-import { InkPill } from '@/components/ink/pill';
+import { InkPill, OrderStatusPill, PaymentStatusPill } from '@/components/ink/pill';
 import { inkPanel, inkTable } from '@/components/ink/table';
 import { authFetch } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
-import { normalizeOrderStatus, ORDER_STATUSES, saveOrderStatus } from '@/lib/client/orders';
+import { normalizeOrderStatus, ORDER_STATUSES, paymentMethodLabel, saveOrderStatus } from '@/lib/client/orders';
 import { formatCurrency } from '@/lib/currency';
 import { sumMoney } from '@/lib/money';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
@@ -35,7 +35,37 @@ interface Order {
   guest?: boolean;
   /** The customer's instructions, when they gave any (read in full on the order's page). */
   instructions?: string;
+  paymentMethod?: string | null;
+  /** An online payment's status (lib/payments.ts); absent for cash on delivery. */
+  paymentStatus?: string | null;
+  /** Outside the delivery area: the shop still sets the delivery charge (on the order's page). */
+  deliveryChargePending?: boolean;
 }
+
+/** The order's payment: its method, an online payment's status, and a delivery charge still to set. */
+function paymentCell(order: Order) {
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <span className="text-[14px] text-ink-soft">{paymentMethodLabel(order.paymentMethod)}</span>
+      <PaymentStatusPill status={order.paymentStatus} />
+      {order.deliveryChargePending && <InkPill tone="amber">Delivery charge to confirm</InkPill>}
+    </span>
+  );
+}
+
+/** An online order not paid (awaiting payment, or released): no money yet, nothing to deliver. */
+const unpaidOnline = (order: Order) => Boolean(order.paymentStatus) && order.paymentStatus !== 'paid';
+
+const PAYMENT_FILTERS = [
+  { value: 'all', label: 'All payments' },
+  { value: 'cod', label: 'Cash on delivery' },
+  { value: 'online', label: 'Online (any)' },
+  { value: 'pending_payment', label: 'Awaiting payment' },
+  { value: 'paid', label: 'Paid online' },
+  { value: 'failed', label: 'Payment failed' },
+  { value: 'cancelled', label: 'Payment cancelled' },
+  { value: 'expired', label: 'Payment expired' },
+] as const;
 
 /** A guest order's mark and phone, next to the customer's name. */
 function guestMark(order: Order) {
@@ -63,12 +93,17 @@ const orderHref = (order: Order) => `/admin/orders/${order.id}`;
 const totalOf = (order: Order) => Number(order.total) || 0;
 
 export default function AdminOrdersPage() {
+  // Only for those who see orders: nobody else's browser asks for them.
+  const allowed = useAdminAllowed('order.index');
   const [orders, setOrders] = useState<Order[]>([]);
   // Every order in the date range (all statuses), for the revenue breakdown.
   const [inRange, setInRange] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('all');
+  const [payment, setPayment] = useState('all');
+  // Only orders whose delivery charge the shop still sets (outside the delivery area).
+  const [chargePending, setChargePending] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
@@ -79,13 +114,15 @@ export default function AdminOrdersPage() {
 
   // The dashboard links here with ?status=pending.
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get('status');
+    const query = new URLSearchParams(window.location.search);
+    const requested = query.get('status');
     if (requested && STATUSES.some((entry) => entry.value === requested)) setStatus(requested);
+    if (query.get('deliveryCharge') === 'pending') setChargePending(true);
     setReady(true);
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !allowed) return;
     let active = true;
     const dates = new URLSearchParams();
     if (startDate) dates.set('startDate', startDate);
@@ -94,6 +131,8 @@ export default function AdminOrdersPage() {
     listed.set('page', String(page));
     listed.set('perPage', String(PER_PAGE));
     if (status !== 'all') listed.set('status', status);
+    if (payment !== 'all') listed.set('paymentStatus', payment);
+    if (chargePending) listed.set('deliveryCharge', 'pending');
     const all = new URLSearchParams(dates);
     all.set('perPage', '10000');
 
@@ -117,7 +156,7 @@ export default function AdminOrdersPage() {
     return () => {
       active = false;
     };
-  }, [ready, page, status, startDate, endDate, reload]);
+  }, [ready, allowed, page, status, payment, chargePending, startDate, endDate, reload]);
 
   const updateStatus = async (order: Order, next: string) => {
     const action = { action: 'update the order status' };
@@ -135,25 +174,31 @@ export default function AdminOrdersPage() {
     }
   };
 
-  // Added up in paisa (lib/money.ts), never as floating-point rupees.
-  const revenue = (wanted?: string) => sumMoney(inRange.filter((order) => !wanted || statusOf(order) === wanted).map(totalOf));
-  const filtered = status !== 'all' || Boolean(startDate) || Boolean(endDate);
+  // Added up in paisa (lib/money.ts), never as floating-point rupees. Online orders count once paid:
+  // one awaiting payment, or released unpaid, is no sale.
+  const revenue = (wanted?: string) => sumMoney(inRange.filter((order) => !unpaidOnline(order) && (!wanted || statusOf(order) === wanted)).map(totalOf));
+  const filtered = status !== 'all' || payment !== 'all' || chargePending || Boolean(startDate) || Boolean(endDate);
 
-  const statusSelect = (order: Order) => (
-    <NativeSelect
-      aria-label={`Status of order ${order.id}`}
-      value={statusOf(order)}
-      onChange={(event) => updateStatus(order, event.target.value)}
-      disabled={busyId === order.id}
-      className="min-w-[140px]"
-    >
-      {STATUSES.map((entry) => (
-        <option key={entry.value} value={entry.value}>
-          {entry.label}
-        </option>
-      ))}
-    </NativeSelect>
-  );
+  // An online order moves along only once it is paid (the backend refuses otherwise): until then, or
+  // once released unpaid, its status is shown, not changed.
+  const statusSelect = (order: Order) =>
+    unpaidOnline(order) ? (
+      <OrderStatusPill status={order.paymentStatus === 'pending_payment' ? 'pending' : 'cancelled'} />
+    ) : (
+      <NativeSelect
+        aria-label={`Status of order ${order.id}`}
+        value={statusOf(order)}
+        onChange={(event) => updateStatus(order, event.target.value)}
+        disabled={busyId === order.id}
+        className="min-w-[140px]"
+      >
+        {STATUSES.map((entry) => (
+          <option key={entry.value} value={entry.value}>
+            {entry.label}
+          </option>
+        ))}
+      </NativeSelect>
+    );
 
   const customer = (order: Order) => order.shippingAddress?.name || order.userPhoneNumber || 'Customer';
 
@@ -168,7 +213,7 @@ export default function AdminOrdersPage() {
   );
 
   return (
-    <AdminShell adminOnly>
+    <AdminShell requires="order.index">
       <AdminTitle
         title="Orders"
         lead="Customer and manual orders, newest first. Change an order's status as it goes out and arrives."
@@ -181,7 +226,7 @@ export default function AdminOrdersPage() {
       />
 
       <div className={inkPanel}>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Status" htmlFor="status-filter">
             <NativeSelect
               id="status-filter"
@@ -193,6 +238,22 @@ export default function AdminOrdersPage() {
             >
               <option value="all">All statuses</option>
               {STATUSES.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Payment" htmlFor="payment-filter">
+            <NativeSelect
+              id="payment-filter"
+              value={payment}
+              onChange={(event) => {
+                setPayment(event.target.value);
+                setPage(1);
+              }}
+            >
+              {PAYMENT_FILTERS.map((entry) => (
                 <option key={entry.value} value={entry.value}>
                   {entry.label}
                 </option>
@@ -222,12 +283,26 @@ export default function AdminOrdersPage() {
             />
           </Field>
         </div>
+        <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 text-[15px] font-bold text-ink">
+          <input
+            type="checkbox"
+            checked={chargePending}
+            onChange={(event) => {
+              setChargePending(event.target.checked);
+              setPage(1);
+            }}
+            className="size-[18px] accent-brand"
+          />
+          Only orders with a delivery charge to confirm
+        </label>
         {filtered && (
           <div className="border-t border-line pt-4">
             <button
               type="button"
               onClick={() => {
                 setStatus('all');
+                setPayment('all');
+                setChargePending(false);
                 setStartDate('');
                 setEndDate('');
                 setPage(1);
@@ -274,6 +349,7 @@ export default function AdminOrdersPage() {
                   <th className={inkTable.th}>Order</th>
                   <th className={inkTable.th}>Items</th>
                   <th className={inkTable.th}>Total</th>
+                  <th className={inkTable.th}>Payment</th>
                   <th className={inkTable.th}>Delivery slot</th>
                   <th className={inkTable.th}>Status</th>
                   <th className={inkTable.th}>Date</th>
@@ -285,13 +361,13 @@ export default function AdminOrdersPage() {
               <tbody>
                 {loading && orders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className={inkTable.empty}>
+                    <td colSpan={8} className={inkTable.empty}>
                       Loading orders...
                     </td>
                   </tr>
                 ) : orders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className={inkTable.empty}>
+                    <td colSpan={8} className={inkTable.empty}>
                       {filtered ? 'No orders match these filters.' : 'No orders yet.'}
                     </td>
                   </tr>
@@ -308,6 +384,7 @@ export default function AdminOrdersPage() {
                       </td>
                       <td className={cn(inkTable.td, 'min-w-[200px]')}>{items(order)}</td>
                       <td className={cn(inkTable.td, 'whitespace-nowrap font-bold')}>{formatCurrency(totalOf(order))}</td>
+                      <td className={inkTable.td}>{paymentCell(order)}</td>
                       <td className={cn(inkTable.td, 'text-[14px] text-ink-soft')}>{formatDeliverySlot(order.deliverySlot)}</td>
                       <td className={inkTable.td}>{statusSelect(order)}</td>
                       <td className={cn(inkTable.td, 'whitespace-nowrap text-ink-soft')}>{new Date(order.createdAt).toLocaleDateString()}</td>
@@ -346,6 +423,7 @@ export default function AdminOrdersPage() {
                   <span className="shrink-0 font-display text-[17px] font-bold">{formatCurrency(totalOf(order))}</span>
                 </div>
                 {items(order)}
+                {paymentCell(order)}
                 <div className="flex flex-col gap-2 min-[400px]:flex-row min-[400px]:items-center">
                   <div className="grow">{statusSelect(order)}</div>
                   <Link href={orderHref(order)} aria-label={`View order #${order.id}`} className={inkButton({ tone: 'outline', size: 'card' })}>

@@ -13,14 +13,14 @@ import { logOut, readSession, SESSION_CHANGED_EVENT } from '@/lib/client/auth-se
 import { cartItemCount, subscribeCart } from '@/lib/client/cart';
 import { subscribeWishlist, wishlistCount } from '@/lib/client/wishlist';
 import { BRANDS_PATH } from '@/lib/brands';
-import { categoryPath } from '@/lib/categories';
+import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { cn } from '@/lib/utils';
 
 const MENU = [
   { href: '/products', label: 'Shop all products' },
+  { href: BRANDS_PATH, label: 'Shop by brand' },
   { href: ORDER_TUTORIAL_PATH, label: 'How to order' },
-  { href: '/orders', label: 'Track order' },
   { href: '/contact', label: 'Contact' },
 ];
 
@@ -58,7 +58,12 @@ function HeaderSearch({ categories, className }: { categories: string[]; classNa
   };
 
   return (
-    <div className={cn('flex h-12 rounded-[8px] bg-surface focus-within:ring-2 focus-within:ring-highlight pastel:rounded-full pastel:focus-within:ring-ink', className)}>
+    <div
+      className={cn(
+        'flex h-12 rounded-[8px] bg-surface focus-within:ring-2 focus-within:ring-highlight pastel:rounded-full pastel:focus-within:ring-ink',
+        className,
+      )}
+    >
       <div className="relative flex shrink-0 items-center rounded-l-[8px] border-r border-line bg-paper text-ink-soft max-lg:hidden pastel:rounded-l-full">
         <select
           aria-label="Search in"
@@ -260,7 +265,10 @@ export function InkHeader({ categories = [] }: { categories?: string[] }) {
   );
 }
 
-/** The category row under the header: every category, and the way to all products. */
+/**
+ * The category row under the header: all categories and the brands first (always in view, however
+ * many categories follow), then every category, and the way to all products.
+ */
 export function CategoryNav({ categories = [] }: { categories?: string[] }) {
   // On the pastel skin the links are pills on the page's blue.
   const link =
@@ -269,7 +277,7 @@ export function CategoryNav({ categories = [] }: { categories?: string[] }) {
     <nav aria-label="Main" className="border-b border-line bg-surface pastel:border-b-0 pastel:bg-transparent">
       <div className="ink-container flex h-[50px] items-center gap-[26px] overflow-x-auto whitespace-nowrap text-[14px] font-semibold text-ink-soft scrollbar-hide max-md:h-[46px] max-md:gap-5 pastel:h-[58px] pastel:gap-2 pastel:max-md:h-[54px] pastel:max-md:gap-2">
         <Link
-          href="/products"
+          href={CATEGORIES_PATH}
           className={cn(
             link,
             'gap-2 border-r border-line pr-[22px] font-bold text-brand-strong max-md:pr-3.5',
@@ -279,15 +287,15 @@ export function CategoryNav({ categories = [] }: { categories?: string[] }) {
           <MenuIcon size={18} />
           All categories
         </Link>
+        <Link href={BRANDS_PATH} className={cn(link, 'font-bold text-brand-strong')}>
+          Brands
+        </Link>
         {categories.map((name) => (
           <Link key={name} href={categoryPath(name)} className={link}>
             {name}
           </Link>
         ))}
-        <Link href={BRANDS_PATH} className={cn(link, 'ml-auto font-bold text-brand-strong')}>
-          Brands
-        </Link>
-        <Link href="/products" className={cn(link, 'font-bold text-brand-strong max-md:hidden')}>
+        <Link href="/products" className={cn(link, 'ml-auto font-bold text-brand-strong max-md:hidden')}>
           Shop all products
         </Link>
       </div>

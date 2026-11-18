@@ -1,6 +1,6 @@
 import { FAQ_PATH, faqEntries, faqText, type FaqSettings } from '@/lib/faq';
 import { BRANDS_PATH, brandPath } from '@/lib/brands';
-import { categoryPath } from '@/lib/categories';
+import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
@@ -32,18 +32,19 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
   const entries = faqEntries({ settings });
   const faq = Object.fromEntries(entries.map((entry) => [entry.id, faqText(entry)]));
   const area = entries.find((entry) => entry.id === 'delivery-area')?.answer;
-  const across = settings?.deliveryPricing === 'zones' && settings.withinCityCharge != null && settings.outsideCityCharge != null;
   const onSale = (brands ?? []).filter((brand) => (brand.productCount ?? 1) > 0);
   const site = new URL(siteUrl()).host.replace(/^www\./, '');
   const storeHours = settings?.storeHours ?? DEFAULT_STORE_HOURS;
-  const hours = hoursRows(storeHours).map(({ label, value }) => `${label} ${value}`).join('; ');
+  const hours = hoursRows(storeHours)
+    .map(({ label, value }) => `${label} ${value}`)
+    .join('; ');
   const note = hoursNote(storeHours);
   const link = (label: string, path: string, note?: string) => `- [${label}](${absoluteUrl(path)})${note ? `: ${note}` : ''}`;
 
   return [
     `# ${SITE_CONFIG.name}`,
     '',
-    `> Stationery, school, office and art supplies and everyday essentials from a neighbourhood shop in Sahiwal, Punjab, Pakistan. Order online at ${site} or on WhatsApp; home delivery ${across ? 'across Pakistan' : 'in Sahiwal'}, cash on delivery.`,
+    `> Stationery, school, office and art supplies and everyday essentials from a neighbourhood shop in Sahiwal, Punjab, Pakistan. Order online at ${site} or on WhatsApp; home delivery in Sahiwal, cash on delivery.`,
     '',
     '## Key facts',
     '',
@@ -60,8 +61,11 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
     '## Shop',
     '',
     link('All products', '/products', 'every product with its price, sizes, packs and stock'),
+    ...((categories ?? []).length > 0 ? [link('All categories', CATEGORIES_PATH, 'every category the shop sells')] : []),
     ...(categories ?? []).map((category) => link(category.name, categoryPath(category.name), oneLine(category.description) ?? undefined)),
-    ...(onSale.length > 0 ? [link('Brands', BRANDS_PATH, 'every brand, with its products by category'), ...onSale.map((brand) => link(brand.name, brandPath(brand.slug)))] : []),
+    ...(onSale.length > 0
+      ? [link('Brands', BRANDS_PATH, 'every brand, with its products by category'), ...onSale.map((brand) => link(brand.name, brandPath(brand.slug)))]
+      : []),
     '',
     '## Help',
     '',

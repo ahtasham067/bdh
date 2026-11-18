@@ -17,11 +17,18 @@ export function normalizeOrderStatus(status: string | null | undefined): string 
   return value === 'on_the_way' ? 'on-the-way' : value;
 }
 
-const PAYMENT_METHODS: Record<string, string> = { cod: 'Cash on delivery' };
+const PAYMENT_METHODS: Record<string, string> = {
+  cod: 'Cash on delivery',
+  // Online, through PayFast (lib/payments.ts).
+  payfast_card: 'Card / bank account (PayFast)',
+  payfast_easypaisa: 'Easypaisa (PayFast)',
+  payfast_jazzcash: 'JazzCash (PayFast)',
+};
 
 export function paymentMethodLabel(method: string | null | undefined): string {
   if (!method) return 'Not specified';
-  return PAYMENT_METHODS[method.toLowerCase()] ?? method.charAt(0).toUpperCase() + method.slice(1);
+  const key = method.toLowerCase();
+  return (Object.hasOwn(PAYMENT_METHODS, key) ? PAYMENT_METHODS[key] : null) ?? method.charAt(0).toUpperCase() + method.slice(1);
 }
 
 const ORDER_TIME = new Intl.DateTimeFormat('en-GB', {

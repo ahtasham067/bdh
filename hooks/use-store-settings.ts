@@ -4,34 +4,39 @@ import { useEffect, useState } from 'react';
 import { storedStoreHours, type StoreHours } from '@/lib/store-hours';
 
 /**
- * The delivery rule the admin sets (GET /api/settings): a fixed charge, or by road distance from the
- * shop (a rate per km, a minimum charge, a maximum distance); free from a subtotal (0 = never). Also
- * the minimum order amount (0 = none).
+ * The delivery rule the admin sets (GET /api/settings): a fixed charge, or by distance inside a radius
+ * around the shop (a base charge plus a rate per km, never below the optional minimum; outside it the
+ * shop confirms the charge); free from a subtotal (0 = never). Also the minimum order amount (0 = none).
  */
 export interface StoreSettings {
   /** The fixed charge (used only when deliveryPricing is 'flat'). */
   deliveryCharge: number;
   freeDeliveryThreshold: number;
-  deliveryPricing?: 'flat' | 'distance' | 'zones';
+  deliveryPricing?: 'flat' | 'distance';
   storeLocation?: { lat: number; lng: number } | null;
+  deliveryBaseCharge?: number | null;
   deliveryRatePerKm?: number | null;
   deliveryMinCharge?: number | null;
+  /** By distance: the delivery area's radius (km in a straight line from the shop). */
   deliveryMaxKm?: number | null;
   minimumOrderAmount?: number;
   /** The opening hours (Store → Store hours). */
   storeHours?: StoreHours;
-  /** City zones (added after the port): the "within the city" circle and the charges in and outside it. */
-  zoneCenter?: { lat: number; lng: number } | null;
-  zoneRadiusKm?: number | null;
-  withinCityCharge?: number | null;
-  outsideCityCharge?: number | null;
   /** Urgent delivery: offered or not, and its charge. */
   urgentEnabled?: boolean;
   urgentCharge?: number | null;
   /** Whether the checkout's place search (Google Places) is set up. */
   placesEnabled?: boolean;
+  /** Whether road distances can be worked out (else delivery by distance uses the straight line). */
+  roadDistance?: boolean;
   /** Whether checkout orders are confirmed on WhatsApp (lib/server/whatsapp.ts). */
   whatsappConfirmation?: boolean;
+  /** The online ways to pay offered at checkout (lib/payments.ts); empty when online payment is off. */
+  onlinePaymentMethods?: string[];
+  /** PayFast's sandbox (test payments only) or live. */
+  onlinePaymentsMode?: 'sandbox' | 'live' | null;
+  /** How long an order waits for its online payment (minutes). */
+  onlinePaymentsTimeout?: number | null;
 }
 
 const numberOrNull = (value: unknown) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
@@ -47,21 +52,26 @@ function loadSettings(): Promise<StoreSettings | null> {
         ? {
             deliveryCharge: Number(data.deliveryCharge),
             freeDeliveryThreshold: Number(data.freeDeliveryThreshold) || 0,
-            deliveryPricing: data.deliveryPricing === 'distance' ? ('distance' as const) : data.deliveryPricing === 'zones' ? ('zones' as const) : ('flat' as const),
+            deliveryPricing: data.deliveryPricing === 'distance' ? ('distance' as const) : ('flat' as const),
             storeLocation: data.storeLocation ?? null,
+            deliveryBaseCharge: numberOrNull(data.deliveryBaseCharge),
             deliveryRatePerKm: numberOrNull(data.deliveryRatePerKm),
             deliveryMinCharge: numberOrNull(data.deliveryMinCharge),
             deliveryMaxKm: numberOrNull(data.deliveryMaxKm),
             minimumOrderAmount: Number(data.minimumOrderAmount) || 0,
             storeHours: storedStoreHours(data.storeHours),
-            zoneCenter: data.zoneCenter ?? null,
-            zoneRadiusKm: numberOrNull(data.zoneRadiusKm),
-            withinCityCharge: numberOrNull(data.withinCityCharge),
-            outsideCityCharge: numberOrNull(data.outsideCityCharge),
             urgentEnabled: data.urgentEnabled === true,
             urgentCharge: numberOrNull(data.urgentCharge),
             placesEnabled: data.placesEnabled === true,
+            roadDistance: data.roadDistance === true,
             whatsappConfirmation: data.whatsappConfirmation === true,
+            onlinePaymentMethods:
+              data.onlinePayments?.enabled === true && Array.isArray(data.onlinePayments.methods)
+                ? (data.onlinePayments.methods as unknown[]).filter((entry): entry is string => typeof entry === 'string')
+                : [],
+            onlinePaymentsTimeout: numberOrNull(data.onlinePayments?.timeoutMinutes),
+            onlinePaymentsMode:
+              data.onlinePayments?.mode === 'live' ? ('live' as const) : data.onlinePayments?.mode === 'sandbox' ? ('sandbox' as const) : null,
           }
         : null,
     )

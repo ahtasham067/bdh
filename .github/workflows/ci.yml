@@ -1,8 +1,10 @@
 # Checks every pull request into main must pass before it is merged (once per pull request update;
 # pushing a branch without a pull request runs nothing). docs/CICD.md explains each job and the
-# branch protection that requires them. Nothing here deploys, and no secret is used, so pull requests
-# from forks get nothing either: the database and end-to-end jobs run on a local Supabase stack with
-# mocked Cloudinary and Resend, and migrations are never applied to production from a pull request.
+# branch protection that requires them; docs/CI.md has the details of each check. Nothing here deploys
+# (deploy.yml does, after a merge, and runs the quick checks again), and no secret is used, so pull
+# requests from forks get nothing either: the database and end-to-end jobs run on a local Supabase
+# stack with mocked Cloudinary, Resend, Google Places, WhatsApp and PayFast, every key below is a fake
+# test value, and migrations are never applied to production from a pull request.
 #
 # Actions are pinned to commit SHAs (the version in the comment); Dependabot keeps them current.
 name: CI
@@ -20,30 +22,56 @@ permissions:
 
 env:
   SUPABASE_CLI_VERSION: 2.118.0
+  NODE_VERSION: 22
 
 jobs:
   checks:
     name: Typecheck, lint, unit tests, build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # The formatting check compares with the base branch.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      # Exactly the locked versions (fails if package-lock.json is out of date).
       - run: npm ci
+      - name: Formatting (Prettier, the files this change touches)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bash scripts/ci/format-check.sh "origin/$BASE_REF"
+      # .env.example documents every variable the code reads (and nothing else), and no file names the
+      # old shop, its URLs or its keys.
+      - name: Environment variables and legacy references
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/check-env.ts
       - run: npm run typecheck
       - run: npm run parity:typecheck
       - run: npm run lint
-      - run: npm test -- --ci
+      - name: Unit tests with coverage
+        run: npm run test:coverage -- --ci --coverageReporters=text-summary --coverageReporters=lcov --coverageReporters=json-summary
+      - name: Coverage summary
+        if: always()
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/coverage-summary.ts >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: coverage
+          path: coverage
+          retention-days: 14
       - run: npm run parity:test
       - run: npm run ci:test
-      - run: npm run build
+      - name: Production build
+        run: npm run build
         env:
-          NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL || 'https://bdh.example.test' }}
+      # A warning (never a failure) when the browser's JavaScript grows past the budget.
+      - name: Bundle size
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/bundle-size.ts >> "$GITHUB_STEP_SUMMARY"
 
   migrations:
     name: Migration safety
@@ -59,7 +87,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_VERSION }}
       # The labels are read now, not from the event, so adding "allow-destructive-migration" and
       # re-running this job is enough.
       - name: Pull request labels
@@ -88,29 +116,34 @@ jobs:
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
-      # Every migration applied to an empty database, then the pgTAP suite (RLS, grants, functions).
+      # Every migration applied in order to a fresh, empty database, then the seed data, then the pgTAP
+      # suite (RLS, grants, functions, constraints). A migration that fails to apply fails here.
       - run: supabase db start
       - run: supabase db reset
       - run: supabase test db
+      # The SQL functions compile against the schema the migrations left (plpgsql_check), errors only.
+      - run: supabase db lint --level error
 
   e2e:
     name: End-to-end and API parity
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - name: Playwright browser
+        run: npx playwright install --with-deps chromium
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - run: supabase start
-      - name: Start the test stack (production build on :3100)
+      - name: Start the test stack (production build on :3100, every outside service mocked)
         run: |
           nohup npm run parity:serve > serve.log 2>&1 &
           for _ in $(seq 1 120); do
@@ -121,10 +154,20 @@ jobs:
           exit 1
         env:
           PARITY_NEXT_PORT: 3100
-      - name: Playwright
-        run: npx playwright test
+      # The critical paths first (home, brand and category browsing, product page, cart, COD and
+      # PayFast-sandbox checkout, admin login and product add): a broken one fails in minutes.
+      - name: Smoke tests
+        run: npx playwright test --grep @smoke
         env:
           E2E_BASE_URL: http://127.0.0.1:3100
+      - name: Every other end-to-end test
+        run: npx playwright test --grep-invert @smoke
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3100
+      # Performance, accessibility, best practices and SEO of the key pages: reported, never blocking.
+      - name: Lighthouse (advisory)
+        continue-on-error: true
+        run: npx --yes @lhci/cli@0.14.0 autorun --config=lighthouserc.json
       - name: Stop the test stack
         if: always()
         run: pkill -TERM -f "[p]arity/serve.ts" || true
@@ -135,12 +178,13 @@ jobs:
         env:
           PARITY_NEXT_PORT: 3100
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: failure()
+        if: always()
         with:
-          name: e2e-and-parity-reports
+          name: e2e-parity-lighthouse-reports
           path: |
             tmp/e2e/results
             tmp/parity/reports
+            .lighthouseci
             serve.log
           retention-days: 7
 
@@ -155,9 +199,13 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
-      # Fails on High or Critical advisories in production dependencies.
+          node-version: ${{ env.NODE_VERSION }}
+      # Fails on High or Critical advisories in the dependencies the site ships.
       - run: npm audit --omit=dev --audit-level=high
+      # The development tools too, as a report (they never reach the site).
+      - name: npm audit (development dependencies, advisory)
+        continue-on-error: true
+        run: npm audit --audit-level=high
       - name: gitleaks (the whole history)
         # zricethezav/gitleaks:v8.24.2, pinned by digest.
         run: |

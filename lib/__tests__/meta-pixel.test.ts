@@ -1,4 +1,14 @@
-import { contactMethod, hasPrivateFragment, isAdminPath, META_PIXEL_ID, pixelIdFrom, pixelMoney, purchaseEventId, purchaseParams } from '../meta-pixel';
+import {
+  contactMethod,
+  hasPrivateFragment,
+  hasPrivateQuery,
+  isAdminPath,
+  META_PIXEL_ID,
+  pixelIdFrom,
+  pixelMoney,
+  purchaseEventId,
+  purchaseParams,
+} from '../meta-pixel';
 
 test('without NEXT_PUBLIC_META_PIXEL_ID the Pixel is off', () => {
   expect(META_PIXEL_ID).toBe('');
@@ -79,4 +89,11 @@ describe('purchaseParams', () => {
 test('the Purchase event id is the same on both sides', () => {
   expect(purchaseEventId('42')).toBe('order-42');
   expect(purchaseEventId(42)).toBe('order-42');
+});
+
+test('a payment return address is private', () => {
+  expect(hasPrivateQuery('?basket_id=BDH-1-AB&err_code=000&validation_hash=abc')).toBe(true);
+  expect(hasPrivateQuery('?transaction_id=1')).toBe(true);
+  expect(hasPrivateQuery('')).toBe(false);
+  expect(hasPrivateQuery('?sort=price_asc&min=10')).toBe(false);
 });

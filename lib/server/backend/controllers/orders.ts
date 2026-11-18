@@ -1,32 +1,24 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
-import { authorize, requireAdmin, requireUserOrAdmin } from '../auth';
+import { authorize, can, requireAdmin, requireUserOrAdmin } from '../auth';
+import { discountRefused } from '../discount-guard';
 import { createCustomer, customerErrors, findUserBy, type CustomerAttributes } from '../customers';
 import { check, db, fetchRange, isInvalidLookup } from '../data';
-import {
-  HttpException,
-  permit,
-  present,
-  RecordInvalid,
-  RecordNotFound,
-  renderJson,
-  stringParam,
-  type Params,
-  type ParamValue,
-} from '../http';
+import { HttpException, permit, present, RecordInvalid, RecordNotFound, renderJson, stringParam, type Params, type ParamValue } from '../http';
 import { castDecimal, castInteger, castString, Errors, MESSAGES } from '../model';
 import type { ActionContext } from '../router';
 import {
   adminOrderDetailJson,
   ORDER_DETAIL_SELECT,
+  whatsappJson,
   ORDER_SELECT,
   orderJson,
   type OrderDetailRow,
   type OrderedProductRow,
   type OrderRow,
 } from '../serializers';
-import { billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
+import { bill, billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
 import { MAX_PLACE_LENGTH, NORMAL_DELIVERY_SLOT, parseDeliveryOption, type DeliveryOption } from '@/lib/delivery-options';
 import { validateGuestContact } from '@/lib/guest-checkout';
@@ -36,8 +28,8 @@ import { parseOrderInstructions } from '@/lib/order-instructions';
 import { roadDistanceKm } from '@/lib/server/road-distance';
 import {
   changedChargeMessage,
+  DELIVERY_LIMITS,
   DELIVERY_MESSAGES,
-  outsideAreaMessage,
   parseLocation,
   quoteDelivery,
   unavailableMessage,
@@ -48,8 +40,12 @@ import { createGuestToken, GUEST_TOKEN_PATTERN, guestTokenMatches } from '../gue
 import { quoteItems, type QuoteItemInput, type QuotedLine } from '../pricing';
 import { closedToday, loadSchedule, storeNow, unavailableSlot, type OrderRefusal } from '../schedule';
 import { deliverySettings } from '../settings';
+import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
 import { positiveInt } from './products';
 import { parseDate } from './revenues';
+import { paymentAttempts, releaseOverdue } from './payments';
+import { COD, isOnlineMethod } from '@/lib/payments';
+import { methodOffered, onlinePaymentsEnabled, paymentTimeoutMinutes } from '@/lib/server/payments';
 
 // Api::OrdersController and the Order, OrderItem and ShippingAddress models.
 
@@ -92,6 +88,15 @@ export async function index(ctx: ActionContext): Promise<Response> {
       const status = stringParam(params.status);
       filters.push((query) => query.eq('status', status));
     }
+    // By payment (added after the port): cash on delivery, online (any), or one online payment status.
+    const paymentStatus = stringParam(params.paymentStatus);
+    if (paymentStatus === 'cod') filters.push((query) => query.is('payment_status', null));
+    else if (paymentStatus === 'online') filters.push((query) => query.not('payment_status', 'is', null));
+    else if (paymentStatus && ['pending_payment', 'paid', 'failed', 'cancelled', 'expired'].includes(paymentStatus)) {
+      filters.push((query) => query.eq('payment_status', paymentStatus));
+    }
+    // Orders whose delivery charge the shop still sets (added with delivery by distance).
+    if (params.deliveryCharge === 'pending') filters.push((query) => query.eq('delivery_charge_pending', true));
     // Date.parse(...).beginning_of_day / end_of_day, in UTC.
     const start = present(params.startDate) ? parseDate(params.startDate) : null;
     const end = present(params.endDate) ? parseDate(params.endDate) : null;
@@ -158,7 +163,30 @@ export async function details(ctx: ActionContext): Promise<Response> {
     const rows = check(await db().from('products').select('id, slug, image, image_file_url, deleted_at').in('id', productIds)) as OrderedProductRow[];
     for (const row of rows) products.set(row.id, row);
   }
-  return renderJson(adminOrderDetailJson(order, products));
+  const json = adminOrderDetailJson(order, products);
+  // An online payment's attempts at PayFast (added after the port): references and outcomes only.
+  if (json.payment) Object.assign(json.payment, { attempts: await paymentAttempts(order.id) });
+  // Whether the site can send WhatsApp confirmations (the order page's "Resend confirmation").
+  return renderJson({ ...json, whatsappEnabled: whatsappEnabled() });
+}
+
+const WHATSAPP_COLUMNS = 'whatsapp_status, whatsapp_confirmed_at, whatsapp_error, whatsapp_attempts, whatsapp_last_attempt_at, whatsapp_delivery';
+
+// POST /orders/:id/whatsapp (added later): the admin's "Resend confirmation" on the order page. Sends
+// the WhatsApp confirmation again (or for the first time) and answers once Meta has: the order's
+// WhatsApp state, and what happened. Only for a pending order the customer hasn't answered yet.
+export async function resendWhatsApp(ctx: ActionContext): Promise<Response> {
+  const denied = await requireAdmin(ctx.auth);
+  if (denied) return denied;
+  authorize(await ctx.auth.currentAdmin(), 'order.update');
+  const id = rubyToI(ctx.params.id);
+  const found = check(await db().from('orders').select('id').eq('id', id).limit(1)) as { id: number }[];
+  if (found.length === 0) throw new RecordNotFound(`order ${String(ctx.params.id)}`);
+  if (!whatsappEnabled()) return renderJson({ message: "WhatsApp isn't set up on this site, so no confirmation can be sent." }, 422);
+  const result = await sendOrderConfirmation(id, { resend: true });
+  if (result.status === 'skipped') return renderJson({ message: result.reason }, 422);
+  const rows = check(await db().from('orders').select(WHATSAPP_COLUMNS).eq('id', id).limit(1)) as Parameters<typeof whatsappJson>[0][];
+  return renderJson({ result: result.status, error: result.status === 'failed' ? result.error : null, whatsapp: rows[0] ? whatsappJson(rows[0]) : null });
 }
 
 /** A manual order's customer: found by email, else by phone; otherwise a guest account is created. */
@@ -244,21 +272,24 @@ async function orderDelivery(
   subtotal: number,
   settings: DeliverySettings,
   option: DeliveryOption | null = null,
+  { onlinePayment = false }: { onlinePayment?: boolean } = {},
 ): Promise<{ quote: DeliveryQuote } | { problem: string }> {
   const { location, invalid } = parseLocation(params.deliveryLocation);
   if (settings.deliveryPricing !== 'flat' && invalid) return { problem: DELIVERY_MESSAGES.invalidLocation };
-  const quote = await quoteDelivery(subtotal, location, settings, roadDistanceKm, option);
+  // The checkout says so when its map couldn't load: the order goes on the typed address alone.
+  const quote = await quoteDelivery(subtotal, location, settings, roadDistanceKm, option, { noPin: params.noDeliveryPin === true });
   if (quote.pricing === 'flat' && quote.status === 'priced') return { quote };
   if (quote.status === 'needs_location') return { problem: DELIVERY_MESSAGES.needsLocation };
-  // Outside the city (urgent delivery), or beyond the furthest distance delivered to.
-  if (quote.status === 'outside_area') return { problem: quote.zone === 'outside' ? DELIVERY_MESSAGES.urgentOutside : outsideAreaMessage(quote.maxKm ?? 0) };
-  if (quote.status === 'unavailable' || quote.charge === null) {
-    return { problem: quote.pricing === 'zones' && quote.problem === 'not_configured' ? DELIVERY_MESSAGES.zonesNotConfigured : unavailableMessage(quote.problem) };
-  }
+  // Outside the delivery area: the shop sets the charge on the order, so the amount to pay isn't known
+  // yet and only cash on delivery will do.
+  if (quote.status === 'to_confirm') return onlinePayment ? { problem: TO_CONFIRM_ONLINE } : { quote };
+  if (quote.status === 'unavailable' || quote.charge === null) return { problem: unavailableMessage(quote.problem) };
   const seen = present(params.deliveryCharges) ? Math.round(Number(castDecimal(params.deliveryCharges)) * 100) / 100 : null;
   if (seen !== null && seen !== quote.charge) return { problem: changedChargeMessage(quote.charge ?? 0) };
   return { quote };
 }
+
+const TO_CONFIRM_ONLINE = "Online payment isn't available while the delivery charge is to be confirmed. Please choose cash on delivery.";
 
 /**
  * An online order (a customer's or a guest's) whose items come to less than the admin's minimum
@@ -269,20 +300,20 @@ function belowMinimum(subtotal: number, settings: DeliverySettings): string | nu
 }
 
 /**
- * The order's delivery details for create_order: the pin (and, by distance, the road km), and, when the
- * checkout named them (added after the port), the option, the city zone and the place picked. An older
- * page's order with a fixed charge has none of them.
+ * The order's delivery details for create_order: the pin (and, by distance, the km and how they were
+ * measured), whether the shop still sets the charge, and, when the checkout named them (added after
+ * the port), the option and the place picked. An older page's order with a fixed charge has none.
  */
-function deliveryColumns(quote: DeliveryQuote, place: string | null = null): Record<string, string> {
-  const columns: Record<string, string> = {};
-  if (quote.pricing === 'distance' && (!quote.location || quote.distanceKm === null)) return columns;
+function deliveryColumns(quote: DeliveryQuote, place: string | null = null): Record<string, string | boolean> {
+  const columns: Record<string, string | boolean> = {};
+  if (quote.status === 'to_confirm') columns.delivery_charge_pending = true;
   if (quote.location) {
     columns.delivery_latitude = quote.location.lat.toFixed(6);
     columns.delivery_longitude = quote.location.lng.toFixed(6);
   }
   if (quote.pricing === 'distance' && quote.distanceKm !== null) columns.delivery_distance_km = quote.distanceKm.toFixed(2);
+  if (quote.pricing === 'distance' && quote.distanceSource) columns.delivery_distance_source = quote.distanceSource;
   if (quote.option) columns.delivery_option = quote.option;
-  if (quote.zone) columns.delivery_zone = quote.zone;
   if (place) columns.delivery_place = place;
   return columns;
 }
@@ -301,7 +332,10 @@ const STAFF_ONLY_DISCOUNT = 'An extra discount can only be given on a manual ord
 
 /** Whether any item carries an extra discount (whatever its value). */
 function asksExtraDiscount(items: unknown): boolean {
-  return Array.isArray(items) && items.some((entry) => entry !== null && typeof entry === 'object' && parseExtraDiscount((entry as Record<string, unknown>).extraDiscount).discount !== null);
+  return (
+    Array.isArray(items) &&
+    items.some((entry) => entry !== null && typeof entry === 'object' && parseExtraDiscount((entry as Record<string, unknown>).extraDiscount).discount !== null)
+  );
 }
 
 /** Each manual order line's extra discount, checked against its catalog price; the problems by line title. */
@@ -367,6 +401,22 @@ const GUEST_MESSAGES = {
   payment: 'Cash on delivery is the only payment method for now.',
 } as const;
 
+const PAYMENT_MESSAGE = 'Please choose a payment method we offer: cash on delivery or an online payment.';
+
+/**
+ * Online payment (added after the port; docs/PAYMENTS.md): an online way to pay, while it is on, is
+ * accepted for checkout orders, and such an order awaits its payment until the deadline. Returns the
+ * columns create_order stores, or null when the method isn't accepted. Cash on delivery: no columns.
+ */
+async function onlinePaymentColumns(method: unknown): Promise<{ payment_status?: string; payment_expires_at?: string } | null> {
+  if (method === COD) return {};
+  if (!isOnlineMethod(method) || !methodOffered(method)) return null;
+  // Orders left unpaid past their deadline give their stock back before this one takes some.
+  await releaseOverdue(10);
+  const deadline = new Date(Date.now() + paymentTimeoutMinutes() * 60_000).toISOString().replace('Z', '');
+  return { payment_status: 'pending_payment', payment_expires_at: deadline };
+}
+
 /**
  * POST /orders by a guest (added after the port): `guest: true` and no session. The contact details
  * are checked (lib/guest-checkout.ts), items and delivery priced exactly like a customer's order, and
@@ -383,7 +433,8 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   if (option === 'invalid') errors.push(DELIVERY_MESSAGES.invalidOption);
   const slot = option === 'normal' ? NORMAL_DELIVERY_SLOT : typeof params.deliverySlot === 'string' ? params.deliverySlot.trim() : '';
   if (option !== 'invalid' && (!slot || slot.length > 100)) errors.push(GUEST_MESSAGES.slot);
-  if (params.paymentMethod !== 'cod') errors.push(GUEST_MESSAGES.payment);
+  const payment = await onlinePaymentColumns(params.paymentMethod);
+  if (!payment) errors.push(onlinePaymentsEnabled() ? PAYMENT_MESSAGE : GUEST_MESSAGES.payment);
   const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
   if (instructionsError) errors.push(instructionsError);
   if (errors.length > 0 || !contact || option === 'invalid') return invalidOrder(errors);
@@ -402,13 +453,13 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const settings = await deliverySettings();
   const short = belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = await orderDelivery(params, quote.subtotal, settings, option);
+  const delivery = await orderDelivery(params, quote.subtotal, settings, option, { onlinePayment: Boolean(payment && 'payment_status' in payment) });
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   // The bill (lib/bill.ts): exact to the paisa, only the total rounded to a whole rupee.
   const totals = orderBill(quote.lines, [], delivery.quote.charge ?? 0);
   const order: OrderAttributes = {
     status: 'pending',
-    payment_method: 'cod',
+    payment_method: payment && 'payment_status' in payment ? String(params.paymentMethod) : COD,
     delivery_slot: slot,
     ...billColumns(totals),
   };
@@ -425,6 +476,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
         ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)),
         guest_token_hash: hash,
         instructions,
+        ...payment,
       },
       p_items: orderItems(quote.lines),
       p_address: { name: contact.name, email: contact.email, phone: contact.phone, address: contact.address, city: null, zip_code: null },
@@ -444,12 +496,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
 export async function guestShow(ctx: ActionContext): Promise<Response> {
   const token = ctx.params.token;
   if (typeof token !== 'string' || !GUEST_TOKEN_PATTERN.test(token)) throw new RecordNotFound('guest order');
-  const { data, error } = await db()
-    .from('orders')
-    .select(`${ORDER_SELECT}, guest_token_hash`)
-    .eq('id', rubyToI(ctx.params.id))
-    .is('user_id', null)
-    .limit(1);
+  const { data, error } = await db().from('orders').select(`${ORDER_SELECT}, guest_token_hash`).eq('id', rubyToI(ctx.params.id)).is('user_id', null).limit(1);
   if (error && !isInvalidLookup(error)) throw new Error(`${error.code} ${error.message}`);
   const row = data?.[0] as unknown as (OrderRow & { guest_token_hash: string | null }) | undefined;
   if (!row || !guestTokenMatches(token, row.guest_token_hash)) throw new RecordNotFound('guest order');
@@ -470,6 +517,8 @@ export async function create(ctx: ActionContext): Promise<Response> {
   let user: { id: number } | null = null;
   if (manual) {
     authorize(admin, 'order.create');
+    // Added with sub-users: extra discounts belong to the Discounts section.
+    if (asksExtraDiscount(params.items) && !can(admin, 'discount.update')) return discountRefused();
     if (!present(params.shippingAddress)) {
       return renderJson({ error: 'Shipping address is required for admin-created orders' }, 422);
     }
@@ -494,6 +543,12 @@ export async function create(ctx: ActionContext): Promise<Response> {
   // The customer's instructions (added after the port): optional plain text, checked before pricing.
   const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
   if (instructionsError) return invalidOrder([instructionsError]);
+  // A checkout order pays cash on delivery or online (added after the port); a missing method still gets
+  // Rails' "can't be blank" below. Staff's phone orders keep the method staff chose.
+  const blankMethod =
+    params.paymentMethod === undefined || params.paymentMethod === null || (typeof params.paymentMethod === 'string' && params.paymentMethod.trim() === '');
+  const payment = manual || blankMethod ? {} : await onlinePaymentColumns(params.paymentMethod);
+  if (!payment) return invalidOrder([PAYMENT_MESSAGE]);
 
   // Prices, totals and stock come from the catalog, never from the request (F-9).
   const inputs: QuoteItemInput[] = [];
@@ -514,7 +569,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
   // The minimum order is for online orders; staff entering a phone order may go below it.
   const short = manual ? null : belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = await orderDelivery(params, itemsTotal, settings, option);
+  const delivery = await orderDelivery(params, itemsTotal, settings, option, { onlinePayment: Boolean(payment && 'payment_status' in payment) });
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   // The bill (lib/bill.ts), as the cart, checkout and manual order page show it: exact to the paisa,
   // only the total rounded to a whole rupee, the difference stored as the rounding adjustment.
@@ -558,6 +613,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
         rounding_adjustment: money(totals.roundingAdjustment ?? 0),
         ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)),
         instructions,
+        ...payment,
       },
       p_items: orderItems(quote.lines, extras.discounts),
       p_address: address,
@@ -572,6 +628,55 @@ export async function create(ctx: ActionContext): Promise<Response> {
   // Rails answered 422 here when a product was sold below cost, although the order was saved
   // (D-14); the loss is now recorded as revenue and the order confirmed (F-8).
   return renderJson({ orderId: String(result.order_id) }, 201);
+}
+
+export const DELIVERY_CHARGE_MESSAGES = {
+  amount: 'Enter the delivery charge in rupees, 0 or more, with at most 2 decimals.',
+  paidOnline: 'An order paid online keeps its amounts.',
+  closed: 'This order is delivered or cancelled, so its delivery charge stays as it is.',
+} as const;
+
+// POST /orders/:id/delivery-charge { deliveryCharges } (added with delivery by distance): staff set the
+// delivery charge of an order placed outside the delivery area (or correct one set before). The bill
+// is worked out again (lib/bill.ts: exact to the paisa, only the total rounded) and the order no
+// longer waits for its charge. Not for orders paid online (their amounts are PayFast's), delivered or
+// cancelled ones.
+export async function setDeliveryCharge(ctx: ActionContext): Promise<Response> {
+  const denied = await requireAdmin(ctx.auth);
+  if (denied) return denied;
+  const admin = await ctx.auth.currentAdmin();
+  authorize(admin, 'order.update');
+  const order = await findOrder(ctx.params.id);
+  if (order.payment_status) return renderJson({ message: DELIVERY_CHARGE_MESSAGES.paidOnline, errors: [DELIVERY_CHARGE_MESSAGES.paidOnline] }, 422);
+  if (['delivered', 'cancelled'].includes(order.status)) {
+    return renderJson({ message: DELIVERY_CHARGE_MESSAGES.closed, errors: [DELIVERY_CHARGE_MESSAGES.closed] }, 422);
+  }
+  const raw = typeof ctx.params.deliveryCharges === 'number' ? String(ctx.params.deliveryCharges) : stringParam(ctx.params.deliveryCharges)?.trim();
+  const charge = raw !== undefined && /^\d{1,6}(\.\d{1,2})?$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isFinite(charge) || charge > DELIVERY_LIMITS.maxCharge) {
+    return renderJson({ message: DELIVERY_CHARGE_MESSAGES.amount, errors: [DELIVERY_CHARGE_MESSAGES.amount] }, 422);
+  }
+  const totals = bill(order.subtotal ?? 0, charge);
+  check(
+    await db()
+      .from('orders')
+      .update({
+        delivery_charges: money(totals.deliveryCharges ?? 0),
+        rounding_adjustment: money(totals.roundingAdjustment ?? 0),
+        total: money(totals.total ?? 0),
+        delivery_charge_pending: false,
+        delivery_charge_set_at: new Date().toISOString().replace('Z', ''),
+        delivery_charge_set_by: admin?.id ?? null,
+        updated_at: new Date().toISOString().replace('Z', ''),
+      })
+      .eq('id', order.id),
+  );
+  return renderJson({
+    deliveryCharges: totals.deliveryCharges,
+    roundingAdjustment: totals.roundingAdjustment,
+    total: totals.total,
+    deliveryChargePending: false,
+  });
 }
 
 const ORDER_PARAMS = ['status', 'payment_method', 'delivery_slot', 'subtotal', 'delivery_charges', 'total'] as const;
@@ -608,6 +713,20 @@ export async function update(ctx: ActionContext): Promise<Response> {
     const decimal = key === 'subtotal' || key === 'delivery_charges' || key === 'total';
     const same = decimal ? Number(current[key]) === Number(next[key]) : current[key] === next[key];
     if (!same) changes[key] = next[key];
+  }
+  // An order paid online (added after the port): its money is PayFast's record, so its method and
+  // amounts never change here, and it moves along (Approved, On the way...) only once it is paid.
+  if (order.payment_status && Object.keys(changes).length > 0) {
+    const money = ['payment_method', 'subtotal', 'delivery_charges', 'total'].some((key) => key in changes);
+    if (money) return renderJson({ errors: ['An order paid online keeps its payment method and amounts'] }, 422);
+    if (order.payment_status !== 'paid') {
+      return renderJson(
+        {
+          errors: [order.payment_status === 'pending_payment' ? 'This order is still awaiting its online payment' : 'This order was not paid and is cancelled'],
+        },
+        422,
+      );
+    }
   }
   if (Object.keys(changes).length > 0) check(await db().from('orders').update(changes).eq('id', order.id));
   return renderJson(orderJson(await findOrder(order.id)));

@@ -43,8 +43,8 @@ describe('/llms.txt', () => {
     expect(text).toContain('- Outlets: Outlet 1, Urdu Bazaar; Outlet 2, Pak Pattan Bazaar; Outlet 3, Sadar Bazaar (all in Sahiwal, Punjab, Pakistan)');
     expect(text).toContain(`- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`);
     expect(text).toContain('Saturday to Thursday 8:00 AM – 9:00 PM');
-    expect(text).toContain('₨25 per km, at least ₨70');
-    expect(text).toContain('within 12 km by road');
+    expect(text).toContain('₨25 per km (minimum ₨70) within 12 km of our shop');
+    expect(text).toContain('Within 12 km of our shop in Sahiwal');
     expect(text).toContain('- Minimum order: Yes: online orders need at least ₨500 of products, before delivery.');
     expect(text).toContain('cash on delivery');
     expect(text).toContain('within 14 days');
@@ -72,17 +72,23 @@ describe('/llms.txt delivery and brands', () => {
     process.env.NEXT_PUBLIC_SITE_URL = 'https://www.example.com';
   });
 
-  test('city zones: home delivery across Pakistan, normal within 7 days, urgent in Sahiwal', () => {
-    const zones = { ...settings, deliveryPricing: 'zones' as const, withinCityCharge: 150, outsideCityCharge: 400, urgentEnabled: true, urgentCharge: 300 };
-    const text = llmsTxt({ settings: zones, categories });
-    expect(text).toContain('home delivery across Pakistan, cash on delivery.');
-    expect(text).toContain('- Delivery: Normal delivery arrives within 7 days, anywhere in Pakistan.');
-    expect(text).toContain('₨150 within Sahiwal and ₨400 anywhere else in Pakistan.');
-    expect(text).not.toMatch(/same day|same-day/i);
+  test('delivery in Sahiwal: normal within 7 days, urgent at its charge, never across Pakistan', () => {
+    const urgent = { ...settings, urgentEnabled: true, urgentCharge: 300 };
+    const text = llmsTxt({ settings: urgent, categories });
+    expect(text).toContain('home delivery in Sahiwal, cash on delivery.');
+    expect(text).toContain('- Delivery: Normal delivery arrives within 7 days.');
+    expect(text).not.toMatch(/across Pakistan|same day|same-day/i);
   });
 
   test('the brands with products on sale are linked', () => {
-    const text = llmsTxt({ settings, categories, brands: [{ name: 'Dollar', slug: 'dollar', productCount: 2 }, { name: 'Piano', slug: 'piano', productCount: 0 }] });
+    const text = llmsTxt({
+      settings,
+      categories,
+      brands: [
+        { name: 'Dollar', slug: 'dollar', productCount: 2 },
+        { name: 'Piano', slug: 'piano', productCount: 0 },
+      ],
+    });
     expect(text).toContain('- [Brands](https://www.example.com/brands): every brand, with its products by category');
     expect(text).toContain('- [Dollar](https://www.example.com/brands/dollar)');
     expect(text).not.toContain('/brands/piano');

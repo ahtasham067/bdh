@@ -89,7 +89,7 @@ export default function AdminStoreHoursPage() {
   const note = preview ? hoursNote(preview) : '';
 
   return (
-    <AdminShell narrow adminOnly>
+    <AdminShell narrow requires="settings.update">
       <AdminTitle title="Store hours" lead="When the shop is open, in Sahiwal time: one timetable for all three outlets. Customers see it on the website." />
 
       {loadError ? (
@@ -108,7 +108,9 @@ export default function AdminStoreHoursPage() {
               <h2 id="days-title" className="font-display text-[18px] font-semibold">
                 Opening times
               </h2>
-              <p className="text-[15px] text-ink-soft">Untick a day the shop is closed. Add a break for a day the shop closes for a while (as for Friday prayers).</p>
+              <p className="text-[15px] text-ink-soft">
+                Untick a day the shop is closed. Add a break for a day the shop closes for a while (as for Friday prayers).
+              </p>
             </div>
             <ul className="flex flex-col gap-3">
               {WEEK_ORDER.map((day) => {
@@ -130,20 +132,36 @@ export default function AdminStoreHoursPage() {
                     {ranges.map((range, index) => (
                       <div key={index} className="flex flex-col gap-3 sm:flex-row sm:items-end">
                         <div className="grid grow grid-cols-2 gap-3">
-                          <Field label={ranges.length > 1 ? `Opens (${index === 0 ? 'before' : 'after'} the break)` : 'Opens'} htmlFor={`hours-${day}-${index}-open`}>
+                          <Field
+                            label={ranges.length > 1 ? `Opens (${index === 0 ? 'before' : 'after'} the break)` : 'Opens'}
+                            htmlFor={`hours-${day}-${index}-open`}
+                          >
                             <Input
                               id={`hours-${day}-${index}-open`}
                               type="time"
                               value={range.open}
-                              onChange={(event) => setRanges(day, ranges.map((entry, at) => (at === index ? { ...entry, open: event.target.value } : entry)))}
+                              onChange={(event) =>
+                                setRanges(
+                                  day,
+                                  ranges.map((entry, at) => (at === index ? { ...entry, open: event.target.value } : entry)),
+                                )
+                              }
                             />
                           </Field>
-                          <Field label={ranges.length > 1 ? `Closes (${index === 0 ? 'for the break' : 'for the day'})` : 'Closes'} htmlFor={`hours-${day}-${index}-close`}>
+                          <Field
+                            label={ranges.length > 1 ? `Closes (${index === 0 ? 'for the break' : 'for the day'})` : 'Closes'}
+                            htmlFor={`hours-${day}-${index}-close`}
+                          >
                             <Input
                               id={`hours-${day}-${index}-close`}
                               type="time"
                               value={range.close}
-                              onChange={(event) => setRanges(day, ranges.map((entry, at) => (at === index ? { ...entry, close: event.target.value } : entry)))}
+                              onChange={(event) =>
+                                setRanges(
+                                  day,
+                                  ranges.map((entry, at) => (at === index ? { ...entry, close: event.target.value } : entry)),
+                                )
+                              }
                             />
                           </Field>
                         </div>
@@ -163,7 +181,12 @@ export default function AdminStoreHoursPage() {
                       <div>
                         <button
                           type="button"
-                          onClick={() => setRanges(day, [{ open: ranges[0].open, close: '13:00' }, { open: '14:00', close: ranges[0].close }])}
+                          onClick={() =>
+                            setRanges(day, [
+                              { open: ranges[0].open, close: '13:00' },
+                              { open: '14:00', close: ranges[0].close },
+                            ])
+                          }
                           className={inkButton({ tone: 'outline', size: 'card' })}
                         >
                           <Plus size={18} aria-hidden="true" />

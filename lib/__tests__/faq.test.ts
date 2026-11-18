@@ -39,9 +39,7 @@ describe('the FAQ', () => {
   });
 
   test('the shop, its address and timings come from the store details', () => {
-    expect(answer('buy-online').answer).toBe(
-      'Right here at example.com, the online shop of Bharawan Di Hatti in Sahiwal.',
-    );
+    expect(answer('buy-online').answer).toBe('Right here at example.com, the online shop of Bharawan Di Hatti in Sahiwal.');
     expect(answer('location').answer).toBe('Three outlets in Sahiwal: Outlet 1 in Urdu Bazaar, Outlet 2 in Pak Pattan Bazaar and Outlet 3 in Sadar Bazaar.');
     expect(answer('timings').answer).toBe('Saturday to Thursday, 8:00 AM – 9:00 PM. Friday, 8:00 – 11:00 AM and 3:00 – 9:00 PM.');
     expect(answer('timings').more).toBe('Closed on Friday from 11:00 AM to 3:00 PM.');
@@ -54,10 +52,15 @@ describe('the FAQ', () => {
     expect(timings).not.toHaveProperty('more');
   });
 
-  test('delivery priced by road distance: the rate, the minimum charge and the farthest distance', () => {
-    expect(answer('delivery-charge', { settings: distance }).answer).toBe('It depends on the road distance from our shop: ₨25 per km, at least ₨70.');
-    expect(answer('delivery-charge', { settings: distance }).more).toBe('The checkout works it out from your map pin before you order.');
-    expect(answer('delivery-area', { settings: distance }).answer).toBe('Anywhere within 12 km by road of our shop in Sahiwal.');
+  test('delivery priced by distance: the base, the rate, the minimum charge and the delivery area', () => {
+    expect(answer('delivery-charge', { settings: distance }).answer).toBe(
+      'It depends on the distance from our shop: ₨25 per km (minimum ₨70) within 12 km of our shop.',
+    );
+    expect(answer('delivery-charge', { settings: distance }).more).toBe(
+      'The checkout works it out from your map pin before you order; farther away, the shop tells you the charge.',
+    );
+    expect(answer('delivery-charge', { settings: { ...distance, deliveryBaseCharge: 50 } }).answer).toContain('₨50 + ₨25 per km');
+    expect(answer('delivery-area', { settings: distance }).answer).toBe('Within 12 km of our shop in Sahiwal at the listed rate, and farther by arrangement.');
     expect(answer('minimum-order', { settings: distance }).answer).toBe('Yes: online orders need at least ₨500 of products, before delivery.');
   });
 
@@ -70,18 +73,14 @@ describe('the FAQ', () => {
     expect(answer('minimum-order', { settings: flat }).answer).toBe('No. You can order any amount online.');
   });
 
-  test('city zones and urgent delivery: across Pakistan within 7 days, urgent in Sahiwal at its charge', () => {
-    const zones: FaqSettings = { ...flat, deliveryPricing: 'zones', withinCityCharge: 150, outsideCityCharge: 400, urgentEnabled: true, urgentCharge: 300 };
-    expect(answer('delivery-speed', { settings: zones })).toMatchObject({
-      answer: 'Normal delivery arrives within 7 days, anywhere in Pakistan.',
+  test('urgent delivery: normal within 7 days, urgent in Sahiwal at its charge', () => {
+    const urgent: FaqSettings = { ...flat, urgentEnabled: true, urgentCharge: 300 };
+    expect(answer('delivery-speed', { settings: urgent })).toMatchObject({
+      answer: 'Normal delivery arrives within 7 days.',
       more: 'Need it sooner in Sahiwal? Choose urgent delivery (₨300) and a delivery time at checkout, today or on the next open day.',
     });
-    expect(answer('delivery-charge', { settings: zones })).toMatchObject({
-      answer: '₨150 within Sahiwal and ₨400 anywhere else in Pakistan.',
-      more: 'The checkout works it out from your location. Orders of ₨3,000 or more are delivered free. Urgent delivery in Sahiwal is ₨300.',
-    });
-    expect(answer('delivery-area', { settings: zones }).answer).toBe('Anywhere in Pakistan: homes, schools and offices in Sahiwal and every other city.');
-    expect(answer('delivery-time', { settings: zones }).answer).toContain('Yes, with urgent delivery in Sahiwal');
+    expect(answer('delivery-charge', { settings: urgent }).more).toBe('Orders of ₨3,000 or more are delivered free. Urgent delivery in Sahiwal is ₨300.');
+    expect(answer('delivery-time', { settings: urgent }).answer).toContain('Yes, with urgent delivery in Sahiwal');
   });
 
   test('no same-day promise: normal delivery is within 7 days', () => {
@@ -117,5 +116,13 @@ describe('the FAQ', () => {
   test('an entry’s text is its answer, then its detail', () => {
     expect(faqText({ id: 'x', question: 'Q?', answer: 'Yes.', more: 'Detail.' })).toBe('Yes. Detail.');
     expect(faqText({ id: 'x', question: 'Q?', answer: 'Yes.' })).toBe('Yes.');
+  });
+  test('payment: cash on delivery, and online only while PayFast is set up', () => {
+    const answer = (settings: FaqSettings) => faqEntries({ settings }).find((entry) => entry.id === 'payment')!;
+    expect(answer(distance).answer).toBe('Yes. Online orders are cash on delivery: you pay when your order arrives.');
+    expect(answer({ ...distance, onlinePayments: true }).answer).toBe(
+      'Yes. Pay cash on delivery, or pay online at checkout with a bank card or bank account, Easypaisa or JazzCash.',
+    );
+    expect(answer({ ...distance, onlinePayments: true }).more).toContain('never entered on our site');
   });
 });

@@ -77,8 +77,14 @@ test('on phones the logo, cart and menu button share one row, above the search',
     const page = await devicePage(browser, { width, height: 800 }, false);
     await page.goto('/login');
     const header = (await page.locator('header').boundingBox())!;
-    const logo = (await page.locator('header').getByRole('link', { name: /Bharawan Di Hatti/ }).boundingBox())!;
-    const cart = (await page.locator('header').getByRole('link', { name: /^Cart, / }).boundingBox())!;
+    const logo = (await page
+      .locator('header')
+      .getByRole('link', { name: /Bharawan Di Hatti/ })
+      .boundingBox())!;
+    const cart = (await page
+      .locator('header')
+      .getByRole('link', { name: /^Cart, / })
+      .boundingBox())!;
     const menu = (await page.getByRole('button', { name: 'Toggle menu' }).boundingBox())!;
     expect(header.height, `${width}px`).toBeLessThanOrEqual(130);
     expect(Math.abs(cart.y - menu.y), `${width}px`).toBeLessThan(2);
@@ -97,7 +103,8 @@ test('a cart line keeps its quantity and total apart on a 320px phone', async ({
   const stepper = (await line.getByRole('spinbutton', { name: 'Quantity of Red Notebook' }).locator('..').boundingBox())!;
   const total = (await line.getByText('₨270', { exact: true }).boundingBox())!;
   const box = (await line.boundingBox())!;
-  const overlap = stepper.x < total.x + total.width && total.x < stepper.x + stepper.width && stepper.y < total.y + total.height && total.y < stepper.y + stepper.height;
+  const overlap =
+    stepper.x < total.x + total.width && total.x < stepper.x + stepper.width && stepper.y < total.y + total.height && total.y < stepper.y + stepper.height;
   expect(overlap).toBe(false);
   expect(total.x + total.width).toBeLessThanOrEqual(box.x + box.width);
   for (const name of ['One less Red Notebook', 'One more Red Notebook']) {
@@ -108,7 +115,10 @@ test('a cart line keeps its quantity and total apart on a 320px phone', async ({
 });
 
 test('on a phone held sideways the header scrolls away, the menu reaches its last item, and dialogs scroll', async ({ browser }) => {
-  for (const viewport of [{ width: 568, height: 320 }, { width: 844, height: 390 }]) {
+  for (const viewport of [
+    { width: 568, height: 320 },
+    { width: 844, height: 390 },
+  ]) {
     const page = await devicePage(browser, viewport, false);
     await page.goto('/products');
     await expect(page.locator('header')).toHaveCSS('position', 'static');
@@ -130,7 +140,10 @@ test('on a phone held sideways the header scrolls away, the menu reaches its las
 });
 
 test('on phones inputs use 16px text (no zoom on focus); from 640px, 15px', async ({ browser }) => {
-  for (const [width, size] of [[390, '16px'], [1280, '15px']] as const) {
+  for (const [width, size] of [
+    [390, '16px'],
+    [1280, '15px'],
+  ] as const) {
     const page = await devicePage(browser, { width, height: 844 });
     await page.goto('/checkout');
     for (const label of ['Full name *', 'Phone number *', 'Address *']) await expect(page.getByLabel(label)).toHaveCSS('font-size', size);
@@ -157,7 +170,7 @@ test('touch targets on a phone are 44px', async ({ browser }) => {
 
   await page.goto('/');
   await tall('footer links', page.locator('footer').getByRole('link').filter({ hasNotText: 'Bharawan Di Hatti' }));
-  await tall('visit card links', page.locator('main').getByRole('link', { name: /^(Get directions to .+|Chat on WhatsApp|Track your order)$/ }));
+  await tall('visit card links', page.locator('main').getByRole('link', { name: /^(Get directions to .+|Chat on WhatsApp)$/ }));
   await tall('Browse all products', page.getByRole('link', { name: 'Browse all products' }));
   await page.getByRole('button', { name: 'Toggle menu' }).click();
   await tall('phone menu', page.getByRole('navigation', { name: 'Mobile' }).getByRole('link'));
@@ -207,15 +220,25 @@ test('the product list keeps its count beside the search and view toggle, from 6
 });
 
 test('products are 2 across on phones, 3 on tablets, 4 on wide screens; delivery slots stack only when narrow', async ({ browser }) => {
-  for (const [width, columns] of [[390, 2], [768, 3], [1024, 3], [1280, 4]] as const) {
+  for (const [width, columns] of [
+    [390, 2],
+    [768, 3],
+    [1024, 3],
+    [1280, 4],
+  ] as const) {
     const page = await devicePage(browser, { width, height: 900 }, false);
     await page.goto('/products');
-    const lefts = await page.locator('[data-view] article').evaluateAll((cards) => new Set(cards.map((card) => Math.round(card.getBoundingClientRect().left))).size);
+    const lefts = await page
+      .locator('[data-view] article')
+      .evaluateAll((cards) => new Set(cards.map((card) => Math.round(card.getBoundingClientRect().left))).size);
     expect(lefts, `${width}px`).toBe(columns);
     await page.context().close();
   }
 
-  for (const [width, across] of [[320, 1], [390, 2]] as const) {
+  for (const [width, across] of [
+    [320, 1],
+    [390, 2],
+  ] as const) {
     const page = await devicePage(browser, { width, height: 844 });
     await putSettings(page.request, URGENT);
     await page.goto('/checkout');

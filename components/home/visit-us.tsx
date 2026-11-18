@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { sectionTitle } from '@/components/ink/section-styles';
 import { ClockIcon, PhoneIcon, PinIcon } from '@/components/ink/icons';
@@ -59,7 +58,13 @@ export function StoreInfoCards({ storeHours }: { storeHours?: StoreHours }) {
               <span className="leading-[1.55] text-ink-soft pastel:font-semibold">
                 <b className="font-bold text-ink">{outlet.name}</b> · {outlet.area}, Sahiwal
               </span>
-              <a href={outlet.mapsUrl} target="_blank" rel="noopener noreferrer" className={cardLink} aria-label={`Get directions to ${outlet.name}, ${outlet.area}`}>
+              <a
+                href={outlet.mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cardLink}
+                aria-label={`Get directions to ${outlet.name}, ${outlet.area}`}
+              >
                 Directions
               </a>
             </li>
@@ -90,9 +95,6 @@ export function StoreInfoCards({ storeHours }: { storeHours?: StoreHours }) {
           <a href={STORE_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className={cardLink}>
             Chat on WhatsApp
           </a>
-          <Link href="/orders" className={cardLink}>
-            Track your order
-          </Link>
         </div>
       </InfoCard>
     </div>

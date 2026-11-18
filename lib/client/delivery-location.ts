@@ -8,8 +8,6 @@ export interface LatLng {
   lng: number;
 }
 
-export type LocateResult = { ok: true; location: LatLng; accuracy: number } | { ok: false; message: string };
-
 export const LOCATION_MESSAGES = {
   unsupported: "Your browser can't share your location. Drag the pin or tap the map to set it.",
   denied: 'Location permission is off. Drag the pin or tap the map to set your location, or allow location for this site in your browser.',
@@ -17,11 +15,28 @@ export const LOCATION_MESSAGES = {
   timeout: 'Finding your location took too long. Try again, or drag the pin on the map.',
 } as const;
 
+export type LocateFailure = keyof typeof LOCATION_MESSAGES;
+
+/** The same failures when the map couldn't load: the location is typed below instead. */
+export const NO_MAP_LOCATION_MESSAGES: Record<LocateFailure, string> = {
+  unsupported: "Your browser can't share your location. Enter your location below.",
+  denied: 'Location permission is off. Enter your location below, or allow location for this site in your browser.',
+  unavailable: "We couldn't find your location. Enter your location below.",
+  timeout: 'Finding your location took too long. Try again, or enter your location below.',
+};
+
+export type LocateResult = { ok: true; location: LatLng; accuracy: number } | { ok: false; reason: LocateFailure; message: string };
+
+const failure = (reason: LocateFailure): LocateResult => ({ ok: false, reason, message: LOCATION_MESSAGES[reason] });
+
 const round6 = (value: number) => Math.round(value * 1e6) / 1e6;
 
 /** The device's position, once, as a result to show rather than an error to catch. */
-export function currentPosition(geolocation: Geolocation | undefined = typeof navigator === 'undefined' ? undefined : navigator.geolocation, timeout = 15_000): Promise<LocateResult> {
-  if (!geolocation) return Promise.resolve({ ok: false, message: LOCATION_MESSAGES.unsupported });
+export function currentPosition(
+  geolocation: Geolocation | undefined = typeof navigator === 'undefined' ? undefined : navigator.geolocation,
+  timeout = 15_000,
+): Promise<LocateResult> {
+  if (!geolocation) return Promise.resolve(failure('unsupported'));
   return new Promise((resolve) => {
     geolocation.getCurrentPosition(
       (position) =>
@@ -30,11 +45,7 @@ export function currentPosition(geolocation: Geolocation | undefined = typeof na
           location: { lat: round6(position.coords.latitude), lng: round6(position.coords.longitude) },
           accuracy: position.coords.accuracy,
         }),
-      (error) =>
-        resolve({
-          ok: false,
-          message: error.code === 1 ? LOCATION_MESSAGES.denied : error.code === 3 ? LOCATION_MESSAGES.timeout : LOCATION_MESSAGES.unavailable,
-        }),
+      (error) => resolve(failure(error.code === 1 ? 'denied' : error.code === 3 ? 'timeout' : 'unavailable')),
       { enableHighAccuracy: true, timeout, maximumAge: 60_000 },
     );
   });
@@ -45,11 +56,15 @@ export const ROUGH_ACCURACY_M = 1000;
 
 export const isRoughAccuracy = (meters: number) => Number.isFinite(meters) && meters > ROUGH_ACCURACY_M;
 
-/** What a position's accuracy (in metres) means for the pin. */
-export function accuracyNote(meters: number): string {
+/** What a position's accuracy (in metres) means for the pin; without the map, the location is typed instead. */
+export function accuracyNote(meters: number, map = true): string {
   if (!Number.isFinite(meters) || meters <= 100) return `Location found (accurate to about ${Math.max(1, Math.round(meters || 0))} m).`;
-  if (meters <= ROUGH_ACCURACY_M) return `Your location is approximate (about ${Math.round(meters)} m). Please drag the pin to your door.`;
-  return `Your device gave only a rough location (about ${formatKm(meters / 1000)} km), so we didn't use it. Please place the pin on your door on the map, or enter your location below.`;
+  if (meters <= ROUGH_ACCURACY_M) {
+    const approximate = `Your location is approximate (about ${Math.round(meters)} m).`;
+    return map ? `${approximate} Please drag the pin to your door.` : `${approximate} If it isn't your door, enter your location below.`;
+  }
+  const rough = `Your device gave only a rough location (about ${formatKm(meters / 1000)} km), so we didn't use it.`;
+  return map ? `${rough} Please place the pin on your door on the map, or enter your location below.` : `${rough} Please enter your location below.`;
 }
 
 /** "9", "12.4": kilometres as people read them. */
@@ -66,7 +81,7 @@ export function parseCoordinates(text: string): LatLng | null {
 }
 
 const LINK_MESSAGES = {
-  short: 'Short links (maps.app.goo.gl) can\'t be read here. Open the link, then copy the coordinates (or the full link from the address bar) and paste them.',
+  short: "Short links (maps.app.goo.gl) can't be read here. Open the link, then copy the coordinates (or the full link from the address bar) and paste them.",
   invalid: 'Enter the location as "latitude, longitude" (for example 30.651159, 73.1114) or paste a Google Maps link.',
 } as const;
 export { LINK_MESSAGES };

@@ -1,5 +1,6 @@
 import 'server-only';
 import { fromPaisa, lineTotal, toMoney, toPaisa } from '@/lib/money';
+import { courierLabel } from '@/lib/server/courier/types';
 import { rubyDecimalString, rubyRoundedDecimalString } from '@/lib/server/rails-compat/decimal';
 import { baseItemName, titleDetails } from './item-title';
 
@@ -71,6 +72,8 @@ export interface ProductRow {
   brand_id: number | null;
   brand_name?: string | null;
   brand_slug?: string | null;
+  /** Whether the brand is on (products_api, 20261115000009); null without a brand. */
+  brand_active?: boolean | null;
   /** Discounts as a percentage off (added after the port); null: none. */
   discount_percent: number | null;
   pack_discount_percent: number | null;
@@ -223,8 +226,12 @@ export function productJson(row: ProductRow, sizes?: SizeRow[], withCost = false
   }
   Object.assign(json, sellingJson(row));
   if (withCost) Object.assign(json, percentJson(row));
-  // The brand, only on products that have one (added after the port).
-  if (row.brand_id && row.brand_name && row.brand_slug) json.brand = { id: row.brand_id, name: row.brand_name, slug: row.brand_slug };
+  // The brand, only on products that have one (added after the port). A switched-off brand is the
+  // admin's only (the product form keeps it); customers see the product without a brand.
+  if (row.brand_id && row.brand_name && row.brand_slug) {
+    if (row.brand_active !== false) json.brand = { id: row.brand_id, name: row.brand_name, slug: row.brand_slug };
+    else if (withCost) json.brand = { id: row.brand_id, name: row.brand_name, slug: row.brand_slug, active: false };
+  }
   // The admin's marker for prices that move often: never sent to customers, and only when it is on.
   if (withCost && row.rate_changes_frequently === true) json.rateChangesFrequently = true;
   // Only admins see drafts, and a product without `status` is published.
@@ -289,15 +296,38 @@ export interface OrderRow {
   created_at: string;
   /** The customer's instructions (added after the port); null when none were given. */
   instructions: string | null;
+  /** An online payment's status (added after the port; null for cash on delivery). */
+  payment_status?: string | null;
+  /** The shop still sets the delivery charge (outside the delivery area; 20261117000002). */
+  delivery_charge_pending?: boolean | null;
+  /** Courier bookings (20261117000004): the booked one is shown to the customer. */
+  shipments?: { provider: string; status: string; tracking_number: string | null; courier_status: string | null; tracking_events: unknown }[];
   users: { phone_number: string | null } | null;
   order_items: Array<{ id: number; product_id: number | null; name: string; price: Decimal; image: string | null; quantity: number }>;
   shipping_addresses: Array<{ id: number; name: string; email: string | null; phone: string; address: string; city: string | null; zip_code: string | null }>;
 }
 
 export const ORDER_SELECT =
-  'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, instructions, ' +
-  'users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
+  'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, instructions, payment_status, ' +
+  'delivery_charge_pending, shipments(provider, status, tracking_number, courier_status, tracking_events), users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
+
+/** The booked shipment of an order, for its customer: `{ shipment }`, or nothing. */
+function courierJson(shipments: OrderRow['shipments']) {
+  const booked = (shipments ?? []).find((shipment) => shipment.status === 'booked' && shipment.tracking_number);
+  if (!booked) return {};
+  const events = Array.isArray(booked.tracking_events) ? (booked.tracking_events as { status?: unknown; at?: unknown }[]) : [];
+  return {
+    shipment: {
+      courier: courierLabel(booked.provider),
+      trackingNumber: booked.tracking_number,
+      status: booked.courier_status,
+      events: events
+        .filter((event) => typeof event.status === 'string')
+        .map((event) => ({ status: String(event.status), at: typeof event.at === 'string' ? event.at : null })),
+    },
+  };
+}
 
 /** OrdersController#order_json. */
 export function orderJson(row: OrderRow) {
@@ -338,6 +368,15 @@ export function orderJson(row: OrderRow) {
     // Added after the port, and only when the total was rounded (an order with paisa in its items or
     // delivery): what was added to (or taken off) the exact total to make it whole rupees.
     ...(toPaisa(row.rounding_adjustment ?? 0) !== 0 ? { roundingAdjustment: toMoney(row.rounding_adjustment ?? 0) } : {}),
+    // Added after the port, and only on an order paid online: awaiting payment, paid, failed, cancelled
+    // or expired. Cash on delivery orders keep the Rails shape.
+    ...(row.payment_status ? { paymentStatus: row.payment_status } : {}),
+    // Added with delivery by distance, and only while the shop still sets the delivery charge (the
+    // order's delivery charges and total leave it out until then).
+    ...(row.delivery_charge_pending ? { deliveryChargePending: true } : {}),
+    // Added with courier booking, and only once the order is booked: the courier, the consignment
+    // number and where the parcel is.
+    ...courierJson(row.shipments),
   };
 }
 
@@ -363,10 +402,22 @@ export interface OrderDetailRow {
   delivery_option?: string | null;
   delivery_zone?: string | null;
   delivery_place?: string | null;
+  /** Outside the delivery area (20261117000002): the shop sets the charge; who did and when; how the km were measured. */
+  delivery_charge_pending?: boolean | null;
+  delivery_charge_set_at?: string | null;
+  delivery_distance_source?: string | null;
   /** The WhatsApp confirmation (added after the port; null when none was sent). */
   whatsapp_status?: string | null;
   whatsapp_confirmed_at?: string | null;
+  /** What happened to the confirmation (20261116000003): the reason it failed, the tries, Meta's delivery report. */
+  whatsapp_error?: string | null;
+  whatsapp_attempts?: number | null;
+  whatsapp_last_attempt_at?: string | null;
+  whatsapp_delivery?: string | null;
   instructions: string | null;
+  /** An online payment (added after the port): its status, when it was paid; null for cash on delivery. */
+  payment_status?: string | null;
+  paid_at?: string | null;
   users: { name: string | null; email: string | null; phone_number: string | null; address: string | null; created_at: string } | null;
   order_items: Array<{
     id: number;
@@ -391,7 +442,9 @@ export interface OrderDetailRow {
 
 export const ORDER_DETAIL_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, updated_at, ' +
-  'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, instructions, ' +
+  'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, ' +
+  'delivery_charge_pending, delivery_charge_set_at, delivery_distance_source, ' +
+  'whatsapp_error, whatsapp_attempts, whatsapp_last_attempt_at, whatsapp_delivery, instructions, payment_status, paid_at, ' +
   'users(name, email, phone_number, address, created_at), ' +
   'order_items(id, product_id, product_size_id, name, price, image, quantity, pack_size, size_name, color, original_price, sku, ' +
   'extra_discount_type, extra_discount_value, extra_discount_amount), ' +
@@ -413,6 +466,24 @@ const amount = (value: Decimal) => (value === null ? null : Number(value));
  * order's own rows, so later product edits don't change it. The catalog only supplies a picture when
  * the item recorded none, and whether the product still exists.
  */
+/** An order's WhatsApp confirmation for the admin; null when none was tried. */
+export function whatsappJson(
+  row: Pick<
+    OrderDetailRow,
+    'whatsapp_status' | 'whatsapp_confirmed_at' | 'whatsapp_error' | 'whatsapp_attempts' | 'whatsapp_last_attempt_at' | 'whatsapp_delivery'
+  >,
+) {
+  if (!row.whatsapp_status && !row.whatsapp_attempts) return null;
+  return {
+    status: row.whatsapp_status ?? null,
+    confirmedAt: row.whatsapp_confirmed_at ? railsIso8601(row.whatsapp_confirmed_at) : null,
+    error: row.whatsapp_error ?? null,
+    attempts: row.whatsapp_attempts ?? 0,
+    lastAttemptAt: row.whatsapp_last_attempt_at ? railsIso8601(row.whatsapp_last_attempt_at) : null,
+    delivery: row.whatsapp_delivery ?? null,
+  };
+}
+
 export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, OrderedProductRow>) {
   const address = [...row.shipping_addresses].sort((a, b) => a.id - b.id)[0];
   const items = [...row.order_items]
@@ -444,13 +515,19 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
         product: { exists: Boolean(product), archived: Boolean(product?.deleted_at), slug: product?.slug ?? null },
         // Staff's extra discount on a manual order's line: how it was given and the rupees it took off each unit.
         ...(item.extra_discount_type && {
-          extraDiscount: { type: item.extra_discount_type, value: amount(item.extra_discount_value ?? null), amount: amount(item.extra_discount_amount ?? null) },
+          extraDiscount: {
+            type: item.extra_discount_type,
+            value: amount(item.extra_discount_value ?? null),
+            amount: amount(item.extra_discount_amount ?? null),
+          },
         }),
       };
     });
   const recorded = items.filter((item) => item.originalPrice !== null);
   const discount =
-    recorded.length > 0 ? fromPaisa(recorded.reduce((sum, item) => sum + Math.max(0, toPaisa(item.originalPrice!) - toPaisa(item.unitPrice)) * item.quantity, 0)) : null;
+    recorded.length > 0
+      ? fromPaisa(recorded.reduce((sum, item) => sum + Math.max(0, toPaisa(item.originalPrice!) - toPaisa(item.unitPrice)) * item.quantity, 0))
+      : null;
 
   return {
     id: row.id,
@@ -483,19 +560,30 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
     guest: row.user_id === null,
     // The customer's instructions for the order, as plain text; null when none were given.
     instructions: row.instructions ?? null,
-    // The pin delivery was priced by, and its straight-line distance from the shop (pricing by distance).
+    // The pin delivery was priced by, its distance from the shop and how it was measured (by road, or a
+    // straight line when the road distance couldn't be worked out or the pin is outside the area).
     deliveryLocation:
       row.delivery_latitude !== null && row.delivery_longitude !== null
-        ? { latitude: Number(row.delivery_latitude), longitude: Number(row.delivery_longitude), distanceKm: amount(row.delivery_distance_km) }
+        ? {
+            latitude: Number(row.delivery_latitude),
+            longitude: Number(row.delivery_longitude),
+            distanceKm: amount(row.delivery_distance_km),
+            distanceSource: row.delivery_distance_source ?? null,
+          }
         : null,
+    // Outside the delivery area: the shop sets the charge (this order's page), and when it did.
+    deliveryChargePending: row.delivery_charge_pending === true,
+    deliveryChargeSetAt: row.delivery_charge_set_at ? railsIso8601(row.delivery_charge_set_at) : null,
     // Normal or urgent delivery, within or outside the city, and the place searched for (null when not chosen).
     deliveryOption: row.delivery_option ?? null,
     deliveryZone: row.delivery_zone ?? null,
     deliveryPlace: row.delivery_place ?? null,
-    // The customer's WhatsApp confirmation: sent, failed, confirmed or declined; null when none was sent.
-    whatsapp: row.whatsapp_status
-      ? { status: row.whatsapp_status, confirmedAt: row.whatsapp_confirmed_at ? railsIso8601(row.whatsapp_confirmed_at) : null }
-      : null,
+    // The customer's WhatsApp confirmation: sent, failed, confirmed or declined, with why it failed, how
+    // many tries and Meta's delivery report; null when none was tried.
+    whatsapp: whatsappJson(row),
+    // An online payment: its status and when it was paid (the attempts are added by the controller);
+    // null for cash on delivery and phone orders.
+    payment: row.payment_status ? { status: row.payment_status, paidAt: row.paid_at ? railsIso8601(row.paid_at) : null } : null,
     items,
   };
 }

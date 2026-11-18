@@ -16,7 +16,7 @@ export function TrustRow() {
     { icon: CashIcon, title: 'Cash on delivery', text: 'Pay when it arrives' },
     {
       icon: TruckIcon,
-      title: settings?.deliveryPricing === 'zones' ? 'Delivery across Pakistan' : 'Home delivery',
+      title: 'Home delivery',
       text: settings?.urgentEnabled ? 'Urgent in Sahiwal, at your time' : 'Within 7 days',
     },
     freeFrom > 0

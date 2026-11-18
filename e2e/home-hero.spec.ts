@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { resetData, showOnlyCategories } from './support';
 
 // The home hero (DESIGN.md §7 "Home hero"): from 1024px the categories are two rows of 6 tiles above
-// the banner, then "See all"; on phones and tablets two rows of tiles (6) under it. The banner keeps
+// the banner, then "View all" (/categories); on phones and tablets two rows of tiles (6) under it. The banner keeps
 // its own height, with the return line under its buttons. The test sets the live categories in the
 // database (the server renders them), so any number can be tried.
 test.beforeAll(resetData);
@@ -40,7 +40,7 @@ function categoryLinks(panel: ReturnType<Page['locator']>) {
 
 const banner = (page: Page) => page.locator('section').filter({ has: page.getByRole('heading', { level: 1 }) });
 
-test('from 1024: two rows of 6 tiles above the banner, then "See all" opens the rest', async ({ page }) => {
+test('from 1024: two rows of 6 tiles above the banner, then "View all" opens every category', async ({ page }) => {
   for (const width of [1024, 1280, 1920]) {
     const panel = await homeWith(page, 14, width);
     const [list, card] = [(await panel.boundingBox())!, (await banner(page).boundingBox())!];
@@ -53,56 +53,110 @@ test('from 1024: two rows of 6 tiles above the banner, then "See all" opens the 
     await expect(visible).toHaveCount(12);
     const rows = await visible.evaluateAll((links) => new Set(links.map((link) => Math.round(link.getBoundingClientRect().top))).size);
     expect(rows, `${width}px`).toBe(2);
-
-    const seeAll = panel.getByRole('button', { name: 'See all 14 categories' });
-    await expect(seeAll).toHaveAttribute('aria-expanded', 'false');
-    await seeAll.click();
-    await expect(categoryLinks(panel).filter({ visible: true })).toHaveCount(14);
-    const seeLess = panel.getByRole('button', { name: 'See less' });
-    await expect(seeLess).toHaveAttribute('aria-expanded', 'true');
-    // The heading stays on one line beside it, and so does "Browse all products".
+    // The heading stays on one line beside "View all", and so does "Browse all products".
     const heading = (await panel.getByRole('heading', { name: 'Shop by category' }).boundingBox())!;
     expect(heading.height).toBeLessThan(44);
     const browse = (await panel.getByRole('link', { name: 'Browse all products' }).boundingBox())!;
     expect(Math.abs(browse.y + browse.height / 2 - (heading.y + heading.height / 2)), `${width}px`).toBeLessThanOrEqual(3);
-    await seeLess.click();
-    await expect(categoryLinks(panel).filter({ visible: true })).toHaveCount(12);
   }
+  const panel = await homeWith(page, 14, 1280);
+  await panel.getByRole('link', { name: 'View all 14 categories' }).click();
+  await expect(page).toHaveURL('/categories');
+  await expect(page.getByRole('heading', { level: 1, name: 'All categories' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Categories' }).getByRole('listitem')).toHaveCount(14);
 });
 
-test('on phones and tablets: two rows of 3 tiles (one row of 6 from 768), then "See all"', async ({ page }) => {
+test('on phones and tablets: two rows of 3 tiles (one row of 6 from 768), then "View all"', async ({ page }) => {
   for (const width of [320, 390, 768]) {
     const panel = await homeWith(page, 11, width);
     await expect(categoryLinks(panel).filter({ visible: true })).toHaveCount(6);
-    await panel.getByRole('button', { name: 'See all 11 categories' }).click();
-    await expect(categoryLinks(panel).filter({ visible: true })).toHaveCount(11);
+    await expect(panel.getByRole('link', { name: 'View all 11 categories' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${width}px`).toBe(true);
   }
 });
 
-test('"See all" shows only where categories are hidden', async ({ page }) => {
+test('"View all" shows only where categories are left out', async ({ page }) => {
   // 12: all of them from 1024, 6 of them on a phone.
   let panel = await homeWith(page, 12, 1280);
   await expect(categoryLinks(panel).filter({ visible: true })).toHaveCount(12);
-  await expect(panel.getByRole('button', { name: /^See all/ })).toBeHidden();
+  await expect(panel.getByRole('link', { name: /^View all/ })).toBeHidden();
   panel = await homeWith(page, 12, 390);
   await expect(categoryLinks(panel).filter({ visible: true })).toHaveCount(6);
-  await expect(panel.getByRole('button', { name: 'See all 12 categories' })).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'View all 12 categories' })).toBeVisible();
 
   // 5: all of them everywhere.
   panel = await homeWith(page, 5, 1280);
   await expect(categoryLinks(panel).filter({ visible: true })).toHaveCount(5);
-  await expect(panel.getByRole('button', { name: /^See all/ })).toBeHidden();
+  await expect(panel.getByRole('link', { name: /^View all/ })).toBeHidden();
   panel = await homeWith(page, 5, 390);
   await expect(categoryLinks(panel).filter({ visible: true })).toHaveCount(5);
-  await expect(panel.getByRole('button', { name: /^See all/ })).toBeHidden();
+  await expect(panel.getByRole('link', { name: /^View all/ })).toBeHidden();
 });
 
-test('every category links to its page', async ({ page }) => {
+test('every category on the home page links to its page', async ({ page }) => {
   const panel = await homeWith(page, 14, 1280);
-  await panel.getByRole('button', { name: 'See all 14 categories' }).click();
   const hrefs = await categoryLinks(panel).evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  expect(hrefs).toEqual(NAMES.map((name) => `/categories/${name.toLowerCase().replace(/ /g, '-')}`));
+  expect(hrefs).toEqual(NAMES.slice(0, 12).map((name) => `/categories/${name.toLowerCase().replace(/ /g, '-')}`));
+});
+
+/** `count` category names of every length: short ones, long phrases and very long single words. */
+function manyNames(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => {
+    const n = index + 1;
+    if (n % 7 === 0) return `Extraordinarilylongcategorynamewithoutanyspaces${n}`;
+    if (n % 5 === 0) return `Art and Craft Supplies for Schools, Colleges and Offices ${n}`;
+    return `Category ${n}`;
+  });
+}
+
+/** Nothing wider than the screen, and every tile's name inside its tile. */
+async function expectNoOverflow(page: Page, what: string) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${what}: page scrolls sideways`).toBe(true);
+  const spills = await page.locator('main li a').evaluateAll((links) =>
+    links
+      .filter((link) => link.getBoundingClientRect().width > 0)
+      .flatMap((link) => {
+        const box = link.getBoundingClientRect();
+        return [...link.querySelectorAll('span')]
+          .map((span) => span.getBoundingClientRect())
+          .filter((inner) => inner.width > 0 && (inner.left < box.left - 1 || inner.right > box.right + 1))
+          .map(() => link.textContent);
+      }),
+  );
+  expect(spills, `${what}: text spills out of its tile`).toEqual([]);
+}
+
+test('3, 12, 40 and 100 categories: no sideways scroll, no spilled names, on phones, tablets and desktops', async ({ page }) => {
+  test.setTimeout(240_000);
+  for (const count of [3, 12, 40, 100]) {
+    await showOnlyCategories(manyNames(count));
+    for (const viewport of [
+      { width: 360, height: 740 },
+      { width: 768, height: 1024 },
+      { width: 1280, height: 800 },
+    ]) {
+      const what = `${count} categories at ${viewport.width}px`;
+      await page.setViewportSize(viewport);
+      await page.goto('/');
+      const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Shop by category' }) });
+      const limit = viewport.width >= 1024 ? 12 : 6;
+      await expect(categoryLinks(panel).filter({ visible: true }), what).toHaveCount(Math.min(count, limit));
+      await expect(panel.getByRole('link', { name: /^View all/ }), what).toBeVisible({ visible: count > limit });
+      // The home page's category pills stop at 12 behind "+N more".
+      const pills = page.getByRole('group', { name: 'Filter by category' });
+      const more = count + 1 > 12;
+      await expect(pills.getByRole('button').filter({ visible: true }), what).toHaveCount(Math.min(count + 1, 12) + (more ? 1 : 0));
+      await expect(pills.getByRole('button', { name: /more$/ }), what).toHaveCount(more ? 1 : 0);
+      await expectNoOverflow(page, `home, ${what}`);
+
+      await page.goto('/categories');
+      await expect(page.getByRole('region', { name: 'Categories' }).getByRole('listitem'), what).toHaveCount(count);
+      await expectNoOverflow(page, `/categories, ${what}`);
+    }
+  }
+  // Past 12, the list can be narrowed by name.
+  await page.getByRole('searchbox', { name: 'Find a category' }).fill('category 9');
+  await expect(page.getByRole('region', { name: 'Categories' }).getByRole('listitem')).toHaveCount(7);
 });
 
 test('the banner says how returns work and links to the return policy', async ({ page }) => {

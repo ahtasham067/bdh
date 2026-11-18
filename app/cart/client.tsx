@@ -26,6 +26,7 @@ import {
 } from '@/lib/client/cart';
 import { unitName } from '@/lib/client/purchase';
 import { bill, itemsSubtotal } from '@/lib/bill';
+import { distanceRuleText } from '@/lib/delivery-rule';
 import { formatCurrency } from '@/lib/currency';
 import { lineTotal } from '@/lib/money';
 import { NORMAL_DELIVERY_NOTE } from '@/lib/delivery-options';
@@ -234,9 +235,7 @@ export default function CartPage() {
                       )}
 
                       {(problems.length > 0 || message) && (
-                        <Notice tone="error">
-                          {[...problems, ...(message && problems.length === 0 ? [message] : [])].join(' ')}
-                        </Notice>
+                        <Notice tone="error">{[...problems, ...(message && problems.length === 0 ? [message] : [])].join(' ')}</Notice>
                       )}
                     </li>
                   );
@@ -254,7 +253,13 @@ export default function CartPage() {
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink-soft">Delivery charges</dt>
                   <dd className="font-bold">
-                    {deliveryCharges === undefined ? '…' : deliveryCharges === null ? 'At checkout' : deliveryCharges === 0 ? 'Free' : formatCurrency(deliveryCharges)}
+                    {deliveryCharges === undefined
+                      ? '…'
+                      : deliveryCharges === null
+                        ? 'At checkout'
+                        : deliveryCharges === 0
+                          ? 'Free'
+                          : formatCurrency(deliveryCharges)}
                   </dd>
                 </div>
                 <RoundingRow amount={totals.roundingAdjustment} />
@@ -297,8 +302,8 @@ export default function CartPage() {
                     </button>
                     {problemCount > 0 && (
                       <p role="status" className="text-[14px] font-bold text-sale">
-                        {problemCount === 1 ? 'One item needs your attention' : `${problemCount} items need your attention`} before
-                        checkout. Please see the messages above.
+                        {problemCount === 1 ? 'One item needs your attention' : `${problemCount} items need your attention`} before checkout. Please see the
+                        messages above.
                       </p>
                     )}
                   </>
@@ -309,18 +314,10 @@ export default function CartPage() {
               </div>
 
               <div className="flex flex-col gap-1 border-t border-line pt-4 text-[14px] text-ink-muted">
-                {quote && quote.deliveryPricing === 'zones' ? (
+                {quote && quote.deliveryPricing === 'distance' ? (
                   <p>
-                    Delivery: {quote.withinCityCharge != null ? `${formatCurrency(quote.withinCityCharge)} within the city` : 'within the city'}
-                    {quote.outsideCityCharge != null ? `, ${formatCurrency(quote.outsideCityCharge)} elsewhere in Pakistan` : ''}, worked out at checkout from your location
-                    {threshold > 0 && `; free on orders of ${formatCurrency(threshold)} or more`}
-                  </p>
-                ) : quote && quote.deliveryPricing === 'distance' ? (
-                  <p>
-                    Delivery: worked out at checkout by road distance
-                    {quote.deliveryRatePerKm !== null && quote.deliveryMinCharge !== null && quote.deliveryMaxKm !== null
-                      ? `, ${formatCurrency(quote.deliveryRatePerKm)}/km (minimum ${formatCurrency(quote.deliveryMinCharge)}, within ${quote.deliveryMaxKm} km)`
-                      : ''}
+                    Delivery: worked out at checkout from your location
+                    {distanceRuleText(quote) ? `, ${distanceRuleText(quote)}` : ''}
                     {threshold > 0 && `; free on orders of ${formatCurrency(threshold)} or more`}
                   </p>
                 ) : (
@@ -332,7 +329,9 @@ export default function CartPage() {
                   )
                 )}
                 {quote && <p>{NORMAL_DELIVERY_NOTE}</p>}
-                {quote?.urgentEnabled && quote.urgentCharge != null && <p>Urgent delivery in the city: {formatCurrency(quote.urgentCharge)}, at a time you choose</p>}
+                {quote?.urgentEnabled && quote.urgentCharge != null && (
+                  <p>Urgent delivery in the city: {formatCurrency(quote.urgentCharge)}, at a time you choose</p>
+                )}
                 {minimum > 0 && <p>Minimum order: {formatCurrency(minimum)} in items, before delivery</p>}
                 <p>Cash on delivery available</p>
                 {quoteLoading && <p aria-live="polite">Checking prices and stock…</p>}

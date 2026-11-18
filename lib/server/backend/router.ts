@@ -3,6 +3,7 @@ import { Authentication } from './auth';
 import * as archive from './controllers/archive';
 import * as auth from './controllers/auth';
 import * as categories from './controllers/categories';
+import * as courier from './controllers/courier';
 import * as imports from './controllers/imports';
 import * as orders from './controllers/orders';
 import * as products from './controllers/products';
@@ -10,7 +11,9 @@ import * as revenues from './controllers/revenues';
 import * as schedule from './controllers/schedule';
 import * as brands from './controllers/brands';
 import * as addresses from './controllers/addresses';
+import * as payments from './controllers/payments';
 import * as sizes from './controllers/sizes';
+import * as staff from './controllers/staff';
 import * as store from './controllers/store';
 import { readParams, renderError, renderException, type Params, type ParamsWrapper } from './http';
 
@@ -26,16 +29,44 @@ type Action = (ctx: ActionContext) => Promise<Response>;
 const PRODUCT: ParamsWrapper = {
   key: 'product',
   attributes: [
-    'id', 'original_id', 'category_id', 'name', 'description', 'image', 'stock', 'featured', 'created_at', 'updated_at',
-    'selling_price', 'purchasing_price', 'track_stock_quantity', 'status', 'has_sizes', 'default_size_id', 'base_price',
-    'discounted_price', 'slug',
+    'id',
+    'original_id',
+    'category_id',
+    'name',
+    'description',
+    'image',
+    'stock',
+    'featured',
+    'created_at',
+    'updated_at',
+    'selling_price',
+    'purchasing_price',
+    'track_stock_quantity',
+    'status',
+    'has_sizes',
+    'default_size_id',
+    'base_price',
+    'discounted_price',
+    'slug',
   ],
 };
 const PRODUCT_SIZE: ParamsWrapper = {
   key: 'product_size',
   attributes: [
-    'id', 'product_id', 'size_name', 'size_code', 'price', 'selling_price', 'purchasing_price', 'stock', 'sku', 'status',
-    'position', 'created_at', 'updated_at', 'discounted_price',
+    'id',
+    'product_id',
+    'size_name',
+    'size_code',
+    'price',
+    'selling_price',
+    'purchasing_price',
+    'stock',
+    'sku',
+    'status',
+    'position',
+    'created_at',
+    'updated_at',
+    'discounted_price',
   ],
 };
 const CATEGORY: ParamsWrapper = { key: 'category', attributes: ['id', 'original_id', 'name', 'description', 'created_at', 'updated_at'] };
@@ -72,6 +103,12 @@ route('POST', '/auth/reset-password', auth.resetPassword);
 route('POST', '/auth/refresh', auth.refreshSession);
 route('POST', '/admin/login', auth.adminLogin);
 route('GET', '/admin/session', auth.adminSession);
+// Added with sub-users: the super admin's Team page.
+route('GET', '/admin/staff', staff.index);
+route('POST', '/admin/staff', staff.create);
+route('PATCH', '/admin/staff/:id', staff.update);
+route('DELETE', '/admin/staff/:id', staff.destroy);
+route('POST', '/admin/staff/:id/password', staff.resetPassword);
 
 // Added after the port, before the category routes ("export" would read as a category id).
 route('GET', '/categories/export', imports.exportCategories);
@@ -137,9 +174,32 @@ route('DELETE', '/addresses/:id', addresses.destroy);
 
 // Added after the port: an order as it was placed, for the admin's order page.
 route('GET', '/orders/:id/details', orders.details);
+route('POST', '/orders/:id/whatsapp', orders.resendWhatsApp);
+// Added with delivery by distance: staff set the charge of an order placed outside the delivery area.
+route('POST', '/orders/:id/delivery-charge', orders.setDeliveryCharge);
+// Added later: a refund made in PayFast's portal, recorded on the paid attempt.
+route('POST', '/orders/:id/payments/:reference/refund', payments.recordRefund);
+// Added later: the WhatsApp set-up check on the admin's Settings.
+route('GET', '/whatsapp/health', store.whatsappHealthAction);
+// Added later: courier booking and tracking from the admin's order page (docs/COURIER.md).
+route('GET', '/courier/cities', courier.cities);
+route('POST', '/courier/sync', courier.sync);
+route('GET', '/orders/:id/shipment', courier.show);
+route('POST', '/orders/:id/shipment', courier.book);
+route('POST', '/orders/:id/shipment/refresh', courier.refresh);
+route('POST', '/orders/:id/shipment/cancel', courier.cancel);
+route('POST', '/orders/:id/shipment/tariff', courier.tariff);
 
 // Added after the port: a guest's own order, with the token of its link in the body.
 route('POST', '/orders/:id/guest', orders.guestShow);
+
+// Added after the port: online payments (PayFast hosted checkout; docs/PAYMENTS.md).
+route('POST', '/payments/start', payments.start);
+route('POST', '/payments/notify', payments.notify);
+route('POST', '/payments/return', payments.returned);
+route('POST', '/payments/status', payments.status);
+route('POST', '/payments/cancel', payments.cancel);
+route('POST', '/payments/expire', payments.expire);
 
 // Added after the port: archived (soft-deleted) products and categories, for the super admin only.
 route('GET', '/archive/products', archive.archivedProducts);

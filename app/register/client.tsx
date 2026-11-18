@@ -40,7 +40,7 @@ function RegisterPageContent() {
     setError('');
 
     if (password !== confirmPassword) {
-      setError('The passwords don\'t match. Please type the same password twice.');
+      setError("The passwords don't match. Please type the same password twice.");
       return;
     }
 
@@ -62,7 +62,7 @@ function RegisterPageContent() {
       }
 
       saveSession('customer', { ...data.user, token: data.token, refreshToken: data.refreshToken, expiresAt: data.expiresAt });
-      
+
       // Redirect to the intended page or default to products page
       const redirectTo = redirectPath || '/products';
       router.push(redirectTo);
@@ -75,7 +75,7 @@ function RegisterPageContent() {
   return (
     <FormCard
       title="Create your account"
-      description="Join us to shop and track your orders"
+      description="Join us to shop and see your orders"
       footer={
         <>
           <p className="text-center text-[15px] text-ink-muted">Already have an account?</p>
@@ -92,15 +92,7 @@ function RegisterPageContent() {
           <Input id="name" type="text" autoComplete="name" placeholder="Your Name" value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
         <Field label="Email address" htmlFor="email">
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            placeholder="your@email.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+          <Input id="email" type="email" autoComplete="email" placeholder="your@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
         <Field label="Phone number" htmlFor="phone">
           <Input id="phone" type="tel" autoComplete="tel" placeholder="0300xxxxxxx" value={phone} onChange={(e) => setPhone(e.target.value)} required />

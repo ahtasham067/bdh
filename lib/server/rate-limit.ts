@@ -21,8 +21,7 @@ const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const GUEST_ORDERS_MESSAGE =
-  'Too many orders from this phone number or network. Please try again later, or call or WhatsApp us to order.';
+const GUEST_ORDERS_MESSAGE = 'Too many orders from this phone number or network. Please try again later, or call or WhatsApp us to order.';
 
 export const RATE_RULES = {
   /** Login attempts from one address (customer and admin logins). */
@@ -54,9 +53,17 @@ export const RATE_RULES = {
     perIp: true,
     message: 'Too many place searches. Please wait a few minutes, or set your location on the map.',
   },
+  /**
+   * Online payments (docs/PAYMENTS.md): attempts started, results and statuses asked for, from one
+   * address. Generous: mobile networks put many customers behind one address, and the result page asks
+   * a few times while PayFast confirms.
+   */
+  paymentIp: { name: 'payment-ip', limit: 120, windowSeconds: HOUR, perIp: true },
+  /** PayFast's notices, per sending address: generous (one shop's traffic), but not a flood. */
+  paymentNotifyIp: { name: 'payment-notify-ip', limit: 600, windowSeconds: HOUR, perIp: true },
   /** A customer's saved addresses: added and removed. */
   addressesIp: { name: 'addresses-ip', limit: 60, windowSeconds: HOUR, perIp: true },
-  /** Cart quotes priced at a delivery pin: each may ask openrouteservice for a road distance (a daily quota). */
+  /** Cart quotes priced at a delivery pin: each may ask Google Routes for a road distance (billed per request). */
   quoteLocationIp: {
     name: 'quote-location-ip',
     limit: 120,

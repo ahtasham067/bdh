@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { ProductImage } from '@/components/ink/product-image';
 import { listingPrice, listingUnitText, type ProductJson } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
+import { brandCategoryPath, brandPath } from '@/lib/brands';
 
 interface SearchSuggestion extends ProductJson {
   category?: string;
@@ -18,6 +19,14 @@ interface SearchSuggestion extends ProductJson {
 function priceLabel(suggestion: SearchSuggestion): string {
   const display = listingPrice(suggestion);
   return `${display.from ? 'From ' : ''}${formatCurrency(display.price)}${listingUnitText(display)}`;
+}
+
+/** A brand whose name holds the search, with (up to four of) the categories that hold its products. */
+interface BrandSuggestion {
+  name: string;
+  slug: string;
+  productCount: number;
+  categories: string[];
 }
 
 interface SearchAutocompleteProps {
@@ -34,12 +43,13 @@ export function SearchAutocomplete({
   searchTerm,
   onSearchChange,
   onSearchSubmit,
-  placeholder = "Search products...",
-  className = "",
+  placeholder = 'Search products...',
+  className = '',
   ariaLabel,
 }: SearchAutocompleteProps) {
   const router = useRouter();
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
+  const [brandSuggestions, setBrandSuggestions] = useState<BrandSuggestion[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -50,6 +60,7 @@ export function SearchAutocomplete({
   const fetchSuggestions = async (query: string) => {
     if (query.length < 1) {
       setSuggestions([]);
+      setBrandSuggestions([]);
       setIsOpen(false);
       return;
     }
@@ -58,17 +69,21 @@ export function SearchAutocomplete({
     try {
       const response = await fetch(`/api/products/search?q=${encodeURIComponent(query)}&limit=8`);
       const data = await response.json();
-      
+
       if (data.success && data.products) {
+        const brands: BrandSuggestion[] = Array.isArray(data.brands) ? data.brands : [];
         setSuggestions(data.products);
-        setIsOpen(true);
+        setBrandSuggestions(brands);
+        setIsOpen(data.products.length > 0 || brands.length > 0);
       } else {
         setSuggestions([]);
+        setBrandSuggestions([]);
         setIsOpen(false);
       }
     } catch (error) {
       console.error('Search suggestions error:', error);
       setSuggestions([]);
+      setBrandSuggestions([]);
       setIsOpen(false);
     } finally {
       setIsLoading(false);
@@ -110,13 +125,11 @@ export function SearchAutocomplete({
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        setSelectedIndex(prev => 
-          prev < suggestions.length - 1 ? prev + 1 : prev
-        );
+        setSelectedIndex((prev) => (prev < suggestions.length - 1 ? prev + 1 : prev));
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setSelectedIndex(prev => prev > 0 ? prev - 1 : -1);
+        setSelectedIndex((prev) => (prev > 0 ? prev - 1 : -1));
         break;
       case 'Escape':
         setIsOpen(false);
@@ -137,11 +150,7 @@ export function SearchAutocomplete({
   // Close suggestions when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        suggestionsRef.current &&
-        !suggestionsRef.current.contains(event.target as Node) &&
-        !inputRef.current?.contains(event.target as Node)
-      ) {
+      if (suggestionsRef.current && !suggestionsRef.current.contains(event.target as Node) && !inputRef.current?.contains(event.target as Node)) {
         setIsOpen(false);
         setSelectedIndex(-1);
       }
@@ -161,20 +170,55 @@ export function SearchAutocomplete({
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           onFocus={() => {
-            if (suggestions.length > 0) setIsOpen(true);
+            if (suggestions.length > 0 || brandSuggestions.length > 0) setIsOpen(true);
           }}
           placeholder={placeholder}
           aria-label={ariaLabel}
           className={`pl-4 pr-10 ${className}`}
         />
-        {isLoading && (
-          <Loader2 className="absolute right-3.5 top-1/2 size-[18px] -translate-y-1/2 animate-spin text-ink-muted" />
-        )}
+        {isLoading && <Loader2 className="absolute right-3.5 top-1/2 size-[18px] -translate-y-1/2 animate-spin text-ink-muted" />}
       </div>
 
       {/* Suggestions Dropdown */}
-      {isOpen && suggestions.length > 0 && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-1.5 max-h-80 overflow-y-auto rounded-[8px] border border-line bg-surface">
+      {isOpen && (suggestions.length > 0 || brandSuggestions.length > 0) && (
+        <div className="absolute top-full left-0 right-0 z-50 mt-1.5 max-h-96 overflow-y-auto rounded-[8px] border border-line bg-surface pastel:rounded-[18px]">
+          {/* Brands first (added after the port): the brand's page, and its categories on it. */}
+          {brandSuggestions.length > 0 && (
+            <section aria-label="Brands" className="border-b border-line bg-paper px-3.5 py-2.5">
+              <h3 className="text-[12px] font-extrabold uppercase tracking-[0.06em] text-ink-muted">Brands</h3>
+              <ul className="mt-1 flex flex-col gap-2">
+                {brandSuggestions.map((brand) => (
+                  <li key={brand.slug} className="flex flex-col gap-1.5">
+                    <Link
+                      href={brandPath(brand.slug)}
+                      onClick={() => setIsOpen(false)}
+                      className="flex min-h-11 items-center justify-between gap-3 rounded-[8px] px-1 text-ink no-underline transition-colors hover:text-brand-strong pastel:rounded-full"
+                    >
+                      <span className="truncate text-[15px] font-bold">{brand.name}</span>
+                      <span className="shrink-0 text-[13px] text-ink-muted">
+                        {brand.productCount} product{brand.productCount === 1 ? '' : 's'}
+                      </span>
+                    </Link>
+                    {brand.categories.length > 0 && (
+                      <ul aria-label={`${brand.name} categories`} className="flex flex-wrap gap-1.5 pb-1">
+                        {brand.categories.map((category) => (
+                          <li key={category}>
+                            <Link
+                              href={brandCategoryPath(brand.slug, category)}
+                              onClick={() => setIsOpen(false)}
+                              className="inline-flex min-h-9 items-center rounded-full border border-line bg-surface px-3 text-[13px] font-semibold text-ink-soft no-underline transition-colors hover:border-brand hover:text-ink"
+                            >
+                              {category}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {suggestions.map((suggestion, index) => (
             <Link
               key={suggestion.id}

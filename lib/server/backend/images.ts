@@ -104,17 +104,19 @@ export function purgeLater(publicId: string | null | undefined): void {
   runAfterResponse(publicId, () => destroyImage(publicId));
 }
 
-/** The product or category an image belonged to: it doesn't count as another user of the image. */
-export type ImageOwner = { product: number } | { category: number };
+/** The product, category or brand an image belonged to: it doesn't count as another user of the image. */
+export type ImageOwner = { product: number } | { category: number } | { brand: number };
 
-/** Whether another product (archived ones too) or a category uses the same Cloudinary image. */
+/** Whether another product (archived ones too), a category or a brand uses the same Cloudinary image. */
 export async function imageShared(publicId: string, owner: ImageOwner): Promise<boolean> {
   let products = db().from('products').select('id').eq('image_file_public_id', publicId);
   let categories = db().from('categories').select('id').eq('image_public_id', publicId);
+  let brands = db().from('brands').select('id').eq('image_public_id', publicId);
   if ('product' in owner) products = products.neq('id', owner.product);
-  else categories = categories.neq('id', owner.category);
-  const [productRows, categoryRows] = await Promise.all([products.limit(1), categories.limit(1)]);
-  return (check(productRows) ?? []).length > 0 || (check(categoryRows) ?? []).length > 0;
+  else if ('category' in owner) categories = categories.neq('id', owner.category);
+  else brands = brands.neq('id', owner.brand);
+  const [productRows, categoryRows, brandRows] = await Promise.all([products.limit(1), categories.limit(1), brands.limit(1)]);
+  return [productRows, categoryRows, brandRows].some((rows) => (check(rows) ?? []).length > 0);
 }
 
 /**

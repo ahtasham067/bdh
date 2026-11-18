@@ -36,3 +36,7 @@ next-env.d.ts
 /test-results/
 /brag-output
 /design-previews
+
+# CI reports (unit test coverage, Lighthouse)
+/coverage/
+/.lighthouseci/

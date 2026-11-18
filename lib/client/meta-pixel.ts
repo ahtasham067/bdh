@@ -10,6 +10,7 @@ import { lineTotal } from '@/lib/money';
 import {
   contentIds,
   hasPrivateFragment,
+  hasPrivateQuery,
   isAdminPath,
   META_PIXEL_ID,
   pixelMoney,
@@ -47,7 +48,7 @@ declare global {
  */
 function pixel(): Fbq | null {
   if (!META_PIXEL_ID || typeof window === 'undefined') return null;
-  if (isAdminPath(window.location.pathname) || hasPrivateFragment(window.location.hash)) return null;
+  if (isAdminPath(window.location.pathname) || hasPrivateFragment(window.location.hash) || hasPrivateQuery(window.location.search)) return null;
   if (!window.fbq) {
     const fbq = function (...args: unknown[]) {
       if (fbq.callMethod) fbq.callMethod.call(fbq, ...args);

@@ -1,9 +1,9 @@
 import 'server-only';
 
 // Place search for the checkout's delivery location (added after the port): Google Places API (New),
-// asked from the server so the key (GOOGLE_MAPS_API_KEY) never reaches the browser. Autocomplete
-// suggests places in Pakistan as the customer types; details give the chosen one's location, address
-// and city. Without the key both answer `enabled: false` and the checkout keeps its map pin picker.
+// asked from the server so the server key (GOOGLE_MAPS_SERVER_API_KEY, also used for road distances)
+// never reaches the browser. Autocomplete suggests places in Pakistan as the customer types; details
+// give the chosen one's location, address and city. Without the key both answer `enabled: false` and the checkout keeps its map pin picker.
 // GOOGLE_PLACES_API_BASE points the test stack at a mock.
 
 export interface PlaceSuggestion {
@@ -31,7 +31,7 @@ const SESSION = /^[A-Za-z0-9-]{8,64}$/;
 /** Google's place ids: letters, digits, dashes and underscores. */
 const PLACE_ID = /^[A-Za-z0-9_-]{8,300}$/;
 
-const key = () => process.env.GOOGLE_MAPS_API_KEY?.trim() || '';
+const key = () => process.env.GOOGLE_MAPS_SERVER_API_KEY?.trim() || '';
 const base = () => (process.env.GOOGLE_PLACES_API_BASE?.trim() || 'https://places.googleapis.com').replace(/\/+$/, '');
 
 export function placesEnabled(): boolean {
@@ -46,7 +46,8 @@ async function google(path: string, init: RequestInit & { fieldMask?: string }):
   return response.json();
 }
 
-const textOf = (value: unknown): string => (value && typeof value === 'object' && typeof (value as { text?: unknown }).text === 'string' ? (value as { text: string }).text : '');
+const textOf = (value: unknown): string =>
+  value && typeof value === 'object' && typeof (value as { text?: unknown }).text === 'string' ? (value as { text: string }).text : '';
 
 /** Places in Pakistan matching what was typed (2 characters or more); [] when nothing matches. */
 export async function suggestPlaces(input: string, session: string | null): Promise<PlaceSuggestion[]> {
@@ -73,7 +74,12 @@ export async function placeDetails(placeId: string, session: string | null): Pro
   const data = (await google(`/v1/places/${encodeURIComponent(placeId)}${query}`, {
     method: 'GET',
     fieldMask: 'id,formattedAddress,location,addressComponents',
-  })) as { id?: string; formattedAddress?: string; location?: { latitude?: number; longitude?: number }; addressComponents?: { longText?: string; types?: string[] }[] };
+  })) as {
+    id?: string;
+    formattedAddress?: string;
+    location?: { latitude?: number; longitude?: number };
+    addressComponents?: { longText?: string; types?: string[] }[];
+  };
   const lat = Number(data.location?.latitude);
   const lng = Number(data.location?.longitude);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;

@@ -4,7 +4,7 @@ import { StoreLogo } from '@/components/ink/logo';
 import { BRAND, SITE_CREDIT } from '@/lib/brand';
 import { STORE_CONTACT } from '@/lib/store-contact';
 import { BRANDS_PATH } from '@/lib/brands';
-import { categoryPath } from '@/lib/categories';
+import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { FAQ_PATH } from '@/lib/faq';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
@@ -33,8 +33,7 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
           <div className="col-span-2 flex flex-col gap-4 lg:col-span-1">
             <StoreLogo tone="deep" />
             <p className="max-w-[360px] leading-[1.6]">
-              School, office and art supplies and everyday essentials from your neighbourhood store in Sahiwal. Order online or on
-              WhatsApp.
+              School, office and art supplies and everyday essentials from your neighbourhood store in Sahiwal. Order online or on WhatsApp.
             </p>
             <ul className="flex flex-wrap gap-2 text-[13px]">
               {['Cash on delivery', 'Home delivery', 'WhatsApp orders'].map((chip) => (
@@ -49,6 +48,9 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
             <h3 className={title}>Shop</h3>
             <Link href="/products" className={link}>
               All products
+            </Link>
+            <Link href={CATEGORIES_PATH} className={link}>
+              All categories
             </Link>
             <Link href={BRANDS_PATH} className={link}>
               Brands
@@ -67,9 +69,6 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
             </Link>
             <Link href={FAQ_PATH} className={link}>
               FAQ
-            </Link>
-            <Link href="/orders" className={link}>
-              Track order
             </Link>
             <Link href={RETURN_POLICY_PATH} className={link}>
               Return policy
@@ -106,7 +105,9 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
         </div>
 
         <div className="flex justify-between gap-1.5 border-t border-white/[0.18] pb-4 pt-[18px] text-[13px] max-md:flex-col">
-          <span>© {new Date().getFullYear()} {BRAND.name}</span>
+          <span>
+            © {new Date().getFullYear()} {BRAND.name}
+          </span>
           <span>Sahiwal, Pakistan</span>
         </div>
 

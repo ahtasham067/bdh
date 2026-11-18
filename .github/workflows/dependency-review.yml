@@ -1,0 +1,47 @@
+# On a pull request, the dependencies it adds or changes (package-lock.json): fails on a known High or
+# Critical vulnerability, or a license the shop can't use (GPL / AGPL). GitHub's own review
+# (actions/dependency-review-action, which also covers the workflows' actions) runs where GitHub allows
+# it: a public repository, or a private one with GitHub Code Security, after setting the repository
+# variable CODE_SECURITY to true. Otherwise the same two rules run on the lockfile, npm audit and the npm
+# registry (scripts/ci/check-dependencies.ts). Same check name either way, so branch protection keeps
+# working. docs/CI.md, "Dependency review".
+name: Dependency review
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITHUB_REVIEW: ${{ !github.event.repository.private || vars.CODE_SECURITY == 'true' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The base branch's lockfile, for the comparison without GitHub Code Security.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: GitHub dependency review
+        if: env.GITHUB_REVIEW == 'true'
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
+        with:
+          fail-on-severity: high
+          # Copyleft licenses that would oblige the shop to publish its own code.
+          deny-licenses: AGPL-1.0-only, AGPL-1.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later, GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later
+          # The summary is in the job's log; no write access is needed to comment.
+          comment-summary-in-pr: never
+      - if: env.GITHUB_REVIEW != 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Dependency review (private repository, without GitHub Code Security)
+        if: env.GITHUB_REVIEW != 'true'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/check-dependencies.ts --base "$BASE"

@@ -34,10 +34,7 @@ export default function EditProductPage() {
     (async () => {
       try {
         // Every size, the inactive ones too.
-        const [productRes, categoriesRes] = await Promise.all([
-          authFetch('admin', `/api/products/${params.id}?include_sizes=all`),
-          fetch('/api/categories'),
-        ]);
+        const [productRes, categoriesRes] = await Promise.all([authFetch('admin', `/api/products/${params.id}?include_sizes=all`), fetch('/api/categories')]);
         if (!productRes.ok) throw new UserFacingError(await responseErrorMessage(productRes, LOAD_PRODUCT));
         if (!categoriesRes.ok) throw new UserFacingError(await responseErrorMessage(categoriesRes, LOAD_CATEGORIES));
         const product: ProductFormJson & { image?: string | null } = await productRes.json();
@@ -61,7 +58,7 @@ export default function EditProductPage() {
   }, [params.id, attempt]);
 
   return (
-    <AdminShell narrow>
+    <AdminShell narrow requires="product.update">
       <AdminTitle back={{ href: '/admin/products', label: 'Back to products' }} title="Edit product" lead={loaded?.name} />
       {error ? (
         <Notice tone="error">

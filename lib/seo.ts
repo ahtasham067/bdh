@@ -113,8 +113,7 @@ function productDescription(product: ProductForSEO): string {
 export const pageSEO = {
   home: (): SEOData => ({
     absoluteTitle: `Stationery Shop in Sahiwal | ${BRAND.name}`,
-    description:
-      'Stationery shop in Sahiwal: pens, notebooks, school, office and art supplies. Order online or on WhatsApp, home delivery, cash on delivery.',
+    description: 'Stationery shop in Sahiwal: pens, notebooks, school, office and art supplies. Order online or on WhatsApp, home delivery, cash on delivery.',
     path: '/',
     keywords: ['stationery shop Sahiwal', 'school supplies Sahiwal', 'office supplies', BRAND.name],
   }),
@@ -143,6 +142,13 @@ export const pageSEO = {
     path,
     image: category.image,
     imageAlt: category.name,
+  }),
+
+  /** Every category, as tiles (the home page's "View all"). */
+  categories: (): SEOData => ({
+    title: 'All Stationery Categories in Sahiwal',
+    description: `Every category at ${BRAND.name}, Sahiwal: school, office and art supplies and everyday essentials. Pick one to see prices and stock, cash on delivery.`,
+    path: '/categories',
   }),
 
   /** Every brand the shop sells (added after the port). */
@@ -208,6 +214,7 @@ export const pageSEO = {
   checkout: (): SEOData => ({ title: 'Checkout', path: '/checkout', noIndex: true }),
   orders: (): SEOData => ({ title: 'Your Orders', path: '/orders', noIndex: true }),
   orderConfirmation: (): SEOData => ({ title: 'Order Confirmed', noIndex: true }),
+  paymentResult: (): SEOData => ({ title: 'Payment', noIndex: true }),
   login: (): SEOData => ({ title: 'Log In', path: '/login', noIndex: true }),
   register: (): SEOData => ({ title: 'Create an Account', path: '/register', noIndex: true }),
   forgotPassword: (): SEOData => ({ title: 'Forgot Password', path: '/forgot-password', noIndex: true }),

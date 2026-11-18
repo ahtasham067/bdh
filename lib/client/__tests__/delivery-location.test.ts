@@ -7,6 +7,7 @@ import {
   isRoughAccuracy,
   LINK_MESSAGES,
   LOCATION_MESSAGES,
+  NO_MAP_LOCATION_MESSAGES,
   parseCoordinates,
   parseLocationText,
   recallPin,
@@ -31,10 +32,17 @@ describe('currentPosition', () => {
   });
 
   test('each failure has a message that says what to do instead', async () => {
-    expect(await currentPosition(undefined)).toEqual({ ok: false, message: LOCATION_MESSAGES.unsupported });
-    expect(await currentPosition(geolocation({ error: 1 }))).toEqual({ ok: false, message: LOCATION_MESSAGES.denied });
-    expect(await currentPosition(geolocation({ error: 2 }))).toEqual({ ok: false, message: LOCATION_MESSAGES.unavailable });
-    expect(await currentPosition(geolocation({ error: 3 }))).toEqual({ ok: false, message: LOCATION_MESSAGES.timeout });
+    expect(await currentPosition(undefined)).toEqual({ ok: false, reason: 'unsupported', message: LOCATION_MESSAGES.unsupported });
+    expect(await currentPosition(geolocation({ error: 1 }))).toEqual({ ok: false, reason: 'denied', message: LOCATION_MESSAGES.denied });
+    expect(await currentPosition(geolocation({ error: 2 }))).toEqual({ ok: false, reason: 'unavailable', message: LOCATION_MESSAGES.unavailable });
+    expect(await currentPosition(geolocation({ error: 3 }))).toEqual({ ok: false, reason: 'timeout', message: LOCATION_MESSAGES.timeout });
+  });
+
+  test('without the map, no failure asks for the pin: the location is typed below', () => {
+    for (const message of Object.values(NO_MAP_LOCATION_MESSAGES)) {
+      expect(message).not.toMatch(/pin|map/i);
+      expect(message).toMatch(/enter your location below/i);
+    }
   });
 });
 
@@ -44,6 +52,8 @@ test('accuracy: precise, approximate, rough', () => {
   expect(accuracyNote(2400)).toBe(
     "Your device gave only a rough location (about 2.4 km), so we didn't use it. Please place the pin on your door on the map, or enter your location below.",
   );
+  expect(accuracyNote(450, false)).toBe("Your location is approximate (about 450 m). If it isn't your door, enter your location below.");
+  expect(accuracyNote(2400, false)).toBe("Your device gave only a rough location (about 2.4 km), so we didn't use it. Please enter your location below.");
   expect([isRoughAccuracy(1000), isRoughAccuracy(1001), isRoughAccuracy(Number.NaN)]).toEqual([false, true, false]);
 });
 

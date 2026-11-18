@@ -5,6 +5,7 @@ import { brandPath, BRANDS_PATH } from '@/lib/brands';
 import { generateMetadata as seoMetadata, pageSEO } from '@/lib/seo';
 import { breadcrumbSchema, collectionSchema } from '@/lib/seo-schema';
 import { brandBySlug, firstProductPage, liveCategories, savedProductView } from '@/lib/server/storefront';
+import { filtersFromSearchParams } from '@/lib/listing-filters';
 import ProductsPageClient from '../../products/products-client';
 
 // Rendered per request: prices and stock change with every order and admin edit (the backend runs
@@ -12,6 +13,7 @@ import ProductsPageClient from '../../products/products-client';
 export const dynamic = 'force-dynamic';
 
 type Params = Promise<{ slug: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const slugOf = async (params: Params) => {
   const { slug } = await params;
@@ -22,17 +24,32 @@ const slugOf = async (params: Params) => {
   }
 };
 
-// A brand's page: its products, filtered by the categories that hold them.
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const brand = await brandBySlug(await slugOf(params));
-  if (!brand) return seoMetadata(pageSEO.notFound());
-  return seoMetadata({ ...pageSEO.brand(brand, brandPath(brand.slug)), ...(brand.productCount === 0 && { noIndex: true }) });
+/** The brand's category the address asks for (`?category=`), when the brand has products in it. */
+function chosenCategory(query: Record<string, string | string[] | undefined>, categories: { name: string }[]): string | undefined {
+  const requested = typeof query.category === 'string' ? query.category : undefined;
+  return requested && categories.some((entry) => entry.name === requested) ? requested : undefined;
 }
 
-export default async function BrandPage({ params }: { params: Params }) {
+// A brand's page: its products, filtered by the categories that hold them. A brand without products
+// on sale, or narrowed by a category, sort or price, is not indexed (its canonical is the brand's page).
+export async function generateMetadata({ params, searchParams }: { params: Params; searchParams: SearchParams }): Promise<Metadata> {
+  const brand = await brandBySlug(await slugOf(params));
+  if (!brand) return seoMetadata(pageSEO.notFound());
+  const query = await searchParams;
+  const narrowed = Boolean(chosenCategory(query, brand.categories)) || filtersFromSearchParams(query).filtered;
+  return seoMetadata({ ...pageSEO.brand(brand, brandPath(brand.slug)), ...((brand.productCount === 0 || narrowed) && { noIndex: true }) });
+}
+
+export default async function BrandPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const brand = await brandBySlug(await slugOf(params));
   if (!brand) notFound();
-  const [initial, categories, view] = await Promise.all([firstProductPage(undefined, brand.slug), liveCategories(), savedProductView()]);
+  const query = await searchParams;
+  const { sort, price } = filtersFromSearchParams(query);
+  const [initial, categories, view] = await Promise.all([
+    firstProductPage(chosenCategory(query, brand.categories), brand.slug, sort, price.min, price.max),
+    liveCategories(),
+    savedProductView(),
+  ]);
   return (
     <>
       <JsonLd

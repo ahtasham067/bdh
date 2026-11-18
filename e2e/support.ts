@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 // Talks to the control server of scripts/parity/serve.ts and holds the seeded accounts
@@ -22,6 +24,12 @@ export async function resetData(): Promise<void> {
 export async function showOnlyCategories(names: string[]): Promise<void> {
   const response = await fetch(`${CONTROL_URL}/categories`, { method: 'POST', body: JSON.stringify({ names }) });
   expect(response.ok, `setting the categories failed: ${await response.text()}`).toBe(true);
+}
+
+/** Makes the shop sell exactly `count` brands, "Brand 001" (the most products) on, until the next resetData(). */
+export async function showBrands(count: number): Promise<void> {
+  const response = await fetch(`${CONTROL_URL}/brands`, { method: 'POST', body: JSON.stringify({ count }) });
+  expect(response.ok, `setting the brands failed: ${await response.text()}`).toBe(true);
 }
 
 export async function capturedEmails(): Promise<{ to: string[] | string; subject?: string; replyTo?: string; html?: string }[]> {
@@ -61,7 +69,11 @@ export async function loginAdmin(page: Page, username: string, password: string)
 export async function contrastProblems(page: Page): Promise<string[]> {
   await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
   const violations = await page.evaluate(async () => {
-    const axe = (window as unknown as { axe: { run: (context: Document, options: object) => Promise<{ violations: { nodes: { target: string[]; failureSummary?: string }[] }[] }> } }).axe;
+    const axe = (
+      window as unknown as {
+        axe: { run: (context: Document, options: object) => Promise<{ violations: { nodes: { target: string[]; failureSummary?: string }[] }[] }> };
+      }
+    ).axe;
     const result = await axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast'] } });
     return result.violations.flatMap((violation) => violation.nodes.map((node) => `${node.target.join(' ')}: ${node.failureSummary ?? ''}`));
   });
@@ -96,11 +108,21 @@ export async function overflowing(page: Page): Promise<string[]> {
   });
 }
 
-// A blank 1×1 PNG: the map's OpenStreetMap tiles, answered locally so tests never reach the network.
-const BLANK_TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const FAKE_GOOGLE_MAPS = readFileSync(path.join(__dirname, 'fake-google-maps.js'), 'utf8');
 
-export async function stubMapTiles(page: Page): Promise<void> {
-  await page.route('https://tile.openstreetmap.org/**', (route) => route.fulfill({ contentType: 'image/png', body: BLANK_TILE }));
+/**
+ * Answers the Google Maps JavaScript API with a stand-in (e2e/fake-google-maps.js), so map tests run
+ * offline: zoom buttons, taps, a draggable pin and the delivery area behave as on Google's map. With
+ * `authFailure`, the stand-in then reports the key refused (gm_authFailure), as Google does.
+ */
+export async function stubGoogleMaps(page: Page, { authFailure = false }: { authFailure?: boolean } = {}): Promise<void> {
+  if (authFailure) await page.addInitScript(() => Object.assign(window, { __fakeGoogleMapsAuthFailure: true }));
+  await page.route('https://maps.googleapis.com/maps/api/js**', (route) => route.fulfill({ contentType: 'text/javascript', body: FAKE_GOOGLE_MAPS }));
+}
+
+/** The Google Maps script can't be reached (offline, blocked by an extension or a network). */
+export async function blockGoogleMaps(page: Page): Promise<void> {
+  await page.route('https://maps.googleapis.com/**', (route) => route.abort('blockedbyclient'));
 }
 
 /**
@@ -120,7 +142,7 @@ export async function adminToken(request: APIRequestContext): Promise<string> {
   return ((await response.json()) as { token: string }).token;
 }
 
-// The test stack's road distances (scripts/parity/lib/mock-routes.ts, standing in for openrouteservice)
+// The test stack's road distances (scripts/parity/lib/mock-routes.ts, standing in for Google Routes)
 // are the straight line × 1.3.
 /** The shop's map pin (lib/store-contact.ts) as the server stores it (6 decimals). */
 export const SHOP = { lat: 30.651159, lng: 73.1114 } as const;
@@ -132,7 +154,7 @@ export const ROAD_FAR = { lat: 30.73, lng: 73.1114 } as const;
 export const FAR = { lat: 30.771159, lng: 73.1114 } as const;
 /** The mock routes answer 500 for this pin. */
 export const ROUTE_FAILS = { lat: 30.7, lng: 73.1114 } as const;
-/** The mock routes find no road near this pin (openrouteservice's error 2010). */
+/** The mock routes find no route to this pin. */
 export const NO_ROAD = { lat: 30.69, lng: 73.1114 } as const;
 export const DISTANCE_RULE = { deliveryRatePerKm: 25, deliveryMinCharge: 70, deliveryMaxKm: 9 } as const;
 
@@ -161,7 +183,9 @@ export async function putSchedule(request: APIRequestContext, schedule: Record<s
 }
 
 /** The shop's today ("YYYY-MM-DD", Sahiwal time) and what customers are offered now (GET /api/ordering). */
-export async function ordering(request: APIRequestContext): Promise<{ open: boolean; today: string; message: string | null; options: { id: string; dateLabel: string; label: string }[] }> {
+export async function ordering(
+  request: APIRequestContext,
+): Promise<{ open: boolean; today: string; message: string | null; options: { id: string; dateLabel: string; label: string }[] }> {
   const response = await request.get('/api/ordering');
   expect(response.ok()).toBe(true);
   return response.json();

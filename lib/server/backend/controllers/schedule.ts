@@ -19,21 +19,29 @@ export async function showOrdering(): Promise<Response> {
 export async function showSchedule(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
-  authorize(await ctx.auth.currentAdmin(), 'settings.update');
+  authorize(await ctx.auth.currentAdmin(), 'delivery.update');
   const schedule = await loadSchedule();
   const moment = storeNow();
-  return renderJson({ ...schedule, closureDates: schedule.closureDates.filter((closure) => closure.date >= moment.date), ordering: orderingStatus(schedule, moment) });
+  return renderJson({
+    ...schedule,
+    closureDates: schedule.closureDates.filter((closure) => closure.date >= moment.date),
+    ordering: orderingStatus(schedule, moment),
+  });
 }
 
 // PUT /schedule: any part of it; every problem is listed and nothing is saved until all are fixed.
 export async function saveSchedule(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
-  authorize(await ctx.auth.currentAdmin(), 'settings.update');
+  authorize(await ctx.auth.currentAdmin(), 'delivery.update');
   const { schedule, errors } = await updateSchedule(ctx.params as Record<string, unknown>);
   if (errors.length > 0) return renderJson({ message: errors.join(' '), errors }, 422);
   const moment = storeNow();
-  return renderJson({ ...schedule, closureDates: schedule.closureDates.filter((closure) => closure.date >= moment.date), ordering: orderingStatus(schedule, moment) });
+  return renderJson({
+    ...schedule,
+    closureDates: schedule.closureDates.filter((closure) => closure.date >= moment.date),
+    ordering: orderingStatus(schedule, moment),
+  });
 }
 
 // GET /store-hours: the shop's opening hours (anyone may ask; GET /settings carries them too).

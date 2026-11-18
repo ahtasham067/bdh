@@ -69,7 +69,7 @@ export default function manifest(): Manifest {
       {
         name: 'My orders',
         short_name: 'Orders',
-        description: 'Track the orders you have placed',
+        description: 'See the orders you have placed',
         url: '/orders',
         icons: [{ src: '/icons/shortcut-orders.png', sizes: '96x96', type: 'image/png' }],
       },

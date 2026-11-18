@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Plus, Trash2 } from 'lucide-react';
-import { AdminMessage, AdminShell, AdminTitle } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, allows, useAdminIdentity } from '@/components/ink/admin';
 import { inkButton } from '@/components/ink/button';
 import { DeliverySlotPicker } from '@/components/ink/delivery-slots';
 import { Field, NativeSelect } from '@/components/ink/form';
@@ -59,6 +59,10 @@ function stockText(product: Product): string {
 
 export default function AdminManualOrderPage() {
   const router = useRouter();
+  const admin = useAdminIdentity();
+  // Extra discounts belong to the Discounts section; the order page to Orders (lib/admin-permissions.ts).
+  const givesDiscounts = allows(admin, 'discount.update');
+  const seesOrders = allows(admin, 'order.show');
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
   // Each line's extra discount (staff only, on top of the product's own), by line key; empty: none.
@@ -76,10 +80,12 @@ export default function AdminManualOrderPage() {
   // What the server charges for these items now, with each line's stock and problems.
   const { quote } = useCartQuote(cart, location);
   const pricing = quote?.deliveryPricing ?? settings?.deliveryPricing;
-  // By distance or by city zones, the charge needs the customer's pin.
-  const byDistance = pricing === 'distance' || pricing === 'zones';
-  const byZones = pricing === 'zones';
+  // By distance, the charge needs the customer's pin; outside the delivery area the order goes on and
+  // its charge is set on the order page afterwards.
+  const byDistance = pricing === 'distance';
   const shop = quote?.storeLocation ?? settings?.storeLocation ?? null;
+  const radiusKm = quote?.deliveryMaxKm ?? settings?.deliveryMaxKm ?? null;
+  const toConfirm = quote?.delivery.status === 'to_confirm';
 
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', address: '' });
   // The customer's instructions, if they gave any on the phone.
@@ -210,7 +216,7 @@ export default function AdminManualOrderPage() {
       }
 
       const orderId = typeof data?.orderId === 'string' || typeof data?.orderId === 'number' ? String(data.orderId) : null;
-      setSuccess(orderId ? `Order #${orderId} created. Opening its details...` : 'Order created successfully!');
+      setSuccess(orderId ? (seesOrders ? `Order #${orderId} created. Opening its details...` : `Order #${orderId} created.`) : 'Order created successfully!');
       setCart([]);
       setExtras({});
       setFormData({ name: '', email: '', phone: '', address: '' });
@@ -218,7 +224,8 @@ export default function AdminManualOrderPage() {
       setDeliverySlot('');
       setSlotTouched(false);
       setLocation(null);
-      setTimeout(() => router.push(orderId ? `/admin/orders/${orderId}` : '/admin/orders'), 2000);
+      if (seesOrders) setTimeout(() => router.push(orderId ? `/admin/orders/${orderId}` : '/admin/orders'), 2000);
+      else setSubmitting(false);
     } catch (err) {
       setError(thrownErrorMessage(err, CREATE_ORDER));
       setSubmitting(false);
@@ -246,14 +253,14 @@ export default function AdminManualOrderPage() {
 
   if (loading) {
     return (
-      <AdminShell adminOnly>
+      <AdminShell requires="order.create">
         <AdminMessage>Loading...</AdminMessage>
       </AdminShell>
     );
   }
 
   return (
-    <AdminShell adminOnly>
+    <AdminShell requires="order.create">
       <AdminTitle back={{ href: '/admin/orders', label: 'Back to orders' }} title="New manual order" lead="For orders taken by phone or WhatsApp." />
 
       {success && <Notice tone="success">{success}</Notice>}
@@ -293,40 +300,37 @@ export default function AdminManualOrderPage() {
             <Card>
               <CardHeader>
                 <CardTitle>
-                  Delivery location <span className="text-sale" aria-hidden="true">*</span>
+                  Delivery location{' '}
+                  <span className="text-sale" aria-hidden="true">
+                    *
+                  </span>
                 </CardTitle>
                 <p className="text-[15px] text-ink-soft">
-                  {byZones
-                    ? 'Delivery is charged by whether the customer is within the city or outside it: drop the pin where the order goes.'
-                    : 'Delivery is priced by distance from the shop: drop the pin where the order goes.'}
+                  Delivery is priced by distance from the shop inside the shaded area: drop the pin where the order goes. Outside it, set the charge on the
+                  order page once you have agreed it.
                 </p>
               </CardHeader>
               <CardContent>
                 <LocationPicker
                   value={location}
                   onChange={setLocation}
-                  start={(byZones ? (quote?.zoneCenter ?? settings?.zoneCenter) : null) ?? shop ?? STORE_PIN}
+                  start={shop ?? STORE_PIN}
                   shop={shop}
-                  area={
-                    byZones && (quote?.zoneCenter ?? settings?.zoneCenter) && (quote?.zoneRadiusKm ?? settings?.zoneRadiusKm)
-                      ? { center: (quote?.zoneCenter ?? settings?.zoneCenter)!, radiusKm: (quote?.zoneRadiusKm ?? settings?.zoneRadiusKm)! }
-                      : null
-                  }
+                  area={shop && radiusKm ? { center: shop, radiusKm } : null}
                   mapLabel="Map: the customer's delivery location"
                 >
-                  {quote && location && byZones && quote.delivery.status === 'priced' && (
-                    <p className="font-bold">
-                      {quote.delivery.zone === 'outside' ? 'Outside the city' : 'Within the city'} · Delivery{' '}
-                      {quote.deliveryCharges === 0 ? 'free' : formatCurrency(quote.deliveryCharges ?? 0)}
-                    </p>
-                  )}
                   {quote && location && quote.delivery.status === 'priced' && quote.delivery.distanceKm !== null && (
                     <p className="font-bold">
-                      {formatKm(quote.delivery.distanceKm)} km by road from the shop · Delivery{' '}
-                      {quote.deliveryCharges === 0 ? 'free' : formatCurrency(quote.deliveryCharges ?? 0)}
+                      {formatKm(quote.delivery.distanceKm)} km {quote.delivery.distanceSource === 'straight' ? 'from the shop' : 'by road from the shop'} ·
+                      Delivery {quote.deliveryCharges === 0 ? 'free' : formatCurrency(quote.deliveryCharges ?? 0)}
                     </p>
                   )}
-                  {quote && location && quote.delivery.message && <p className="font-bold text-sale">{quote.delivery.message}</p>}
+                  {quote && location && toConfirm && (
+                    <p role="status" className="rounded-[14px] bg-tint-amber px-3 py-2 font-bold text-ink">
+                      Outside the delivery area: the order is saved with its delivery charge to be confirmed. Set it on the order page.
+                    </p>
+                  )}
+                  {quote && location && !toConfirm && quote.delivery.message && <p className="font-bold text-sale">{quote.delivery.message}</p>}
                 </LocationPicker>
               </CardContent>
             </Card>
@@ -356,7 +360,10 @@ export default function AdminManualOrderPage() {
                   <li className="py-8 text-center text-ink-muted">No products found</li>
                 ) : (
                   products.map((product) => (
-                    <li key={product.id} className="flex items-center justify-between gap-4 rounded-[8px] border border-line bg-surface p-3 transition-colors hover:bg-paper-hover">
+                    <li
+                      key={product.id}
+                      className="flex items-center justify-between gap-4 rounded-[8px] border border-line bg-surface p-3 transition-colors hover:bg-paper-hover"
+                    >
                       <div className="min-w-0">
                         <p className="font-bold">{product.name}</p>
                         <p className="text-[14px] text-ink-muted">
@@ -383,7 +390,10 @@ export default function AdminManualOrderPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                Delivery time slot <span className="text-sale" aria-hidden="true">*</span>
+                Delivery time slot{' '}
+                <span className="text-sale" aria-hidden="true">
+                  *
+                </span>
                 {deliverySlot && <InkPill tone="green">Selected</InkPill>}
               </CardTitle>
               <p className="text-[15px] text-ink-soft">Slots update based on the current time.</p>
@@ -470,20 +480,28 @@ export default function AdminManualOrderPage() {
                         className="w-fit"
                       />
                       {/* Staff only: an extra discount on this line, in rupees off each unit or a percentage. */}
-                      <Field label="Extra discount (optional)" htmlFor={`extra-${index}`}>
-                        <div className="flex gap-2">
-                          <NativeSelect
-                            aria-label={`Extra discount on ${title} as`}
-                            value={extra.type}
-                            onChange={(event) => setExtra({ type: event.target.value === 'percent' ? 'percent' : 'flat' })}
-                            wrapperClassName="w-[110px] shrink-0"
-                          >
-                            <option value="flat">₨ off</option>
-                            <option value="percent">% off</option>
-                          </NativeSelect>
-                          <Input id={`extra-${index}`} inputMode="decimal" value={extra.value} onChange={(event) => setExtra({ value: event.target.value })} placeholder="None" />
-                        </div>
-                      </Field>
+                      {givesDiscounts && (
+                        <Field label="Extra discount (optional)" htmlFor={`extra-${index}`}>
+                          <div className="flex gap-2">
+                            <NativeSelect
+                              aria-label={`Extra discount on ${title} as`}
+                              value={extra.type}
+                              onChange={(event) => setExtra({ type: event.target.value === 'percent' ? 'percent' : 'flat' })}
+                              wrapperClassName="w-[110px] shrink-0"
+                            >
+                              <option value="flat">₨ off</option>
+                              <option value="percent">% off</option>
+                            </NativeSelect>
+                            <Input
+                              id={`extra-${index}`}
+                              inputMode="decimal"
+                              value={extra.value}
+                              onChange={(event) => setExtra({ value: event.target.value })}
+                              placeholder="None"
+                            />
+                          </div>
+                        </Field>
+                      )}
                       {entry?.problem ? (
                         <p className="text-[14px] font-bold text-sale">{entry.problem.charAt(0).toUpperCase() + entry.problem.slice(1)}.</p>
                       ) : (
@@ -515,25 +533,28 @@ export default function AdminManualOrderPage() {
                   <dd className="font-bold">
                     {deliveryCharges === undefined
                       ? '…'
-                      : deliveryCharges === null
-                        ? 'Set the location'
-                        : deliveryCharges === 0
-                          ? 'Free'
-                          : formatCurrency(deliveryCharges)}
+                      : toConfirm
+                        ? 'To be confirmed'
+                        : deliveryCharges === null
+                          ? 'Set the location'
+                          : deliveryCharges === 0
+                            ? 'Free'
+                            : formatCurrency(deliveryCharges)}
                   </dd>
                 </div>
                 <RoundingRow amount={totals.roundingAdjustment} />
                 <div className="flex items-center justify-between gap-4 border-t-2 border-line-strong pt-4">
                   <dt className="font-bold">Total</dt>
-                  <dd className="font-display text-[22px] font-bold">{formatCurrency(totals.total ?? subtotal)}</dd>
+                  <dd className="font-display text-[22px] font-bold">
+                    {formatCurrency(totals.total ?? subtotal)}
+                    {toConfirm && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
+                  </dd>
                 </div>
               </dl>
 
               {/* The minimum order is for online orders: a phone order may go below it. */}
               {quote && cart.length > 0 && minimumOrderShortfall(subtotal, quote.minimumOrderAmount) > 0 && (
-                <Notice tone="info">
-                  Below the online minimum order of {formatCurrency(quote.minimumOrderAmount)}. Phone orders can still be placed.
-                </Notice>
+                <Notice tone="info">Below the online minimum order of {formatCurrency(quote.minimumOrderAmount)}. Phone orders can still be placed.</Notice>
               )}
 
               {error && <Notice tone="error">{error}</Notice>}

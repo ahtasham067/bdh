@@ -74,10 +74,12 @@ test('the guest is remembered on this device, and can clear it', async ({ page }
   // Same browser context as a returning guest: the details come from the last successful order.
   await addGeometryBox(page);
   await page.goto('/checkout');
-  await page.evaluate(
-    (details) => localStorage.setItem('guestCheckout', JSON.stringify(details)),
-    { name: GUEST.name, phone: GUEST.normalized, email: '', address: GUEST.address },
-  );
+  await page.evaluate((details) => localStorage.setItem('guestCheckout', JSON.stringify(details)), {
+    name: GUEST.name,
+    phone: GUEST.normalized,
+    email: '',
+    address: GUEST.address,
+  });
   await page.reload();
   await expect(page.getByLabel('Full name *')).toHaveValue(GUEST.name);
   await expect(page.getByLabel('Phone number *')).toHaveValue(GUEST.normalized);
@@ -107,7 +109,11 @@ test('the order link only opens with its token; a guest order needs the explicit
 });
 
 test('the server checks every detail and prices the order itself', async ({ request }) => {
-  const invalid = await guestOrder(request, { shippingAddress: { name: 'A', phone: '042 1234567', email: 'nope', address: 'Short' }, paymentMethod: 'card', deliverySlot: '' });
+  const invalid = await guestOrder(request, {
+    shippingAddress: { name: 'A', phone: '042 1234567', email: 'nope', address: 'Short' },
+    paymentMethod: 'card',
+    deliverySlot: '',
+  });
   expect(invalid.status()).toBe(422);
   expect((await invalid.json()).errors).toEqual([
     'Please enter your full name.',
@@ -115,7 +121,9 @@ test('the server checks every detail and prices the order itself', async ({ requ
     'Please enter a valid email address, or leave it empty.',
     'Please enter your full address: house number, street, area and a nearby landmark.',
     'Please choose a delivery time slot.',
-    'Cash on delivery is the only payment method for now.',
+    // The test stack has online payment (PayFast's mock) on; without it the message is
+    // "Cash on delivery is the only payment method for now."
+    'Please choose a payment method we offer: cash on delivery or an online payment.',
   ]);
 
   // Tampered prices and totals: a changed item price is refused, totals are recomputed.

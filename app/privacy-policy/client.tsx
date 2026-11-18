@@ -45,32 +45,35 @@ export default function PrivacyPolicyPage() {
 
           <Section title="Who we are">
             <p>
-              {BRAND.name}, {STORE_CONTACT.shortAddress}, Pakistan. This policy covers our website and the {APP_NAME} app
-              for Android, which shows the same website.
+              {BRAND.name}, {STORE_CONTACT.shortAddress}, Pakistan. This policy covers our website and the {APP_NAME} app for Android, which shows the same
+              website.
             </p>
           </Section>
 
           <Section title="What you give us">
             <List>
               <li>
-                <span className={strong}>When you create an account:</span> your name, email address, phone number, address and a
-                password. The password is stored only in a scrambled form that nobody, including us, can read.
+                <span className={strong}>When you create an account:</span> your name, email address, phone number, address and a password. The password is
+                stored only in a scrambled form that nobody, including us, can read.
               </li>
               <li>
-                <span className={strong}>When you place an order</span>, with an account or as a guest: your name, phone number,
-                delivery address and, if you give it, your email address; the products you order, normal or urgent delivery, the
-                delivery time you choose for urgent delivery and any note you add for us. When the delivery charge depends on where you
-                are, also the delivery pin you place on the map, the area you pick in the place search, whether it is within the city,
-                and the road distance to it.
+                <span className={strong}>When you place an order</span>, with an account or as a guest: your name, phone number, delivery address and, if you
+                give it, your email address; the products you order, normal or urgent delivery, the delivery time you choose for urgent delivery and any note
+                you add for us. When the delivery charge depends on where you are, also the delivery pin you place on the map, the area you pick in the place
+                search, whether it is within the city, and the road distance to it.
               </li>
               <li>
-                <span className={strong}>Saved addresses</span>, only if you tick “Save this address to my account” at checkout: the name
-                you give it, the address, the area and the pin, kept with your account until you remove them (at most five).
+                <span className={strong}>When you pay online:</span> the way you chose (card or bank account, Easypaisa or JazzCash), whether and when the
+                payment went through, and PayFast’s reference for it. Never your card number, security code, bank login or wallet PIN: you enter those on
+                PayFast’s page, not ours.
               </li>
               <li>
-                <span className={strong}>Your location</span>, only if you tap “Use my current location” to place the delivery pin.
-                Your phone or browser asks your permission first. We don’t follow your location at any other time, and you can always
-                place the pin on the map yourself.
+                <span className={strong}>Saved addresses</span>, only if you tick “Save this address to my account” at checkout: the name you give it, the
+                address, the area and the pin, kept with your account until you remove them (at most five).
+              </li>
+              <li>
+                <span className={strong}>Your location</span>, only if you tap “Use my current location” to place the delivery pin. Your phone or browser asks
+                your permission first. We don’t follow your location at any other time, and you can always place the pin on the map yourself.
               </li>
               <li>
                 <span className={strong}>When you use the contact form:</span> your name, email address, subject and message.
@@ -79,38 +82,34 @@ export default function PrivacyPolicyPage() {
                 <span className={strong}>When you call or message us on WhatsApp:</span> what you tell us there.
               </li>
             </List>
-            <p>
-              We only take cash on delivery, so we never ask for card or bank details.
-            </p>
+            <p>We only take cash on delivery, so we never ask for card or bank details.</p>
           </Section>
 
           <Section title="What we collect automatically">
             <List>
               <li>
-                <span className={strong}>Visits and page speed:</span> Vercel Analytics and Speed Insights count the pages visited and how
-                fast they load, without cookies and without identifying you.
+                <span className={strong}>Visits and page speed:</span> Vercel Analytics and Speed Insights count the pages visited and how fast they load,
+                without cookies and without identifying you.
               </li>
               <li>
-                <span className={strong}>Meta Pixel:</span> to measure our ads on Facebook and Instagram, Meta’s pixel records the
-                shop pages you view and what you do there (viewing or searching for products, adding to the cart, starting checkout,
-                placing an order, contacting us). Meta may set its cookies (_fbp, _fbc). When you place an order, our server also tells
-                Meta about the order (its value and products), with your email address and phone number in a one-way scrambled form
-                (hashed), your IP address and your browser type, so Meta can match the order to an ad.
+                <span className={strong}>Meta Pixel:</span> to measure our ads on Facebook and Instagram, Meta’s pixel records the shop pages you view and what
+                you do there (viewing or searching for products, adding to the cart, starting checkout, placing an order, contacting us). Meta may set its
+                cookies (_fbp, _fbc). When you place an order, our server also tells Meta about the order (its value and products), with your email address and
+                phone number in a one-way scrambled form (hashed), your IP address and your browser type, so Meta can match the order to an ad.
               </li>
               <li>
-                <span className={strong}>Security:</span> to stop password guessing and spam, we count recent attempts to log in,
-                register, order or send a message, by IP address or account. These counters hold the address only in a scrambled form,
-                and are deleted after about a day.
+                <span className={strong}>Security:</span> to stop password guessing and spam, we count recent attempts to log in, register, order or send a
+                message, by IP address or account. These counters hold the address only in a scrambled form, and are deleted after about a day.
               </li>
             </List>
           </Section>
 
           <Section title="Kept only on your device">
             <p>
-              Your cart, wishlist, login session, your details from your last guest order (so you don’t type them again), your last
-              delivery pin, and your choices of light or dark look and of card or list view are kept in your browser or the app on
-              your phone. They don’t reach us until you place an order. Logging out ends your session, “Clear saved details” at checkout
-              forgets your guest details, and clearing the site’s data removes all of them.
+              Your cart, wishlist, login session, your details from your last guest order (so you don’t type them again), your last delivery pin, and your
+              choices of light or dark look and of card or list view are kept in your browser or the app on your phone. They don’t reach us until you place an
+              order. Logging out ends your session, “Clear saved details” at checkout forgets your guest details, and clearing the site’s data removes all of
+              them.
             </p>
           </Section>
 
@@ -127,17 +126,24 @@ export default function PrivacyPolicyPage() {
           <Section title="Who else sees them">
             <List>
               <li>
-                <span className={strong}>Our delivery rider:</span> your name, phone number, address, delivery pin, order and note, sent on
-                WhatsApp, so they can deliver.
+                <span className={strong}>Our delivery rider:</span> your name, phone number, address, delivery pin, order and note, sent on WhatsApp, so they
+                can deliver.
               </li>
               <li>
-                <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in
-                Mumbai), Vercel (website hosting), Resend (password reset emails, and contact form messages to us), openrouteservice
-                (only the coordinates of the delivery pin, to work out the road distance), Google Maps Platform (only the words you type
-                in the place search and the place you pick, to suggest places and find them on the map), Meta (as above) and, when we confirm orders on WhatsApp, Meta’s WhatsApp
-                (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm or
-                Cancel reply). Cloudinary stores our
-                product photos and receives none of your details.
+                <span className={strong}>Our courier, when we send your order by courier (Leopards Courier):</span> your name, phone number, email address,
+                address and city, the order number, the cash to collect and any delivery note, so they can deliver it; they tell us where the parcel is, which
+                we show you with your order.
+              </li>
+              <li>
+                <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in Mumbai), Vercel (website
+                hosting), Resend (password reset emails, and contact form messages to us), Google Maps Platform (the maps you see load from Google, which
+                receives your IP address and browser details as with any Google map; the words you type in the place search and the place you pick, to suggest
+                places and find them on the map; and the coordinates of the shop and your delivery pin, to work out the road distance), Meta (as above) and,
+                when we confirm orders on WhatsApp, Meta’s WhatsApp (your phone number, name, order number and total, so we can send you the confirmation
+                message, and your Confirm or Cancel reply). When you pay online, PayFast (our payment provider) receives the order number, the amount, and your
+                email address and phone number, and you enter your card, bank or wallet details on PayFast’s own page: we never see or keep them; PayFast tells
+                us only whether the payment went through, its reference and the way you paid. Cloudinary stores our product photos and receives none of your
+                details.
               </li>
               <li>Anyone the law requires us to give them to.</li>
             </List>
@@ -146,19 +152,20 @@ export default function PrivacyPolicyPage() {
 
           <Section title="How long we keep them">
             <p>
-              Your account details stay while you have an account. Orders stay in our records for our accounts and for returns (see
-              our{' '}
+              Your account details stay while you have an account. Orders stay in our records for our accounts and for returns (see our{' '}
               <Link href={RETURN_POLICY_PATH} className="font-semibold text-brand-strong underline">
                 return policy
               </Link>
-              ). Contact
-              messages stay as long as we need them to help you.
+              ). Contact messages stay as long as we need them to help you.
             </p>
           </Section>
 
           <Section title="Your choices">
             <List>
-              <li>Ask us what we hold about you, to correct it, or to delete your account and details. Records of past orders that we need for our accounts may be kept.</li>
+              <li>
+                Ask us what we hold about you, to correct it, or to delete your account and details. Records of past orders that we need for our accounts may be
+                kept.
+              </li>
               <li>Change your password from your account, or reset it from the login page.</li>
               <li>Say no to location access: you can place the delivery pin yourself.</li>
               <li>Block or limit Meta’s cookies in your browser settings, and your ad choices in your Facebook settings.</li>
@@ -167,8 +174,8 @@ export default function PrivacyPolicyPage() {
 
           <Section title="Children">
             <p>
-              Our shop is meant for adults buying for themselves or their families. We don’t knowingly collect details from children
-              under 13. If you think a child has given us their details, contact us and we will delete them.
+              Our shop is meant for adults buying for themselves or their families. We don’t knowingly collect details from children under 13. If you think a
+              child has given us their details, contact us and we will delete them.
             </p>
           </Section>
 

@@ -50,7 +50,9 @@ test('a visitor sees no console errors, on a phone and a desktop', async ({ page
     await visit(page, [
       '/',
       '/products',
+      '/categories',
       '/categories/stationery',
+      '/brands',
       '/products/marker-set',
       '/products/blue-ball-pen',
       '/cart',
@@ -61,8 +63,12 @@ test('a visitor sees no console errors, on a phone and a desktop', async ({ page
       '/forgot-password',
       '/contact',
       '/how-to-order',
+      '/faq',
       '/return-policy',
       '/privacy-policy',
+      '/payment/success',
+      '/payment/failed',
+      '/payment/cancelled',
       // Not logged in: asks to log in, without a request the API would refuse.
       '/order-confirmation/1',
       '/no-such-page',
@@ -94,10 +100,60 @@ test('the admin sees no console errors', async ({ page }) => {
     '/admin/categories/1/edit',
     '/admin/orders',
     '/admin/orders/1',
+    '/admin/orders/1/label',
     '/admin/orders/new',
+    '/admin/brands',
     '/admin/settings',
+    '/admin/delivery-times',
+    '/admin/days-off',
+    '/admin/store-hours',
+    '/admin/staff',
     '/admin/deleted',
     '/admin/import-export',
   ]);
+  expect(problems).toEqual([]);
+});
+
+// Pages an account may not use say so, and ask the API for nothing it would refuse (a 403 in the
+// console): the stock manager, and a sub-user with only the Products section.
+const LIMITED_PAGES = [
+  '/admin/dashboard',
+  '/admin/products',
+  '/admin/orders',
+  '/admin/orders/1',
+  '/admin/orders/1/label',
+  '/admin/orders/new',
+  '/admin/brands',
+  '/admin/settings',
+  '/admin/delivery-times',
+  '/admin/days-off',
+  '/admin/store-hours',
+  '/admin/staff',
+  '/admin/deleted',
+];
+
+test('the stock manager sees no console errors, even on pages that are not theirs', async ({ page }) => {
+  test.slow();
+  const problems = watchConsole(page);
+  await loginAdmin(page, ACCOUNTS.stockManager.username, ACCOUNTS.stockManager.password);
+  await visit(page, LIMITED_PAGES);
+  expect(problems).toEqual([]);
+});
+
+test('a sub-user with one section sees no console errors on the others', async ({ page, request }) => {
+  test.slow();
+  const owner = await request.post('/api/admin/login', { data: { username: ACCOUNTS.superAdmin.username, password: ACCOUNTS.superAdmin.password } });
+  const created = await request.post('/api/admin/staff', {
+    headers: { Authorization: `Bearer ${((await owner.json()) as { token: string }).token}` },
+    data: { username: 'consolecheck', email: 'consolecheck@example.com', password: 'consolepass1', role: 'staff', permissions: ['products'] },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const problems = watchConsole(page);
+  await page.goto('/admin/login');
+  await page.getByPlaceholder('admin').fill('consolecheck');
+  await page.getByPlaceholder('••••••••').fill('consolepass1');
+  await page.locator('form').getByRole('button', { name: 'Log in' }).click();
+  await expect(page).toHaveURL('/admin/dashboard');
+  await visit(page, LIMITED_PAGES);
   expect(problems).toEqual([]);
 });

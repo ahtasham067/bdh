@@ -7,15 +7,15 @@ import { formatCurrency } from '@/lib/currency';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { STORE_CONTACT } from '@/lib/store-contact';
 
-// DESIGN.md §7 "Utility bar": the store's promises on the left, WhatsApp orders, How to order,
-// Track order and Contact on the right. Phones show the first promise only.
+// DESIGN.md §7 "Utility bar": the store's promises on the left, WhatsApp orders, How to order
+// and Contact on the right. Phones show the first promise only.
 export function AnnouncementBar() {
   const settings = useStoreSettings();
   const item = 'flex items-center gap-[7px] whitespace-nowrap';
   const icon = 'text-on-deep-icon';
   const freeFrom = settings?.freeDeliveryThreshold ?? 0;
-  // What delivery the shop offers now (Settings): urgent delivery in Sahiwal, delivery across Pakistan, or home delivery.
-  const delivery = settings?.urgentEnabled ? 'Urgent delivery in Sahiwal' : settings?.deliveryPricing === 'zones' ? 'Delivery across Pakistan' : 'Home delivery';
+  // What delivery the shop offers now (Settings): urgent delivery in Sahiwal, or home delivery.
+  const delivery = settings?.urgentEnabled ? 'Urgent delivery in Sahiwal' : 'Home delivery';
   // The bar's full height to tap (tablets show these links too).
   const link = 'flex h-9 items-center text-on-deep no-underline transition-colors hover:text-white hover:underline';
   return (
@@ -49,10 +49,6 @@ export function AnnouncementBar() {
               How to order
             </Link>
             <span aria-hidden="true" className="mx-[22px] h-4 border-l border-white/25 max-lg:hidden" />
-            <Link href="/orders" className={link}>
-              Track order
-            </Link>
-            <span aria-hidden="true" className="mx-[22px] h-4 border-l border-white/25" />
             <Link href="/contact" className={link}>
               Contact
             </Link>

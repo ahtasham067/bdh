@@ -1,3 +1,4 @@
+import { allowedActions } from '@/lib/admin-permissions';
 import { MIN_PASSWORD_LENGTH, passwordTooShort } from '@/lib/password-policy';
 import 'server-only';
 import { supabaseAdmin, supabaseAuthClient } from '@/lib/server/supabase';
@@ -109,6 +110,9 @@ export async function resetPassword(ctx: ActionContext): Promise<Response> {
   return renderJson({ message: 'Password has been reset successfully' });
 }
 
+/** A switched-off admin account's login answer (added with sub-users). */
+export const DISABLED_MESSAGE = 'This account is switched off. Please ask the owner.';
+
 // Api::Admin::AuthController#login
 export async function adminLogin(ctx: ActionContext): Promise<Response> {
   const username = stringParam(ctx.params.username);
@@ -116,9 +120,11 @@ export async function adminLogin(ctx: ActionContext): Promise<Response> {
     username === undefined
       ? []
       : (check(
-          await db().from('admin_users').select('id, original_id, username, email, role, auth_user_id, auth_email').eq('username', username).limit(1),
+          await db().from('admin_users').select('id, original_id, username, email, role, auth_user_id, auth_email, active').eq('username', username).limit(1),
         ) as CurrentAdmin[]);
   const admin = rows[0];
+  // Added with sub-users: a switched-off account (its Auth login is banned too) is told so.
+  if (admin?.active === false) return renderJson({ message: DISABLED_MESSAGE }, 401);
   const password = stringParam(ctx.params.password);
   const session = admin?.auth_email && password ? await signIn(admin.auth_email, password) : null;
   if (!admin || !session) return renderJson({ message: 'Invalid username or password' }, 401);
@@ -133,7 +139,18 @@ export async function adminLogin(ctx: ActionContext): Promise<Response> {
 export async function adminSession(ctx: ActionContext): Promise<Response> {
   const admin = await ctx.auth.currentAdmin();
   if (!admin) return unauthorized();
-  return renderJson({ admin: { id: admin.original_id ?? admin.id, username: admin.username, email: admin.email, role: admin.role } });
+  return renderJson({
+    admin: {
+      id: admin.original_id ?? admin.id,
+      username: admin.username,
+      email: admin.email,
+      role: admin.role,
+      // Added with sub-users, for the admin pages' menu and buttons (the API checks every call anyway).
+      name: admin.name,
+      permissions: admin.permissions ?? [],
+      actions: allowedActions(admin.role, admin.permissions),
+    },
+  });
 }
 
 // New: exchanges a refresh token for a fresh session (lib/client/auth-session.ts).

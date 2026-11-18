@@ -42,24 +42,46 @@ export const liveCategories = cache(async (): Promise<StoreCategory[] | null> =>
   return Array.isArray(data) ? data : null;
 });
 
-/** The first page of products (with their sizes), of one category or all, of one brand or all; null on failure. */
-export const firstProductPage = cache(async (category?: string, brand?: string): Promise<ProductPage | null> => {
-  const query = new URLSearchParams({ page: '1', perPage: String(PRODUCTS_PER_PAGE), include_sizes: 'true' });
-  if (category) query.set('category', category);
-  if (brand) query.set('brand', brand);
-  const data = await json<{ products?: InkProduct[]; pagination?: ProductPage['pagination'] }>(`/products?${query}`);
-  if (!data || !Array.isArray(data.products)) return null;
-  return {
-    products: data.products,
-    pagination: data.pagination ?? { currentPage: 1, totalPages: 1, totalCount: data.products.length },
-  };
-});
+/**
+ * The first page of products (with their sizes), of one category or all, of one brand or all, in the
+ * customer's sort and price range (lib/listing-filters.ts; absent: the newest first, any price); null
+ * on failure.
+ */
+export const firstProductPage = cache(
+  async (category?: string, brand?: string, sort?: string | null, minPrice?: number | null, maxPrice?: number | null): Promise<ProductPage | null> => {
+    const query = new URLSearchParams({ page: '1', perPage: String(PRODUCTS_PER_PAGE), include_sizes: 'true' });
+    if (category) query.set('category', category);
+    if (brand) query.set('brand', brand);
+    if (sort && sort !== 'newest') query.set('sort', sort);
+    if (minPrice !== null && minPrice !== undefined) query.set('minPrice', String(minPrice));
+    if (maxPrice !== null && maxPrice !== undefined) query.set('maxPrice', String(maxPrice));
+    const data = await json<{ products?: InkProduct[]; pagination?: ProductPage['pagination'] }>(`/products?${query}`);
+    if (!data || !Array.isArray(data.products)) return null;
+    return {
+      products: data.products,
+      pagination: data.pagination ?? { currentPage: 1, totalPages: 1, totalCount: data.products.length },
+    };
+  },
+);
 
 /** The brands, by name, with their counts of products on sale; null when they can't be loaded. */
 export const allBrands = cache(async (): Promise<BrandSummary[] | null> => {
   const data = await json<BrandSummary[]>('/brands');
   return Array.isArray(data) ? data : null;
 });
+
+/** The brands with products on sale in a category, with their count there; null on failure. */
+export const brandsInCategory = cache(async (category: string): Promise<BrandSummary[] | null> => {
+  const data = await json<BrandSummary[]>(`/brands?category=${encodeURIComponent(category)}`);
+  return Array.isArray(data) ? data : null;
+});
+
+/** The brand chosen with `?brand=<slug>` on a product list, when it is one of `options` with products. */
+export function chosenBrand(options: BrandSummary[] | null, slug: string | string[] | undefined): string {
+  if (typeof slug !== 'string' || !slug.trim()) return '';
+  const wanted = slug.trim().toLowerCase();
+  return options?.find((brand) => brand.slug === wanted && brand.productCount > 0)?.slug ?? '';
+}
 
 /** A brand by its slug, with the categories that hold its products; null when there is none. */
 export const brandBySlug = cache(async (slug: string): Promise<(BrandSummary & { categories: BrandCategory[] }) | null> => {
@@ -87,18 +109,18 @@ export const storeSettings = cache(async (): Promise<FaqSettings | null> => {
   const data = await json<Record<string, unknown>>('/settings');
   if (!data || !Number.isFinite(Number(data.deliveryCharge))) return null;
   return {
-    deliveryPricing: data.deliveryPricing === 'distance' ? 'distance' : data.deliveryPricing === 'zones' ? 'zones' : 'flat',
+    deliveryPricing: data.deliveryPricing === 'distance' ? 'distance' : 'flat',
     deliveryCharge: Number(data.deliveryCharge),
     freeDeliveryThreshold: Number(data.freeDeliveryThreshold) || 0,
+    deliveryBaseCharge: numberOrNull(data.deliveryBaseCharge),
     deliveryRatePerKm: numberOrNull(data.deliveryRatePerKm),
     deliveryMinCharge: numberOrNull(data.deliveryMinCharge),
     deliveryMaxKm: numberOrNull(data.deliveryMaxKm),
     minimumOrderAmount: Number(data.minimumOrderAmount) || 0,
     storeHours: storedStoreHours(data.storeHours),
-    withinCityCharge: numberOrNull(data.withinCityCharge),
-    outsideCityCharge: numberOrNull(data.outsideCityCharge),
     urgentEnabled: data.urgentEnabled === true,
     urgentCharge: numberOrNull(data.urgentCharge),
+    onlinePayments: (data.onlinePayments as { enabled?: unknown } | undefined)?.enabled === true,
   };
 });
 
