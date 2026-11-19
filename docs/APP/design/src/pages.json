@@ -1,0 +1,7 @@
+{
+  "system": [
+    { "file": "00a-foundations.html", "out": "00a-design-system-foundations.png", "width": 1440, "height": 900, "scale": 2, "fullPage": true },
+    { "file": "00b-components.html", "out": "00b-design-system-components.png", "width": 1440, "height": 900, "scale": 2, "fullPage": true },
+    { "file": "00c-platforms.html", "out": "00c-design-system-platforms.png", "width": 1440, "height": 900, "scale": 2, "fullPage": true }
+  ]
+}
