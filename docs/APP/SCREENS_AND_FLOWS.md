@@ -34,6 +34,16 @@ Shared
 
 There are 5 tabs: Home, Categories, Search, Cart (with a count badge) and Account. A Wishlist heart with a count sits in the Home header, as the website header shows it from 640 px.
 
+**Phones only (decided).** On a tablet the app opens in the phone layout, with no tablet-specific design:
+
+- **iOS:** `supportsTablet: false`. iPadOS runs the iPhone app in its compatibility window.
+- **Android tablets:** the phone layout, centred, with its content at most 600 dp wide. It must also work in landscape and in resizable windows: Android 16 and later ignore an app's portrait lock on large screens for apps targeting API 36.
+
+**App-wide states:**
+
+- **"Update available"** (soft, dismissible, once per version) when `GET /api/app/config` reports a newer `latestVersion`.
+- **"Please update the app to place an order."** with a store link, only below `minimumVersion`. Browsing still works.
+
 ## Deep links
 
 The paths match the website, so a shared link or an email opens the same screen. These need NEW universal links (iOS) and App Links (Android); see [YOU_MUST_DO.md](YOU_MUST_DO.md).
@@ -74,8 +84,8 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
 - **Brand strip:**
   - brands with products only, most products first
   - each chip shows the logo (28 pt) or the name, and opens the brand
-  - chips shown: 4 on phones, 6 at 768 pt and wider, 8 at 1024 pt, 10 at 1280 pt (`lib/brand-strip.ts`, `BRAND_STRIP_TIERS`)
-  - after them one **"+N more"** chip, where N = brands − shown, with the accessible name "View all N more brands" ("View 1 more brand" for one); it opens Brands
+  - chips shown: **4**. The website shows 4 / 6 / 8 / 10 by width (`lib/brand-strip.ts`, `BRAND_STRIP_TIERS`); the app always uses the phone tier, tablets included.
+  - after them one **"+N more"** chip, where N = brands − 4, with the accessible name "View all N more brands" ("View 1 more brand" for one); it opens Brands
   - no brands with products: no heading, no box and no gap
 - **States:**
   - **Loading:** skeleton tiles of fixed size, so nothing moves when the data arrives.
@@ -97,8 +107,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
 - **Search field:** "Search products...". The search runs once typing rests for 300 ms, and its value stays in the screen's route params.
 - **Filters:**
   - category chips, brand chips, Sort, Price
-  - phones: behind a **Filters** button that shows a count badge and has `accessibilityState.expanded`
-  - tablets 1024 pt and wider: shown inline
+  - behind a **Filters** button that shows a count badge and has `accessibilityState.expanded`, on every device (phone layout)
 - **Active filters:**
   - removable chips "Category: Pens ✕", "Brand: Dollar ✕", "Search: pen ✕", each with the accessible name "Remove filter Category: Pens"
   - **Clear filters** resets category, brand and search (and sort and price) to the all-products list
@@ -231,10 +240,12 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - **Register:**
   - name, email, phone, address, password (≥ 8)
   - the server's `errors[]` appear under the fields
+  - as on the website, the account works at once (no confirmation email today), and register is limited to 10 an hour per IP
 - **Forgot password:** email. It always answers "If an account exists with that email, a reset link has been sent."
 - **Reset password:** opened from the email link (deep link). New password ≥ 8. "Reset token is invalid or has expired" offers **Send a new link**.
 - **Delete account** (NEW):
-  - asks for the password, then shows what is deleted and what the shop keeps for orders
+  - asks for the password
+  - says what happens: "Your name, phone, email, addresses and notification settings will be deleted. Your past orders (items, totals and status) are kept for the shop's accounts and are deleted after 6 years." The 6 years is the default, to confirm with the accountant.
   - logs out
   - shows "Your account has been deleted."
 
