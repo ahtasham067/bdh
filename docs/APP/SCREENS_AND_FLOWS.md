@@ -212,7 +212,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - **Data:**
   - Logged in: `GET /api/orders?page=&perPage=10`, newest first.
   - Guest orders stored on the device: `POST /api/orders/<id>/guest`.
-- **Each order:** number, date, item count, total (or "₨X + delivery"), and a status pill: Pending, Approved, On the way or Delivered. ("Cancelled" only appears for an unpaid online order, which comes later with PayFast.)
+- **Each order:** number, date, item count, total (or "₨X + delivery"), and a status pill: Pending, Approved, On the way or Delivered. An unpaid online order whose payment time ran out (PayFast, later) shows "Payment expired".
 - **Details:**
   - items, bill, address, delivery time, instructions
   - payment status (later)

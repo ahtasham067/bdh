@@ -115,16 +115,16 @@ Sources: `lib/delivery-options.ts`, `lib/delivery-slots.ts`, `lib/server/backend
 
 Sources: `lib/client/orders.ts`, `controllers/orders.ts`, `release_unpaid_order`.
 
-| Status                                  | Meaning                                                                                                                        | Set by                                                                                                    |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `pending`                               | Placed by a customer or guest                                                                                                  | `POST /orders`                                                                                            |
-| `approved`                              | Confirmed                                                                                                                      | Staff; the customer's WhatsApp **Confirm**; a successful online payment. Staff's phone orders start here. |
-| `on-the-way` (older rows: `on_the_way`) | Out for delivery                                                                                                               | Staff                                                                                                     |
-| `delivered`                             | Delivered                                                                                                                      | Staff                                                                                                     |
-| `cancelled`                             | Only an unpaid **online** order released (PayFast, **later**): cancelled by the customer before paying, or its payment expired | `release_unpaid_order` (stock returned). Existing code, used only once online payments go live.           |
+| Status                                  | Meaning                                                                                                                        | Set by                                                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pending`                               | Placed by a customer or guest                                                                                                  | `POST /orders`                                                                                                                                         |
+| `approved`                              | Confirmed                                                                                                                      | Staff; the customer's WhatsApp **Confirm**; a successful online payment. Staff's phone orders start here.                                              |
+| `on-the-way` (older rows: `on_the_way`) | Out for delivery                                                                                                               | Staff                                                                                                                                                  |
+| `delivered`                             | Delivered                                                                                                                      | Staff                                                                                                                                                  |
+| `cancelled` (API value)                 | Only an unpaid **online** order released after its payment time ran out (PayFast, **later**). Never used for cash on delivery. | `release_unpaid_order` (stock returned). Existing website code, live only once online payments are switched on. The app shows it as "Payment expired". |
 
 - **The statuses staff use stay as they are:** Pending, Approved, On the way, Delivered (decided).
-- **No cancelling.** Staff cannot cancel orders, there is **no "Cancelled" status** for cash-on-delivery orders, and customers cannot cancel their own orders. The only exception is the existing online-payment path above (later).
+- **Orders can't be cancelled** (decided): not by staff, not by customers, and not through WhatsApp.
 - **Delivered is final (decided):** once an order is `delivered`, nothing about it may change again: status, amounts, payment method, delivery slot or delivery charge.
   - **Enforced today? No.** `PATCH /orders/:id` (`controllers/orders.ts` `update`) changes the status, and even the amounts, of a delivered order, and the database has no guard. Only the delivery-charge route (`setDeliveryCharge`) and courier booking (`courier-rules.ts`) already refuse delivered orders.
   - **NEW server work (M0):**
@@ -133,11 +133,6 @@ Sources: `lib/client/orders.ts`, `controllers/orders.ts`, `release_unpaid_order`
     - pgTAP and Playwright tests
     - the admin's status select disables every option on a delivered order
     - the parity scenario `update.otherFields`, which today moves the seeded delivered order 2 back to pending, gets a recorded expected difference
-- **WhatsApp Cancel = on hold** (today's behaviour, kept and checked in `lib/server/whatsapp.ts` `applyAnswer`):
-  - **Pending order:** a **Cancel** tap leaves the status `pending`, sets `whatsapp_status: "declined"` for the shop to call, and replies "Your order #123 is on hold. We'll call you shortly; you can also call or WhatsApp us on 0326 7888 628."
-  - **Order not pending any more** (already Approved, On the way or Delivered), or Cancel tapped a second time: nothing changes and no reply is sent. A tap never moves an order back to Pending.
-  - **Confirm** tapped after Cancel still approves a pending order.
-  - **Push (assumption, to confirm):** the same tap sends "Your order is on hold. The shop will contact you." Only when the tap actually marked the order.
 
 ## Payment statuses (online payments: later, behind `onlinePayments`)
 
@@ -145,7 +140,7 @@ Sources: `lib/payments.ts`, `docs/PAYMENTS.md`.
 
 - **Methods:** `cod`, `payfast_card`, `payfast_easypaisa`, `payfast_jazzcash`. Only the ones in `onlinePayments.methods` are offered.
 - **`paymentStatus` (online orders only):**
-  - `pending_payment`, then `paid`, `failed`, `cancelled` or `expired`
+  - `pending_payment`, then `paid`, `failed` or `expired` (API values; the provider's own `cancelled` value is shown as "Payment not completed")
   - unpaid orders expire after `timeoutMinutes` (30 by default)
   - there are at most 5 attempts per order
 - **Paid** only when the server has verified PayFast's notice, then the order turns `approved`. The app's WebView return is only a hint.
@@ -157,13 +152,19 @@ Sources: `lib/payments.ts`, `docs/PAYMENTS.md`.
 Sources: `lib/server/whatsapp.ts`, `docs/WHATSAPP.md`.
 
 - **When:** after a customer's or guest's **cash-on-delivery** order, the server sends an approved template to the order's phone. An order whose delivery charge is to be confirmed gets it once staff set the charge. Staff's phone orders get nothing.
-- **Template body** (4 variables): {{1}} name, {{2}} order number (`#123`), {{3}} delivery charge (`Free` or `₨150`), {{4}} total. **Quick replies:** Confirm, Cancel.
+- **Template body** (4 variables): {{1}} name, {{2}} order number (`#123`), {{3}} delivery charge (`Free` or `₨150`), {{4}} total.
+- **Confirmation only (decided):** one quick reply, **Confirm**.
+  - **Gap with today's website** (not changed in this task): the approved template and the code have a second button. `TEMPLATE_SHAPE` in `lib/server/whatsapp.ts` expects 2 quick replies, and the webhook (`applyAnswer`) handles that button's tap by marking the order for a call.
+  - **NEW (M0):**
+    - a Confirm-only template approved in Meta
+    - `TEMPLATE_SHAPE` and the Settings health check at 1 quick reply
+    - the second button's webhook path removed, with its tests
+    - `docs/WHATSAPP.md` updated
 - **Replies:**
   - Confirm: "Thank you! Your order #123 is confirmed. We'll deliver it as planned." The order becomes `approved`.
   - Confirm again: "Your order #123 is already confirmed. Thank you!"
-  - Cancel: "Your order #123 is on hold. We'll call you shortly; you can also call or WhatsApp us on 0326 7888 628." The order is marked "declined".
 - **App:** it sends nothing on WhatsApp itself. It tells the customer to expect the message when the flag is on.
-- **Push mirrors WhatsApp:** Confirm sends the "order confirmed" push. Cancel sends the "on hold" push, which is an assumption to confirm.
+- **Push mirrors WhatsApp:** Confirm sends the "order confirmed" push.
 
 ## Push notifications (NEW)
 
@@ -172,11 +173,9 @@ Decided by the owner:
 - **Order updates only, never marketing.** The pushes are:
   - placed
   - confirmed
-  - on hold (WhatsApp Cancel; assumption, to confirm)
   - shipped (with the tracking number when a courier booked it)
   - delivered
   - delivery charge set (orders outside the radius)
-- **No "order cancelled" push** (decided): there is no cancelling.
 - **No quiet hours.** The customer is waiting for these updates.
 - Pushes go to the customer's devices and, for a guest order, to the phone it was placed on (proved with the guest token).
 

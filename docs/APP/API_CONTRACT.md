@@ -109,7 +109,7 @@ Full shapes are in [openapi.yaml](openapi.yaml). "Limit" is the rate limit in `l
 | Account              | `GET`, `POST /api/addresses`, `DELETE /api/addresses/{id}`                                          | bearer                   | Max 5; limit 60 / h / IP                                                                                                                      |
 | Checkout             | `GET /api/places/autocomplete?q=&session=`, `GET /api/places/{id}?session=`                         | none                     | Google Places through the server key; limit 300 / h / IP                                                                                      |
 | Account              | `POST /api/contact`                                                                                 | none                     | Limit 5 / h / IP                                                                                                                              |
-| Payments (**later**) | `POST /api/payments/start` / `return` / `status` / `cancel`                                         | bearer or `guestToken`   | Only while `onlinePayments.enabled`; 120 / h / IP                                                                                             |
+| Payments (**later**) | `POST /api/payments/start` / `return` / `status`                                                    | bearer or `guestToken`   | Only while `onlinePayments.enabled`; 120 / h / IP                                                                                             |
 
 ## Not for the app
 
@@ -121,6 +121,7 @@ These handlers exist but the customer app must never call them:
 - `/api/cron/*` (Vercel Cron with `CRON_SECRET`)
 - `/api/whatsapp/webhook` (Meta)
 - `/api/payments/payfast/notify` (PayFast)
+- `/api/payments/cancel`: it exists for the website's PayFast flow (later), but the app offers no cancel (decided). An unpaid online order is released when its payment time runs out.
 
 [openapi.yaml](openapi.yaml) leaves them out, so the generated client has no function for them. A CI check in `bdh-app` should fail if any `/api/admin` path appears in its code.
 
@@ -155,17 +156,15 @@ None of this exists yet. Each item needs its own change in this repo, with tests
   - Turned off unless set, like WhatsApp.
 - **Events and where they fire:**
 
-  | Event                                                | Message                                                                            | Hook point (today's code)                                                                                               |
-  | ---------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-  | Order placed                                         | "Order #123 placed. Total ₨1,250 (cash on delivery)."                              | `app/api/orders/route.ts` after 201 (COD); for online orders once paid (`controllers/payments.ts`, `mark_payment_paid`) |
-  | Order confirmed (`approved`)                         | "Order #123 is confirmed."                                                         | `controllers/orders.ts` `update`, `lib/server/whatsapp.ts` (Confirm tap), `controllers/payments.ts` (paid)              |
-  | On hold (WhatsApp **Cancel** tap on a pending order) | "Your order is on hold. The shop will contact you." (**assumption**, to confirm)   | `lib/server/whatsapp.ts` `applyAnswer`, only when the tap marks the order `declined`                                    |
-  | Shipped (`on-the-way` or courier booked)             | "Order #123 is on the way. Tracking number LE123456789." (number only when booked) | `controllers/orders.ts` `update`; `controllers/courier.ts` `book` (**later**)                                           |
-  | Delivered                                            | "Order #123 was delivered. Thank you!"                                             | `controllers/orders.ts` `update`; courier sync when it reports delivery (**later**)                                     |
-  | Delivery charge set (orders outside the radius)      | "Delivery for order #123 is ₨150. Total ₨1,400."                                   | `app/api/admin/orders/[id]/delivery-charge` route                                                                       |
+  | Event                                           | Message                                                                            | Hook point (today's code)                                                                                               |
+  | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+  | Order placed                                    | "Order #123 placed. Total ₨1,250 (cash on delivery)."                              | `app/api/orders/route.ts` after 201 (COD); for online orders once paid (`controllers/payments.ts`, `mark_payment_paid`) |
+  | Order confirmed (`approved`)                    | "Order #123 is confirmed."                                                         | `controllers/orders.ts` `update`, `lib/server/whatsapp.ts` (Confirm tap), `controllers/payments.ts` (paid)              |
+  | Shipped (`on-the-way` or courier booked)        | "Order #123 is on the way. Tracking number LE123456789." (number only when booked) | `controllers/orders.ts` `update`; `controllers/courier.ts` `book` (**later**)                                           |
+  | Delivered                                       | "Order #123 was delivered. Thank you!"                                             | `controllers/orders.ts` `update`; courier sync when it reports delivery (**later**)                                     |
+  | Delivery charge set (orders outside the radius) | "Delivery for order #123 is ₨150. Total ₨1,400."                                   | `app/api/admin/orders/[id]/delivery-charge` route                                                                       |
   - Each notification carries `data: { orderId, url: "/orders/<id>" }` (guests: `/order-confirmation/<id>`), with no personal data in the text beyond the order number and amounts.
   - Decided: these order updates are the only pushes. **No marketing pushes**, and **no quiet hours**, because the customer is waiting.
-  - **No "order cancelled" push** (decided): orders aren't cancelled. The existing release of an unpaid online order (PayFast, later) shows on the order screen only.
   - Guest orders are pushed to the phone they were placed on.
 
 ### 3. `GET /api/me`
@@ -215,7 +214,7 @@ Body `{ password }`. This is the "Delete my account" button. Decided: it **disab
 
 ### 7. Delivered is final
 
-Decided: there is no "Cancelled" status, no staff cancel and no customer self-cancel. The statuses stay Pending, Approved, On the way and Delivered.
+Decided: orders can't be cancelled, by staff or by customers. The statuses stay Pending, Approved, On the way and Delivered.
 
 **Not enforced today:** `PATCH /orders/{id}` changes a delivered order's status and amounts, and no database trigger stops it. NEW:
 
@@ -264,10 +263,19 @@ Decided: Sentry, on the free plan.
 - **Email alerts:** a new issue, or one that comes back, emails the owner (setup in [YOU_MUST_DO.md](YOU_MUST_DO.md#sentry-and-error-emails)).
 - **Keys:** the DSN is server-only (`SENTRY_DSN`), and `SENTRY_AUTH_TOKEN` is only for uploading source maps at build.
 
-### 11. Later: PayFast and Leopards in the app
+### 11. WhatsApp confirmation only
+
+Decided: the WhatsApp message is a confirmation with one quick reply, **Confirm**. Today's template and code still have a second button, which the webhook handles by marking the order for a call. **This task doesn't change them.** NEW work (M0):
+
+- a Confirm-only template approved in Meta
+- `TEMPLATE_SHAPE` (`lib/server/whatsapp.ts`) and the Settings health check expecting 1 quick reply
+- the second button's path removed from `applyAnswer`, with tests
+- `docs/WHATSAPP.md` updated
+
+### 12. Later: PayFast and Leopards in the app
 
 - **PayFast:**
   - `POST /api/payments/start` returns a form (`action`, `fields`). The app posts it inside a WebView.
-  - It watches for the website's `/payment/success|failed|cancelled` return addresses, then sends their query fields to `POST /api/payments/return` and closes the WebView.
+  - It watches for the website's `/payment/<result>` return addresses, then sends their query fields to `POST /api/payments/return` and closes the WebView.
   - Nothing is trusted from the WebView itself: the server verifies with PayFast as it does for the website (`docs/PAYMENTS.md`).
 - **Leopards:** the app only reads `shipment` in the order JSON. There is no app work beyond the "Your parcel" block.

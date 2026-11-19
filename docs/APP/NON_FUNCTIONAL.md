@@ -89,11 +89,9 @@ This is NEW server work ([API_CONTRACT.md](API_CONTRACT.md#2-push-notifications)
 - **Events** (decided; order updates only):
   - order placed
   - order confirmed
-  - on hold (a WhatsApp **Cancel** tap on a pending order): "Your order is on hold. The shop will contact you." The text is an **assumption**, to confirm.
   - shipped (with the tracking number when a courier booked it)
   - delivered
   - delivery charge set (orders outside the radius)
-- **No "order cancelled" push:** orders aren't cancelled (decided).
 - **No marketing pushes**, and **no quiet hours**: the customer is waiting for these.
 - **Message content:** English, short, the order number and amounts only. No name, phone or address. Each carries `data.url`, so a tap opens the order.
 - **Android:**
@@ -107,7 +105,7 @@ This is NEW server work ([API_CONTRACT.md](API_CONTRACT.md#2-push-notifications)
   - never on first launch
   - after the first order is placed, a one-screen explainer appears; the system prompt only follows **Turn on**
   - also from Account → Notifications
-  - if declined, the app never asks again automatically; it shows **Open settings** in Account
+  - if the customer says no, the app never asks again automatically; it shows **Open settings** in Account
 - **Token lifecycle:**
   - `POST /api/push/devices` on every launch while permission is granted (the token can change), on login (links the customer), and after a guest order (links the order with its token)
   - unsubscribe: `DELETE /api/push/devices/{token}` on logout and on the app's switch off. When the account is deleted (disabled), the server removes every one of the customer's push tokens.
