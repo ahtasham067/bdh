@@ -8,7 +8,6 @@ import { InkProductCard, productListing, type InkProduct } from '@/components/in
 import { ProductSearchField } from '@/components/ink/product-search-field';
 import { StoreShell } from '@/components/ink/store-shell';
 import { ViewToggle } from '@/components/ink/view-toggle';
-import { BrandTiles } from '@/components/home/brand-tiles';
 import { FeaturedRail } from '@/components/home/featured-rail';
 import { HomeHero } from '@/components/home/hero';
 import { cardFills, sectionTitle } from '@/components/ink/section-styles';
@@ -43,7 +42,7 @@ interface HomeProps {
   initialView?: ProductView;
   /** The opening hours (the server page loads them with the settings). */
   storeHours?: StoreHours;
-  /** The brands, for "Shop by brand" (null when they couldn't be loaded: no section). */
+  /** The brands, for the "Shop by brand" strip (null when they couldn't be loaded: no strip). */
   brands?: BrandSummary[] | null;
 }
 
@@ -150,9 +149,9 @@ export default function Home({ initial, featured = [], initialCategories, initia
         onRetryCategories={retryCategories}
         showcase={showcase}
         deal={deal}
+        brands={brands}
       />
       <TrustRow />
-      <BrandTiles brands={brands} />
       <FeaturedRail products={featured} />
 
       {/* On the page's blue like the sections around it (DESIGN.md §12): no panel. */}
