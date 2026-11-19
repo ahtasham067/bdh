@@ -445,7 +445,7 @@ function ProductsPageContent({
               <button
                 type="button"
                 aria-expanded={filtersOpen}
-                aria-controls="listing-filters listing-sort"
+                aria-controls="listing-filters listing-sort-price"
                 onClick={() => setFiltersOpen((open) => !open)}
                 className={inkButton({ tone: 'control', size: 'pill', className: 'gap-2 border-transparent px-3.5 font-extrabold lg:hidden' })}
               >
@@ -469,7 +469,7 @@ function ProductsPageContent({
             </div>
           </div>
 
-          <div id="listing-sort" className={cn('max-lg:order-3', collapsed)}>
+          <div id="listing-sort-price" className={cn('max-lg:order-3', collapsed)}>
             <ListingFilters sort={sort} price={price} onSortChange={setSort} onPriceChange={setPrice} />
           </div>
 
