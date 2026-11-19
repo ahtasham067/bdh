@@ -1,0 +1,139 @@
+# BDH customer app: data and security
+
+This document describes how the data is protected today, what the app may hold, and the risks a mobile client adds. **Nothing here is fixed by this pack.** The risks are listed for decisions.
+
+## Architecture in one line
+
+The app makes HTTPS calls to the website's `/api/*` routes. Those call the backend in process (`lib/server/backend/`), which uses Supabase with the **secret key, server-side only** (`lib/server/supabase.ts`).
+
+The app never calls Supabase (PostgREST, Auth, Storage or Realtime) directly. It ships **no Supabase URL or key**, not even the publishable key.
+
+## Schema summary (tables customers' data touches)
+
+| Table                                                                              | Holds                                                                                                                               | Customer access (through the API only)                                                                                            |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `categories`                                                                       | name, description, image; `deleted_at` (soft delete)                                                                                | read live ones                                                                                                                    |
+| `brands`                                                                           | name, slug (unique), logo, `active`                                                                                                 | read active ones                                                                                                                  |
+| `products`, `product_sizes`                                                        | prices, discounts, stock, colors, pack / bulk, `status` (draft / published), `deleted_at`, `brand_id`, `category_id` (both indexed) | read published, live ones through the views `products_api` / `product_sizes_api` (computed prices; costs never sent to customers) |
+| `users`                                                                            | customer profile: name, email, phone, address, `auth_user_id`, `auth_email`                                                         | own row (login, change password)                                                                                                  |
+| `auth.users` (Supabase Auth)                                                       | credentials; `app_metadata {actor: "customer", user_id}`                                                                            | via the login, refresh and logout routes                                                                                          |
+| `user_addresses`                                                                   | up to 5 saved addresses with a pin                                                                                                  | own rows                                                                                                                          |
+| `orders`                                                                           | status, totals, delivery details, pin, instructions, `guest_token_hash`, payment and WhatsApp state                                 | own orders; a guest's with its token                                                                                              |
+| `order_items`, `shipping_addresses`                                                | order lines (name, price snapshot, quantity), contact and address                                                                   | with the order                                                                                                                    |
+| `payments`, `payment_events`                                                       | PayFast attempts and notices (**later**)                                                                                            | status only, via `/api/payments/*`                                                                                                |
+| `shipments`, `courier_cities`                                                      | courier parcels (**later**)                                                                                                         | `shipment` inside the order                                                                                                       |
+| `store_settings`                                                                   | delivery mode and charges, minimum order, schedule, opening hours                                                                   | public subset via `/api/settings`, `/api/ordering`                                                                                |
+| `rate_limits`                                                                      | hashed counters                                                                                                                     | none                                                                                                                              |
+| `admin_users`, `revenues`                                                          | staff, revenue                                                                                                                      | none                                                                                                                              |
+| NEW: `push_devices`, `push_order_subscriptions`, `push_messages`, `order_requests` | push tokens, idempotency keys ([API_CONTRACT.md](API_CONTRACT.md#new-server-work))                                                  | own device only, via the proposed routes                                                                                          |
+
+## RLS and grants (today)
+
+- `20260925000002_security_baseline.sql`:
+  - **every table has RLS enabled and no policies**
+  - `anon` and `authenticated` have **no privileges** on tables, sequences or functions in `public`
+  - default privileges revoke them for future objects too
+- Every later migration repeats this for its own tables, views and functions: `revoke … from anon, authenticated`, `grant … to service_role`.
+  - Views are `security_invoker`.
+  - Functions set `search_path = ''`.
+  - `create_order`, `mark_payment_paid` and the others are executable by `service_role` only.
+- Realtime is off (`supabase/config.toml`). Storage holds nothing: images are on Cloudinary.
+- pgTAP checks this in `supabase/tests/database/security_baseline.test.sql` and per-feature tests.
+- **Result:** even someone holding the publishable key gets no rows from the Data API. All access goes through the server, which checks the bearer token and the actor on every request (`lib/server/backend/auth.ts`).
+
+## What the app may contain
+
+| Allowed in the app bundle                                                 | Why it is safe                                                                                            |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| API base URL (the site's address)                                         | Public                                                                                                    |
+| Google Maps SDK keys for Android and iOS (NEW, separate from the web key) | Restricted in Google Cloud to the app's package name + SHA-1 and its bundle ID, and to the Maps SDKs only |
+| Expo project ID, EAS Update channel                                       | Public identifiers                                                                                        |
+| Crash-reporting DSN (Sentry or another)                                   | Write-only ingest key; rate-limited by the vendor                                                         |
+| Universal or App Link domains                                             | Public                                                                                                    |
+
+## Never in the app
+
+These stay server-side only, in Vercel env or EAS server secrets, never in `app.config`, `EXPO_PUBLIC_*` or the bundle:
+
+- `SUPABASE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `AUTH_INTERNAL_EMAIL_DOMAIN`
+- `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_URL`
+- `RESEND_API_KEY`, `EMAIL_FROM`, `CONTACT_EMAIL_TO`
+- `GOOGLE_MAPS_SERVER_API_KEY` (Places and Routes, billed per request), `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` (the website's browser key: the app gets its own)
+- `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`
+- `PAYFAST_MERCHANT_ID`, `PAYFAST_SECURED_KEY`, `PAYFAST_*`
+- `LEOPARDS_API_KEY`, `LEOPARDS_API_PASSWORD`
+- `META_CAPI_TOKEN`, `CRON_SECRET`, `RATE_LIMIT_IP_SCALE`
+- NEW: `EXPO_ACCESS_TOKEN` (push sending), the FCM service-account JSON and the APNs `.p8` key (uploaded to EAS, never committed)
+- Signing material: the Android upload keystore and the iOS distribution certificate. EAS manages them; backups are kept offline.
+
+Anything in an app binary can be extracted. Treat every value shipped as public.
+
+## Mobile authentication
+
+- **Login:**
+  - `POST /api/auth/user-login` returns `{ user, token, refreshToken, expiresAt }`.
+  - The server signs in with Supabase Auth on the app's behalf. The app never sees Supabase.
+- **Storage:**
+  - `token`, `refreshToken` and `expiresAt` go in **`expo-secure-store`** (iOS Keychain, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`; Android Keystore-backed encrypted storage).
+  - Never in AsyncStorage or MMKV, and never in logs or crash reports.
+  - The profile (name, email, phone) may live in the normal cache.
+- **Guest order tokens** are stored in secure-store too, keyed by order id, and sent only in request bodies.
+- **Refresh:**
+  - `POST /api/auth/refresh` 60 s before expiry (tokens last 1 h).
+  - Refresh tokens rotate (`enable_refresh_token_rotation`, reuse interval 10 s), so a single in-flight refresh is shared by every request.
+  - A failed refresh logs the customer out locally.
+- **Logout:**
+  - `DELETE /api/push/devices/{token}` (NEW), then `POST /api/auth/logout` with the bearer token. This ends that session in Supabase Auth: the refresh token stops working at once.
+  - Then the app clears secure-store and the cached orders and addresses. The catalog cache and the cart stay.
+- **Password reset:** the email link `<site>/reset-password?token=…` opens the app through universal or App Links (NEW). It falls back to the website.
+- **No biometrics or PIN** for login is required. An optional "unlock with Face ID / fingerprint" (`expo-local-authentication`) can gate the stored session later.
+- **Transport:** HTTPS only (ATS default on iOS; `usesCleartextTraffic=false` on Android, except the debug build for the local test stack). Certificate pinning is not recommended, because Vercel rotates certificates.
+
+## Rate limiting (server, per route handler)
+
+Counters live in `public.rate_limits` and are shared by every serverless instance (`lib/server/rate-limit.ts`). The client IP comes from Vercel's `x-real-ip`.
+
+| Rule                                   | Limit                          |
+| -------------------------------------- | ------------------------------ |
+| Login, per IP / per account (failures) | 30 per 15 min / 10 per 15 min  |
+| Register, per IP                       | 10 per hour                    |
+| Reset email, per IP / per email        | 5 / 3 per hour                 |
+| Change or reset password, per IP       | 10 per hour                    |
+| Orders, per IP / per session           | 30 / 20 per hour               |
+| Guest orders, per IP / per phone       | 10 per hour / 5 placed per day |
+| Quote with a pin, per IP               | 120 per hour                   |
+| Places search, per IP                  | 300 per hour                   |
+| Saved addresses, per IP                | 60 per hour                    |
+| Payments, per IP                       | 120 per hour                   |
+| Contact, per IP                        | 5 per hour                     |
+
+**Mobile note:** Pakistani mobile carriers put many phones behind one address (carrier NAT), and the per-IP limits were sized for the website. The app should back off on 429 (respect `Retry-After`, show the message) and never retry in a loop.
+
+## Risks a mobile client exposes
+
+| #   | Risk                                                                                                                                                                                      | Impact                                                                                   | Suggested direction (not done)                                                                                                                         |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | **Shipping a Supabase key** in the app (tempting with `supabase-js`) exposes GoTrue directly: password sign-in that bypasses the login rate limits, and sign-up if enabled in production. | Brute force; orphan Auth users without a `users` row                                     | Don't ship it. Confirm production Auth has sign-ups **off** (local `config.toml` has `enable_signup = false`, but production is set in the dashboard). |
+| 2   | **No idempotency on `POST /api/orders`**: a retry after a timeout on a poor mobile connection places a second order and takes stock twice.                                                | Duplicate orders and WhatsApp messages                                                   | NEW `Idempotency-Key`                                                                                                                                  |
+| 3   | **No account deletion.**                                                                                                                                                                  | App Store rejection (5.1.1(v)); Play policy                                              | NEW `DELETE /api/account` and a web deletion page                                                                                                      |
+| 4   | **No email or phone verification** at register (`enable_confirmations = false`); phone login has no OTP.                                                                                  | Accounts on someone else's email or number; phone numbers squatted (they must be unique) | Owner decision; email OTP or WhatsApp OTP later                                                                                                        |
+| 5   | **No CAPTCHA or bot check** on register, guest orders or contact. Only the IP and phone limits apply. An app API is easier to script than a page.                                         | Fake guest orders holding stock; spam                                                    | Play Integrity / App Attest tokens on order create (later); keep the per-phone limit                                                                   |
+| 6   | **`perPage` has no maximum** on `GET /api/products` and `GET /api/orders`.                                                                                                                | One request can ask for the whole catalog                                                | Clamp server-side (for example 50); the app sends 20                                                                                                   |
+| 7   | **Google Routes and Places cost:** quotes with a pin and place searches are billed per call; scripted calls cost money within the per-IP limits.                                          | Billing                                                                                  | Keep the limits; set daily quotas in Google Cloud; debounce in the app                                                                                 |
+| 8   | **Guest order token** gives read access to that order (name, phone, address).                                                                                                             | Exposure if the device or a backup leaks                                                 | Secure-store only, excluded from backups; never in URLs, logs or push payloads                                                                         |
+| 9   | **Old app versions** stay installed for months; an API change that removes or renames a field breaks them.                                                                                | Crashes and wrong prices on old installs                                                 | Additive changes only; NEW `/api/app/config` minimum version; the parity golden master already guards the shapes                                       |
+| 10  | **PayFast return in a WebView (later):** the return URL's fields come from the device.                                                                                                    | Fake "paid" display                                                                      | The server verifies with PayFast's status API before marking paid, as today. The app shows the server's status only.                                   |
+| 11  | **Push tokens** link a device to a customer or guest orders.                                                                                                                              | Notifications to a sold or shared phone                                                  | Unlink on logout; drop `DeviceNotRegistered` tokens; no personal data in notification text                                                             |
+| 12  | **Errors without `Accept: application/json`** come back with empty bodies, which leads to generic messages.                                                                               | Bad UX, not a leak                                                                       | The app always sends the header                                                                                                                        |
+| 13  | **`POST /api/orders/{id}/guest` has no rate limit.** The token is 32 random bytes, so guessing is infeasible.                                                                             | Low                                                                                      | Optional per-IP limit                                                                                                                                  |
+| 14  | **The forgot-password response is the same either way,** but register answers "Email has already been taken" / phone taken.                                                               | Account enumeration through register                                                     | Known website behaviour; same in the app                                                                                                               |
+
+## Privacy
+
+- **Collected by the app**, on top of the website (`lib/privacy-policy.ts` must be updated):
+  - the push token and platform
+  - the app version
+  - crash reports (no personal data)
+  - device location only when "Use my location" is tapped, sent as the delivery pin
+- **Not collected:** contacts, photos, advertising ID or tracking. Meta app events are an open question ([YOU_MUST_DO.md](YOU_MUST_DO.md#open-questions)). If added, iOS needs the ATT prompt.
+- **Store forms:** App Store privacy labels and the Google Play Data safety form must match this list.

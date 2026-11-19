@@ -1,0 +1,179 @@
+# BDH customer app: business rules
+
+These rules are enforced by the **server**. The app may show them as hints, but the server's answer always wins. Never let the app's own arithmetic decide a price, a charge or a total. Each rule names its source in this repo.
+
+## Money and rounding
+
+Sources: `lib/money.ts`, `lib/bill.ts`, `lib/currency.ts`.
+
+- Amounts are added in whole **paisa**, never as floating-point rupees.
+- Unit prices, % discounts, lines and delivery charges are kept to the paisa. For example, ₨8 at 5% off is ₨7.60.
+- **Only the final total is rounded**, to the nearest whole rupee, .50 up (₨500.40 → ₨500; ₨500.50 → ₨501).
+- The difference is its own bill line, **"Rounding adjustment"**. It is shown only when it is not ₨0, and it is never more than ±₨0.50. Subtotal + delivery + adjustment = total.
+- A bill that rounds to ₨0 is refused: the total must be more than 0.
+- **Display:** ₨ with thousands separators. Paisa are shown only when an amount has some (₨1,250 and ₨7.60).
+- `orders.total` (whole rupees, set by the server) is what is collected.
+
+## Discounts
+
+Sources: `lib/discount.ts`, the views `products_api` / `product_sizes_api`.
+
+- A product or size (and, separately, its pack) has either a discounted price or a "% off". The percentage gives the discounted price to the paisa, rounding half up.
+- A discounted price of 0 is no discount.
+- The API sends `price` (what it sells for), `sellingPrice` (before the discount), `hasDiscount`, `discountPercentage` and `savingsAmount`. The app shows these and never recomputes them.
+- Staff-only "extra discounts" exist only on staff's phone orders. A customer order that sends one is refused.
+
+## What can be bought: sizes, colors, single, pack, bulk
+
+Sources: `lib/client/purchase.ts`, `lib/server/backend/pricing.ts`.
+
+- A product with sizes: each size is a variant with its own price, stock, discount and selling options.
+- **Starting choice** (`startingChoice`):
+  - A size or a color is preselected only when there is exactly one.
+  - With several, the customer must pick, and Add to cart does nothing until they have.
+  - The card then says "Choose size", "Choose color" or "Choose options".
+- **Colors:** the server refuses a line without a color for a product that has several, and gives a lone color to the line itself. With `colorDisclaimer` the app shows the "colors may vary" note.
+- **Single piece:** quantity of 1 or more.
+- **Pack:** a box of `packSize` pieces at `packPrice`. The quantity counts packs.
+- **Bulk** (`packMode: "bulk"`):
+  - single pieces at `packPrice` each, from a minimum of `packSize` pieces, any quantity above that
+  - the quantity counts pieces
+  - the order line's name ends "(Bulk)"
+- **Server messages** (shown as given):
+  - "Please choose a quantity of at least 1 for "X"."
+  - "Please select a size of "X" before adding it to your cart."
+  - "Please select a color of "X" before adding it to your cart."
+  - "This size of "X" is no longer available."
+  - "The color "Blue" of "X" is no longer available."
+  - "Bulk orders of "X" start at 12 pieces."
+  - "This pack of "X" is unavailable because there are not enough pieces in stock."
+  - "Only 3 pieces of "X" are available."
+  - "The price of "X" has changed to ₨120."
+
+## Stock
+
+- Stock counts **pieces**, per size or per product. A pack takes `packSize` of them.
+- Only a product with `trackStockQuantity` is limited. Otherwise it is always in stock.
+- The quote's `available` gives the units a line can still have, after the cart's other lines. `null` means not tracked.
+- `create_order` locks the stock and takes it in one transaction. When another order took the last pieces in between, the answer is 422 with what is left now, or "Some items sold out just now. Please review your cart and try again."
+- Drafts and archived products are never sold: they are not in the API.
+
+## Minimum order
+
+Source: `lib/minimum-order.ts`.
+
+- Set by the admin (`minimumOrderAmount`; 0 = none). It is measured on the items' subtotal after discounts and before delivery.
+- **Cart hint:** "Add ₨200 more to reach the minimum order of ₨1,000." Checkout is held until the minimum is reached.
+- **Server refusal:** "The minimum order is ₨1,000 (items, before delivery). Add ₨200 more to place your order."
+
+## Delivery charge
+
+Sources: `lib/server/backend/delivery.ts`, `lib/delivery-pricing.ts`, `docs/DELIVERY_AND_GUEST_CHECKOUT.md`.
+
+The admin picks one mode (`deliveryPricing`).
+
+| Mode           | Rule                                                                                                                                                                                                                                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flat` (fixed) | `deliveryCharge` on every order. No pin needed.                                                                                                                                                                                     |
+| `distance`     | Inside the radius: `deliveryBaseCharge` + `deliveryRatePerKm` × road km (to 0.01 km), to the paisa, never below `deliveryMinCharge`. The road km come from Google Routes; when they can't be worked out, the straight line is used. |
+
+- **The delivery area** is a circle: `deliveryMaxKm` in a straight line from the shop's pin (`storeLocation`).
+- **Outside the radius, or no pin because the map couldn't load** (`noDeliveryPin: true`):
+  - `delivery.status: "to_confirm"`, with the message **"Delivery charges will be discussed. The shopkeeper will tell you."**
+  - The bill counts delivery as 0, shows it as "To be confirmed", and the total reads "₨X + delivery".
+  - The order is still placed, with **cash on delivery and normal delivery only**.
+  - The order carries `deliveryChargePending: true` until staff set the charge.
+- **No pin yet** (by distance): "Please set your delivery location on the map so we can work out the delivery charge."
+- **Distance not set up:** "Delivery by distance isn't available right now. Please call or WhatsApp us to place your order."
+- **Free delivery:** when `freeDeliveryThreshold` > 0 and the subtotal reaches it, normal delivery is ₨0. It does not apply to urgent delivery.
+- **Changed charge:** the app sends the charge it showed (`deliveryCharges`). If the server's differs, the order is refused with "The delivery charge for your location is now ₨150. Please check your order and place it again." The app then re-quotes.
+
+## Delivery options and times
+
+Sources: `lib/delivery-options.ts`, `lib/delivery-slots.ts`, `lib/server/backend/schedule.ts`.
+
+- **Normal delivery:** the mode's charge, free threshold applies, no time. It is stored as "Normal delivery (within 7 days)".
+- **Urgent delivery** (only when the admin turns it on):
+  - its own `urgentCharge`, never free
+  - a time slot from `GET /api/ordering`
+  - inside the delivery area only
+- **Urgent refusals:**
+  - "Urgent delivery isn't offered right now. Please choose normal delivery."
+  - "Urgent delivery is only available inside our delivery area. Please choose normal delivery."
+- **Everything runs on the shop's clock, `Asia/Karachi`**, never the phone's.
+- **Slots on offer:**
+  - the first open day's remaining slots, plus the next open day's when some have passed
+  - a slot closes `leadMinutes` before it starts
+  - at most 14 days ahead
+  - a slot value is `YYYY-MM-DD HH:MM-HH:MM`
+- **Days off** (weekdays every week, or single dates, each with an optional message):
+  - The app shows the notice once per day and holds the cart and checkout.
+  - The server refuses with 422 `code: store_closed`, using the admin's message or "We are not accepting orders today because the store is closed. Please visit us on our next available business day."
+- **A slot no longer on offer:** 422 `code: slot_unavailable`, "That delivery time is no longer available. Please choose another one." The app reloads `/api/ordering`.
+
+## Order statuses
+
+Sources: `lib/client/orders.ts`, `controllers/orders.ts`, `release_unpaid_order`.
+
+| Status                                  | Meaning                                                                             | Set by                                                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pending`                               | Placed by a customer or guest                                                       | `POST /orders`                                                                                            |
+| `approved`                              | Confirmed                                                                           | Staff; the customer's WhatsApp **Confirm**; a successful online payment. Staff's phone orders start here. |
+| `on-the-way` (older rows: `on_the_way`) | Out for delivery                                                                    | Staff                                                                                                     |
+| `delivered`                             | Delivered                                                                           | Staff                                                                                                     |
+| `cancelled`                             | An unpaid online order released (cancelled by the customer, or its payment expired) | `release_unpaid_order` (stock returned)                                                                   |
+
+- Customers **cannot cancel** an order themselves. The only exception is an unpaid online order (`POST /api/payments/cancel`).
+- WhatsApp **Cancel** marks the order "declined" for the shop to call. Its status stays `pending`.
+
+## Payment statuses (online payments: later, behind `onlinePayments`)
+
+Sources: `lib/payments.ts`, `docs/PAYMENTS.md`.
+
+- **Methods:** `cod`, `payfast_card`, `payfast_easypaisa`, `payfast_jazzcash`. Only the ones in `onlinePayments.methods` are offered.
+- **`paymentStatus` (online orders only):**
+  - `pending_payment`, then `paid`, `failed`, `cancelled` or `expired`
+  - unpaid orders expire after `timeoutMinutes` (30 by default)
+  - there are at most 5 attempts per order
+- **Paid** only when the server has verified PayFast's notice, then the order turns `approved`. The app's WebView return is only a hint.
+- An order whose delivery charge is to be confirmed can't be paid online: "Online payment isn't available while the delivery charge is to be confirmed. Please choose cash on delivery."
+- No WhatsApp confirmation and no "placed" push until an online order is paid.
+
+## WhatsApp order confirmation (behind `whatsappConfirmation`)
+
+Sources: `lib/server/whatsapp.ts`, `docs/WHATSAPP.md`.
+
+- **When:** after a customer's or guest's **cash-on-delivery** order, the server sends an approved template to the order's phone. An order whose delivery charge is to be confirmed gets it once staff set the charge. Staff's phone orders get nothing.
+- **Template body** (4 variables): {{1}} name, {{2}} order number (`#123`), {{3}} delivery charge (`Free` or `₨150`), {{4}} total. **Quick replies:** Confirm, Cancel.
+- **Replies:**
+  - Confirm: "Thank you! Your order #123 is confirmed. We'll deliver it as planned." The order becomes `approved`.
+  - Confirm again: "Your order #123 is already confirmed. Thank you!"
+  - Cancel: "Your order #123 is on hold. We'll call you shortly; you can also call or WhatsApp us on 0326 7888 628." The order is marked "declined".
+- **App:** it sends nothing on WhatsApp itself. It tells the customer to expect the message when the flag is on.
+
+## Validation rules (same on the website and the server)
+
+| Field                          | Rule                                                                                                                                                                                                                  | Source                                   |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Pakistani mobile (guest phone) | `03XXXXXXXXX` after removing spaces, dashes, dots and brackets. Accepts `+92`, `0092`, `92` or `0` before `3` and 9 digits. Landlines are refused: "Please enter a valid Pakistani mobile number, like 0300 1234567." | `lib/phone.ts`                           |
+| Guest name                     | 2–100 characters after trimming and collapsing spaces: "Please enter your full name."                                                                                                                                 | `lib/guest-checkout.ts`                  |
+| Guest address                  | 10–500 characters: "Please enter your full address: house number, street, area and a nearby landmark."                                                                                                                | same                                     |
+| Guest email                    | Optional; ≤ 254 characters and `x@y.z`                                                                                                                                                                                | same                                     |
+| Customer order address         | name, email, phone and address all present. If one is missing the order is still placed but the address isn't stored, so the app must require all four.                                                               | `controllers/orders.ts`                  |
+| Order instructions             | Optional text, ≤ 500 characters (an emoji counts as 1). Invisible and control characters are removed. "Order instructions can be at most 500 characters."                                                             | `lib/order-instructions.ts`              |
+| Password                       | ≥ 8 characters, ≤ 72 bytes: "Password is too short (minimum is 8 characters)", "New password must be at least 8 characters long"                                                                                      | `lib/password-policy.ts`, `customers.ts` |
+| Register                       | name and email required; email and phone unique ("Email has already been taken")                                                                                                                                      | `customers.ts`                           |
+| Login                          | email if the input has "@", otherwise phone number; exact match (case counts)                                                                                                                                         | `controllers/auth.ts`                    |
+| Search text                    | Control characters removed, trimmed, ≤ 100 characters                                                                                                                                                                 | `lib/listing-query.ts`                   |
+| Brand slug                     | Letters, marks, digits and `-`, ≤ 100 characters, lower case. Anything else is ignored.                                                                                                                               | `lib/listing-query.ts`                   |
+| Saved address                  | label 1–40 ("Home"), address ≤ 300, ≤ 5 per customer: "You can save at most 5 addresses. Remove one first."                                                                                                           | `controllers/addresses.ts`               |
+| Contact form                   | all required; name ≤ 100, email ≤ 254, subject ≤ 150, message ≤ 5,000                                                                                                                                                 | `app/api/contact/route.ts`               |
+| Delivery pin                   | latitude −90 to 90, longitude −180 to 180: "The delivery location is not valid. Please set it again on the map."                                                                                                      | `delivery.ts`                            |
+| Wishlist                       | ≤ 100 products; stores no price                                                                                                                                                                                       | `lib/client/wishlist.ts`                 |
+
+## Catalog visibility
+
+- Customers see only published, non-archived products, live categories and **active** brands.
+- A switched-off brand's products still sell, without the brand.
+- Brands without products on sale are never shown. The app filters `productCount > 0`, as `lib/brand-strip.ts` does.
+- `%` and `_` in a search are LIKE wildcards, as the website does. The app sends the text as typed.
