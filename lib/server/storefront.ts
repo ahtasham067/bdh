@@ -44,14 +44,22 @@ export const liveCategories = cache(async (): Promise<StoreCategory[] | null> =>
 
 /**
  * The first page of products (with their sizes), of one category or all, of one brand or all, in the
- * customer's sort and price range (lib/listing-filters.ts; absent: the newest first, any price); null
- * on failure.
+ * customer's sort and price range (lib/listing-filters.ts; absent: the newest first, any price), and
+ * matching a search (checked by lib/listing-query.ts) when there is one; null on failure.
  */
 export const firstProductPage = cache(
-  async (category?: string, brand?: string, sort?: string | null, minPrice?: number | null, maxPrice?: number | null): Promise<ProductPage | null> => {
+  async (
+    category?: string,
+    brand?: string,
+    sort?: string | null,
+    minPrice?: number | null,
+    maxPrice?: number | null,
+    search?: string,
+  ): Promise<ProductPage | null> => {
     const query = new URLSearchParams({ page: '1', perPage: String(PRODUCTS_PER_PAGE), include_sizes: 'true' });
     if (category) query.set('category', category);
     if (brand) query.set('brand', brand);
+    if (search) query.set('search', search);
     if (sort && sort !== 'newest') query.set('sort', sort);
     if (minPrice !== null && minPrice !== undefined) query.set('minPrice', String(minPrice));
     if (maxPrice !== null && maxPrice !== undefined) query.set('maxPrice', String(maxPrice));
@@ -75,13 +83,6 @@ export const brandsInCategory = cache(async (category: string): Promise<BrandSum
   const data = await json<BrandSummary[]>(`/brands?category=${encodeURIComponent(category)}`);
   return Array.isArray(data) ? data : null;
 });
-
-/** The brand chosen with `?brand=<slug>` on a product list, when it is one of `options` with products. */
-export function chosenBrand(options: BrandSummary[] | null, slug: string | string[] | undefined): string {
-  if (typeof slug !== 'string' || !slug.trim()) return '';
-  const wanted = slug.trim().toLowerCase();
-  return options?.find((brand) => brand.slug === wanted && brand.productCount > 0)?.slug ?? '';
-}
 
 /** A brand by its slug, with the categories that hold its products; null when there is none. */
 export const brandBySlug = cache(async (slug: string): Promise<(BrandSummary & { categories: BrandCategory[] }) | null> => {

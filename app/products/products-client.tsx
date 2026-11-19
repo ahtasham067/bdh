@@ -24,8 +24,12 @@ import type { ProductView } from '@/lib/product-view';
 import { cn } from '@/lib/utils';
 import { BRAND } from '@/lib/brand';
 import { DEFAULT_SORT, listingFiltersFrom, type ListingSort, type PriceRange } from '@/lib/listing-filters';
+import { parseSearchTerm } from '@/lib/listing-query';
 
 const LOAD_PRODUCTS = { action: 'load the products' };
+
+/** How long typing rests before the list searches (and the address follows). */
+const SEARCH_DELAY_MS = 300;
 
 interface Product extends InkProduct {
   originalPrice?: number;
@@ -54,8 +58,12 @@ interface ProductsPageProps {
    * (`?brand=<slug>`); null or empty: no brand row.
    */
   brandOptions?: BrandSummary[] | null;
-  /** The brand chosen with `?brand=` (its slug), one of `brandOptions`. */
+  /** The brand chosen with `?brand=` (its slug): any brand with products on sale. */
   brandFilter?: string;
+  /** That brand's name, for its filter chip. */
+  brandFilterName?: string;
+  /** The search the server's first page ran (`?search=`, checked), '' for none. */
+  initialSearch?: string;
 }
 
 function ProductsPageContent({
@@ -67,6 +75,7 @@ function ProductsPageContent({
   initialView = 'grid',
   brandOptions,
   brandFilter = '',
+  initialSearch = '',
 }: ProductsPageProps) {
   const [view, setView] = useProductView(initialView);
   const searchParams = useSearchParams();
@@ -84,9 +93,29 @@ function ProductsPageContent({
   const selectedCategory = brand ? brandCategory : (category?.name ?? 'All');
   // The brands, for "Shop by brand" on the product list and a search that names a brand.
   const brands = useBrands();
-  // The header search and "View all results" link here with `?search=`.
-  const [searchTerm, setSearchTerm] = useState<string>(searchParams.get('search') || '');
-  useSearchEvent(searchTerm, category?.name);
+  // The search: what the field holds, and (once typing rests) what the list runs, kept in the address
+  // as `?search=` so a search can be linked to, reloaded and gone back to. The header search and
+  // "View all results" link here with it.
+  const urlSearch = parseSearchTerm(searchParams.get('search'));
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const [search, setSearch] = useState(urlSearch);
+  // The address changed from outside (a link here with another search): the field and the list follow.
+  const [seenUrlSearch, setSeenUrlSearch] = useState(urlSearch);
+  if (urlSearch !== seenUrlSearch) {
+    setSeenUrlSearch(urlSearch);
+    if (urlSearch !== search) {
+      setSearchInput(urlSearch);
+      setSearch(urlSearch);
+    }
+  }
+  useEffect(() => {
+    const next = parseSearchTerm(searchInput);
+    if (next === search) return;
+    // Clearing the field shows everything at once; typing waits for a pause.
+    const timer = setTimeout(() => setSearch(next), next === '' ? 0 : SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput, search]);
+  useSearchEvent(search, category?.name);
   const [loading, setLoading] = useState(!initial);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -94,10 +123,13 @@ function ProductsPageContent({
   const [reloadKey, setReloadKey] = useState(0);
   const [currentPage, setCurrentPage] = useState(initial?.pagination.currentPage ?? 1);
   const [totalPages, setTotalPages] = useState(initial?.pagination.totalPages ?? 1);
-  // The server's first page stands until the search or a reload asks for another.
-  const skipFirstLoad = useRef(Boolean(initial) && !searchTerm.trim());
+  // The server's first page stands until the search or a reload asks for another; it ran the search the
+  // address holds, unless the address changed since (Back to an entry whose search was typed here).
+  const skipFirstLoad = useRef(Boolean(initial) && initialSearch === urlSearch);
+  // Each load's number: a reply to an older one (the customer typed on meanwhile) is dropped.
+  const latestRequest = useRef(0);
 
-  const fetchProducts = async ({ page, append }: { page: number; append: boolean }) => {
+  const fetchProducts = async ({ page, append, request }: { page: number; append: boolean; request: number }) => {
     const params = new URLSearchParams({
       page: page.toString(),
       perPage: '20',
@@ -111,9 +143,7 @@ function ProductsPageContent({
     if (brand) params.append('brand', brand.slug);
     else if (brandFilter) params.append('brand', brandFilter);
 
-    if (searchTerm.trim()) {
-      params.append('search', searchTerm.trim());
-    }
+    if (search) params.append('search', search);
     if (sort !== DEFAULT_SORT) params.append('sort', sort);
     if (price.min !== null) params.append('minPrice', String(price.min));
     if (price.max !== null) params.append('maxPrice', String(price.max));
@@ -121,6 +151,7 @@ function ProductsPageContent({
     const res = await fetch(`/api/products?${params.toString()}`);
     if (!res.ok) throw new UserFacingError(await responseErrorMessage(res, LOAD_PRODUCTS));
     const data = await res.json();
+    if (request !== latestRequest.current) return;
 
     const productsArray = data.products && Array.isArray(data.products) ? data.products : Array.isArray(data) ? data : [];
 
@@ -135,17 +166,13 @@ function ProductsPageContent({
     });
   };
 
-  // Keep the search in sync with the URL (the header search links here with `?search=`).
-  useEffect(() => {
-    setSearchTerm(searchParams.get('search') || '');
-  }, [searchParams]);
-
   // Fetch products when the search changes (reset to page 1).
   useEffect(() => {
     if (skipFirstLoad.current) {
       skipFirstLoad.current = false;
       return;
     }
+    const request = ++latestRequest.current;
     const run = async () => {
       try {
         setLoading(true);
@@ -154,24 +181,26 @@ function ProductsPageContent({
         setProducts([]);
         setCurrentPage(1);
         setTotalPages(1);
-        await fetchProducts({ page: 1, append: false });
+        await fetchProducts({ page: 1, append: false, request });
       } catch (error) {
+        if (request !== latestRequest.current) return;
         setProducts([]);
         setLoadError(thrownErrorMessage(error, LOAD_PRODUCTS));
       } finally {
-        setLoading(false);
+        if (request === latestRequest.current) setLoading(false);
       }
     };
 
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, reloadKey, brandCategory, sort, price.min, price.max]);
+  }, [search, reloadKey, brandCategory, sort, price.min, price.max]);
 
   // The filters go into the address (replaced, not pushed: Back leaves the page), so a filtered list
   // can be shared and survives a reload. The canonical stays the page's own address.
   useEffect(() => {
     const next = new URLSearchParams(window.location.search);
     const set = (name: string, value: string | null) => (value === null ? next.delete(name) : next.set(name, value));
+    set('search', search || null);
     set('sort', sort === DEFAULT_SORT ? null : sort);
     set('min', price.min === null ? null : String(price.min));
     set('max', price.max === null ? null : String(price.max));
@@ -179,7 +208,7 @@ function ProductsPageContent({
     const query = next.toString();
     const target = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
     if (target !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', target);
-  }, [sort, price.min, price.max, brandCategory, brand]);
+  }, [search, sort, price.min, price.max, brandCategory, brand]);
 
   // Category pills are links: each category has its own page (crawlable, shareable).
   const filterPills = [
@@ -204,7 +233,7 @@ function ProductsPageContent({
   // The brand chips: the brands with products on sale in this list (all products or this category).
   const filterBrands = (brandOptions ?? []).filter((entry) => entry.productCount > 0);
   const listPath = category ? categoryPath(category.name) : '/products';
-  const term = searchTerm.trim().toLowerCase();
+  const term = search.toLowerCase();
   // A search that names a brand: its page and its categories (GET /api/brands?search=), shortly after
   // typing rests. The brand list stands in until they arrive.
   const [brandMatches, setBrandMatches] = useState<{ term: string; brands: BrandMatch[] } | null>(null);
@@ -357,7 +386,7 @@ function ProductsPageContent({
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
           {/* Side by side from 640px: the search gives way, so the count and the toggle keep their room. */}
-          <ProductSearchField value={searchTerm} onChange={setSearchTerm} className="min-w-0 sm:max-w-[480px] sm:flex-1" />
+          <ProductSearchField value={searchInput} onChange={setSearchInput} className="min-w-0 sm:max-w-[480px] sm:flex-1" />
           <div className="flex items-center justify-between gap-4 sm:shrink-0 sm:justify-end">
             {!loading && products.length > 0 && (
               <p className="shrink-0 text-[15px] font-semibold text-ink-muted">
@@ -418,7 +447,7 @@ function ProductsPageContent({
           <p className="py-12 text-center text-[18px] text-ink-muted">
             {price.min !== null || price.max !== null
               ? 'No products found in this price range'
-              : searchTerm.trim() || category
+              : search || category
                 ? 'No products found matching your search'
                 : 'No products found'}
           </p>
@@ -439,7 +468,7 @@ function ProductsPageContent({
               try {
                 setLoadingMore(true);
                 setMoreError('');
-                await fetchProducts({ page: currentPage + 1, append: true });
+                await fetchProducts({ page: currentPage + 1, append: true, request: latestRequest.current });
               } catch (error) {
                 setMoreError(thrownErrorMessage(error, { action: 'load more products' }));
               } finally {
@@ -469,8 +498,9 @@ function ProductsPageContent({
 export default function ProductsPage(props: ProductsPageProps) {
   return (
     <StoreShell categories={props.initialCategories?.map((entry) => entry.name)}>
-      {/* A brand chip (`?brand=`) starts the list afresh, with the server's first page for it. */}
-      <ProductsPageContent key={props.brandFilter ?? ''} {...props} />
+      {/* A brand chip (`?brand=`) or a search from the header starts the list afresh, with the server's
+          first page for it. */}
+      <ProductsPageContent key={`${props.brandFilter ?? ''}|${props.initialSearch ?? ''}`} {...props} />
     </StoreShell>
   );
 }
