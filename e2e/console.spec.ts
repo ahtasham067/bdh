@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ACCOUNTS, loginAdmin, loginCustomer, resetData } from './support';
+import { ACCOUNTS, loginAdmin, loginCustomer, resetData, watchConsole } from './support';
 
 // The browser console stays clean on every page: no errors, no warnings, no uncaught exceptions.
 // Two kinds of "Failed to load resource" are expected and left out: the seed data's made-up photo
@@ -10,24 +10,6 @@ test.beforeAll(resetData);
 // The service worker (public/sw.js) runs as in a customer's browser, so its pages are checked too
 // (blocked, Playwright logs its own refusal on every page).
 test.use({ serviceWorkers: 'allow' });
-
-const SEED_PHOTOS = /^https:\/\/(res\.cloudinary\.com\/parity\/|cdn\.example\.com\/)/;
-
-function watchConsole(page: Page): string[] {
-  const problems: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() !== 'error' && message.type() !== 'warning') return;
-    const source = message.location().url;
-    if (message.text().startsWith('Failed to load resource') && (SEED_PHOTOS.test(source) || source === page.url())) return;
-    // Other sites' frames (the tutorial's YouTube player) log their own, and headless Chrome, with no
-    // GPU, reports the player's WebGPU request: neither is the site's.
-    if (source && new URL(source).origin !== new URL(page.url()).origin) return;
-    if (message.text() === 'Failed to create WebGPU Context Provider') return;
-    problems.push(`${new URL(page.url()).pathname}: ${message.text()}`);
-  });
-  page.on('pageerror', (error) => problems.push(`${new URL(page.url()).pathname}: ${error.message}`));
-  return problems;
-}
 
 async function visit(page: Page, paths: string[]) {
   for (const path of paths) {

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { BrandStrip } from '@/components/home/brand-strip';
 import { inkLink } from '@/components/ink/button';
 import { ArrowRightIcon, WhatsAppIcon } from '@/components/ink/icons';
 import { kindFor } from '@/components/ink/kinds';
@@ -12,6 +13,7 @@ import { Blob, Sparkle, Squiggle } from '@/components/ink/pastel-decor';
 import { sectionTitle, sectionTitleLink } from '@/components/ink/section-styles';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import type { StoreCategory } from '@/hooks/use-categories';
+import type { BrandSummary } from '@/lib/brands';
 import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { listingPrice } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
@@ -28,18 +30,21 @@ interface HomeHeroProps {
   showcase: InkProduct[];
   /** The featured product the deal card offers; none shows the free-delivery card. */
   deal: InkProduct | null;
+  /** The brands, for the strip above the categories (null when they couldn't be loaded: no strip). */
+  brands?: BrandSummary[] | null;
 }
 
 /**
- * The top of the home page (DESIGN.md §7 "Home hero"): from 1024px the categories as two rows of
- * tiles, then the banner with two promo cards beside it (from 1280); on phones and tablets the banner
- * first, then the tiles.
+ * The top of the home page (DESIGN.md §7 "Home hero"): from 1024px the brand strip, the categories as
+ * two rows of tiles, then the banner with two promo cards beside it (from 1280); on phones and tablets
+ * the banner first, then the brand strip and the tiles. The strip is always right above the categories.
  */
-export function HomeHero({ categories, categoriesStatus, categoriesError, onRetryCategories, showcase, deal }: HomeHeroProps) {
+export function HomeHero({ categories, categoriesStatus, categoriesError, onRetryCategories, showcase, deal, brands = null }: HomeHeroProps) {
   // Hidden only when the admin has no categories yet.
   const showCategories = categoriesStatus !== 'ready' || categories.length > 0;
   return (
     <div className="ink-container flex flex-col gap-4 pt-4 lg:pt-[30px]">
+      <BrandStrip brands={brands} className="max-lg:order-2" />
       {showCategories && <CategoryTiles categories={categories} status={categoriesStatus} error={categoriesError} onRetry={onRetryCategories} />}
       <div className="grid gap-4 max-lg:order-1 xl:grid-cols-[2fr_1fr]">
         <Banner showcase={showcase} />

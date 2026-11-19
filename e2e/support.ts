@@ -190,3 +190,28 @@ export async function ordering(
   expect(response.ok()).toBe(true);
   return response.json();
 }
+
+const SEED_PHOTOS = /^https:\/\/(res\.cloudinary\.com\/parity\/|cdn\.example\.com\/)/;
+
+/**
+ * Collects the page's console errors and warnings and its uncaught exceptions (hydration mismatches
+ * among them), as "<path>: <message>". Leaves out the seed data's made-up photo URLs, a not-found
+ * page's own 404, and other sites' frames.
+ */
+export function watchConsole(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() !== 'error' && message.type() !== 'warning') return;
+    const source = message.location().url;
+    if (message.text().startsWith('Failed to load resource') && (SEED_PHOTOS.test(source) || source === page.url())) return;
+    // Other sites' frames (the tutorial's YouTube player) log their own, and headless Chrome, with no
+    // GPU, reports the player's WebGPU request: neither is the site's.
+    if (source && new URL(source).origin !== new URL(page.url()).origin) return;
+    if (message.text() === 'Failed to create WebGPU Context Provider') return;
+    // Playwright's own note where it blocks the service worker (playwright.config.ts), not the site's.
+    if (message.text() === 'Service Worker registration blocked by Playwright') return;
+    problems.push(`${new URL(page.url()).pathname}: ${message.text()}`);
+  });
+  page.on('pageerror', (error) => problems.push(`${new URL(page.url()).pathname}: ${error.message}`));
+  return problems;
+}

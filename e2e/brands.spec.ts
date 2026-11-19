@@ -112,13 +112,13 @@ test('customers browse brands, a brand by category, and find it by search', asyn
 });
 
 test('shop by brand: the home section, the footer, the phone menu and the filter chips', async ({ page }) => {
-  // The home page's "Shop by brand": only brands with products on sale (Piano has none).
+  // The home page's "Shop by brand" strip: only brands with products on sale (Piano has none).
   await page.goto('/');
   const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Shop by brand' }) });
   await expect(section.getByRole('listitem')).toHaveCount(1);
-  await expect(section.getByRole('link', { name: /Dollar/ })).toHaveAttribute('href', '/brands/dollar');
-  await expect(section).toContainText('2 products');
-  await expect(section.getByRole('link', { name: /^View all/ })).toBeHidden();
+  await expect(section.getByRole('link', { name: 'Dollar' })).toHaveAttribute('href', '/brands/dollar');
+  await expect(section).not.toContainText('Piano');
+  await expect(section.getByRole('link', { name: /more brands?$/ })).toHaveCount(0);
 
   // The footer links every brand, on every page.
   await expect(page.locator('footer').getByRole('link', { name: 'Brands', exact: true })).toHaveAttribute('href', '/brands');

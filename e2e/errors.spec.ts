@@ -47,8 +47,9 @@ test('products that fail to load say so, and Try again recovers', async ({ page 
         ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Backend responded with status 500' }) })
         : route.continue(),
   );
-  // The first page comes with the HTML; a search loads in the browser.
-  await page.goto('/products?search=Geometry');
+  // The first page (a linked search's too) comes with the HTML; typing a search loads in the browser.
+  await page.goto('/products');
+  await page.getByRole('searchbox', { name: 'Filter products by name' }).fill('Geometry');
 
   const alert = alertIn(page);
   await expect(alert).toHaveText('Something went wrong on our end while trying to load the products. Please try again in a moment. Try again');

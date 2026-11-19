@@ -62,14 +62,14 @@ test('search autocomplete suggests products, and Enter goes to the product list'
   // The list reads `search` from the URL (it didn't in Rails' time, plan D-15), so the grid is filtered.
   await expect(page).toHaveURL(/\/products\?search=Geometry/);
   await expect(page.getByRole('heading', { level: 1, name: 'Stationery & School Supplies in Sahiwal' })).toBeVisible();
-  await expect(page.getByPlaceholder('Search products by name...')).toHaveValue('Geometry');
+  await expect(page.getByRole('searchbox', { name: 'Filter products by name' })).toHaveValue('Geometry');
   await expect(page.getByRole('heading', { name: 'Geometry Box' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Blue Ball Pen' })).toHaveCount(0);
 });
 
 test('the product list search box filters by name', async ({ page }) => {
   await page.goto('/products');
-  await page.getByPlaceholder('Search products by name...').fill('Geometry');
+  await page.getByRole('searchbox', { name: 'Filter products by name' }).fill('Geometry');
   await expect(page.getByRole('heading', { name: 'Blue Ball Pen' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Geometry Box' })).toBeVisible();
 });
@@ -209,7 +209,7 @@ test('the header search can look in one category, on that category page', async 
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page).toHaveURL('/categories/stationery?search=Pen');
   await expect(page.getByRole('heading', { level: 1, name: 'Stationery' })).toBeVisible();
-  await expect(page.getByPlaceholder('Search products by name...')).toHaveValue('Pen');
+  await expect(page.getByRole('searchbox', { name: 'Filter products by name' })).toHaveValue('Pen');
   await expect(page.getByRole('heading', { name: 'Blue Ball Pen' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Red Notebook' })).toHaveCount(0);
 });

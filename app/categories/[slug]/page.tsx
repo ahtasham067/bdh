@@ -4,8 +4,9 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { categoryPath, findBySlug } from '@/lib/categories';
 import { generateMetadata as seoMetadata, pageSEO } from '@/lib/seo';
 import { breadcrumbSchema } from '@/lib/seo-schema';
-import { brandsInCategory, chosenBrand, firstProductPage, liveCategories, savedProductView } from '@/lib/server/storefront';
+import { allBrands, brandsInCategory, firstProductPage, liveCategories, savedProductView } from '@/lib/server/storefront';
 import { filtersFromSearchParams } from '@/lib/listing-filters';
+import { chosenBrand, parseSearchTerm } from '@/lib/listing-query';
 import ProductsPageClient from '../../products/products-client';
 
 // Rendered per request: prices and stock change with every order and admin edit (the backend runs
@@ -43,11 +44,16 @@ export default async function CategoryPage({ params, searchParams }: { params: P
   // Unknown, renamed or deleted categories: 404.
   if (!category) notFound();
   const query = await searchParams;
-  // The brands with products in it, as filter chips; `?brand=` narrows the list to one.
-  const brands = await brandsInCategory(category.name);
-  const brand = chosenBrand(brands, query.brand);
+  // The brands with products in it, as filter chips; `?brand=` narrows the list to one: any brand with
+  // products on sale, so a brand with none here lists nothing (and says so) instead of being ignored.
+  const [brands, everyBrand] = await Promise.all([brandsInCategory(category.name), allBrands()]);
+  const brand = chosenBrand(everyBrand, query.brand);
+  const search = parseSearchTerm(query.search);
   const { sort, price } = filtersFromSearchParams(query);
-  const [initial, view] = await Promise.all([firstProductPage(category.name, brand || undefined, sort, price.min, price.max), savedProductView()]);
+  const [initial, view] = await Promise.all([
+    firstProductPage(category.name, brand?.slug, sort, price.min, price.max, search || undefined),
+    savedProductView(),
+  ]);
   return (
     <>
       <JsonLd
@@ -63,7 +69,9 @@ export default async function CategoryPage({ params, searchParams }: { params: P
         initialCategories={categories}
         initialView={view}
         brandOptions={brands}
-        brandFilter={brand}
+        brandFilter={brand?.slug ?? ''}
+        brandFilterName={brand?.name}
+        initialSearch={search}
       />
     </>
   );

@@ -63,7 +63,9 @@ export const CartIcon = icon(
 );
 
 /** The wishlist; filled (`fill="currentColor"`) for a saved product. */
-export const HeartIcon = icon(<path d="M12 20s-7.5-4.6-7.5-10.4A4.3 4.3 0 0 1 8.8 5.3c1.4 0 2.5.6 3.2 1.7.7-1.1 1.8-1.7 3.2-1.7a4.3 4.3 0 0 1 4.3 4.3C19.5 15.4 12 20 12 20z" />);
+export const HeartIcon = icon(
+  <path d="M12 20s-7.5-4.6-7.5-10.4A4.3 4.3 0 0 1 8.8 5.3c1.4 0 2.5.6 3.2 1.7.7-1.1 1.8-1.7 3.2-1.7a4.3 4.3 0 0 1 4.3 4.3C19.5 15.4 12 20 12 20z" />,
+);
 
 export const PinIcon = icon(
   <>
@@ -76,9 +78,7 @@ export const CheckIcon = icon(<path d="M5 12.5l4.5 4.5L19 7.5" />, 3);
 
 export const StarIcon = icon(<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />);
 
-export const PhoneIcon = icon(
-  <path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />,
-);
+export const PhoneIcon = icon(<path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />);
 
 export const PenIcon = icon(
   <>
@@ -115,10 +115,7 @@ export const EraserIcon = icon(
   1.6,
 );
 
-export const FolderIcon = icon(
-  <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" />,
-  1.6,
-);
+export const FolderIcon = icon(<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" />, 1.6);
 
 export const PaletteIcon = icon(
   <>
@@ -164,6 +161,16 @@ export const TagIcon = icon(
 export const ArrowRightIcon = icon(<path d="M5 12h14M13 6l6 6-6 6" />, 2.2);
 export const ChevronDownIcon = icon(<path d="M6 9l6 6 6-6" />, 2);
 export const ChevronRightIcon = icon(<path d="M9 6l6 6-6 6" />, 2);
+
+// The product list's "Filters" button on phones (derived; not drawn in the mockup): two sliders.
+export const FilterIcon = icon(
+  <>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </>,
+  2,
+);
 
 // Menu toggle for the narrow header (derived; not drawn in the mockup).
 export const MenuIcon = icon(<path d="M4 7h16M4 12h16M4 17h16" />, 2);

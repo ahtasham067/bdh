@@ -9,6 +9,7 @@ import { ProductImage } from '@/components/ink/product-image';
 import { listingPrice, listingUnitText, type ProductJson } from '@/lib/client/purchase';
 import { formatCurrency } from '@/lib/currency';
 import { brandCategoryPath, brandPath } from '@/lib/brands';
+import { scopedSearchHref, searchScopeQuery, type SearchScope } from '@/lib/listing-query';
 
 interface SearchSuggestion extends ProductJson {
   category?: string;
@@ -37,6 +38,8 @@ interface SearchAutocompleteProps {
   className?: string;
   /** Accessible name for the input, when no visible label names it. */
   ariaLabel?: string;
+  /** Where the search runs (the header's "Search in"): the suggestions and "View all results" keep to it. */
+  scope?: SearchScope;
 }
 
 export function SearchAutocomplete({
@@ -46,7 +49,9 @@ export function SearchAutocomplete({
   placeholder = 'Search products...',
   className = '',
   ariaLabel,
+  scope = null,
 }: SearchAutocompleteProps) {
+  const scopeQuery = searchScopeQuery(scope);
   const router = useRouter();
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [brandSuggestions, setBrandSuggestions] = useState<BrandSuggestion[]>([]);
@@ -67,7 +72,7 @@ export function SearchAutocomplete({
 
     setIsLoading(true);
     try {
-      const response = await fetch(`/api/products/search?q=${encodeURIComponent(query)}&limit=8`);
+      const response = await fetch(`/api/products/search?q=${encodeURIComponent(query)}&limit=8${scopeQuery}`);
       const data = await response.json();
 
       if (data.success && data.products) {
@@ -90,14 +95,15 @@ export function SearchAutocomplete({
     }
   };
 
-  // Debounced search
+  // Debounced search (again when the scope changes)
   useEffect(() => {
     const timeoutId = setTimeout(() => {
       fetchSuggestions(searchTerm);
     }, 300);
 
     return () => clearTimeout(timeoutId);
-  }, [searchTerm]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, scopeQuery]);
 
   // Handle input change
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -250,7 +256,7 @@ export function SearchAutocomplete({
 
           {/* View all results link */}
           <Link
-            href={`/products?search=${encodeURIComponent(searchTerm)}`}
+            href={scopedSearchHref(scope, searchTerm)}
             className="block border-t border-line px-4 py-3 text-center text-[15px] font-bold text-ink underline underline-offset-2 transition-colors hover:bg-paper-hover hover:text-brand-strong"
             onClick={() => setIsOpen(false)}
           >

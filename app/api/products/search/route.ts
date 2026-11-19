@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { backendFetch } from '@/lib/server/backend';
 import type { BrandMatch } from '@/lib/brands';
+import { parseBrandSlug } from '@/lib/listing-query';
+
+/** The most suggestions one request asks for (the header asks for 8). */
+const MAX_LIMIT = 20;
+
+/** `limit` as a whole number from 1 to MAX_LIMIT; 8 when it isn't one. */
+function suggestionLimit(value: string | null): number {
+  const number = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(number) ? Math.min(Math.max(number, 1), MAX_LIMIT) : 8;
+}
 
 /** The active brands with products on sale whose name holds the query, for the suggestions; none on failure. */
 async function matchingBrands(query: string): Promise<{ name: string; slug: string; productCount: number; categories: string[] }[]> {
@@ -25,7 +35,11 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q');
-    const limit = searchParams.get('limit') || '8';
+    const limit = suggestionLimit(searchParams.get('limit'));
+    // The header's "Search in" (added with the scoped search): one category (by name) or one brand (by
+    // slug), checked here and filtered by the backend like the product list.
+    const category = (searchParams.get('category') ?? '').trim().slice(0, 100);
+    const brand = parseBrandSlug(searchParams.get('brand'));
 
     if (!query || query.length < 1) {
       return NextResponse.json(
@@ -38,7 +52,9 @@ export async function GET(request: NextRequest) {
     }
 
     // Search through the products index
-    const searchUrl = `/products?search=${encodeURIComponent(query)}&perPage=${limit}`;
+    let searchUrl = `/products?search=${encodeURIComponent(query)}&perPage=${limit}`;
+    if (category) searchUrl += `&category=${encodeURIComponent(category)}`;
+    if (brand) searchUrl += `&brand=${encodeURIComponent(brand)}`;
 
     try {
       const [response, brandMatches] = await Promise.all([

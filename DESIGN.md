@@ -299,22 +299,32 @@ weight 900 (`homeHeading` in `components/home/styles.ts`), with a link at the ri
   anywhere (a long single word too), so a tile never grows past its column. It lifts 2px on hover.
   Loading shows pulsing tiles; an error shows the error notice with "Try again". No `img` elements:
   the icons are SVG, picked by keyword. The tile is `PastelTile` (`components/ink/pastel-tile.tsx`),
-  shared with the brand tiles and the `/categories` and `/brands` pages.
+  shared with the `/categories` and `/brands` pages.
   - **The first few only.** Two rows of 6 (12) from 1024; 6 below (two rows of 3, one of 6 from
     768); the page holds at most 12, however many categories the shop has. More than fit and a
     "View all" link (`aria-label` "View all N categories") at the heading's right opens
     `/categories`: every category as the same tiles (2 across, 3 from 480, 4 from 768, 6 from 1024)
     with a "Find a category" field past 12 (`components/ink/tile-directory.tsx`). "Browse all
     products" (to `/products`) sits at the heading's right from 1024, under the tiles below.
-- **Brand tiles** (`section` "Shop by brand", `components/home/brand-tiles.tsx`), under the trust
-  row: the category tiles' twin, for up to 12 brands with products on sale (most products first),
-  6 below 1024. The white square holds the brand's logo (`object-contain`, Cloudinary-sized) or its
-  initial (Poppins 20/900, 24 from 1024); under the name, "N products" (12/700 `ink-soft`). "View
-  all" opens `/brands` (the same tiles for every brand with products, "Find a brand" past 12). No
-  brand with products: no section.
+- **Brand strip** (`section` "Shop by brand", `components/home/brand-strip.tsx`), right above "Shop
+  by category" (at the very top from 1024; under the banner below): the brands with products on sale
+  (most products first) as the category filters' white 44px pills, each its logo (28px round,
+  Cloudinary-sized) when it has one and its name (cut with an ellipsis, never wider than the
+  screen), linking to the brand's page. 4 pills on phones, 6 from 768, 8 from 1024, 10 from 1280
+  (`lib/brand-strip.ts`), wrapping, then one "+N more" pill (`brand-strong`, `aria-label` "View all N
+  more brands") to `/brands` for the rest. The server renders the first 10 and every width's "+N" pill;
+  CSS shows the right ones, so nothing shifts and N is right at every width. No brand with
+  products: no section (no heading, no gap). `/brands` keeps the tiles (logo or initial, "N
+  products", "Find a brand" past 12).
   - **Pill rows** (the home page's and `/products`' category filters, the brand filters):
     `components/ink/chip-row.tsx`, one scrolling row below 1024 and wrapping from 1024; past 12 pills
     a "+N more" pill shows the rest (then "Show fewer"), the chosen pill always showing.
+  - **Product list filters** (`/products`, category and brand pages): the category and brand pill
+    rows, the search, then Sort and Price. The chosen filters show as navy pills with a ✕
+    ("Category: Pens", "Brand: Dollar", "Search: pen"; `components/ink/active-filters.tsx`) and an
+    outline "Clear filters" pill; an empty list says why, with "Clear filters". Below 1024 the search
+    comes first with a white "Filters" pill beside it (two sliders, a navy count of the filters
+    chosen), the chosen filters under it, and the pill rows, Sort and Price only once it is opened.
 - **Banner** (`section`, H1), two thirds of the row from 1280: `pastel-pink`, radius 28 (30 from
   1280), min-height 410, padding 40 (48 sides from 1280). A butter address chip, the H1 (28px, 36
   from 768, 44 from 1280, weight 900) with "in Sahiwal" marked in white on one line, the lead, then

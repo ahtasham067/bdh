@@ -6,6 +6,7 @@ import { generateMetadata as seoMetadata, pageSEO } from '@/lib/seo';
 import { breadcrumbSchema, collectionSchema } from '@/lib/seo-schema';
 import { brandBySlug, firstProductPage, liveCategories, savedProductView } from '@/lib/server/storefront';
 import { filtersFromSearchParams } from '@/lib/listing-filters';
+import { parseSearchTerm } from '@/lib/listing-query';
 import ProductsPageClient from '../../products/products-client';
 
 // Rendered per request: prices and stock change with every order and admin edit (the backend runs
@@ -31,12 +32,13 @@ function chosenCategory(query: Record<string, string | string[] | undefined>, ca
 }
 
 // A brand's page: its products, filtered by the categories that hold them. A brand without products
-// on sale, or narrowed by a category, sort or price, is not indexed (its canonical is the brand's page).
+// on sale, or narrowed by a category, a search, sort or price, is not indexed (its canonical is the
+// brand's page).
 export async function generateMetadata({ params, searchParams }: { params: Params; searchParams: SearchParams }): Promise<Metadata> {
   const brand = await brandBySlug(await slugOf(params));
   if (!brand) return seoMetadata(pageSEO.notFound());
   const query = await searchParams;
-  const narrowed = Boolean(chosenCategory(query, brand.categories)) || filtersFromSearchParams(query).filtered;
+  const narrowed = Boolean(chosenCategory(query, brand.categories)) || parseSearchTerm(query.search) !== '' || filtersFromSearchParams(query).filtered;
   return seoMetadata({ ...pageSEO.brand(brand, brandPath(brand.slug)), ...((brand.productCount === 0 || narrowed) && { noIndex: true }) });
 }
 
@@ -45,8 +47,9 @@ export default async function BrandPage({ params, searchParams }: { params: Para
   if (!brand) notFound();
   const query = await searchParams;
   const { sort, price } = filtersFromSearchParams(query);
+  const search = parseSearchTerm(query.search);
   const [initial, categories, view] = await Promise.all([
-    firstProductPage(chosenCategory(query, brand.categories), brand.slug, sort, price.min, price.max),
+    firstProductPage(chosenCategory(query, brand.categories), brand.slug, sort, price.min, price.max, search || undefined),
     liveCategories(),
     savedProductView(),
   ]);
@@ -67,6 +70,7 @@ export default async function BrandPage({ params, searchParams }: { params: Para
         initial={initial}
         initialCategories={categories}
         initialView={view}
+        initialSearch={search}
       />
     </>
   );
