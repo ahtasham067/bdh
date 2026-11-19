@@ -175,8 +175,9 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
 Checkout is online only. If the connection drops on this screen, **Place order** is disabled with the same message as the cart.
 
 1. **Who:**
-   - **Logged in:** name, email, phone and address from the account, plus the saved addresses (pick, or "Save this address to my account", max 5).
-   - **Guest:** name (2–100), Pakistani mobile ("0300 1234567"), email (optional) and address (10–500). Also offers "Log in for faster checkout".
+   - **Logged in:** name, phone, email and address filled from the account, plus the saved addresses (pick, or "Save this address to my account", max 5).
+   - **Guest:** name (2–100) and address (10–500). Also offers "Log in for faster checkout".
+   - **Both (decided):** the **phone is required** and must be a valid Pakistani mobile ("0300 1234567"); the **email is optional**. For logged-in customers this needs NEW server work.
 2. **Where:**
    - Opens the map sheet with place search (when `placesEnabled`).
    - "Use my location" asks for the location permission at this moment only. If it is denied, the customer drags the pin or searches.
@@ -211,7 +212,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - **Data:**
   - Logged in: `GET /api/orders?page=&perPage=10`, newest first.
   - Guest orders stored on the device: `POST /api/orders/<id>/guest`.
-- **Each order:** number, date, item count, total (or "₨X + delivery"), and a status pill: Pending, Approved, On the way, Delivered or Cancelled.
+- **Each order:** number, date, item count, total (or "₨X + delivery"), and a status pill: Pending, Approved, On the way or Delivered. ("Cancelled" only appears for an unpaid online order, which comes later with PayFast.)
 - **Details:**
   - items, bill, address, delivery time, instructions
   - payment status (later)
@@ -245,9 +246,9 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - **Reset password:** opened from the email link (deep link). New password ≥ 8. "Reset token is invalid or has expired" offers **Send a new link**.
 - **Delete account** (NEW):
   - asks for the password
-  - says what happens: "Your name, phone, email, addresses and notification settings will be deleted. Your past orders (items, totals and status) are kept for the shop's accounts and are deleted after 6 years." The 6 years is the default, to confirm with the accountant.
-  - logs out
-  - shows "Your account has been deleted."
+  - says honestly what happens (decided: the account is disabled): "Your account will be closed: you won't be able to log in, and notifications will stop. Your orders and the details you gave with them stay in the shop's records."
+  - logs out and removes this phone's push token
+  - shows "Your account has been closed."
 
 ### Wishlist
 

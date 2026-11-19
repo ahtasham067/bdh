@@ -89,11 +89,11 @@ This is NEW server work ([API_CONTRACT.md](API_CONTRACT.md#2-push-notifications)
 - **Events** (decided; order updates only):
   - order placed
   - order confirmed
-  - on hold (WhatsApp **Cancel** tap, with the reply's words)
+  - on hold (a WhatsApp **Cancel** tap on a pending order): "Your order is on hold. The shop will contact you." The text is an **assumption**, to confirm.
   - shipped (with the tracking number when a courier booked it)
   - delivered
-  - cancelled (staff Cancelled on a COD order, or an unpaid online order released)
   - delivery charge set (orders outside the radius)
+- **No "order cancelled" push:** orders aren't cancelled (decided).
 - **No marketing pushes**, and **no quiet hours**: the customer is waiting for these.
 - **Message content:** English, short, the order number and amounts only. No name, phone or address. Each carries `data.url`, so a tap opens the order.
 - **Android:**
@@ -110,7 +110,7 @@ This is NEW server work ([API_CONTRACT.md](API_CONTRACT.md#2-push-notifications)
   - if declined, the app never asks again automatically; it shows **Open settings** in Account
 - **Token lifecycle:**
   - `POST /api/push/devices` on every launch while permission is granted (the token can change), on login (links the customer), and after a guest order (links the order with its token)
-  - unsubscribe: `DELETE /api/push/devices/{token}` on logout, on the app's switch off and on account deletion
+  - unsubscribe: `DELETE /api/push/devices/{token}` on logout and on the app's switch off. When the account is deleted (disabled), the server removes every one of the customer's push tokens.
   - the server deletes tokens Expo reports as `DeviceNotRegistered`
 - **No Google Play services** (for example Huawei phones): FCM can't deliver. The app still shows status on open, and WhatsApp confirmation still works.
 - **Firebase** is used **only** to deliver Android pushes (FCM) and holds no business data.
