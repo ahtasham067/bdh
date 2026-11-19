@@ -1,0 +1,181 @@
+# BDH customer app: non-functional requirements
+
+## Offline and cache
+
+**Goal:** browsing works offline from what the customer has already seen. Ordering never does.
+
+### Network state
+
+- `@react-native-community/netinfo` (`isConnected && isInternetReachable`) drives one app-wide state.
+- **Offline:** a banner under the header on every screen reads **"You are offline, showing saved items"**. Its accessibility role is alert, and it is announced once.
+- **Back online:** the banner leaves, stale queries refetch, and the cart is re-quoted.
+
+### What is cached, and for how long
+
+The cache is TanStack Query, persisted to MMKV (`react-native-mmkv`) through a persister with an allow-list of query keys.
+
+| Data                                                        | Cached when               | Fresh for (`staleTime`) | Kept for (`gcTime` / persisted) | Cap                               |
+| ----------------------------------------------------------- | ------------------------- | ----------------------- | ------------------------------- | --------------------------------- |
+| Categories, brands                                          | App start                 | 1 h                     | 7 days                          | whole list (small)                |
+| Home: featured, newest page 1                               | Home shown                | 5 min                   | 3 days                          | 1 page each                       |
+| A list's **first page** (category, brand, search + filters) | The list is opened        | 5 min                   | 3 days                          | 20 most recent lists (LRU)        |
+| Product details                                             | The product is **viewed** | 10 min                  | 7 days                          | 200 products (LRU)                |
+| Related products                                            | Product viewed            | 10 min                  | 3 days                          | with its product                  |
+| Settings, store hours                                       | App start                 | 1 min                   | 3 days                          | 1 (for display only)              |
+| Ordering status, quotes, places, payment status             | **never persisted**       | always fetched          | memory only                     | none                              |
+| My orders (list and details)                                | Shown, while logged in    | 1 min                   | 3 days                          | last 20 orders; cleared on logout |
+
+- **Stale-while-revalidate:** cached data shows at once and refetches in the background when stale and online. Pull to refresh forces a refetch.
+- **Size limit:** the persisted cache is capped at **5 MB**. Above that, the oldest lists and then the oldest products are evicted first. Everything persisted is wiped after 30 days unused, and on an app version change that changes the cache schema (persister `buster`).
+- **Pages 2+** of lists are memory only. Offline they show "More products need a connection".
+- **Images:**
+  - `expo-image` with `cachePolicy: "memory-disk"` (Glide on Android, SDWebImage on iOS, each with its own disk limit).
+  - The app keeps the footprint small by asking Cloudinary for sized copies only ([below](#images)).
+  - When the persisted catalog is evicted or reaches 30 days, the app clears the image disk cache.
+  - Account → "Clear saved data" clears both.
+- **Cart** (MMKV key `cart`) and **wishlist** (`wishlist`): the same shapes as the website (`lib/client/cart.ts` `CartItem`, `lib/client/wishlist.ts` `WishlistEntry`). They are saved on the device, have no TTL, and survive offline use and app updates.
+- **Secrets** (tokens, guest order tokens) live only in `expo-secure-store`, never in the cache.
+
+### Ordering needs the internet
+
+- **Offline cart:** lines show their last known price, marked "Prices will be checked when you're online". **Checkout** is disabled: "You're offline. Connect to the internet to check prices and place your order."
+- **Checkout:** going offline disables **Place order** with the same message. Nothing is queued to send later.
+- **Online:** every checkout step asks the server. The quote prices lines, delivery, the rounding adjustment and the total, and the order is priced again on create. The app never sends a total it calculated itself as the truth.
+- **Retry without duplicates:**
+  - "Place order" makes one `Idempotency-Key` (UUID v4), stored with the attempt.
+  - A timeout or network error retries up to 3 times (1 s, 3 s, 9 s) with the same key.
+  - If the result is still unknown, the app shows "We couldn't confirm your order. Check My orders before trying again." and keeps the key for a manual retry.
+  - The key is dropped once a 201 or a final 4xx arrives.
+- **Other calls:** a GET retries twice with backoff. No other POST retries automatically. Every request times out after 15 s.
+
+## Performance targets
+
+Reference devices:
+
+- **Low-end Android:** Android 7 to 10, 2 GB RAM.
+- **Mid-range Android:** Android 13, 4 GB RAM.
+- **Older iPhone:** iPhone 8 on iOS 16.4.
+- **Recent iPhone:** iOS 26 or 27.
+
+| Measure                                       | Target                                                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Cold start to Home showing cached content     | ≤ 2 s mid-range Android and iPhone 8; ≤ 4 s low-end Android                                             |
+| First launch to Home with network data (4G)   | ≤ 4 s mid-range                                                                                         |
+| Product list scrolling                        | 60 fps target; < 1% janky frames on mid-range (FlashList, fixed item heights, no layout work in render) |
+| Next page                                     | Requested when 50% from the end; spinner only if it takes > 300 ms                                      |
+| Search suggestions                            | Request 300 ms after typing rests; stale requests aborted                                               |
+| Tap to response (buttons, chips, add to cart) | < 100 ms visual feedback                                                                                |
+| App download size                             | ≤ 30 MB (Android App Bundle per device; iOS app thinning)                                               |
+| Memory                                        | < 250 MB on low-end devices while browsing                                                              |
+| Battery and data                              | No background polling; data refreshes on foreground and pull to refresh only                            |
+| Crash-free sessions                           | ≥ 99.5% per release                                                                                     |
+
+### Images
+
+- Always `cloudinaryUrl(url, width)` (`lib/images.ts`: `f_auto,q_auto,c_limit,w_<n>`). The app's widths come from the website's `IMAGE_WIDTHS` (320, 480, 640, 960, 1280).
+- **Sizes:**
+  - product card: 320 (480 on 3x screens)
+  - product page: 960 (1280 on tablets)
+  - category tile: 320
+  - brand logo: 56 (a 28 pt chip at 2x)
+  - Never the original upload.
+- Placeholder: the website's placeholder rule (`isPlaceholderImage`), a sky-blue box. Fixed aspect ratio, so nothing jumps.
+
+## Notifications
+
+This is NEW server work ([API_CONTRACT.md](API_CONTRACT.md#2-push-notifications)).
+
+- **Service:** Expo Push Service (`expo-notifications` in the app, `expo-server-sdk` on the server). It wraps FCM v1 (Android) and APNs (iOS). Credentials are uploaded to EAS.
+- **Events:**
+  - order placed
+  - order confirmed
+  - shipped (with the tracking number when a courier booked it)
+  - delivered
+  - cancelled
+  - delivery charge set
+- **Message content:** English, short, the order number and amounts only. No name, phone or address. Each carries `data.url`, so a tap opens the order.
+- **Android:**
+  - channel "Order updates", importance high
+  - grouping by order (`tag`)
+- **iOS:**
+  - `threadIdentifier` per order (supported from Expo SDK 58)
+  - no badge
+- **Foreground:** the notification is shown as a banner, and the open order screen refreshes.
+- **Permission timing:**
+  - never on first launch
+  - after the first order is placed, a one-screen explainer appears; the system prompt only follows **Turn on**
+  - also from Account → Notifications
+  - if declined, the app never asks again automatically; it shows **Open settings** in Account
+- **Token lifecycle:**
+  - `POST /api/push/devices` on every launch while permission is granted (the token can change), on login (links the customer), and after a guest order (links the order with its token)
+  - unsubscribe: `DELETE /api/push/devices/{token}` on logout, on the app's switch off and on account deletion
+  - the server deletes tokens Expo reports as `DeviceNotRegistered`
+- **No Google Play services** (for example Huawei phones): FCM can't deliver. The app still shows status on open, and WhatsApp confirmation still works.
+
+## Supported OS versions
+
+Source: Expo SDK 58 (React Native 0.88, released 15 October 2026). It supports **iOS 16.4+** and **Android 7.0+ (API 24)**, built with Xcode 26.4+, compileSdk 37 and targetSdk 36 ([docs.expo.dev/versions/latest](https://docs.expo.dev/versions/latest/), checked 19 November 2026).
+
+- **Minimum iOS: 16.4.** This covers iPhone 8 / X and newer.
+- **Minimum Android: 7.0 (API 24).** This is the same floor as the current Play app (TWA, `minSdkVersion` 24).
+
+### Features that need newer versions, with fallbacks
+
+| Feature                                  | Needs                                   | Fallback on older versions                                                                                        |
+| ---------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Notification permission prompt           | Android 13 (API 33)                     | Android 7–12 allow notifications at install. The app still shows its explainer and honours its own switch.        |
+| Notification channels                    | Android 8 (API 26)                      | Android 7: one default importance; no per-channel settings.                                                       |
+| System splash screen API                 | Android 12 (API 31)                     | `expo-splash-screen` theme splash (same colours and logo).                                                        |
+| Adaptive icon / themed (monochrome) icon | Android 8 / Android 13                  | Legacy square icon on Android 7; normal adaptive icon on 8–12.                                                    |
+| Verified App Links open the app directly | Android 12 (API 31) strict verification | Android 7–11 may show a chooser; the website works as a fallback.                                                 |
+| Approximate vs precise location          | Android 12, iOS 14                      | Older versions: precise only. With approximate, the app asks the customer to drag the pin to the door.            |
+| Predictive back animation                | Android 14+ (opt-in)                    | Normal back.                                                                                                      |
+| Edge-to-edge enforced                    | Android 15+ (target 35+)                | Insets handled by `react-native-safe-area-context` on every version.                                              |
+| Biometric unlock (optional, later)       | Android 9 (BiometricPrompt), iOS all    | Device passcode, or password login.                                                                               |
+| Google Maps and FCM push                 | Google Play services                    | Phones without them: place search and typed address with the charge "to be confirmed" (`noDeliveryPin`); no push. |
+| Dark mode                                | not used                                | `userInterfaceStyle: "light"` everywhere. The website is light only.                                              |
+
+## Accessibility
+
+The target is WCAG 2.2 AA, with platform conventions.
+
+- **Touch targets:** at least 44×44 pt on iOS and 48×48 dp on Android, like the website's 44 px chips. This includes the "+N more" chip, the filter chips' ✕, quantity steppers and the wishlist heart.
+- **Labels:**
+  - every icon button has an accessible label (Cart, "Save to wishlist" / "Remove from wishlist", "Remove filter Category: Pens")
+  - "+N more" reads "View all N more brands"
+  - the Filters button exposes `expanded` and announces its count ("Filters, 2 chosen")
+  - selected chips expose `selected`
+- **Text size:** Dynamic Type (iOS) and font scale (Android) up to 200% with no clipped prices or buttons. Chips wrap instead of truncating where possible.
+- **Contrast:**
+  - colours come from the website's tokens (`app/theme-pastel.css`), already checked for contrast on the web (`e2e/light-only.spec.ts`)
+  - navy `#1E2A78` on white, white on navy, navy on butter `#FFE9A8`
+  - stock, discount and status are never shown by colour alone
+- **Screen readers:**
+  - VoiceOver and TalkBack are tested every release
+  - logical focus order
+  - cart changes and form errors are announced
+  - the offline banner is announced once
+- **Motion:** "Reduce motion" is respected (no parallax or auto-scrolling banners).
+
+## Crash and error reporting
+
+- **Tool:** Sentry for React Native (`@sentry/react-native` with its Expo config plugin), or an equivalent the owner prefers.
+- **Captured:**
+  - JavaScript errors, native crashes and ANRs (Android)
+  - release health
+  - performance traces for 10% of sessions
+- **Source maps** and debug symbols are uploaded by the EAS build, per release and channel.
+- **No personal data:** a `beforeSend` / `beforeBreadcrumb` filter removes:
+  - `Authorization` headers
+  - tokens and guest tokens
+  - email addresses, phone numbers and addresses
+  - all request and response bodies for `/api/auth/*`, `/api/orders*`, `/api/addresses*` and `/api/payments/*`
+
+  The user is identified only by the internal customer id, or not at all for guests.
+
+- **API errors:**
+  - the app logs status, path (without query values) and the server's `code`, never the body
+  - 5xx and network failures are breadcrumbs
+  - unexpected shapes, like a missing required field, are reported as errors
+- **Alerts:** a new crash type, or crash-free sessions below 99.5%, emails the owner. Server-side errors stay in Vercel's logs, as today.
+- **User-facing:** errors show the server's message when it has one, as `lib/client/errors.ts` does, never a raw body. Otherwise: "Something went wrong. Please try again."
