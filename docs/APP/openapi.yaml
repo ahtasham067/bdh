@@ -822,13 +822,13 @@ paths:
     delete:
       x-status: proposed
       tags: [Account]
-      summary: (proposed) Delete the customer's account (App Store and Google Play requirement)
+      summary: (proposed) "Delete my account" - disables the customer's account
       description: |
-        Password confirmed. Deletes the Auth user (ends every session), saved addresses and push devices;
-        anonymises the profile and, on each of the customer's orders, the shipping address, delivery pin,
-        picked place and instructions. Keeps order id, date, items, totals, payment and delivery status for
-        accounting; those records are deleted 6 years after the order date (default, to be confirmed with the
-        client's accountant). Rate-limited like change-password.
+        Password confirmed. Disables the account (owner's decision): sets users.disabled_at, bans the Auth
+        login, ends every session (the token stops working at once) and removes the push devices. All other
+        data (profile, saved addresses, orders) stays in the database; no retention period. The app and the
+        web page say so honestly. Both stores say disabling is not deletion (see API_CONTRACT.md).
+        Rate-limited like change-password.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -1302,8 +1302,12 @@ components:
           required: [name, phone, address]
           properties:
             name: { type: string, description: 'Guests: 2 to 100 characters' }
-            email: { type: string, description: 'Customers: required for the address to be stored. Guests: optional' }
-            phone: { type: string, description: 'Guests: a Pakistani mobile, normalised to 03XXXXXXXXX' }
+            email:
+              {
+                type: string,
+                description: 'Optional for everyone (decided). Today a customer order without it stores no address; proposed fix in API_CONTRACT.md.',
+              }
+            phone: { type: string, description: 'Required for everyone: a Pakistani mobile, normalised to 03XXXXXXXXX (guests today; customers proposed)' }
             address: { type: string, description: 'Guests: 10 to 500 characters' }
             city: { type: string }
             zipCode: { type: string }
@@ -1352,7 +1356,7 @@ components:
         createdAt: { type: string, format: date-time }
         status:
           type: string
-          description: 'pending, approved, on-the-way (older: on_the_way), delivered, cancelled (unpaid online orders today; staff-cancelled COD orders, proposed). Show an unknown value neutrally.'
+          description: 'pending, approved, on-the-way (older: on_the_way), delivered (final: never changes again, proposed enforcement). cancelled only for an unpaid online order released (PayFast, later). Show an unknown value neutrally.'
         guest: { type: boolean, const: true }
         instructions: { type: string }
         roundingAdjustment: { type: number, description: Only when not 0 }

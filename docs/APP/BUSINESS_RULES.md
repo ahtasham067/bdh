@@ -115,24 +115,29 @@ Sources: `lib/delivery-options.ts`, `lib/delivery-slots.ts`, `lib/server/backend
 
 Sources: `lib/client/orders.ts`, `controllers/orders.ts`, `release_unpaid_order`.
 
-| Status                                  | Meaning                                                                             | Set by                                                                                                    |
-| --------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `pending`                               | Placed by a customer or guest                                                       | `POST /orders`                                                                                            |
-| `approved`                              | Confirmed                                                                           | Staff; the customer's WhatsApp **Confirm**; a successful online payment. Staff's phone orders start here. |
-| `on-the-way` (older rows: `on_the_way`) | Out for delivery                                                                    | Staff                                                                                                     |
-| `delivered`                             | Delivered                                                                           | Staff                                                                                                     |
-| `cancelled`                             | An unpaid online order released (cancelled by the customer, or its payment expired) | `release_unpaid_order` (stock returned)                                                                   |
-| `cancelled` (NEW for COD)               | A cash-on-delivery order the shop cancelled                                         | Staff, from the admin's order page (decided; NEW server work, M0)                                         |
+| Status                                  | Meaning                                                                                                                        | Set by                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `pending`                               | Placed by a customer or guest                                                                                                  | `POST /orders`                                                                                            |
+| `approved`                              | Confirmed                                                                                                                      | Staff; the customer's WhatsApp **Confirm**; a successful online payment. Staff's phone orders start here. |
+| `on-the-way` (older rows: `on_the_way`) | Out for delivery                                                                                                               | Staff                                                                                                     |
+| `delivered`                             | Delivered                                                                                                                      | Staff                                                                                                     |
+| `cancelled`                             | Only an unpaid **online** order released (PayFast, **later**): cancelled by the customer before paying, or its payment expired | `release_unpaid_order` (stock returned). Existing code, used only once online payments go live.           |
 
-- **Customers cannot cancel** an order themselves (decided: no self-cancel for now, same as the website). The only exception is an unpaid online order (`POST /api/payments/cancel`, later).
-- **Staff cancel (NEW, decided).** Staff with `order.update` can set **Cancelled** on a cash-on-delivery order. This fires the "order cancelled" push. Proposed defaults, still to confirm ([YOU_MUST_DO.md](YOU_MUST_DO.md#remaining-open-questions)):
-  - allowed from Pending, Approved and On the way; never after Delivered
-  - final (no undo)
-  - the stock goes back and the order's revenue is removed, as `release_unpaid_order` does for online orders
-  - orders paid online keep their own flow (refunds are recorded on the payment)
-- **WhatsApp Cancel** keeps today's website behaviour. The order is marked "declined" for the shop to call, and its status stays `pending`.
-  - Decided: it also sends a push, with the same words as the WhatsApp reply ("Order #123 is on hold. We'll call you shortly."), so every channel says the same thing.
-  - It does **not** cancel the order.
+- **The statuses staff use stay as they are:** Pending, Approved, On the way, Delivered (decided).
+- **No cancelling.** Staff cannot cancel orders, there is **no "Cancelled" status** for cash-on-delivery orders, and customers cannot cancel their own orders. The only exception is the existing online-payment path above (later).
+- **Delivered is final (decided):** once an order is `delivered`, nothing about it may change again: status, amounts, payment method, delivery slot or delivery charge.
+  - **Enforced today? No.** `PATCH /orders/:id` (`controllers/orders.ts` `update`) changes the status, and even the amounts, of a delivered order, and the database has no guard. Only the delivery-charge route (`setDeliveryCharge`) and courier booking (`courier-rules.ts`) already refuse delivered orders.
+  - **NEW server work (M0):**
+    - the API refuses any change to a delivered order with 422 "This order is delivered, so it can't be changed."
+    - a `before update` trigger on `public.orders` raises the same error when the old status is `delivered` and any column other than `updated_at`, `whatsapp_*` or the courier sync's fields changes
+    - pgTAP and Playwright tests
+    - the admin's status select disables every option on a delivered order
+    - the parity scenario `update.otherFields`, which today moves the seeded delivered order 2 back to pending, gets a recorded expected difference
+- **WhatsApp Cancel = on hold** (today's behaviour, kept and checked in `lib/server/whatsapp.ts` `applyAnswer`):
+  - **Pending order:** a **Cancel** tap leaves the status `pending`, sets `whatsapp_status: "declined"` for the shop to call, and replies "Your order #123 is on hold. We'll call you shortly; you can also call or WhatsApp us on 0326 7888 628."
+  - **Order not pending any more** (already Approved, On the way or Delivered), or Cancel tapped a second time: nothing changes and no reply is sent. A tap never moves an order back to Pending.
+  - **Confirm** tapped after Cancel still approves a pending order.
+  - **Push (assumption, to confirm):** the same tap sends "Your order is on hold. The shop will contact you." Only when the tap actually marked the order.
 
 ## Payment statuses (online payments: later, behind `onlinePayments`)
 
@@ -158,7 +163,7 @@ Sources: `lib/server/whatsapp.ts`, `docs/WHATSAPP.md`.
   - Confirm again: "Your order #123 is already confirmed. Thank you!"
   - Cancel: "Your order #123 is on hold. We'll call you shortly; you can also call or WhatsApp us on 0326 7888 628." The order is marked "declined".
 - **App:** it sends nothing on WhatsApp itself. It tells the customer to expect the message when the flag is on.
-- **Push mirrors WhatsApp** (decided): Confirm sends the "order confirmed" push, and Cancel sends the "on hold" push with the reply's words.
+- **Push mirrors WhatsApp:** Confirm sends the "order confirmed" push. Cancel sends the "on hold" push, which is an assumption to confirm.
 
 ## Push notifications (NEW)
 
@@ -167,43 +172,58 @@ Decided by the owner:
 - **Order updates only, never marketing.** The pushes are:
   - placed
   - confirmed
-  - on hold (WhatsApp Cancel)
+  - on hold (WhatsApp Cancel; assumption, to confirm)
   - shipped (with the tracking number when a courier booked it)
   - delivered
-  - cancelled
   - delivery charge set (orders outside the radius)
+- **No "order cancelled" push** (decided): there is no cancelling.
 - **No quiet hours.** The customer is waiting for these updates.
 - Pushes go to the customer's devices and, for a guest order, to the phone it was placed on (proved with the guest token).
 
 ## Accounts
 
-- **Customers** register themselves (`POST /api/auth/user-register`). The server creates the Supabase Auth user with the admin API, **already confirmed**, so no confirmation email is sent today. Registration is limited to 10 an hour per IP. The app does the same: one sign-up, the same rules.
+- **Customers** register themselves (`POST /api/auth/user-register`), exactly as on the website (decided: **don't change it**). The server creates the Supabase Auth user with the admin API, **already confirmed**, so **no confirmation email** is sent. Registration is limited to 10 an hour per IP. Register needs a name and an email (the login and password-reset address); the phone is optional and must be unique.
 - **Staff** accounts are created only by the super admin (Store → Team, `staff.manage`), or by the developer's `npm run admin:create` script on the server. The app has no staff sign-up or login.
-- **Account deletion (NEW, decided):**
-  - **Anonymised at once:** name, phone, email, addresses (profile, saved addresses, and the order's shipping address, delivery pin, picked place and instructions) and device tokens.
-  - **Kept for accounting:** order id, date, items, totals, payment and delivery status.
-  - **Retention:** the kept order records are deleted **6 years** after the order date. 6 years is the default, **to be confirmed with the client's accountant**.
-  - The Supabase Auth user is deleted, which ends every session.
+- **Guests** have no account, so there is nothing to delete. Their order data stays in the database, and a guest can ask the shop by phone or email to remove something.
+- **"Delete my account" = disable (decided):**
+  - The customer can no longer log in. Their sessions end at once, and their push tokens are removed.
+  - **All data stays in the database:** the profile, saved addresses and orders. There is no retention period.
+  - The deletion page and the in-app button stay, because both stores require a visible option.
+  - The privacy policy and the store data forms say honestly that **the account is disabled and order records are kept**.
+  - **Store-policy risk:** both stores say disabling is not deletion ([YOU_MUST_DO.md](YOU_MUST_DO.md#remaining-open-questions)).
+
+## Phone and email at checkout (decided)
+
+- **On the website and in the app, an order needs a phone number but not an email.**
+- **The phone is validated as the website validates a guest's:** a Pakistani mobile (`lib/phone.ts`, `normalizePakistaniMobile`), refused with "Please enter a valid Pakistani mobile number, like 0300 1234567."
+- **Today:**
+  - **Guests: already so.** Email optional; phone required and validated in the page and on the server (`lib/guest-checkout.ts`).
+  - **Logged-in customers: not yet.** The checkout page asks for an email ("Email \*") and checks only that a phone is present. The server checks no phone format, and when the email or phone is missing it still places the order but **silently stores no address** (`controllers/orders.ts` `create`).
+- **NEW (M0, a website change too):**
+  - The logged-in checkout makes the email optional.
+  - It validates the phone with `normalizePakistaniMobile` in the page and on the server.
+  - The server refuses an order without a valid phone (422) instead of dropping the address.
+  - The parity scenarios for customer orders are checked; any change is recorded as an expected difference.
 
 ## Validation rules (same on the website and the server)
 
-| Field                          | Rule                                                                                                                                                                                                                  | Source                                   |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Pakistani mobile (guest phone) | `03XXXXXXXXX` after removing spaces, dashes, dots and brackets. Accepts `+92`, `0092`, `92` or `0` before `3` and 9 digits. Landlines are refused: "Please enter a valid Pakistani mobile number, like 0300 1234567." | `lib/phone.ts`                           |
-| Guest name                     | 2–100 characters after trimming and collapsing spaces: "Please enter your full name."                                                                                                                                 | `lib/guest-checkout.ts`                  |
-| Guest address                  | 10–500 characters: "Please enter your full address: house number, street, area and a nearby landmark."                                                                                                                | same                                     |
-| Guest email                    | Optional; ≤ 254 characters and `x@y.z`                                                                                                                                                                                | same                                     |
-| Customer order address         | name, email, phone and address all present. If one is missing the order is still placed but the address isn't stored, so the app must require all four.                                                               | `controllers/orders.ts`                  |
-| Order instructions             | Optional text, ≤ 500 characters (an emoji counts as 1). Invisible and control characters are removed. "Order instructions can be at most 500 characters."                                                             | `lib/order-instructions.ts`              |
-| Password                       | ≥ 8 characters, ≤ 72 bytes: "Password is too short (minimum is 8 characters)", "New password must be at least 8 characters long"                                                                                      | `lib/password-policy.ts`, `customers.ts` |
-| Register                       | name and email required; email and phone unique ("Email has already been taken")                                                                                                                                      | `customers.ts`                           |
-| Login                          | email if the input has "@", otherwise phone number; exact match (case counts)                                                                                                                                         | `controllers/auth.ts`                    |
-| Search text                    | Control characters removed, trimmed, ≤ 100 characters                                                                                                                                                                 | `lib/listing-query.ts`                   |
-| Brand slug                     | Letters, marks, digits and `-`, ≤ 100 characters, lower case. Anything else is ignored.                                                                                                                               | `lib/listing-query.ts`                   |
-| Saved address                  | label 1–40 ("Home"), address ≤ 300, ≤ 5 per customer: "You can save at most 5 addresses. Remove one first."                                                                                                           | `controllers/addresses.ts`               |
-| Contact form                   | all required; name ≤ 100, email ≤ 254, subject ≤ 150, message ≤ 5,000                                                                                                                                                 | `app/api/contact/route.ts`               |
-| Delivery pin                   | latitude −90 to 90, longitude −180 to 180: "The delivery location is not valid. Please set it again on the map."                                                                                                      | `delivery.ts`                            |
-| Wishlist                       | ≤ 100 products; stores no price                                                                                                                                                                                       | `lib/client/wishlist.ts`                 |
+| Field                          | Rule                                                                                                                                                                                                                            | Source                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Pakistani mobile (guest phone) | `03XXXXXXXXX` after removing spaces, dashes, dots and brackets. Accepts `+92`, `0092`, `92` or `0` before `3` and 9 digits. Landlines are refused: "Please enter a valid Pakistani mobile number, like 0300 1234567."           | `lib/phone.ts`                           |
+| Guest name                     | 2–100 characters after trimming and collapsing spaces: "Please enter your full name."                                                                                                                                           | `lib/guest-checkout.ts`                  |
+| Guest address                  | 10–500 characters: "Please enter your full address: house number, street, area and a nearby landmark."                                                                                                                          | same                                     |
+| Guest email                    | Optional; ≤ 254 characters and `x@y.z`                                                                                                                                                                                          | same                                     |
+| Customer order address         | Today: name, email, phone and address all present, otherwise the address isn't stored. Decided (NEW): name, phone (valid Pakistani mobile) and address required, email optional ([above](#phone-and-email-at-checkout-decided)) | `controllers/orders.ts`                  |
+| Order instructions             | Optional text, ≤ 500 characters (an emoji counts as 1). Invisible and control characters are removed. "Order instructions can be at most 500 characters."                                                                       | `lib/order-instructions.ts`              |
+| Password                       | ≥ 8 characters, ≤ 72 bytes: "Password is too short (minimum is 8 characters)", "New password must be at least 8 characters long"                                                                                                | `lib/password-policy.ts`, `customers.ts` |
+| Register                       | name and email required; email and phone unique ("Email has already been taken")                                                                                                                                                | `customers.ts`                           |
+| Login                          | email if the input has "@", otherwise phone number; exact match (case counts)                                                                                                                                                   | `controllers/auth.ts`                    |
+| Search text                    | Control characters removed, trimmed, ≤ 100 characters                                                                                                                                                                           | `lib/listing-query.ts`                   |
+| Brand slug                     | Letters, marks, digits and `-`, ≤ 100 characters, lower case. Anything else is ignored.                                                                                                                                         | `lib/listing-query.ts`                   |
+| Saved address                  | label 1–40 ("Home"), address ≤ 300, ≤ 5 per customer: "You can save at most 5 addresses. Remove one first."                                                                                                                     | `controllers/addresses.ts`               |
+| Contact form                   | all required; name ≤ 100, email ≤ 254, subject ≤ 150, message ≤ 5,000                                                                                                                                                           | `app/api/contact/route.ts`               |
+| Delivery pin                   | latitude −90 to 90, longitude −180 to 180: "The delivery location is not valid. Please set it again on the map."                                                                                                                | `delivery.ts`                            |
+| Wishlist                       | ≤ 100 products; stores no price                                                                                                                                                                                                 | `lib/client/wishlist.ts`                 |
 
 ## Catalog visibility
 

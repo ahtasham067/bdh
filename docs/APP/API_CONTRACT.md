@@ -20,7 +20,7 @@ The machine-readable contract is [openapi.yaml](openapi.yaml) (OpenAPI 3.1). It 
 | `storeSettings`, `orderCutoffMinutes`           | FAQ, contact             | `GET /api/settings`, `GET /api/ordering`                               |
 | product page (`backendFetch /products/by-slug`) | product page             | `GET /api/products/by-slug/<slug>?include_sizes=true`                  |
 
-So nothing has to be exposed for parity. The NEW endpoints below exist only for app needs: push, account deletion, safe retries and version checks.
+So nothing has to be exposed for parity. The NEW endpoints below exist only for app needs: push, account deletion (disabling), safe retries and version checks.
 
 ## Rules for every call
 
@@ -53,7 +53,7 @@ So nothing has to be exposed for parity. The NEW endpoints below exist only for 
 - **Money.** All calculation stays on the server. Product prices are decimal **strings** (`"150.0"`). Quote and order totals are numbers.
   - The app never adds up a bill: it shows the numbers from `POST /api/cart/quote` before the order and from the order afterwards.
   - Money is formatted as `lib/currency.ts` does: ₨, thousands separators, and paisa shown only when there are some.
-- **Paging:** `page` from 1. Send `perPage=20` for products and `perPage=10` for orders. The server has no maximum today. A cap is decided: see [NEW server work 8](#8-a-perpage-cap).
+- **Paging:** `page` from 1. Send `perPage=20` for products and `perPage=10` for orders. The server has no maximum today. A cap is decided: see [NEW server work 9](#9-a-perpage-cap).
 - **Compatibility:**
   - Responses only ever gain optional fields. Many appear only when they apply (`brand`, `colors`, `sellPack`, `roundingAdjustment`, `paymentStatus`, `shipment`…), so decode them leniently.
   - Ignore unknown fields.
@@ -155,17 +155,17 @@ None of this exists yet. Each item needs its own change in this repo, with tests
   - Turned off unless set, like WhatsApp.
 - **Events and where they fire:**
 
-  | Event                                           | Message                                                                            | Hook point (today's code)                                                                                                                                                           |
-  | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | Order placed                                    | "Order #123 placed. Total ₨1,250 (cash on delivery)."                              | `app/api/orders/route.ts` after 201 (COD); for online orders once paid (`controllers/payments.ts`, `mark_payment_paid`)                                                             |
-  | Order confirmed (`approved`)                    | "Order #123 is confirmed."                                                         | `controllers/orders.ts` `update`, `lib/server/whatsapp.ts` (Confirm tap), `controllers/payments.ts` (paid)                                                                          |
-  | On hold (WhatsApp **Cancel** tap)               | "Order #123 is on hold. We'll call you shortly." (the WhatsApp reply's words)      | `lib/server/whatsapp.ts`, where the order is marked `declined`                                                                                                                      |
-  | Shipped (`on-the-way` or courier booked)        | "Order #123 is on the way. Tracking number LE123456789." (number only when booked) | `controllers/orders.ts` `update`; `controllers/courier.ts` `book` (**later**)                                                                                                       |
-  | Delivered                                       | "Order #123 was delivered. Thank you!"                                             | `controllers/orders.ts` `update`; courier sync when it reports delivery (**later**)                                                                                                 |
-  | Cancelled                                       | "Order #123 was cancelled."                                                        | NEW staff **Cancelled** status for COD orders ([item 7](#7-a-cancelled-status-staff-set-on-cash-on-delivery-orders)); `release_unpaid_order` callers (`payments.ts` cancel, expiry) |
-  | Delivery charge set (orders outside the radius) | "Delivery for order #123 is ₨150. Total ₨1,400."                                   | `app/api/admin/orders/[id]/delivery-charge` route                                                                                                                                   |
+  | Event                                                | Message                                                                            | Hook point (today's code)                                                                                               |
+  | ---------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+  | Order placed                                         | "Order #123 placed. Total ₨1,250 (cash on delivery)."                              | `app/api/orders/route.ts` after 201 (COD); for online orders once paid (`controllers/payments.ts`, `mark_payment_paid`) |
+  | Order confirmed (`approved`)                         | "Order #123 is confirmed."                                                         | `controllers/orders.ts` `update`, `lib/server/whatsapp.ts` (Confirm tap), `controllers/payments.ts` (paid)              |
+  | On hold (WhatsApp **Cancel** tap on a pending order) | "Your order is on hold. The shop will contact you." (**assumption**, to confirm)   | `lib/server/whatsapp.ts` `applyAnswer`, only when the tap marks the order `declined`                                    |
+  | Shipped (`on-the-way` or courier booked)             | "Order #123 is on the way. Tracking number LE123456789." (number only when booked) | `controllers/orders.ts` `update`; `controllers/courier.ts` `book` (**later**)                                           |
+  | Delivered                                            | "Order #123 was delivered. Thank you!"                                             | `controllers/orders.ts` `update`; courier sync when it reports delivery (**later**)                                     |
+  | Delivery charge set (orders outside the radius)      | "Delivery for order #123 is ₨150. Total ₨1,400."                                   | `app/api/admin/orders/[id]/delivery-charge` route                                                                       |
   - Each notification carries `data: { orderId, url: "/orders/<id>" }` (guests: `/order-confirmation/<id>`), with no personal data in the text beyond the order number and amounts.
   - Decided: these order updates are the only pushes. **No marketing pushes**, and **no quiet hours**, because the customer is waiting.
+  - **No "order cancelled" push** (decided): orders aren't cancelled. The existing release of an unpaid online order (PayFast, later) shows on the order screen only.
   - Guest orders are pushed to the phone they were placed on.
 
 ### 3. `GET /api/me`
@@ -175,16 +175,25 @@ None of this exists yet. Each item needs its own change in this repo, with tests
 
 ### 4. `DELETE /api/account`
 
-- Body `{ password }`. Required by App Store guideline 5.1.1(v) and Google Play's account deletion policy.
-- **What it does** (decided), in one transaction (a `delete_customer_account` function, `service_role` only):
+Body `{ password }`. This is the "Delete my account" button. Decided: it **disables** the account.
+
+- **What it does:**
   - checks the password
-  - deletes `user_addresses`, `push_devices` and their subscriptions
-  - anonymises `users`: name, email, phone and address cleared or replaced with "Deleted customer"
-  - anonymises each of the customer's orders: `shipping_addresses` (name, email, phone, address, city, zip), the delivery pin (`delivery_latitude` / `delivery_longitude`), `delivery_place` and `instructions`
-  - deletes the Supabase Auth user, which ends every session
-- **Kept for accounting:** order id, date, items, totals, payment and delivery status.
-- **Retention:** a daily cron deletes the kept records of deleted accounts **6 years** after the order date. The default is 6 years, **to be confirmed with the client's accountant** (env `ORDER_RETENTION_YEARS`).
-- **Web page:** the same action needs a web page (for example `/account/delete`) for Google Play's "data deletion URL". It works with the login and password, without the app.
+  - sets NEW `users.disabled_at` (an additive migration)
+  - bans the Supabase Auth login (`ban_duration`, as switching off a staff account does in `controllers/staff.ts`)
+  - removes the customer's `push_devices` and their subscriptions
+- **Effect:**
+  - `currentUser()` returns null for a disabled customer, so every token stops working at once, as for a switched-off admin
+  - login answers "This account has been deleted."
+  - forgot-password sends nothing
+- **Kept in the database:** everything else: the profile, saved addresses and all orders. There is no retention period and no purge job.
+- **Web page:** `/account/delete` (NEW) does the same with the email or phone and the password. It is the "data deletion URL" Google Play asks for.
+- **Honest wording:** the button, the page, the privacy policy and the store data forms say that the account is **disabled**, login stops, notifications stop, and order records and the details given with them are **kept**.
+- **Store policy:** both stores say that disabling is not deleting:
+  - Apple: "only offering to temporarily deactivate or disable an account is insufficient"
+  - Google Play: "temporary account deactivation, disabling, or 'freezing' the app account does not qualify as account deletion"
+
+  An app review may refuse this ([YOU_MUST_DO.md](YOU_MUST_DO.md#remaining-open-questions)).
 
 ### 5. `GET /api/app/config?platform=&version=`
 
@@ -204,22 +213,27 @@ None of this exists yet. Each item needs its own change in this repo, with tests
 - **Android:** add the app signing key's SHA-256 (from Play Console, after the first upload) to `public/.well-known/assetlinks.json`. It is empty today (`[]`).
 - The reset email already links to `<site>/reset-password?token=…`. It needs no change once the links open the app.
 
-### 7. A "Cancelled" status staff set on cash-on-delivery orders
+### 7. Delivered is final
 
-Decided. This is a website change too: the admin's status select gains **Cancelled**.
+Decided: there is no "Cancelled" status, no staff cancel and no customer self-cancel. The statuses stay Pending, Approved, On the way and Delivered.
 
-- **`PATCH /orders/{id}` `{ status: "cancelled" }`** (admin, `order.update`) on a COD order.
-- **Proposed defaults** (to confirm):
-  - allowed from pending, approved and on-the-way; refused once delivered
-  - final
-  - in one transaction (a `cancel_order` function, like `release_unpaid_order`): the stock goes back and the order's `revenues` rows are removed
-- **Effects:**
-  - the "cancelled" push fires
-  - no WhatsApp message
-  - orders paid online are refused here (their money is PayFast's record)
-- **Admin lists:** they show and filter it. The customer sees "Cancelled" on the website and in the app.
+**Not enforced today:** `PATCH /orders/{id}` changes a delivered order's status and amounts, and no database trigger stops it. NEW:
 
-### 8. A `perPage` cap
+- **API:** `controllers/orders.ts` `update` refuses any change to a delivered order with 422 `{ errors: ["This order is delivered, so it can't be changed."] }`.
+- **Database:** a `before update` trigger on `public.orders` raises the same error when `old.status = 'delivered'` and a business column changes (status, amounts, payment method, delivery slot, delivery charge and pin). `updated_at`, the `whatsapp_*` columns and the courier sync's fields stay writable.
+- **Admin:** the order page's status select is disabled on a delivered order.
+- **Tests:** pgTAP for the trigger; Playwright for the API and the page. The parity scenario `update.otherFields`, which moves the seeded delivered order 2 back to pending, gets a recorded expected difference.
+
+### 8. Phone required, email optional at checkout
+
+Decided, on the website and in the app: an order needs a phone number but not an email. Guests already work this way (`lib/guest-checkout.ts`). NEW for logged-in customers:
+
+- The checkout page marks the email optional and validates the phone with `normalizePakistaniMobile` (`lib/phone.ts`).
+- `POST /api/orders` (customer) requires `shippingAddress.name`, `.phone` (a valid Pakistani mobile, stored normalised as `03XXXXXXXXX`) and `.address`; `.email` is optional.
+- A missing or invalid phone is a 422 with "Please enter a valid Pakistani mobile number, like 0300 1234567." Today it silently stores no address.
+- The parity scenarios for customer orders are checked; any change is recorded as an expected difference.
+
+### 9. A `perPage` cap
 
 Decided: cap it. I checked every caller, and a flat cap of 50 in the backend would **break**:
 
@@ -241,7 +255,7 @@ Decided: cap it. I checked every caller, and a flat cap of 50 in the backend wou
 - The one parity scenario gets a recorded expected difference (`scripts/parity/`).
 - The app sends 20 or 10 as before.
 
-### 9. Error emails for the website's server
+### 10. Error emails for the website's server
 
 Decided: Sentry, on the free plan.
 
@@ -250,7 +264,7 @@ Decided: Sentry, on the free plan.
 - **Email alerts:** a new issue, or one that comes back, emails the owner (setup in [YOU_MUST_DO.md](YOU_MUST_DO.md#sentry-and-error-emails)).
 - **Keys:** the DSN is server-only (`SENTRY_DSN`), and `SENTRY_AUTH_TOKEN` is only for uploading source maps at build.
 
-### 10. Later: PayFast and Leopards in the app
+### 11. Later: PayFast and Leopards in the app
 
 - **PayFast:**
   - `POST /api/payments/start` returns a form (`action`, `fields`). The app posts it inside a WebView.
