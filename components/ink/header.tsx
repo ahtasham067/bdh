@@ -11,8 +11,9 @@ import { StoreLogo } from '@/components/ink/logo';
 import { logOut, readSession, SESSION_CHANGED_EVENT } from '@/lib/client/auth-session';
 import { cartItemCount, subscribeCart } from '@/lib/client/cart';
 import { subscribeWishlist, wishlistCount } from '@/lib/client/wishlist';
+import { useBrands } from '@/hooks/use-brands';
 import { BRANDS_PATH } from '@/lib/brands';
-import { categoryPath } from '@/lib/categories';
+import { parseSearchScope, scopedSearchHref, searchScopeValue, type SearchScope } from '@/lib/listing-query';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { cn } from '@/lib/utils';
 
@@ -40,19 +41,30 @@ const searchInputClass =
   'h-12 rounded-none border-0 bg-surface px-3.5 text-[16px] sm:text-[15px] text-ink shadow-none placeholder:text-ink-muted focus-visible:border-0 focus-visible:ring-0';
 
 /**
- * The header's search: an optional category scope, the product search with suggestions, and a search
- * button. With a category picked it searches that category's page.
+ * The header's search: an optional scope (a category or a brand, from 1024px), the product search with
+ * suggestions, and a search button. With a category picked it searches that category's page, with a
+ * brand that brand's page; the suggestions keep to it too. The brands load once someone reaches for
+ * the list, so no page pays for them otherwise.
  */
 function HeaderSearch({ categories, className }: { categories: string[]; className?: string }) {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState('');
-  const [scope, setScope] = useState('');
+  const [scopeValue, setScopeValue] = useState('');
+  const [wantBrands, setWantBrands] = useState(false);
+  const brands = useBrands(0, { enabled: wantBrands }).filter((brand) => brand.productCount > 0);
+  // A scope still on offer (a category or brand that went away while the page was open searches everything).
+  const picked = parseSearchScope(scopeValue);
+  const scope: SearchScope =
+    picked?.kind === 'category' && !categories.includes(picked.name)
+      ? null
+      : picked?.kind === 'brand' && !brands.some((brand) => brand.slug === picked.slug)
+        ? null
+        : picked;
 
   const handleSearch = (value: string) => {
     const term = value.trim();
     if (!term) return;
-    const base = scope && categories.includes(scope) ? categoryPath(scope) : '/products';
-    router.push(`${base}?search=${encodeURIComponent(term)}`);
+    router.push(scopedSearchHref(scope, term));
     setSearchTerm('');
   };
 
@@ -66,16 +78,31 @@ function HeaderSearch({ categories, className }: { categories: string[]; classNa
       <div className="relative flex shrink-0 items-center rounded-l-[8px] border-r border-line bg-paper text-ink-soft max-lg:hidden pastel:rounded-l-full">
         <select
           aria-label="Search in"
-          value={scope}
-          onChange={(event) => setScope(event.target.value)}
+          value={scopeValue}
+          onChange={(event) => setScopeValue(event.target.value)}
+          onFocus={() => setWantBrands(true)}
+          onPointerEnter={() => setWantBrands(true)}
           className="h-full max-w-[190px] cursor-pointer appearance-none rounded-l-[8px] bg-transparent pl-3.5 pr-9 text-[14px] font-semibold text-ink-soft outline-none pastel:rounded-l-full pastel:pl-5"
         >
-          <option value="">All categories</option>
-          {categories.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
+          <option value="">All products</option>
+          {categories.length > 0 && (
+            <optgroup label="Categories">
+              {categories.map((name) => (
+                <option key={name} value={searchScopeValue({ kind: 'category', name })}>
+                  {name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {brands.length > 0 && (
+            <optgroup label="Brands">
+              {brands.map((brand) => (
+                <option key={brand.slug} value={searchScopeValue({ kind: 'brand', slug: brand.slug })}>
+                  {brand.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
         <ChevronDownIcon size={16} className="pointer-events-none absolute right-3" />
       </div>
@@ -84,6 +111,7 @@ function HeaderSearch({ categories, className }: { categories: string[]; classNa
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
           onSearchSubmit={handleSearch}
+          scope={scope}
           placeholder="Search pens, paper, files"
           ariaLabel="Search products"
           className={searchInputClass}

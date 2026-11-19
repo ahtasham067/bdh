@@ -7,11 +7,13 @@ import type { BrandSummary } from '@/lib/brands';
 /**
  * The brands (GET /api/brands), by name; empty while they load or when they can't be loaded.
  * Customers get the active ones; `admin` asks with the admin's session, for every brand (the product
- * form keeps a switched-off brand on its products).
+ * form keeps a switched-off brand on its products). `enabled: false` waits (the header asks only once
+ * someone reaches for its "Search in" list).
  */
-export function useBrands(reloadKey = 0, { admin = false }: { admin?: boolean } = {}): BrandSummary[] {
+export function useBrands(reloadKey = 0, { admin = false, enabled = true }: { admin?: boolean; enabled?: boolean } = {}): BrandSummary[] {
   const [brands, setBrands] = useState<BrandSummary[]>([]);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     (admin ? authFetch('admin', '/api/brands', { cache: 'no-store' }) : fetch('/api/brands', { cache: 'no-store' }))
       .then((response) => (response.ok ? response.json() : []))
@@ -22,6 +24,6 @@ export function useBrands(reloadKey = 0, { admin = false }: { admin?: boolean } 
     return () => {
       active = false;
     };
-  }, [reloadKey, admin]);
+  }, [reloadKey, admin, enabled]);
   return brands;
 }
