@@ -122,9 +122,17 @@ Sources: `lib/client/orders.ts`, `controllers/orders.ts`, `release_unpaid_order`
 | `on-the-way` (older rows: `on_the_way`) | Out for delivery                                                                    | Staff                                                                                                     |
 | `delivered`                             | Delivered                                                                           | Staff                                                                                                     |
 | `cancelled`                             | An unpaid online order released (cancelled by the customer, or its payment expired) | `release_unpaid_order` (stock returned)                                                                   |
+| `cancelled` (NEW for COD)               | A cash-on-delivery order the shop cancelled                                         | Staff, from the admin's order page (decided; NEW server work, M0)                                         |
 
-- Customers **cannot cancel** an order themselves. The only exception is an unpaid online order (`POST /api/payments/cancel`).
-- WhatsApp **Cancel** marks the order "declined" for the shop to call. Its status stays `pending`.
+- **Customers cannot cancel** an order themselves (decided: no self-cancel for now, same as the website). The only exception is an unpaid online order (`POST /api/payments/cancel`, later).
+- **Staff cancel (NEW, decided).** Staff with `order.update` can set **Cancelled** on a cash-on-delivery order. This fires the "order cancelled" push. Proposed defaults, still to confirm ([YOU_MUST_DO.md](YOU_MUST_DO.md#remaining-open-questions)):
+  - allowed from Pending, Approved and On the way; never after Delivered
+  - final (no undo)
+  - the stock goes back and the order's revenue is removed, as `release_unpaid_order` does for online orders
+  - orders paid online keep their own flow (refunds are recorded on the payment)
+- **WhatsApp Cancel** keeps today's website behaviour. The order is marked "declined" for the shop to call, and its status stays `pending`.
+  - Decided: it also sends a push, with the same words as the WhatsApp reply ("Order #123 is on hold. We'll call you shortly."), so every channel says the same thing.
+  - It does **not** cancel the order.
 
 ## Payment statuses (online payments: later, behind `onlinePayments`)
 
@@ -150,6 +158,32 @@ Sources: `lib/server/whatsapp.ts`, `docs/WHATSAPP.md`.
   - Confirm again: "Your order #123 is already confirmed. Thank you!"
   - Cancel: "Your order #123 is on hold. We'll call you shortly; you can also call or WhatsApp us on 0326 7888 628." The order is marked "declined".
 - **App:** it sends nothing on WhatsApp itself. It tells the customer to expect the message when the flag is on.
+- **Push mirrors WhatsApp** (decided): Confirm sends the "order confirmed" push, and Cancel sends the "on hold" push with the reply's words.
+
+## Push notifications (NEW)
+
+Decided by the owner:
+
+- **Order updates only, never marketing.** The pushes are:
+  - placed
+  - confirmed
+  - on hold (WhatsApp Cancel)
+  - shipped (with the tracking number when a courier booked it)
+  - delivered
+  - cancelled
+  - delivery charge set (orders outside the radius)
+- **No quiet hours.** The customer is waiting for these updates.
+- Pushes go to the customer's devices and, for a guest order, to the phone it was placed on (proved with the guest token).
+
+## Accounts
+
+- **Customers** register themselves (`POST /api/auth/user-register`). The server creates the Supabase Auth user with the admin API, **already confirmed**, so no confirmation email is sent today. Registration is limited to 10 an hour per IP. The app does the same: one sign-up, the same rules.
+- **Staff** accounts are created only by the super admin (Store → Team, `staff.manage`), or by the developer's `npm run admin:create` script on the server. The app has no staff sign-up or login.
+- **Account deletion (NEW, decided):**
+  - **Anonymised at once:** name, phone, email, addresses (profile, saved addresses, and the order's shipping address, delivery pin, picked place and instructions) and device tokens.
+  - **Kept for accounting:** order id, date, items, totals, payment and delivery status.
+  - **Retention:** the kept order records are deleted **6 years** after the order date. 6 years is the default, **to be confirmed with the client's accountant**.
+  - The Supabase Auth user is deleted, which ends every session.
 
 ## Validation rules (same on the website and the server)
 

@@ -12,6 +12,9 @@ info:
     - Decimals in product JSON are strings ("150.0"); quote and order totals are numbers. Never compute
       totals in the app: show the server's.
     - Operations marked `x-status: proposed` do not exist yet: they are NEW server work.
+    - Send `X-App-Platform` (ios | android) and `X-App-Version` on every call (proposed: logged and used for
+      API versioning; v1 changes are additive only, breaking changes get `/api/v2/...` routes, and every app
+      version keeps working for at least 90 days after a newer one is released).
 servers:
   - url: https://{host}
     description: Production (the site's NEXT_PUBLIC_SITE_URL)
@@ -41,8 +44,8 @@ paths:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - name: perPage
           in: query
-          description: Default 10. No server maximum today; the app must send 20 or less.
-          schema: { type: integer, minimum: 1, default: 10, maximum: 50 }
+          description: Default 10. No server maximum today; decided cap (proposed) 100 for requests without an admin token. The app sends 20.
+          schema: { type: integer, minimum: 1, default: 10, maximum: 100 }
         - { name: category, in: query, description: Category name (exact). Unknown names are ignored., schema: { type: string } }
         - { name: categoryId, in: query, schema: { type: integer } }
         - { name: brand, in: query, description: Brand slug. An unknown or switched-off brand lists nothing., schema: { type: string } }
@@ -274,7 +277,12 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
-        - { name: perPage, in: query, description: No server maximum today; send 10., schema: { type: integer, minimum: 1, default: 10, maximum: 50 } }
+        - {
+            name: perPage,
+            in: query,
+            description: No server maximum today; decided cap (proposed) 100 for customers. The app sends 10.,
+            schema: { type: integer, minimum: 1, default: 10, maximum: 100 },
+          }
       responses:
         '200':
           description: A page of orders
@@ -816,9 +824,11 @@ paths:
       tags: [Account]
       summary: (proposed) Delete the customer's account (App Store and Google Play requirement)
       description: |
-        Password confirmed. Removes the Auth user, saved addresses and push devices and clears the profile.
-        Orders stay for the shop's records with the person's details anonymised (the owner decides; see
-        YOU_MUST_DO.md). Ends every session. Rate-limited like change-password.
+        Password confirmed. Deletes the Auth user (ends every session), saved addresses and push devices;
+        anonymises the profile and, on each of the customer's orders, the shipping address, delivery pin,
+        picked place and instructions. Keeps order id, date, items, totals, payment and delivery status for
+        accounting; those records are deleted 6 years after the order date (default, to be confirmed with the
+        client's accountant). Rate-limited like change-password.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -1340,7 +1350,9 @@ components:
         deliveryCharges: { $ref: '#/components/schemas/Decimal' }
         total: { type: [number, 'null'] }
         createdAt: { type: string, format: date-time }
-        status: { type: string, description: 'pending, approved, on-the-way (older: on_the_way), delivered, cancelled' }
+        status:
+          type: string
+          description: 'pending, approved, on-the-way (older: on_the_way), delivered, cancelled (unpaid online orders today; staff-cancelled COD orders, proposed). Show an unknown value neutrally.'
         guest: { type: boolean, const: true }
         instructions: { type: string }
         roundingAdjustment: { type: number, description: Only when not 0 }
@@ -1429,8 +1441,11 @@ components:
       type: object
       x-status: proposed
       properties:
-        minimumVersion: { type: string, description: Below this the app shows "Please update" and blocks ordering }
-        latestVersion: { type: string }
+        minimumVersion:
+          type: string
+          description: Forced update. Below it the app blocks checkout ("Please update the app to place an order."); raised only for a critical security fix or a breaking API change, never to a version released less than 90 days ago except for security.
+        latestVersion: { type: string, description: Soft prompt. Below it the app shows a dismissible "Update available" once per version. }
+        message: { type: [string, 'null'], description: Optional text for the forced update }
         storeUrl: { type: string, format: uri }
         flags:
           type: object

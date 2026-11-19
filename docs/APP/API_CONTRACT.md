@@ -28,6 +28,7 @@ So nothing has to be exposed for parity. The NEW endpoints below exist only for 
 - **Headers:**
   - Send `Accept: application/json` exactly. With a list that holds `*/*` (fetch's default), a 404 or 500 from the backend comes back as an empty HTML body (`lib/server/backend/http.ts`, `acceptsJson`).
   - Send `Content-Type: application/json` on bodies.
+  - NEW: send `X-App-Platform: ios|android` and `X-App-Version: 1.2.0` on every call. The server logs them and uses them for versioning ([below](#api-versioning-and-the-90-day-support-window)). Today the server ignores unknown headers, so sending them early is safe.
 - **Auth:** `Authorization: Bearer <token>` for a logged-in customer.
   - Guest orders prove themselves with `guestToken` in the request **body**, never in a URL.
   - **Refresh:** refresh 60 s before `expiresAt` with `POST /api/auth/refresh`, the way `lib/client/auth-session.ts` does. On a 401, refresh once and retry once; after that, send the customer to log in.
@@ -52,11 +53,34 @@ So nothing has to be exposed for parity. The NEW endpoints below exist only for 
 - **Money.** All calculation stays on the server. Product prices are decimal **strings** (`"150.0"`). Quote and order totals are numbers.
   - The app never adds up a bill: it shows the numbers from `POST /api/cart/quote` before the order and from the order afterwards.
   - Money is formatted as `lib/currency.ts` does: ₨, thousands separators, and paisa shown only when there are some.
-- **Paging:** `page` from 1. Send `perPage=20` for products and `perPage=10` for orders. The server has no maximum today ([DATA_AND_SECURITY.md](DATA_AND_SECURITY.md#risks-a-mobile-client-exposes)).
+- **Paging:** `page` from 1. Send `perPage=20` for products and `perPage=10` for orders. The server has no maximum today. A cap is decided: see [NEW server work 8](#8-a-perpage-cap).
 - **Compatibility:**
   - Responses only ever gain optional fields. Many appear only when they apply (`brand`, `colors`, `sellPack`, `roundingAdjustment`, `paymentStatus`, `shipment`…), so decode them leniently.
   - Ignore unknown fields.
   - Treat a missing optional field as "not applicable".
+  - Unknown enum values, such as a new order status, show as a neutral label instead of crashing.
+
+## API versioning and the 90-day support window
+
+Decided by the owner:
+
+- **Support window:** every app version keeps working for **at least 90 days after a newer version is released**.
+- **Update prompts:**
+  - A newer version gives a **soft** "Update available" prompt. It can be dismissed and is shown once per new version.
+  - A **forced** update is only for a critical security fix, or a breaking API change that can't be served side by side.
+- **Within v1 (today's `/api/*`), changes are additive only:**
+  - new optional fields
+  - new endpoints
+  - new enum values that old apps show neutrally
+  - Nothing is renamed, removed or retyped. The parity golden master already guards the shapes the website uses.
+- **A breaking change ships as a new versioned route** (`/api/v2/<resource>`) beside the old one:
+  - New app versions use v2.
+  - The v1 route stays until no supported app version calls it. That is at least 90 days after the release of the first app version that stops using it, checked in the logs by `X-App-Version`.
+- **`GET /api/app/config`** (NEW) tells the app:
+  - `latestVersion`: the soft prompt
+  - `minimumVersion`: the forced update. It is raised only for the two cases above, and never to a version released less than 90 days ago, except for a critical security fix.
+  - `message`: an optional text for the forced update
+- **Forced update:** browsing and orders already placed still show, but checkout is blocked with "Please update the app to place an order." and a store link.
 
 ## Endpoints the app uses
 
@@ -131,16 +155,18 @@ None of this exists yet. Each item needs its own change in this repo, with tests
   - Turned off unless set, like WhatsApp.
 - **Events and where they fire:**
 
-  | Event                                    | Message                                                                            | Hook point (today's code)                                                                                                                                               |
-  | ---------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | Order placed                             | "Order #123 placed. Total ₨1,250 (cash on delivery)."                              | `app/api/orders/route.ts` after 201 (COD); for online orders once paid (`controllers/payments.ts`, `mark_payment_paid`)                                                 |
-  | Order confirmed (`approved`)             | "Order #123 is confirmed."                                                         | `controllers/orders.ts` `update`, `lib/server/whatsapp.ts` (Confirm tap), `controllers/payments.ts` (paid)                                                              |
-  | Shipped (`on-the-way` or courier booked) | "Order #123 is on the way. Tracking number LE123456789." (number only when booked) | `controllers/orders.ts` `update`; `controllers/courier.ts` `book` (**later**)                                                                                           |
-  | Delivered                                | "Order #123 was delivered. Thank you!"                                             | `controllers/orders.ts` `update`; courier sync when it reports delivery (**later**)                                                                                     |
-  | Cancelled                                | "Order #123 was cancelled."                                                        | `release_unpaid_order` callers (`payments.ts` cancel, expiry). Staff have no "Cancelled" status for COD orders today ([YOU_MUST_DO.md](YOU_MUST_DO.md#open-questions)). |
-  | Delivery charge set (pending orders)     | "Delivery for order #123 is ₨150. Total ₨1,400."                                   | `app/api/admin/orders/[id]/delivery-charge` route                                                                                                                       |
-
-  Each notification carries `data: { orderId, url: "/orders/<id>" }` (guests: `/order-confirmation/<id>`), with no personal data in the text beyond the order number and amounts.
+  | Event                                           | Message                                                                            | Hook point (today's code)                                                                                                                                                           |
+  | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Order placed                                    | "Order #123 placed. Total ₨1,250 (cash on delivery)."                              | `app/api/orders/route.ts` after 201 (COD); for online orders once paid (`controllers/payments.ts`, `mark_payment_paid`)                                                             |
+  | Order confirmed (`approved`)                    | "Order #123 is confirmed."                                                         | `controllers/orders.ts` `update`, `lib/server/whatsapp.ts` (Confirm tap), `controllers/payments.ts` (paid)                                                                          |
+  | On hold (WhatsApp **Cancel** tap)               | "Order #123 is on hold. We'll call you shortly." (the WhatsApp reply's words)      | `lib/server/whatsapp.ts`, where the order is marked `declined`                                                                                                                      |
+  | Shipped (`on-the-way` or courier booked)        | "Order #123 is on the way. Tracking number LE123456789." (number only when booked) | `controllers/orders.ts` `update`; `controllers/courier.ts` `book` (**later**)                                                                                                       |
+  | Delivered                                       | "Order #123 was delivered. Thank you!"                                             | `controllers/orders.ts` `update`; courier sync when it reports delivery (**later**)                                                                                                 |
+  | Cancelled                                       | "Order #123 was cancelled."                                                        | NEW staff **Cancelled** status for COD orders ([item 7](#7-a-cancelled-status-staff-set-on-cash-on-delivery-orders)); `release_unpaid_order` callers (`payments.ts` cancel, expiry) |
+  | Delivery charge set (orders outside the radius) | "Delivery for order #123 is ₨150. Total ₨1,400."                                   | `app/api/admin/orders/[id]/delivery-charge` route                                                                                                                                   |
+  - Each notification carries `data: { orderId, url: "/orders/<id>" }` (guests: `/order-confirmation/<id>`), with no personal data in the text beyond the order number and amounts.
+  - Decided: these order updates are the only pushes. **No marketing pushes**, and **no quiet hours**, because the customer is waiting.
+  - Guest orders are pushed to the phone they were placed on.
 
 ### 3. `GET /api/me`
 
@@ -150,31 +176,81 @@ None of this exists yet. Each item needs its own change in this repo, with tests
 ### 4. `DELETE /api/account`
 
 - Body `{ password }`. Required by App Store guideline 5.1.1(v) and Google Play's account deletion policy.
-- **What it does:**
+- **What it does** (decided), in one transaction (a `delete_customer_account` function, `service_role` only):
   - checks the password
-  - deletes `user_addresses` and `push_devices`
-  - anonymises `users` (name, email, phone, address)
+  - deletes `user_addresses`, `push_devices` and their subscriptions
+  - anonymises `users`: name, email, phone and address cleared or replaced with "Deleted customer"
+  - anonymises each of the customer's orders: `shipping_addresses` (name, email, phone, address, city, zip), the delivery pin (`delivery_latitude` / `delivery_longitude`), `delivery_place` and `instructions`
   - deletes the Supabase Auth user, which ends every session
-  - keeps orders for the shop's records (the owner confirms what is kept and for how long)
-- **Web page:** the same action needs a web page (for example `/account/delete`) for Google Play's "data deletion URL".
+- **Kept for accounting:** order id, date, items, totals, payment and delivery status.
+- **Retention:** a daily cron deletes the kept records of deleted accounts **6 years** after the order date. The default is 6 years, **to be confirmed with the client's accountant** (env `ORDER_RETENTION_YEARS`).
+- **Web page:** the same action needs a web page (for example `/account/delete`) for Google Play's "data deletion URL". It works with the login and password, without the app.
 
 ### 5. `GET /api/app/config?platform=&version=`
 
 - **Returns:**
-  - `minimumVersion` and `latestVersion`, from env or `store_settings`
+  - `latestVersion` (soft prompt), `minimumVersion` (forced update) and an optional `message`, from env per platform
   - `storeUrl`
   - `flags`: `push`, `onlinePayments`, `courierTracking`
   - contact numbers
   - the help page URLs
-- An app below `minimumVersion` shows "Please update" and blocks ordering. Browsing still works.
+- **Below `latestVersion`:** a dismissible "Update available".
+- **Below `minimumVersion`:** "Please update" blocks checkout; browsing still works.
+- The rules are under [API versioning](#api-versioning-and-the-90-day-support-window).
 
 ### 6. Links that open the app
 
 - **iOS:** `public/.well-known/apple-app-site-association` (universal links) for the paths in [SCREENS_AND_FLOWS.md](SCREENS_AND_FLOWS.md#deep-links).
-- **Android:** add the native app's signing fingerprints to `public/.well-known/assetlinks.json`, which today lists the TWA's.
+- **Android:** add the app signing key's SHA-256 (from Play Console, after the first upload) to `public/.well-known/assetlinks.json`. It is empty today (`[]`).
 - The reset email already links to `<site>/reset-password?token=…`. It needs no change once the links open the app.
 
-### 7. Later: PayFast and Leopards in the app
+### 7. A "Cancelled" status staff set on cash-on-delivery orders
+
+Decided. This is a website change too: the admin's status select gains **Cancelled**.
+
+- **`PATCH /orders/{id}` `{ status: "cancelled" }`** (admin, `order.update`) on a COD order.
+- **Proposed defaults** (to confirm):
+  - allowed from pending, approved and on-the-way; refused once delivered
+  - final
+  - in one transaction (a `cancel_order` function, like `release_unpaid_order`): the stock goes back and the order's `revenues` rows are removed
+- **Effects:**
+  - the "cancelled" push fires
+  - no WhatsApp message
+  - orders paid online are refused here (their money is PayFast's record)
+- **Admin lists:** they show and filter it. The customer sees "Cancelled" on the website and in the app.
+
+### 8. A `perPage` cap
+
+Decided: cap it. I checked every caller, and a flat cap of 50 in the backend would **break**:
+
+| Caller                                                          | Sends                                                    | What would break                                     |
+| --------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------- |
+| `app/admin/orders/page.tsx` (the "all" request beside the page) | `perPage=10000`                                          | the admin's order counts and totals                  |
+| `app/admin/dashboard/page.tsx`                                  | orders `perPage=10000`, low-stock products `perPage=100` | dashboard totals; low-stock list cut at 50           |
+| `app/admin/orders/new/page.tsx` (manual order product picker)   | `perPage=1000`                                           | only 50 products to pick from                        |
+| `app/sitemap.ts` (in process, `backendFetch`)                   | `perPage=1000`, stops on a short page                    | the sitemap would list only 50 products              |
+| `app/wishlist/client.tsx`                                       | `perPage=100` with `ids`                                 | a wishlist past 50 items would lose some             |
+| Parity scenario `products.index.perPage1000`                    | `perPage=1000`                                           | `pagination.perPage` would differ from the recording |
+
+**Proposal that breaks none of them:**
+
+- Cap at **100** in the `/api/products` and `/api/orders` **route handlers**, for requests without an admin token.
+  - The wishlist's 100 still fits.
+  - Admin pages send an admin token and keep their sizes.
+  - The sitemap and server pages call the backend in process and aren't affected.
+- The one parity scenario gets a recorded expected difference (`scripts/parity/`).
+- The app sends 20 or 10 as before.
+
+### 9. Error emails for the website's server
+
+Decided: Sentry, on the free plan.
+
+- **What:** `@sentry/nextjs`, **server only**, initialised in `instrumentation.ts`. No browser script, so the CSP is unchanged.
+- **Privacy:** `sendDefaultPii: false`, plus a `beforeSend` that removes headers, bodies, tokens, emails, phone numbers, names and addresses.
+- **Email alerts:** a new issue, or one that comes back, emails the owner (setup in [YOU_MUST_DO.md](YOU_MUST_DO.md#sentry-and-error-emails)).
+- **Keys:** the DSN is server-only (`SENTRY_DSN`), and `SENTRY_AUTH_TOKEN` is only for uploading source maps at build.
+
+### 10. Later: PayFast and Leopards in the app
 
 - **PayFast:**
   - `POST /api/payments/start` returns a form (`action`, `fields`). The app posts it inside a WebView.
