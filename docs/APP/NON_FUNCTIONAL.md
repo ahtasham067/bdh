@@ -86,13 +86,15 @@ Reference devices:
 This is NEW server work ([API_CONTRACT.md](API_CONTRACT.md#2-push-notifications)).
 
 - **Service:** Expo Push Service (`expo-notifications` in the app, `expo-server-sdk` on the server). It wraps FCM v1 (Android) and APNs (iOS). Credentials are uploaded to EAS.
-- **Events:**
+- **Events** (decided; order updates only):
   - order placed
   - order confirmed
+  - on hold (WhatsApp **Cancel** tap, with the reply's words)
   - shipped (with the tracking number when a courier booked it)
   - delivered
-  - cancelled
-  - delivery charge set
+  - cancelled (staff Cancelled on a COD order, or an unpaid online order released)
+  - delivery charge set (orders outside the radius)
+- **No marketing pushes**, and **no quiet hours**: the customer is waiting for these.
 - **Message content:** English, short, the order number and amounts only. No name, phone or address. Each carries `data.url`, so a tap opens the order.
 - **Android:**
   - channel "Order updates", importance high
@@ -111,29 +113,45 @@ This is NEW server work ([API_CONTRACT.md](API_CONTRACT.md#2-push-notifications)
   - unsubscribe: `DELETE /api/push/devices/{token}` on logout, on the app's switch off and on account deletion
   - the server deletes tokens Expo reports as `DeviceNotRegistered`
 - **No Google Play services** (for example Huawei phones): FCM can't deliver. The app still shows status on open, and WhatsApp confirmation still works.
+- **Firebase** is used **only** to deliver Android pushes (FCM) and holds no business data.
+  - The app includes only what FCM needs (`google-services.json` through `expo-notifications`).
+  - No Firebase Analytics, Crashlytics, Firestore or Auth.
+  - Supabase stays the only database, shared with the website, so stock and orders live in one place.
 
 ## Supported OS versions
 
 Source: Expo SDK 58 (React Native 0.88, released 15 October 2026). It supports **iOS 16.4+** and **Android 7.0+ (API 24)**, built with Xcode 26.4+, compileSdk 37 and targetSdk 36 ([docs.expo.dev/versions/latest](https://docs.expo.dev/versions/latest/), checked 19 November 2026).
 
 - **Minimum iOS: 16.4.** This covers iPhone 8 / X and newer.
-- **Minimum Android: 7.0 (API 24).** This is the same floor as the current Play app (TWA, `minSdkVersion` 24).
+- **Minimum Android: 7.0 (API 24).** This is the same floor as the planned TWA (`docs/ANDROID_APP.md`, `minSdkVersion` 24).
+- **Phones only** (decided). Tablets open the app in the phone layout:
+  - **iOS:** `supportsTablet: false`, so iPadOS shows the iPhone app in its compatibility window.
+  - **Android:** content at most 600 dp wide, centred.
+
+### App updates (decided)
+
+- Every app version keeps working for **at least 90 days** after a newer version is released.
+- **Soft "Update available" prompt:** dismissible, once per version.
+- **Forced update:** only for a critical security fix or a breaking API change. Browsing still works; checkout is blocked.
+- The API versioning rules are in [API_CONTRACT.md](API_CONTRACT.md#api-versioning-and-the-90-day-support-window).
+- JavaScript-only fixes may ship by EAS Update to the same store version.
 
 ### Features that need newer versions, with fallbacks
 
-| Feature                                  | Needs                                   | Fallback on older versions                                                                                        |
-| ---------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Notification permission prompt           | Android 13 (API 33)                     | Android 7–12 allow notifications at install. The app still shows its explainer and honours its own switch.        |
-| Notification channels                    | Android 8 (API 26)                      | Android 7: one default importance; no per-channel settings.                                                       |
-| System splash screen API                 | Android 12 (API 31)                     | `expo-splash-screen` theme splash (same colours and logo).                                                        |
-| Adaptive icon / themed (monochrome) icon | Android 8 / Android 13                  | Legacy square icon on Android 7; normal adaptive icon on 8–12.                                                    |
-| Verified App Links open the app directly | Android 12 (API 31) strict verification | Android 7–11 may show a chooser; the website works as a fallback.                                                 |
-| Approximate vs precise location          | Android 12, iOS 14                      | Older versions: precise only. With approximate, the app asks the customer to drag the pin to the door.            |
-| Predictive back animation                | Android 14+ (opt-in)                    | Normal back.                                                                                                      |
-| Edge-to-edge enforced                    | Android 15+ (target 35+)                | Insets handled by `react-native-safe-area-context` on every version.                                              |
-| Biometric unlock (optional, later)       | Android 9 (BiometricPrompt), iOS all    | Device passcode, or password login.                                                                               |
-| Google Maps and FCM push                 | Google Play services                    | Phones without them: place search and typed address with the charge "to be confirmed" (`noDeliveryPin`); no push. |
-| Dark mode                                | not used                                | `userInterfaceStyle: "light"` everywhere. The website is light only.                                              |
+| Feature                                  | Needs                                            | Fallback on older versions                                                                                        |
+| ---------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Notification permission prompt           | Android 13 (API 33)                              | Android 7–12 allow notifications at install. The app still shows its explainer and honours its own switch.        |
+| Notification channels                    | Android 8 (API 26)                               | Android 7: one default importance; no per-channel settings.                                                       |
+| System splash screen API                 | Android 12 (API 31)                              | `expo-splash-screen` theme splash (same colours and logo).                                                        |
+| Adaptive icon / themed (monochrome) icon | Android 8 / Android 13                           | Legacy square icon on Android 7; normal adaptive icon on 8–12.                                                    |
+| Verified App Links open the app directly | Android 12 (API 31) strict verification          | Android 7–11 may show a chooser; the website works as a fallback.                                                 |
+| Approximate vs precise location          | Android 12, iOS 14                               | Older versions: precise only. With approximate, the app asks the customer to drag the pin to the door.            |
+| Predictive back animation                | Android 14+ (opt-in)                             | Normal back.                                                                                                      |
+| Edge-to-edge enforced                    | Android 15+ (target 35+)                         | Insets handled by `react-native-safe-area-context` on every version.                                              |
+| Biometric unlock (optional, later)       | Android 9 (BiometricPrompt), iOS all             | Device passcode, or password login.                                                                               |
+| Google Maps and FCM push                 | Google Play services                             | Phones without them: place search and typed address with the charge "to be confirmed" (`noDeliveryPin`); no push. |
+| Dark mode                                | not used                                         | `userInterfaceStyle: "light"` everywhere. The website is light only.                                              |
+| Large screens ignore a portrait lock     | Android 16+ (target 36) on tablets and foldables | The phone layout must work in landscape and in resizable windows (centred, ≤ 600 dp).                             |
 
 ## Accessibility
 
@@ -159,7 +177,7 @@ The target is WCAG 2.2 AA, with platform conventions.
 
 ## Crash and error reporting
 
-- **Tool:** Sentry for React Native (`@sentry/react-native` with its Expo config plugin), or an equivalent the owner prefers.
+- **Tool (decided):** Sentry, **free plan**, for the app (`@sentry/react-native` with its Expo config plugin) and for the website's server errors (`@sentry/nextjs`, server only; [API_CONTRACT.md](API_CONTRACT.md#9-error-emails-for-the-websites-server)). The owner creates the account; the developer asks before creating anything ([YOU_MUST_DO.md](YOU_MUST_DO.md#sentry-and-error-emails)).
 - **Captured:**
   - JavaScript errors, native crashes and ANRs (Android)
   - release health
@@ -168,7 +186,7 @@ The target is WCAG 2.2 AA, with platform conventions.
 - **No personal data:** a `beforeSend` / `beforeBreadcrumb` filter removes:
   - `Authorization` headers
   - tokens and guest tokens
-  - email addresses, phone numbers and addresses
+  - names, email addresses, phone numbers and addresses
   - all request and response bodies for `/api/auth/*`, `/api/orders*`, `/api/addresses*` and `/api/payments/*`
 
   The user is identified only by the internal customer id, or not at all for guests.
@@ -177,5 +195,9 @@ The target is WCAG 2.2 AA, with platform conventions.
   - the app logs status, path (without query values) and the server's `code`, never the body
   - 5xx and network failures are breadcrumbs
   - unexpected shapes, like a missing required field, are reported as errors
-- **Alerts:** a new crash type, or crash-free sessions below 99.5%, emails the owner. Server-side errors stay in Vercel's logs, as today.
+- **Alerts (decided):** every **new** issue and every issue that comes back (regression), in the app or on the website's server, is **emailed to ahtasham067@gmail.com**. The crash-free rate is watched in Sentry's release health. Vercel's logs stay as today.
+- **Sentry settings:**
+  - Data Scrubber on, with the default scrubbers
+  - IP addresses not stored
+  - extra scrubbed fields: `token`, `refreshToken`, `guestToken`, `password`, `phone`, `phone_number`, `email`, `name`, `address`, `authorization`
 - **User-facing:** errors show the server's message when it has one, as `lib/client/errors.ts` does, never a raw body. Otherwise: "Something went wrong. Please try again."
