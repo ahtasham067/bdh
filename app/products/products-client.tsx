@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { ActiveFilters, ClearFiltersLink, type ActiveFilter } from '@/components/ink/active-filters';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { ChipRow } from '@/components/ink/chip-row';
 import { Notice } from '@/components/ink/notice';
@@ -18,13 +19,12 @@ import { useProductView } from '@/hooks/use-product-view';
 import { useBrands } from '@/hooks/use-brands';
 import { useSearchEvent } from '@/hooks/use-search-event';
 import { brandCategoryPath, brandPath, BRANDS_PATH, type BrandCategory, type BrandMatch, type BrandSummary } from '@/lib/brands';
-import { categoryPath } from '@/lib/categories';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import type { ProductView } from '@/lib/product-view';
 import { cn } from '@/lib/utils';
 import { BRAND } from '@/lib/brand';
 import { DEFAULT_SORT, listingFiltersFrom, type ListingSort, type PriceRange } from '@/lib/listing-filters';
-import { parseSearchTerm } from '@/lib/listing-query';
+import { parseSearchTerm, productListHref } from '@/lib/listing-query';
 
 const LOAD_PRODUCTS = { action: 'load the products' };
 
@@ -75,6 +75,7 @@ function ProductsPageContent({
   initialView = 'grid',
   brandOptions,
   brandFilter = '',
+  brandFilterName,
   initialSearch = '',
 }: ProductsPageProps) {
   const [view, setView] = useProductView(initialView);
@@ -210,10 +211,16 @@ function ProductsPageContent({
     if (target !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', target);
   }, [search, sort, price.min, price.max, brandCategory, brand]);
 
-  // Category pills are links: each category has its own page (crawlable, shareable).
+  // Category pills are links: each category has its own page (crawlable, shareable). They keep the brand
+  // and the search, so the filters combine.
   const filterPills = [
-    { key: 'All', name: 'All', label: 'All products', href: '/products' },
-    ...categories.map((entry) => ({ key: `${entry.id}-${entry.name}`, name: entry.name, label: entry.name, href: categoryPath(entry.name) })),
+    { key: 'All', name: 'All', label: 'All products', href: productListHref({ brand: brandFilter, search }) },
+    ...categories.map((entry) => ({
+      key: `${entry.id}-${entry.name}`,
+      name: entry.name,
+      label: entry.name,
+      href: productListHref({ category: entry.name, brand: brandFilter, search }),
+    })),
   ];
 
   const title = brand ? brand.name : category ? category.name : 'Stationery & School Supplies in Sahiwal';
@@ -232,7 +239,6 @@ function ProductsPageContent({
   const brandsOnSale = brands.filter((entry) => entry.productCount > 0);
   // The brand chips: the brands with products on sale in this list (all products or this category).
   const filterBrands = (brandOptions ?? []).filter((entry) => entry.productCount > 0);
-  const listPath = category ? categoryPath(category.name) : '/products';
   const term = search.toLowerCase();
   // A search that names a brand: its page and its categories (GET /api/brands?search=), shortly after
   // typing rests. The brand list stands in until they arrive.
@@ -259,6 +265,38 @@ function ProductsPageContent({
         ? brandMatches.brands
         : brandsOnSale.filter((entry) => entry.name.toLowerCase().includes(term))
       : [];
+  // The filters this list runs, each removable (the rest stay): its category, its brand, its search.
+  const activeCategory = brand ? (brandCategory !== 'All' ? brandCategory : null) : (category?.name ?? null);
+  const activeBrand = brand ? { slug: brand.slug, name: brand.name } : brandFilter ? { slug: brandFilter, name: brandFilterName || brandFilter } : null;
+  const clearSearch = () => {
+    setSearchInput('');
+    setSearch('');
+  };
+  const activeFilters: ActiveFilter[] = [];
+  if (activeCategory) {
+    activeFilters.push({
+      key: 'category',
+      label: 'Category',
+      value: activeCategory,
+      // On a brand's page its category pills filter in place; elsewhere the category is the page.
+      remove: brand ? { onRemove: () => setBrandCategory('All') } : { href: productListHref({ brand: brandFilter, search }) },
+    });
+  }
+  if (activeBrand) {
+    activeFilters.push({ key: 'brand', label: 'Brand', value: activeBrand.name, remove: { href: productListHref({ category: activeCategory, search }) } });
+  }
+  if (search) activeFilters.push({ key: 'search', label: 'Search', value: search, remove: { onRemove: clearSearch } });
+  const priced = price.min !== null || price.max !== null;
+  const emptyMessage = priced
+    ? 'No products found in this price range'
+    : search
+      ? 'No products found matching your search'
+      : activeBrand && activeCategory
+        ? `No ${activeBrand.name} products in ${activeCategory}`
+        : category
+          ? 'No products found matching your search'
+          : 'No products found';
+
   const pill = (active: boolean) =>
     cn(
       inkButton({ tone: 'control', size: 'pill' }),
@@ -369,7 +407,7 @@ function ProductsPageContent({
                   active,
                   node: (
                     <Link
-                      href={entry.slug ? `${listPath}?brand=${encodeURIComponent(entry.slug)}` : listPath}
+                      href={productListHref({ category: category?.name, brand: entry.slug, search })}
                       aria-current={active ? 'page' : undefined}
                       scroll={false}
                       className={pill(active)}
@@ -398,6 +436,8 @@ function ProductsPageContent({
         </div>
 
         <ListingFilters sort={sort} price={price} onSortChange={setSort} onPriceChange={setPrice} />
+
+        <ActiveFilters filters={activeFilters} />
 
         {/* A search that names a brand: its page, with all its categories. */}
         {namedBrands.length > 0 && (
@@ -444,13 +484,10 @@ function ProductsPageContent({
             </button>
           </Notice>
         ) : products.length === 0 ? (
-          <p className="py-12 text-center text-[18px] text-ink-muted">
-            {price.min !== null || price.max !== null
-              ? 'No products found in this price range'
-              : search || category
-                ? 'No products found matching your search'
-                : 'No products found'}
-          </p>
+          <div className="flex flex-col items-center gap-4 py-12 text-center">
+            <p className="text-[18px] text-ink-muted">{emptyMessage}</p>
+            {(activeFilters.length > 0 || priced) && <ClearFiltersLink />}
+          </div>
         ) : (
           <div data-view={view} className={cn(productListing(view), view === 'grid' && ['xl:gap-5', cardFills])}>
             {products.map((product, index) => (
