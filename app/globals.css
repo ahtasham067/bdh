@@ -3,7 +3,10 @@
 @import './theme-pastel.css';
 @import './theme-admin.css';
 
-@custom-variant dark (&:is(.dark *));
+/* Light only: the site has no dark mode. Tailwind's own `dark:` variant follows the device's setting;
+   this one never matches, so a `dark:` class that comes in with a copied component (shadcn's have
+   them) can't darken part of a page. Don't write `dark:` classes. */
+@custom-variant dark (&:not(*));
 
 /* The pastel skin (app/theme-pastel.css): `pastel:` styles apply on every storefront page (StoreShell
    sets data-skin="pastel") and in the dialogs and menus they open, never in the admin. Shapes only:
@@ -12,18 +15,18 @@
 
 /* Scrollbar hide utility */
 .scrollbar-hide {
-  -ms-overflow-style: none;  /* Internet Explorer 10+ */
-  scrollbar-width: none;  /* Firefox */
+  -ms-overflow-style: none; /* Internet Explorer 10+ */
+  scrollbar-width: none; /* Firefox */
 }
 .scrollbar-hide::-webkit-scrollbar {
-  display: none;  /* Safari and Chrome */
+  display: none; /* Safari and Chrome */
 }
 
 :root {
   /* shadcn's semantic tokens, mapped onto Emerald & Mint (DESIGN.md §2) so every shadcn component and
      every `bg-primary` / `text-muted-foreground` on the site draws in the design system. They point at
-     the Emerald & Mint tokens below, so the `.dark` values there switch them too (next-themes puts the
-     `dark` class on <html>, the element these are defined on). */
+     the Emerald & Mint tokens below, so a skin that recolours those (the pastel storefront) switches
+     them too. */
   --background: var(--color-paper);
   --foreground: var(--color-ink);
   --card: var(--color-surface);
@@ -44,10 +47,10 @@
   --input: var(--color-line-strong);
   --ring: var(--color-brand-strong);
   --chart-1: #047857;
-  --chart-2: #0E7490;
-  --chart-3: #4B57A8;
-  --chart-4: #6D4CA8;
-  --chart-5: #1D5F8A;
+  --chart-2: #0e7490;
+  --chart-3: #4b57a8;
+  --chart-4: #6d4ca8;
+  --chart-5: #1d5f8a;
   --radius: 8px;
   --sidebar: var(--color-surface);
   --sidebar-foreground: var(--color-ink);
@@ -57,14 +60,6 @@
   --sidebar-accent-foreground: var(--color-ink);
   --sidebar-border: var(--color-line);
   --sidebar-ring: var(--color-brand-strong);
-}
-
-.dark {
-  --chart-1: #6EE7B7;
-  --chart-2: #67C9E0;
-  --chart-3: #B5BDF2;
-  --chart-4: #C4A8F0;
-  --chart-5: #9CC9EA;
 }
 
 @theme inline {
@@ -122,41 +117,41 @@
  */
 @theme {
   /* Text */
-  --color-ink: #0F1D19;
-  --color-ink-soft: #2F403A;
-  --color-ink-muted: #46574F;
+  --color-ink: #0f1d19;
+  --color-ink-soft: #2f403a;
+  --color-ink-muted: #46574f;
 
   /* Surfaces and lines */
-  --color-paper: #F0F5F3; /* the page background */
-  --color-surface: #FFFFFF; /* cards, panels, controls */
-  --color-well: #F7FAF9; /* product image backgrounds */
-  --color-paper-hover: #EAF3EF;
-  --color-line: #DFE8E4;
-  --color-line-strong: #C5D3CD;
-  --color-chevron: #8FA39B;
+  --color-paper: #f0f5f3; /* the page background */
+  --color-surface: #ffffff; /* cards, panels, controls */
+  --color-well: #f7faf9; /* product image backgrounds */
+  --color-paper-hover: #eaf3ef;
+  --color-line: #dfe8e4;
+  --color-line-strong: #c5d3cd;
+  --color-chevron: #8fa39b;
 
   /* Brand: emerald fills, the deep emerald frame and the mint accent */
   --color-brand: #047857; /* header, solid buttons, active pills, icons */
-  --color-brand-hover: #03694C;
-  --color-on-brand: #FFFFFF;
-  --color-on-brand-muted: #D1FAE5; /* small text on the brand header */
-  --color-brand-strong: #065F46; /* links, sale prices, text on tints, focus */
-  --color-brand-deep: #064E3B; /* utility bar, footer */
-  --color-on-deep: #D1FAE5;
-  --color-on-deep-muted: #C6EBDD;
-  --color-on-deep-icon: #6EE7B7;
-  --color-highlight: #6EE7B7; /* mint: discount and deal tags, the logo letter on deep emerald */
-  --color-highlight-hover: #4ADE9E;
-  --color-on-highlight: #022C22;
-  --color-highlight-bright: #A7F3D0; /* the cart count */
-  --color-tint-brand: #ECFDF5; /* WhatsApp band and promo, active category, icon circles */
-  --color-tint-brand-line: #D1FAE5;
+  --color-brand-hover: #03694c;
+  --color-on-brand: #ffffff;
+  --color-on-brand-muted: #d1fae5; /* small text on the brand header */
+  --color-brand-strong: #065f46; /* links, sale prices, text on tints, focus */
+  --color-brand-deep: #064e3b; /* utility bar, footer */
+  --color-on-deep: #d1fae5;
+  --color-on-deep-muted: #c6ebdd;
+  --color-on-deep-icon: #6ee7b7;
+  --color-highlight: #6ee7b7; /* mint: discount and deal tags, the logo letter on deep emerald */
+  --color-highlight-hover: #4ade9e;
+  --color-on-highlight: #022c22;
+  --color-highlight-bright: #a7f3d0; /* the cart count */
+  --color-tint-brand: #ecfdf5; /* WhatsApp band and promo, active category, icon circles */
+  --color-tint-brand-line: #d1fae5;
 
   /* The hero banner's gradient and glow */
-  --color-banner-1: #065F46;
-  --color-banner-2: #046E50;
-  --color-banner-3: #0E6D65;
-  --color-banner-glow: #6EE7B7;
+  --color-banner-1: #065f46;
+  --color-banner-2: #046e50;
+  --color-banner-3: #0e6d65;
+  --color-banner-glow: #6ee7b7;
 
   /* Roles a skin can recolor apart from `brand` (the pastel storefront, app/theme-pastel.css). In
      Emerald & Mint they are the brand colors: the emerald header and its outlined icon buttons, and
@@ -172,31 +167,31 @@
   --color-on-cta: var(--color-on-brand);
 
   /* Errors and destructive actions */
-  --color-sale: #B23A2E;
-  --color-sale-hover: #9A3127;
-  --color-scrim: #0B1512;
+  --color-sale: #b23a2e;
+  --color-sale-hover: #9a3127;
+  --color-scrim: #0b1512;
 
   /* Status and category tints */
-  --color-tint-blue: #E7EDF8;
-  --color-tint-blue-ink: #2F5BB7;
-  --color-tint-amber: #FBF0D6;
-  --color-tint-amber-ink: #8A5F0F;
-  --color-tint-rose: #F9E3E0;
-  --color-tint-rose-ink: #B4483D;
-  --color-tint-green: #E3EFE8;
-  --color-tint-green-ink: #2F7A55;
-  --color-tint-violet: #EEE6F6;
-  --color-tint-violet-ink: #6D4CA8;
-  --color-tint-stone: #E8EEEB;
-  --color-tint-stone-ink: #46574F;
-  --color-tint-teal: #E0F2F1;
-  --color-tint-teal-ink: #0F6E66;
-  --color-tint-sky: #E3F1FA;
-  --color-tint-sky-ink: #1D5F8A;
-  --color-tint-rose-line: #EBC4BE;
-  --color-tint-green-line: #C3DCCD;
-  --color-tint-blue-line: #C9D6EE;
-  --color-tint-amber-line: #EBD39A;
+  --color-tint-blue: #e7edf8;
+  --color-tint-blue-ink: #2f5bb7;
+  --color-tint-amber: #fbf0d6;
+  --color-tint-amber-ink: #8a5f0f;
+  --color-tint-rose: #f9e3e0;
+  --color-tint-rose-ink: #b4483d;
+  --color-tint-green: #e3efe8;
+  --color-tint-green-ink: #2f7a55;
+  --color-tint-violet: #eee6f6;
+  --color-tint-violet-ink: #6d4ca8;
+  --color-tint-stone: #e8eeeb;
+  --color-tint-stone-ink: #46574f;
+  --color-tint-teal: #e0f2f1;
+  --color-tint-teal-ink: #0f6e66;
+  --color-tint-sky: #e3f1fa;
+  --color-tint-sky-ink: #1d5f8a;
+  --color-tint-rose-line: #ebc4be;
+  --color-tint-green-line: #c3dccd;
+  --color-tint-blue-line: #c9d6ee;
+  --color-tint-amber-line: #ebd39a;
 
   --radius-control: 8px;
   --radius-card: 12px;
@@ -216,65 +211,6 @@
    flat; the pastel skin sets one. */
 :root {
   --shadow-card: 0 0 #0000;
-}
-
-/*
- * Dark mode (emerald at night, DESIGN.md): the same token names with night values, switched by the
- * `dark` class next-themes puts on <html>. The storefront only; the admin is kept light.
- */
-.dark {
-  color-scheme: dark;
-  --color-ink: #E4EFEA;
-  --color-ink-soft: #C0D1CA;
-  --color-ink-muted: #98ADA5;
-
-  --color-paper: #0B1512;
-  --color-surface: #12201B;
-  --color-well: #162620;
-  --color-paper-hover: #1B2D26;
-  --color-line: #243A31;
-  --color-line-strong: #345045;
-  --color-chevron: #6C857B;
-
-  --color-brand: #04694C;
-  --color-brand-hover: #057A59;
-  --color-on-brand-muted: #D1FAE5;
-  --color-brand-strong: #6EE7B7;
-  --color-brand-deep: #05110D;
-  --color-on-deep-muted: #A8CBBD;
-  --color-tint-brand: #10261E;
-  --color-tint-brand-line: #1E3F33;
-
-  --color-banner-1: #053F2F;
-  --color-banner-2: #04533D;
-  --color-banner-3: #0A524A;
-
-  --color-sale: #F08A7E;
-  --color-sale-hover: #F4A196;
-  --color-scrim: #000000;
-
-  --color-tint-blue: #16264A;
-  --color-tint-blue-ink: #9EBBF2;
-  --color-tint-amber: #3A2C10;
-  --color-tint-amber-ink: #F2C56B;
-  --color-tint-rose: #3D1E1C;
-  --color-tint-rose-ink: #F2A69C;
-  --color-tint-green: #16332A;
-  --color-tint-green-ink: #8FD1AE;
-  --color-tint-violet: #2A2142;
-  --color-tint-violet-ink: #C4A8F0;
-  --color-tint-stone: #1E2A26;
-  --color-tint-stone-ink: #C0D1CA;
-  --color-tint-teal: #123430;
-  --color-tint-teal-ink: #8ED6CC;
-  --color-tint-sky: #142C3D;
-  --color-tint-sky-ink: #9CC9EA;
-  --color-tint-rose-line: #6B3530;
-  --color-tint-green-line: #2F5A45;
-  --color-tint-blue-line: #2F4775;
-  --color-tint-amber-line: #6B5220;
-
-  --shadow-collage: 0 16px 36px rgba(0, 0, 0, 0.5);
 }
 
 @utility ink-container {

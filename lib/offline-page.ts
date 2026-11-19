@@ -6,15 +6,13 @@ import { STORE_CONTACT } from '@/lib/store-contact';
 // The page the service worker (public/sw.js) shows when a page can't load: no connection. It is one
 // self-contained HTML file (served by app/offline/route.ts and kept on the phone by the worker), so
 // it needs nothing else from the network: inline styles, the logo drawn in SVG, the system font.
-// Its colours are the storefront's pastel tokens (app/theme-pastel.css), by day and by night: a baby-blue
-// page, a white card, navy text and a butter pill button.
+// Its colours are the storefront's pastel tokens (app/theme-pastel.css): a baby-blue page, a white card,
+// navy text and a butter pill button. Light only, like the site.
 
-const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
 const STYLES = `
-:root{color-scheme:light dark;--paper:#DCEBF7;--surface:#FFFFFF;--ink:#1E2A78;--ink-soft:#2F3B86;--line:#D3E2F2;--cta:#FFE9A8;--cta-hover:#FFDC78;--on-cta:#1E2A78;--brand-strong:#2D41A8;--shadow:0 12px 28px -14px rgb(30 42 120 / .28)}
-@media (prefers-color-scheme:dark){:root{--paper:#141B40;--surface:#1D2552;--ink:#EEF1FF;--ink-soft:#CDD3F5;--line:#2C3670;--cta:#FFE08A;--cta-hover:#FFD45E;--brand-strong:#FFC0CC;--shadow:0 12px 28px -14px rgb(0 0 0 / .6)}}
+:root{color-scheme:light;--paper:#DCEBF7;--surface:#FFFFFF;--ink:#1E2A78;--ink-soft:#2F3B86;--line:#D3E2F2;--cta:#FFE9A8;--cta-hover:#FFDC78;--on-cta:#1E2A78;--brand-strong:#2D41A8;--shadow:0 12px 28px -14px rgb(30 42 120 / .28)}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{display:flex;min-height:100vh;min-height:100dvh;align-items:center;justify-content:center;padding:24px 16px;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}

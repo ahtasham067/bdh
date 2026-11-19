@@ -17,7 +17,10 @@ async function configureGeometryBox(page: Page): Promise<void> {
   const response = await page.request.put('/api/products/3', {
     headers: { Authorization: `Bearer ${token}` },
     multipart: {
-      'product[colors]': JSON.stringify([{ name: 'Red', hex: '#D32F2F' }, { name: 'Blue', hex: '#1565C0' }]),
+      'product[colors]': JSON.stringify([
+        { name: 'Red', hex: '#D32F2F' },
+        { name: 'Blue', hex: '#1565C0' },
+      ]),
       'product[sell_pack]': 'true',
       'product[pack_size]': '10',
       'product[pack_price]': '900',
@@ -69,9 +72,9 @@ test('categories the admin creates, renames and deletes show on the storefront',
   await expect(page.getByRole('link', { name: 'E2E Markers' })).toHaveCount(0);
 });
 
-test('the categories come with the page: a failing categories API leaves the menu and tiles in place', async ({ page }) => {
+test('the categories come with the page: a failing categories API leaves the search scope and tiles in place', async ({ page }) => {
   // The storefront's server loads them (and only falls back to the browser when it couldn't), so the
-  // browser never asks for them here.
+  // browser never asks for them here. The header's "Search in" list holds every one.
   const asked: string[] = [];
   await page.route(
     (url) => url.pathname === '/api/categories',
@@ -82,7 +85,7 @@ test('the categories come with the page: a failing categories API leaves the men
   );
   for (const path of ['/', '/products', '/categories/stationery', '/products/geometry-box']) {
     await page.goto(path);
-    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'General Store' }), path).toBeVisible();
+    await expect(page.locator('header select[aria-label="Search in"] option', { hasText: 'General Store' }), path).toHaveCount(1);
     await expect(page.locator('main').getByRole('alert'), path).toHaveCount(0);
   }
   expect(asked).toEqual([]);

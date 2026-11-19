@@ -116,11 +116,22 @@ test('the contact form refuses oversized fields, and orders refuse tampered pric
 
 test('robots.txt keeps crawlers to the shop, and the sitemap lists only public pages', async ({ request }) => {
   const robots = await (await request.get('/robots.txt')).text();
-  for (const rule of ['Allow: /', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /checkout', 'Disallow: /cart', 'Disallow: /orders', 'Disallow: /offline']) expect(robots).toContain(rule);
+  for (const rule of ['Allow: /', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /checkout', 'Disallow: /cart', 'Disallow: /orders', 'Disallow: /offline'])
+    expect(robots).toContain(rule);
   expect(robots).toContain(`Sitemap: ${SITE}/sitemap.xml`);
 
   const sitemap = await (await request.get('/sitemap.xml')).text();
-  for (const page of [`${SITE}/</loc>`, `${SITE}/products</loc>`, `${SITE}/faq</loc>`, `${SITE}/contact</loc>`, `${SITE}/how-to-order</loc>`, `${SITE}/return-policy</loc>`, `${SITE}/privacy-policy</loc>`, `${SITE}/categories/stationery</loc>`, `${SITE}/products/geometry-box</loc>`]) {
+  for (const page of [
+    `${SITE}/</loc>`,
+    `${SITE}/products</loc>`,
+    `${SITE}/faq</loc>`,
+    `${SITE}/contact</loc>`,
+    `${SITE}/how-to-order</loc>`,
+    `${SITE}/return-policy</loc>`,
+    `${SITE}/privacy-policy</loc>`,
+    `${SITE}/categories/stationery</loc>`,
+    `${SITE}/products/geometry-box</loc>`,
+  ]) {
     expect(sitemap).toContain(page);
   }
   for (const page of ['/cart', '/checkout', '/login', '/register', '/orders', '/admin', '?category=', '?search=']) expect(sitemap).not.toContain(page);
@@ -134,7 +145,8 @@ test('AI crawlers are welcomed by name, and kept out of the same private pages',
   for (const bot of ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended']) {
     expect(ai).toContain(`User-Agent: ${bot}`);
   }
-  for (const rule of ['Allow: /', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /checkout', 'Disallow: /orders', 'Disallow: /order-confirmation']) expect(ai).toContain(rule);
+  for (const rule of ['Allow: /', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /checkout', 'Disallow: /orders', 'Disallow: /order-confirmation'])
+    expect(ai).toContain(rule);
 });
 
 test('the FAQ: 15 questions answered in the HTML, the same text as its FAQPage structured data', async ({ page, request }) => {
@@ -145,8 +157,7 @@ test('the FAQ: 15 questions answered in the HTML, the same text as its FAQPage s
   expect(await robotsOf(request, '/faq')).not.toContain('noindex');
 
   const faq = (await jsonLd(page)).find((schema) => schema['@type'] === 'FAQPage') as
-    | { mainEntity: { name: string; acceptedAnswer: { text: string } }[] }
-    | undefined;
+    { mainEntity: { name: string; acceptedAnswer: { text: string } }[] } | undefined;
   expect(faq).toBeDefined();
   expect(faq!.mainEntity).toHaveLength(15);
   // Server-rendered: every question and answer is in the HTML a crawler gets.
@@ -170,7 +181,8 @@ test('/llms.txt sums up the shop for AI assistants, with links to its key pages'
   const text = await response.text();
   expect(text.startsWith('# Bharawan Di Hatti\n')).toBe(true);
   expect(text).toContain('Sahiwal');
-  for (const link of [`(${SITE}/faq)`, `(${SITE}/products)`, `(${SITE}/contact)`, `(${SITE}/return-policy)`, `(${SITE}/categories/stationery)`]) expect(text).toContain(link);
+  for (const link of [`(${SITE}/faq)`, `(${SITE}/products)`, `(${SITE}/contact)`, `(${SITE}/return-policy)`, `(${SITE}/categories/stationery)`])
+    expect(text).toContain(link);
 });
 
 test('the IndexNow key file holds its key and nothing else', async ({ request }) => {
@@ -215,13 +227,22 @@ test('a product has one address, its canonical URL, structured data and a descri
 });
 
 test('the storefront links every category, and a product its related products, in the HTML itself', async ({ request }) => {
-  // What a crawler that runs no JavaScript sees: the category row, the home tiles, the footer and the
-  // related products come with the server's HTML, not from the browser.
+  // What a crawler that runs no JavaScript sees, in the server's HTML rather than from the browser:
+  // every page links all categories and the brands (the footer); the home tiles, the category list
+  // and the listings' category filter link every category; a product links its own category (the
+  // breadcrumb) and its related products.
   for (const path of ['/', '/products', '/categories/stationery', '/products/geometry-box']) {
     const html = await (await request.get(path)).text();
-    for (const category of ['/categories/stationery', '/categories/general-store', '/categories/art-supplies']) expect(html, path).toContain(`href="${category}"`);
+    expect(html, path).toContain('href="/categories"');
+    expect(html, path).toContain('href="/brands"');
+  }
+  for (const path of ['/', '/categories', '/products', '/categories/stationery']) {
+    const html = await (await request.get(path)).text();
+    for (const category of ['/categories/stationery', '/categories/general-store', '/categories/art-supplies'])
+      expect(html, path).toContain(`href="${category}"`);
   }
   const product = await (await request.get('/products/geometry-box')).text();
+  expect(product).toContain('href="/categories/stationery"');
   const related = [...product.matchAll(/href="\/products\/([^"/?#]+)"/g)].map((match) => match[1]).filter((slug) => slug !== 'geometry-box');
   expect(related.length).toBeGreaterThan(0);
 });

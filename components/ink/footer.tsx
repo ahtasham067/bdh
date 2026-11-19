@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { StarIcon } from '@/components/ink/icons';
+import { PinIcon, StarIcon } from '@/components/ink/icons';
 import { StoreLogo } from '@/components/ink/logo';
 import { BRAND, SITE_CREDIT } from '@/lib/brand';
-import { STORE_CONTACT } from '@/lib/store-contact';
+import { STORE_CONTACT, STORE_OUTLETS } from '@/lib/store-contact';
 import { BRANDS_PATH } from '@/lib/brands';
 import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { FAQ_PATH } from '@/lib/faq';
@@ -22,7 +22,8 @@ const creditLink =
 
 /**
  * Emerald & Mint site footer (DESIGN.md §7 "Footer"). `categories` fills the Shop column (up to
- * three), so the footer needs no request of its own.
+ * three), so the footer needs no request of its own. Under the columns, "Our locations": each branch
+ * (STORE_OUTLETS, lib/store-contact.ts) with its pin on Google Maps, in a new tab.
  */
 export function InkFooter({ categories = [] }: { categories?: string[] }) {
   return (
@@ -33,7 +34,7 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
           <div className="col-span-2 flex flex-col gap-4 lg:col-span-1">
             <StoreLogo tone="deep" />
             <p className="max-w-[360px] leading-[1.6]">
-              School, office and art supplies and everyday essentials from your neighbourhood store in Sahiwal. Order online or on WhatsApp.
+              Toys, school, office and art supplies and everyday essentials from your neighbourhood store in Sahiwal. Order online or on WhatsApp.
             </p>
             <ul className="flex flex-wrap gap-2 text-[13px]">
               {['Cash on delivery', 'Home delivery', 'WhatsApp orders'].map((chip) => (
@@ -102,6 +103,27 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
               Rate us on Google
             </a>
           </div>
+        </div>
+
+        {/* One under another on phones, three across from 640. The links' names say which branch:
+            "Open in Google Maps: Urdu Bazar". */}
+        <div className={`border-t border-white/[0.18] pb-6 pt-5 lg:pb-7 lg:pt-6 ${linkColumn}`}>
+          <h3 id="footer-locations" className={title}>
+            Our locations
+          </h3>
+          <ul aria-labelledby="footer-locations" className="grid gap-x-5 gap-y-3 sm:grid-cols-3 lg:gap-x-10">
+            {STORE_OUTLETS.map((outlet) => (
+              <li key={outlet.name} className="flex items-start gap-2.5">
+                <PinIcon size={18} className="mt-px shrink-0 text-on-deep" />
+                <div className="flex min-w-0 flex-col">
+                  <span className="font-semibold text-on-deep">{outlet.area}</span>
+                  <a href={outlet.mapsUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open in Google Maps: ${outlet.area}`} className={link}>
+                    Open in Google Maps
+                  </a>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="flex justify-between gap-1.5 border-t border-white/[0.18] pb-4 pt-[18px] text-[13px] max-md:flex-col">

@@ -74,18 +74,6 @@ test('the utility bar, the footer and the phone menu link to it', async ({ page 
   await expect(page).toHaveURL('/how-to-order');
 });
 
-test('dark mode: the page is readable', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto('/how-to-order');
-    await page.waitForLoadState('networkidle');
-    expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
-    expect(await contrastProblems(page), `${width}px`).toEqual([]);
-    await page.screenshot({ path: test.info().outputPath(`how-to-order-dark-${width}.png`), fullPage: true });
-  }
-});
-
 test.describe('with no tutorial video set', () => {
   test.skip(VIDEO_ID !== null, 'a tutorial video is set');
 
@@ -209,23 +197,20 @@ test.describe('with a tutorial video set', () => {
     await expectNoPopup(page);
   });
 
-  for (const colorScheme of ['light', 'dark'] as const) {
-    test(`the popup fits a phone and reads well (${colorScheme})`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme });
-      for (const width of [390, 1280]) {
-        await page.setViewportSize({ width, height: 800 });
-        await page.evaluate((key) => localStorage.removeItem(key), ORDER_TUTORIAL_SEEN_KEY).catch(() => {});
-        await page.goto('/');
-        const dialog = await openedPopup(page);
-        const box = (await dialog.boundingBox())!;
-        expect(box.x, `${width}px`).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width, `${width}px`).toBeLessThanOrEqual(width);
-        expect(box.y + box.height, `${width}px`).toBeLessThanOrEqual(800);
-        await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeInViewport();
-        await expect(dialog.getByRole('link', { name: 'Watch Tutorial' })).toBeInViewport();
-        expect(await contrastProblems(page), `${colorScheme} ${width}px`).toEqual([]);
-        await page.screenshot({ path: test.info().outputPath(`popup-${colorScheme}-${width}.png`) });
-      }
-    });
-  }
+  test('the popup fits a phone and reads well', async ({ page }) => {
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate((key) => localStorage.removeItem(key), ORDER_TUTORIAL_SEEN_KEY).catch(() => {});
+      await page.goto('/');
+      const dialog = await openedPopup(page);
+      const box = (await dialog.boundingBox())!;
+      expect(box.x, `${width}px`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${width}px`).toBeLessThanOrEqual(width);
+      expect(box.y + box.height, `${width}px`).toBeLessThanOrEqual(800);
+      await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeInViewport();
+      await expect(dialog.getByRole('link', { name: 'Watch Tutorial' })).toBeInViewport();
+      expect(await contrastProblems(page), `${width}px`).toEqual([]);
+      await page.screenshot({ path: test.info().outputPath(`popup-${width}.png`) });
+    }
+  });
 });

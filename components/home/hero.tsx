@@ -152,7 +152,7 @@ function BannerDecor() {
       <Blob className="absolute -right-20 top-1/2 size-[400px] -translate-y-1/2 text-surface opacity-90 max-md:-bottom-28 max-md:left-1/2 max-md:right-auto max-md:top-auto max-md:size-[320px] max-md:-translate-x-1/2 max-md:translate-y-0" />
       <Blob
         variant={1}
-        className="absolute -bottom-20 right-[96px] size-[160px] text-pastel-butter dark:opacity-30 max-md:-left-12 max-md:bottom-[-70px] max-md:right-auto max-md:size-[150px]"
+        className="absolute -bottom-20 right-[96px] size-[160px] text-pastel-butter max-md:-left-12 max-md:bottom-[-70px] max-md:right-auto max-md:size-[150px]"
       />
       <span className="absolute -right-6 -top-8 size-[110px] rounded-full bg-pastel-sky max-md:hidden" />
       <Sparkle className="absolute right-[262px] top-10 size-6 text-pastel-pink-line max-md:hidden" />
@@ -182,7 +182,7 @@ function Banner({ showcase }: { showcase: InkProduct[] }) {
         className="mt-4 max-w-[390px] font-display text-[28px] font-black leading-[1.08] tracking-[-0.02em] md:text-[36px] xl:max-w-[470px] xl:text-[44px]"
       >
         Your stationery shop {/* Marked in white by day (pink at night), and kept on one line. */}
-        <span className="whitespace-nowrap box-decoration-clone bg-[linear-gradient(transparent_62%,var(--color-surface)_62%,var(--color-surface)_90%,transparent_90%)] dark:bg-[linear-gradient(transparent_66%,var(--color-pastel-pink-line)_66%,var(--color-pastel-pink-line)_92%,transparent_92%)]">
+        <span className="whitespace-nowrap box-decoration-clone bg-[linear-gradient(transparent_62%,var(--color-surface)_62%,var(--color-surface)_90%,transparent_90%)]">
           in Sahiwal
         </span>
       </h1>

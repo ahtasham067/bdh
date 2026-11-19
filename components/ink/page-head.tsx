@@ -33,7 +33,7 @@ function PageHeadDecor() {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden pastel:block">
       <Blob className="absolute -right-16 -top-28 size-[260px] text-surface opacity-80 max-sm:-right-24 max-sm:-top-32 lg:-top-20 lg:right-[6%] lg:size-[300px]" />
-      <Blob variant={1} className="absolute -bottom-16 right-[38%] size-[120px] text-pastel-butter max-lg:hidden dark:opacity-30" />
+      <Blob variant={1} className="absolute -bottom-16 right-[38%] size-[120px] text-pastel-butter max-lg:hidden" />
       <Sparkle className="absolute right-6 top-6 size-5 text-pastel-pink-line sm:right-10" />
       <Sparkle className="absolute bottom-6 right-[30%] size-3.5 text-pastel-butter-hover max-lg:hidden" />
     </div>
@@ -53,7 +53,9 @@ export function PageHead({ title, lead, back, breadcrumbs, aside, className }: P
           <PageHeadDecor />
           <div className="flex min-w-0 flex-col gap-3">
             {breadcrumbs ? <Breadcrumbs items={breadcrumbs} /> : back && <BackLink href={back.href}>{back.label}</BackLink>}
-            <h1 className="font-display text-[26px] font-semibold leading-[1.15] text-ink sm:text-[30px] pastel:font-black pastel:tracking-[-0.02em] pastel:md:text-[36px]">{title}</h1>
+            <h1 className="font-display text-[26px] font-semibold leading-[1.15] text-ink sm:text-[30px] pastel:font-black pastel:tracking-[-0.02em] pastel:md:text-[36px]">
+              {title}
+            </h1>
             {lead && <p className="max-w-[620px] text-[15px] leading-[1.55] text-ink-soft sm:text-[16px]">{lead}</p>}
           </div>
           {aside && <div className="flex shrink-0 flex-wrap items-center gap-3">{aside}</div>}

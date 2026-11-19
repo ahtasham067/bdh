@@ -6,7 +6,7 @@ approved colour board `design-concepts/homepage/color-scheme-04-emerald-mint.png
 layout of concept 04 · Teal Market (`design-concepts/homepage/`) in the Emerald & Mint palette. It
 replaced the Steel Blue & Slate palette (`homepage-06-steel-blue.png`) and changed colours only. This
 file is the source of truth for the implementation. Values marked **(derived)** are not in the
-mockup: they fill the gaps it leaves (other pages, hover and focus states, the night palette) and
+mockup: they fill the gaps it leaves (other pages, hover and focus states) and
 stay as quiet as the rest of the system.
 
 Status: applied to the whole site: the storefront (home, product list, category and product pages,
@@ -43,7 +43,7 @@ keeps Emerald & Mint as this file describes it.
 | `ink-soft`       | `#2F403A`           | Body copy, inactive controls, category names                            |
 | `ink-muted`      | `#46574F`           | Secondary text: categories on cards, meta, counts, struck prices, hints |
 | `paper`          | `#F0F5F3`           | Page background; quiet wells (filter panels, category tiles on phones)  |
-| `surface`        | `#FFFFFF`           | Panels, cards, inputs, dialogs, the category row                        |
+| `surface`        | `#FFFFFF`           | Panels, cards, inputs, dialogs                                          |
 | `well`           | `#F7FAF9`           | Product image backgrounds                                               |
 | `paper-hover`    | `#EAF3EF` (derived) | Hover background of controls, menu items and table rows                 |
 | `line`           | `#DFE8E4`           | 1px borders of panels, cards and rows                                   |
@@ -71,34 +71,17 @@ keeps Emerald & Mint as this file describes it.
 The name `highlight` is kept from the previous systems, with mint values: shadcn already owns
 `accent`.
 
-### Dark mode (derived)
+### Light only
 
-The storefront has a night palette, "emerald at night": the same token names with night values
-(`app/globals.css`, `.dark`), switched by the `dark` class `next-themes` puts on `<html>`. The
-device's setting is the default; the header's theme button (Light / Dark / Device setting) overrides
-it and is remembered. The admin always stays light.
+The site has no dark mode: it stays light whatever the device is set to (`e2e/light-only.spec.ts`).
+Tailwind's own `dark:` variant follows the device's setting, so `app/globals.css` redefines it to
+never match; don't write `dark:` classes.
 
-| Token                                                                 | Day                                           | Night                                                                    |
-| --------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------ |
-| `ink` / `ink-soft` / `ink-muted`                                      | `#0F1D19` / `#2F403A` / `#46574F`             | `#E4EFEA` / `#C0D1CA` / `#98ADA5`                                        |
-| `paper` / `surface` / `well` / `paper-hover`                          | `#F0F5F3` / `#FFFFFF` / `#F7FAF9` / `#EAF3EF` | `#0B1512` / `#12201B` / `#162620` / `#1B2D26`                            |
-| `line` / `line-strong` / `chevron`                                    | `#DFE8E4` / `#C5D3CD` / `#8FA39B`             | `#243A31` / `#345045` / `#6C857B`                                        |
-| `brand` / `brand-hover`                                               | `#047857` / `#03694C`                         | `#04694C` / `#057A59`                                                    |
-| `brand-strong`                                                        | `#065F46`                                     | `#6EE7B7`                                                                |
-| `brand-deep` / `on-deep-muted`                                        | `#064E3B` / `#C6EBDD`                         | `#05110D` / `#A8CBBD`                                                    |
-| `tint-brand` / `tint-brand-line`                                      | `#ECFDF5` / `#D1FAE5`                         | `#10261E` / `#1E3F33`                                                    |
-| `banner-1/2/3`                                                        | `#065F46` / `#046E50` / `#0E6D65`             | `#053F2F` / `#04533D` / `#0A524A`                                        |
-| `sale` / `sale-hover`                                                 | `#B23A2E` / `#9A3127`                         | `#F08A7E` / `#F4A196`                                                    |
-| Status tints (background / ink)                                       | as below                                      | deep backgrounds with light inks, e.g. `tint-blue` `#16264A` / `#9EBBF2` |
-| `highlight*`, `on-highlight`, `on-brand`, `on-deep`, `on-brand-muted` |                                               | unchanged                                                                |
+Rules, so a skin can recolour the site (the pastel storefront, §12) and every pair stays readable:
 
-Rules, so both themes stay readable (checked by axe in `e2e/dark-mode.spec.ts`):
-
-- Never `bg-white` or `text-white` on a surface that changes with the theme: use `bg-surface`, and
-  `text-on-brand` on a `brand` fill. White stays only on fills that are dark in both themes (the
+- Never `bg-white` or `text-white` on a surface a skin recolours: use `bg-surface`, and
+  `text-on-brand` on a `brand` fill. White stays only on fills that are dark in every skin (the
   banner, `brand-deep`) and for the white logo tile and buttons on them.
-- `brand-strong` turns light at night, so text on a white tile uses `on-highlight` there (the logo's
-  "N": `text-brand-strong dark:text-on-highlight`).
 - Text on a `highlight` tag is always `on-highlight`.
 - Borders and hovers come from tokens (`tint-*-line`, `paper-hover`, `brand-hover`,
   `highlight-hover`, `sale-hover`), never hex values in class names.
@@ -106,24 +89,24 @@ Rules, so both themes stay readable (checked by axe in `e2e/dark-mode.spec.ts`):
 ### shadcn tokens (derived)
 
 `components/ui/*` (shadcn) and older code read shadcn's semantic tokens. They point at the Emerald &
-Mint tokens in `app/globals.css` `:root`, so the night values switch them too. New code uses the
+Mint tokens in `app/globals.css` `:root`, so a skin's values switch them too. New code uses the
 Emerald & Mint names.
 
-| shadcn token                                          | Emerald & Mint value                                                                  |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `background`                                          | `paper`                                                                               |
-| `foreground`, `card-foreground`, `popover-foreground` | `ink`                                                                                 |
-| `card`, `popover`                                     | `surface`                                                                             |
-| `primary` / `primary-foreground`                      | `brand` / `on-brand`                                                                  |
-| `secondary`                                           | `tint-brand`                                                                          |
-| `muted`, `accent`                                     | `paper-hover`                                                                         |
-| `muted-foreground`                                    | `ink-muted`                                                                           |
-| `destructive`                                         | `sale`                                                                                |
-| `border` / `input`                                    | `line` / `line-strong`                                                                |
-| `ring`                                                | `brand-strong`                                                                        |
-| `sidebar-*`                                           | `surface`, `brand`, `paper-hover`, `line`, `brand-strong` (the admin sidebar)         |
-| `chart-1…5`                                           | cool series: `#047857`, `#0E7490`, `#4B57A8`, `#6D4CA8`, `#1D5F8A` (lighter at night) |
-| `--radius`                                            | 8px                                                                                   |
+| shadcn token                                          | Emerald & Mint value                                                          |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `background`                                          | `paper`                                                                       |
+| `foreground`, `card-foreground`, `popover-foreground` | `ink`                                                                         |
+| `card`, `popover`                                     | `surface`                                                                     |
+| `primary` / `primary-foreground`                      | `brand` / `on-brand`                                                          |
+| `secondary`                                           | `tint-brand`                                                                  |
+| `muted`, `accent`                                     | `paper-hover`                                                                 |
+| `muted-foreground`                                    | `ink-muted`                                                                   |
+| `destructive`                                         | `sale`                                                                        |
+| `border` / `input`                                    | `line` / `line-strong`                                                        |
+| `ring`                                                | `brand-strong`                                                                |
+| `sidebar-*`                                           | `surface`, `brand`, `paper-hover`, `line`, `brand-strong` (the admin sidebar) |
+| `chart-1…5`                                           | cool series: `#047857`, `#0E7490`, `#4B57A8`, `#6D4CA8`, `#1D5F8A`            |
+| `--radius`                                            | 8px                                                                           |
 
 ### Category and status tints
 
@@ -162,27 +145,27 @@ so every page and every portal (dialogs, menus) gets them. Sizes are written as 
 
 ### Scale
 
-| Role                                                                         | Family  | Size (phone → wide) / line-height        | Weight                                                                  |
-| ---------------------------------------------------------------------------- | ------- | ---------------------------------------- | ----------------------------------------------------------------------- |
-| Home banner H1                                                               | display | 28 → 36 / 1.14, −0.01em                  | 700                                                                     |
-| Page title (inner pages, form cards)                                         | display | 26 → 30 / 1.15                           | 600                                                                     |
-| Admin page title                                                             | display | 26 → 28 / 1.15                           | 600                                                                     |
-| Order confirmation title                                                     | display | 28 → 32 / 1.1                            | 600                                                                     |
-| Section / panel heading (H2)                                                 | display | 20–22 → 24 (26 for "Visit or call us")   | 600                                                                     |
-| WhatsApp band heading                                                        | display | 20 → 24 / 1.25                           | 600                                                                     |
-| Card title (summary panels, dialogs, info cards, promos, shadcn `CardTitle`) | display | 18 / 1.25                                | 600                                                                     |
-| Category list heading                                                        | display | 18 → 17                                  | 600                                                                     |
-| Wordmark / logo "N"                                                          | display | 17 → 18 → 21 / 1; 21 → 24                | 700                                                                     |
-| Product price (card)                                                         | display | 18 → 20                                  | 700                                                                     |
-| Product price (product page picker)                                          | display | 32; 24 in the quick-add dialog           | 700                                                                     |
-| Option price (sizes, single / pack)                                          | display | 17                                       | 700                                                                     |
-| Totals                                                                       | display | 22                                       | 700                                                                     |
-| Stat figure (admin)                                                          | display | 28 → 30 / 1                              | 600                                                                     |
-| Product name on a card (H3)                                                  | ink     | 14 → 15 / 1.35, two lines, min-height 40 | 600                                                                     |
-| Body, inputs, buttons                                                        | ink     | 15 (lead 15 → 16 / 1.55)                 | 400; buttons 700                                                        |
-| Labels                                                                       | ink     | 15 / 1.3                                 | 700                                                                     |
-| Small                                                                        | ink     | 13–14                                    | 400–600: header tools, category row (14/600), meta, hints, footer chips |
-| Micro                                                                        | ink     | 12–13                                    | 700: tags, cart count, "Save ₨X"; 400: card category (12/500)           |
+| Role                                                                         | Family  | Size (phone → wide) / line-height        | Weight                                                        |
+| ---------------------------------------------------------------------------- | ------- | ---------------------------------------- | ------------------------------------------------------------- |
+| Home banner H1                                                               | display | 28 → 36 / 1.14, −0.01em                  | 700                                                           |
+| Page title (inner pages, form cards)                                         | display | 26 → 30 / 1.15                           | 600                                                           |
+| Admin page title                                                             | display | 26 → 28 / 1.15                           | 600                                                           |
+| Order confirmation title                                                     | display | 28 → 32 / 1.1                            | 600                                                           |
+| Section / panel heading (H2)                                                 | display | 20–22 → 24 (26 for "Visit or call us")   | 600                                                           |
+| WhatsApp band heading                                                        | display | 20 → 24 / 1.25                           | 600                                                           |
+| Card title (summary panels, dialogs, info cards, promos, shadcn `CardTitle`) | display | 18 / 1.25                                | 600                                                           |
+| Category list heading                                                        | display | 18 → 17                                  | 600                                                           |
+| Wordmark / logo "N"                                                          | display | 17 → 18 → 21 / 1; 21 → 24                | 700                                                           |
+| Product price (card)                                                         | display | 18 → 20                                  | 700                                                           |
+| Product price (product page picker)                                          | display | 32; 24 in the quick-add dialog           | 700                                                           |
+| Option price (sizes, single / pack)                                          | display | 17                                       | 700                                                           |
+| Totals                                                                       | display | 22                                       | 700                                                           |
+| Stat figure (admin)                                                          | display | 28 → 30 / 1                              | 600                                                           |
+| Product name on a card (H3)                                                  | ink     | 14 → 15 / 1.35, two lines, min-height 40 | 600                                                           |
+| Body, inputs, buttons                                                        | ink     | 15 (lead 15 → 16 / 1.55)                 | 400; buttons 700                                              |
+| Labels                                                                       | ink     | 15 / 1.3                                 | 700                                                           |
+| Small                                                                        | ink     | 13–14                                    | 400–600: header tools, meta, hints, footer chips              |
+| Micro                                                                        | ink     | 12–13                                    | 700: tags, cart count, "Save ₨X"; 400: card category (12/500) |
 
 ---
 
@@ -193,9 +176,8 @@ so every page and every portal (dialogs, menus) gets them. Sizes are written as 
 - **Page**: `paper` background; content sits in white panels, 12px apart on phones and 16px from
   1024px (`mt-3 lg:mt-4`).
 - **Bars**: utility bar 36px; header 78px from 1024px (two rows, 128px, on narrower screens, the
-  search being the second); category row 50px (46px below 768px). The header is sticky, except on
-  screens under 500px tall (a phone on its side), where it scrolls away like the utility bar and
-  category row.
+  search being the second). The header is sticky, except on screens under 500px tall (a phone on
+  its side), where it scrolls away like the utility bar.
 
 | Home section                | Layout                                                                                                                                                                            |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -224,13 +206,13 @@ Panels: `rounded-[12px] border border-line bg-surface`, padding 16/12 (24 from 6
 
 | Border              | Used for                                                         |
 | ------------------- | ---------------------------------------------------------------- |
-| 1px `line`          | Panels, cards, table rows, the category row                      |
+| 1px `line`          | Panels, cards, table rows                                        |
 | 1.5px `line-strong` | Inputs, inactive pills, options, tabs                            |
 | 1.5px `brand`       | Outline buttons, the quantity stepper, pressed pills and options |
 | 1.5px `white/40`    | Icon buttons on the emerald header                               |
 
-**Shadow** (`shadow-collage`), the only one in the system: `0 16px 36px rgba(2, 44, 34, 0.35)`
-(darker at night), under the banner's three tilted photo cards.
+**Shadow** (`shadow-collage`), the only one in the system: `0 16px 36px rgba(2, 44, 34, 0.35)`,
+under the banner's three tilted photo cards.
 
 ---
 
@@ -284,27 +266,20 @@ the logo, cart and menu button share one row from 320px):
   (`/categories/<slug>?search=…`), otherwise `/products?search=…`. Rendered once; below 1024 it
   wraps to a full-width second row.
 - **Tools**, 18px apart, each a 44px outlined icon square (1.5px `white/40`, `white/10` on hover)
-  with a two-line label (12px `on-brand-muted` over 14/600 `on-brand`): the theme button (from 640;
-  on phones it is a "Theme" row of three pills in the menu), "Welcome / Log in" or the "Account"
-  menu (My orders, Change password, Log out) from 1024, the wishlist (a heart, no label, from 640:
+  with a two-line label (12px `on-brand-muted` over 14/600 `on-brand`): "Welcome / Log in" or the
+  "Account" menu (My orders, Change password, Log out) from 1024, the wishlist (a heart, no label, from 640:
   "Wishlist, N items") and the cart ("N items / Cart", label hidden on phones), each with a 21px
   `highlight-bright` count, and a "Toggle menu" button below 1024.
-- **Mobile menu**: a `surface` panel under the bar with Shop all products, How to order, Contact,
-  Cart, Wishlist (with its count: the phone header has no room for the heart), the theme pills
-  (phones) and the account links or Log in; 44px rows. It is never taller than the screen below the
+- **Mobile menu**: a `surface` panel under the bar with Shop all products, Shop by brand, How to
+  order, Contact, Cart, Wishlist (with its count: the phone header has no room for the heart) and
+  the account links or Log in; 44px rows. It is never taller than the screen below the
   header and scrolls on its own when it would be.
-
-### Category row
-
-`nav "Main"`, 50px, `surface` with a 1px `line` bottom border, 14/600 `ink-soft` links 26px apart:
-"All categories" (`brand-strong`, a menu glyph and a right divider) to `/products`, every category
-to its page, and "Shop all products" at the right (from 768). Scrolls sideways on phones.
 
 ### Logo
 
 `StoreLogo` (`components/ink/logo.tsx`): a 44px-tall tile (40 on phones, at least as wide), radius
 10, with "BDH" in 18/900 (16 on phones), 12px from the wordmark — Poppins 21/700 "Bharawan Di Hatti" (18 below
-768, 17 below 640) over a 13px subtitle "Kids' Stationery, Sahiwal" (12); all three from `lib/brand.ts`. In the header the tile is
+768, 17 below 640) over a 13px subtitle "Kids, Toys & Stationery" (12); all three from `lib/brand.ts`. In the header the tile is
 left out below 360px (`markClassName`), where the row has room for the wordmark only. Tones: `brand` and `deep` (a white tile with a
 `brand-strong` BDH, white wordmark), on the header and footer; `light` (a `brand` tile with a white
 BDH in 15px, a 17px `ink` wordmark on one line, so it fits the sidebar), in the admin. The app icons, favicons, share
@@ -318,7 +293,7 @@ weight 900 (`homeHeading` in `components/home/styles.ts`), with a link at the ri
 
 - **Category tiles** (`section` "Shop by category", `components/home/hero.tsx`): from 1024 above the
   banner, below 1024 under it. A grid of tiles, 3 across (6 from 768): each a link with a pastel fill
-  in turn (pink, butter, mint, lilac, blue, soft pink; deep at night), radius 20 (26 from 1024),
+  in turn (pink, butter, mint, lilac, blue, soft pink), radius 20 (26 from 1024),
   min-height 112 (150), `shadow-card`; a 40px white icon square (52, radius 18), a 30px `white/70`
   arrow circle at the top right (from 640) and the name, 14/800 (17/900), two lines at most, wrapping
   anywhere (a long single word too), so a tile never grows past its column. It lifts 2px on hover.
@@ -413,8 +388,8 @@ the hover background, `link` = underlined text. Sizes: `default` 46px, `sm` 40px
   two lines, min-height 40, a link, `brand-strong` on hover); one line of description (13px
   `ink-muted`, from 640, always present so rows line up). A product with several colours then shows
   them (`ColorSwatches`): "N colors", or "Color: **Blue**" once one is picked (12px `ink-muted`,
-  the name `ink` 600), over a row of swatches: 26px circles in the colour (a `black/15` border,
-  `white/40` at night) in 44px targets, the row pulled out 9px so the first lines up with the text;
+  the name `ink` 600), over a row of swatches: 26px circles in the colour (a `black/15` border) in
+  44px targets, the row pulled out 9px so the first lines up with the text;
   the picked one has a 2px `brand-strong` ring 2px off. Three fit a phone's card and four from 640:
   past that the last place is "+N" (a `line-strong` ring with 12/700 `ink-soft` text), which opens
   the quick-add dialog with every colour. Out of stock the swatches are disabled. One colour, or
@@ -441,7 +416,7 @@ the hover background, `link` = underlined text. Sizes: `default` 46px, `sm` 40px
 
 ### WhatsApp band
 
-A butter strip (`pastel-butter`, `butter-soft` at night), radius 24 (30 from 768), padding 24/20
+A butter strip (`pastel-butter`), radius 24 (30 from 768), padding 24/20
 (34/44 from 768), `shadow-card`, a lighter blob behind: a 56px `brand` circle (72 from 768) with the
 WhatsApp glyph, the H2 "Short on time? Send us your list and we'll pack it." (20px, 26 from 768, 900) and a line of `ink-soft` text, then a 54px navy "Chat on WhatsApp" pill with the number under it.
 
@@ -638,8 +613,12 @@ WhatsApp orders). `nav "Shop"` (All products and up to three categories) and `na
 order, Contact): Poppins 15/600 `on-deep` h3 titles, links 10px apart (44px rows
 on touch screens: below 1024, or any coarse pointer such as a tablet held sideways), white and underlined on hover. Contact column: phone, WhatsApp, directions and a 44px
 white "Rate us on Google" button
-(`brand-deep` text, a star, `highlight-bright` on hover, opens in a new tab). Bottom row above a 1px
-`white/18` rule: 13px "© year Bharawan Di Hatti" and "Sahiwal, Pakistan".
+(`brand-deep` text, a star, `highlight-bright` on hover, opens in a new tab). Under the columns,
+above a 1px `white/18` rule, **Our locations**: an h3 and a list of the outlets (`STORE_OUTLETS`,
+`lib/store-contact.ts`), one under another on phones and three across from 640, each a pin, the
+bazaar's name (600 `on-deep`) and an "Open in Google Maps" link to its pin, in a new tab (named
+"Open in Google Maps: <name>" for screen readers). Bottom row above another `white/18` rule: 13px
+"© year Bharawan Di Hatti" and "Sahiwal, Pakistan".
 
 ---
 
@@ -671,8 +650,7 @@ matches the mockup.
 | Area                         | < 640                                                                                                      | 640–1023                                                               | ≥ 1024                                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Utility bar                  | First item only                                                                                            | Adds Same-day delivery and Contact from 768                            | All promises and How to order; the WhatsApp number from 1280                               |
-| Header                       | Logo (no N mark below 360), cart (no label), menu button in one row; the search as a full-width second row | Adds the theme button and the cart label                               | One 78px row: logo, "Search in" + search, theme, account, cart                             |
-| Category row                 | 46px, scrolls sideways                                                                                     | Same; "Shop all products" from 768                                     | 50px                                                                                       |
+| Header                       | Logo (no N mark below 360), cart (no label), menu button in one row; the search as a full-width second row | Adds the wishlist and the cart label                                   | One 78px row: logo, "Search in" + search, account, wishlist, cart                          |
 | Home hero                    | Banner (collage under the text), then 6 category tiles 3 across, "View all" for more                       | 6 tiles in a row from 768                                              | Two rows of 6 tiles above the banner; the promos beside it from 1280                       |
 | Trust row                    | 2 × 2 (icons above the text below 420)                                                                     | Same                                                                   | 4 across                                                                                   |
 | Featured rail                | A sideways row of 160px cards                                                                              | 200px cards                                                            | 5 across                                                                                   |
@@ -680,7 +658,7 @@ matches the mockup.
 | Products                     | 2 columns, gap 10; list view: rows, the action under the price                                             | 2 columns, gap 14 (3 from 768); list rows with the action at the right | 3 columns, 4 at ≥ 1280                                                                     |
 | WhatsApp band                | Stacked                                                                                                    | Row from 768                                                           | Row                                                                                        |
 | Visit cards                  | 1 column                                                                                                   | 3 columns from 768                                                     | 3 columns                                                                                  |
-| Footer                       | Brand block, Shop and Help two across, Contact                                                             | Same                                                                   | `2fr 1fr 1fr 1.2fr`                                                                        |
+| Footer                       | Brand block, Shop and Help two across, Contact; Our locations one under another                            | Our locations three across                                             | `2fr 1fr 1fr 1.2fr`; Our locations three across under them                                 |
 | Page head                    | H1 26px, padding 24                                                                                        | H1 30px                                                                | Padding 32, actions at the right                                                           |
 | Product page                 | Image above the details                                                                                    | Side by side from 768                                                  | Same                                                                                       |
 | Cart, checkout, confirmation | Summary panel below the lines / form; cart lines put the stepper and total on their own row                | Same                                                                   | `minmax(0,1fr) 380px`, panel sticky                                                        |
@@ -689,7 +667,7 @@ matches the mockup.
 
 Touch targets stay ≥ 44px at every width (text links in a column get vertical padding cancelled by
 a negative margin, as `BackLink` does, so the layout doesn't move); nothing scrolls sideways except
-the category row, the featured rail and the pill row, each inside the page's 16px sides. On a
+the featured rail and the pill row, each inside the page's 16px sides. On a
 phone held sideways (under 500px tall) the header scrolls away and dialogs scroll. Button content
 never shrinks its icon (`[&_svg]:shrink-0`). `e2e/responsive.spec.ts` checks these at 320–1920 and
 in landscape.
@@ -713,7 +691,7 @@ in landscape.
 
 | What                                                                                                                                         | Where                                                                                                                                                                                                                                                                                                       |
 | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Colour, radius, shadow and font tokens; `ink-container` and `bg-banner` utilities; the night palette                                         | `app/globals.css` ("Emerald & Mint" `@theme` and `.dark` blocks)                                                                                                                                                                                                                                            |
+| Colour, radius, shadow and font tokens; `ink-container` and `bg-banner` utilities                                                            | `app/globals.css` ("Emerald & Mint" `@theme` block)                                                                                                                                                                                                                                                         |
 | shadcn token mapping                                                                                                                         | `app/globals.css` (`:root`)                                                                                                                                                                                                                                                                                 |
 | shadcn primitives restyled (Button, Input, Textarea, Label, Card, Badge, Tabs, Dialog, AlertDialog, Sheet, Select, RadioGroup, DropdownMenu) | `components/ui/*.tsx`                                                                                                                                                                                                                                                                                       |
 | Fonts                                                                                                                                        | `components/ink/fonts.ts` (`inkFontVariables` on `<html>` in `app/layout.tsx`)                                                                                                                                                                                                                              |
@@ -721,7 +699,7 @@ in landscape.
 | Logo                                                                                                                                         | `components/ink/logo.tsx` (`StoreLogo`)                                                                                                                                                                                                                                                                     |
 | Button recipes, text link                                                                                                                    | `components/ink/button.ts` (`inkButton`, `inkLink`)                                                                                                                                                                                                                                                         |
 | Category → tint / glyph mapping                                                                                                              | `components/ink/kinds.ts`                                                                                                                                                                                                                                                                                   |
-| Storefront frame: utility bar, header (search, tools, menu), category row, main, footer                                                      | `components/ink/store-shell.tsx`, `announcement-bar.tsx`, `header.tsx` (`InkHeader`, `CategoryNav`), `footer.tsx`                                                                                                                                                                                           |
+| Storefront frame: utility bar, header (search, tools, menu), main, footer (with Our locations)                                               | `components/ink/store-shell.tsx`, `announcement-bar.tsx`, `header.tsx` (`InkHeader`), `footer.tsx`                                                                                                                                                                                                          |
 | Home sections: hero (category list, banner, promos), trust row, featured rail, WhatsApp band, visit cards                                    | `components/home/*.tsx`; the page in `app/page-client.tsx` (featured products from `featuredProducts()` in `lib/server/storefront.ts`)                                                                                                                                                                      |
 | Product card (and the `productGrid` / `productListing` classes), category tile, product search field                                         | `components/ink/product-card.tsx`, `category-tile.tsx`, `product-search-field.tsx`                                                                                                                                                                                                                          |
 | Quick-add dialog, the picker it shares with the product page, size option, quantity stepper, product image                                   | `components/ink/options-dialog.tsx`, `purchase-picker.tsx`, `size-option.tsx`, `quantity-stepper.tsx`, `product-image.tsx`                                                                                                                                                                                  |
@@ -734,7 +712,6 @@ in landscape.
 | Admin product form                                                                                                                           | `components/admin/product-form.tsx` (state and checks in `lib/client/product-form.ts`)                                                                                                                                                                                                                      |
 | Admin order page                                                                                                                             | `app/admin/orders/[id]/page.tsx` (labels in `lib/client/orders.ts`)                                                                                                                                                                                                                                         |
 | Cart storage helpers used by the product card, picker and cart page                                                                          | `lib/client/cart.ts`                                                                                                                                                                                                                                                                                        |
-| Dark mode: the provider (admin kept light), the header's theme button and phone-menu choices                                                 | `components/theme/site-theme.tsx`, `components/ink/theme-toggle.tsx`, `lib/theme.ts`                                                                                                                                                                                                                        |
 | Card or list view: the cookie, the shared hook, the toggle                                                                                   | `lib/product-view.ts`, `hooks/use-product-view.ts`, `components/ink/view-toggle.tsx`                                                                                                                                                                                                                        |
 | Brand colours outside CSS: theme colour and tile colour, manifest, icons, OG image, map pin, xlsx header, contact email                      | `app/layout.tsx`, `public/site.webmanifest`, `public/icon.svg` and the favicons, `public/og-default-image.jpg`, `components/ink/location-map.tsx`, `lib/server/backend/controllers/imports.ts`, `app/api/contact/route.ts` (the password reset email keeps the Rails HTML the parity golden master records) |
 
@@ -752,13 +729,12 @@ Function, routes and content are the same; only colours, type, radius, shadow an
 `app/theme-pastel.css` then:
 
 - recolours the Emerald & Mint tokens for the whole document with `:root:has([data-skin='pastel'])`,
-  so the dialogs and menus a page opens follow, and again for the night
-  (`:root.dark:has(...)`);
+  so the dialogs and menus a page opens follow;
 - sets the radius tokens (`--radius-control` 999px: pill buttons; `--radius-card` 24px;
   `--radius-panel` 28px; shadcn `--radius` 14px), `--shadow-card` and `--shadow-collage`, and the
   fonts (`--font-ink` and `--font-display` → Nunito, loaded unpreloaded in `components/ink/fonts.ts`).
 
-Shapes tokens can't carry (the header's rounded bottom, pill category links, inset card photos, the
+Shapes tokens can't carry (the header's rounded bottom, inset card photos, the
 footer's rounded top) use the `pastel:` variant (`@custom-variant pastel` in `app/globals.css`), so
 they never touch the admin, which shares the forms, buttons and notices. Browsers without `:has()`
 show the storefront in Emerald & Mint. The section classes shared across pages (`sectionTitle`,
@@ -766,20 +742,19 @@ show the storefront in Emerald & Mint. The section classes shared across pages (
 
 **Palette** (`--color-pastel-*`, one place: `app/theme-pastel.css`)
 
-| Token                                              | Day                               | Night                             | Used for                                                                      |
-| -------------------------------------------------- | --------------------------------- | --------------------------------- | ----------------------------------------------------------------------------- |
-| `pastel-sky` / `-sky-soft`                         | `#DCEBF7` / `#EEF5FC`             | `#141B40` / `#1C2550`             | The page; image wells and hovers                                              |
-| `pastel-pink` / `-pink-soft` / `-pink-line`        | `#FADADD` / `#FDEEF0` / `#EFA3B3` | `#362752` / `#2A2249` / `#B07A9E` | The header, pink fills and strips; pink outlines                              |
-| `pastel-butter` / `-butter-hover` / `-butter-soft` | `#FFE9A8` / `#FFDC78` / `#FFF5D6` | `#FFE08A` / `#FFD45E` / `#2C2A47` | Solid buttons, tags, the logo tile (bright in both themes); soft butter cards |
-| `pastel-mint-soft` / `pastel-lilac-soft`           | `#DFF4EA` / `#ECE6FB`             | `#193536` / `#282650`             | Card and icon fills                                                           |
-| `pastel-navy`                                      | `#1E2A78`                         | `#1E2A78`                         | Text by day; text on butter in both themes                                    |
-| `pastel-blue`                                      | `#2F4A9E`                         | `#0D1231`                         | The top bar and the footer (`brand-deep`)                                     |
+| Token                                              | Value                             | Used for                                              |
+| -------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
+| `pastel-sky` / `-sky-soft`                         | `#DCEBF7` / `#EEF5FC`             | The page; image wells and hovers                      |
+| `pastel-pink` / `-pink-soft` / `-pink-line`        | `#FADADD` / `#FDEEF0` / `#EFA3B3` | The header, pink fills and strips; pink outlines      |
+| `pastel-butter` / `-butter-hover` / `-butter-soft` | `#FFE9A8` / `#FFDC78` / `#FFF5D6` | Solid buttons, tags, the logo tile; soft butter cards |
+| `pastel-mint-soft` / `pastel-lilac-soft`           | `#DFF4EA` / `#ECE6FB`             | Card and icon fills                                   |
+| `pastel-navy`                                      | `#1E2A78`                         | Text and headings; text on butter                     |
+| `pastel-blue`                                      | `#2F4A9E`                         | The top bar and the footer (`brand-deep`)             |
 
-**Token mapping (day).** `ink` navy, `ink-soft` `#2F3B86`, `ink-muted` `#505A94`; `paper` sky,
+**Token mapping.** `ink` navy, `ink-soft` `#2F3B86`, `ink-muted` `#505A94`; `paper` sky,
 `surface` white; `brand` navy (pressed pills, icon circles), `brand-strong` cobalt `#2D41A8`
 (links, sale prices, focus); `highlight` butter with navy `on-highlight`; `tint-brand` pink-soft.
-At night: navy page, `surface` `#1D2552`, light ink (`#EEF1FF` / `#CDD3F5` / `#A9B2E2`), `brand`
-pink `#F2A7B6` with navy text, `brand-strong` `#FFC0CC`. Every pair meets AA (`e2e/dark-mode.spec.ts`).
+Every pair meets AA (`e2e/light-only.spec.ts`).
 
 **Role tokens** (in `app/globals.css`, Emerald & Mint values by default, so the other pages don't
 change): `header` / `on-header` / `on-header-muted` and the header's icon circles (`header-line`,
@@ -787,13 +762,12 @@ change): `header` / `on-header` / `on-header-muted` and the header's icon circle
 
 **Components on the skin**
 The home page's layout is the approved pastel design (variant 4, revision 3), with the live
-site's wording: the utility bar and category row, category tiles, the banner with two promo cards,
+site's wording: the utility bar, category tiles, the banner with two promo cards,
 the trust row, Featured products, Shop our products, the WhatsApp band, Visit or call us, footer.
 
 - **Header**: a full-width pink bar (84px from 1024) with navy text and white icon circles, its
   bottom corners rounded (24px, 32 from 1024), `shadow-card`. The search is a pill with a navy
   button; the logo tile is butter with a navy BDH.
-- **Category row**: white pill links on the page's blue; "All categories" a butter pill.
 - **Category tiles, hero banner, promos, trust row, featured rail, WhatsApp band, visit cards**: §7.
   The banner's blobs, sparkles and squiggle sit behind the photo collage
   (`components/home/pastel-decor.tsx`, `aria-hidden`, `-z-10` in an `isolate` banner).

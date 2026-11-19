@@ -74,7 +74,7 @@ export function ColorSwatches({ name, colors, value, onChange, onMore, disabled 
           >
             <span
               aria-hidden="true"
-              className="size-[26px] rounded-full border border-black/15 shadow-[inset_0_0_0_2px_rgba(255,255,255,0.6)] transition-transform group-hover:scale-110 group-aria-pressed:ring-2 group-aria-pressed:ring-brand-strong group-aria-pressed:ring-offset-2 group-aria-pressed:ring-offset-surface motion-reduce:transition-none dark:border-white/40"
+              className="size-[26px] rounded-full border border-black/15 shadow-[inset_0_0_0_2px_rgba(255,255,255,0.6)] transition-transform group-hover:scale-110 group-aria-pressed:ring-2 group-aria-pressed:ring-brand-strong group-aria-pressed:ring-offset-2 group-aria-pressed:ring-offset-surface motion-reduce:transition-none"
               style={{ backgroundColor: color.hex }}
             />
           </button>

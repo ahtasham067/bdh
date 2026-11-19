@@ -9,9 +9,9 @@ import { STORE_CONTACT } from '@/lib/store-contact';
 export function WhatsAppBand() {
   return (
     <section className="ink-container mt-7 lg:mt-[30px]">
-      <div className="relative isolate flex flex-col items-start gap-4 overflow-hidden rounded-[24px] bg-pastel-butter px-5 py-6 shadow-(--shadow-card) dark:bg-pastel-butter-soft md:flex-row md:items-center md:gap-7 md:rounded-[30px] md:px-11 md:py-[34px]">
+      <div className="relative isolate flex flex-col items-start gap-4 overflow-hidden rounded-[24px] bg-pastel-butter px-5 py-6 shadow-(--shadow-card) md:flex-row md:items-center md:gap-7 md:rounded-[30px] md:px-11 md:py-[34px]">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-          <Blob variant={1} className="absolute -top-32 right-[200px] size-[260px] text-pastel-butter-soft opacity-70 dark:hidden max-md:right-[-60px]" />
+          <Blob variant={1} className="absolute -top-32 right-[200px] size-[260px] text-pastel-butter-soft opacity-70 max-md:right-[-60px]" />
           <Sparkle className="absolute right-[34%] top-5 size-4 text-pastel-pink-line" />
         </div>
         <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand md:size-[72px]">

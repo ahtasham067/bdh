@@ -1,15 +1,14 @@
-import React, { Suspense } from "react"
-import type { Metadata, Viewport } from 'next'
-import { Analytics } from '@vercel/analytics/next'
-import { SpeedInsights } from '@vercel/speed-insights/next'
-import { MetaPixel } from '@/components/analytics/meta-pixel'
-import { inkFontVariables } from '@/components/ink/fonts'
-import { ServiceWorker } from '@/components/pwa/service-worker'
-import { SiteTheme } from '@/components/theme/site-theme'
-import { META_PIXEL_ID } from '@/lib/meta-pixel'
-import { SITE_CONFIG } from '@/lib/seo'
-import { isIndexable, siteUrl } from '@/lib/site'
-import './globals.css'
+import React, { Suspense } from 'react';
+import type { Metadata, Viewport } from 'next';
+import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
+import { MetaPixel } from '@/components/analytics/meta-pixel';
+import { inkFontVariables } from '@/components/ink/fonts';
+import { ServiceWorker } from '@/components/pwa/service-worker';
+import { META_PIXEL_ID } from '@/lib/meta-pixel';
+import { SITE_CONFIG } from '@/lib/seo';
+import { isIndexable, siteUrl } from '@/lib/site';
+import './globals.css';
 
 // Defaults for every page. Each page sets its own title, description and canonical URL (lib/seo.ts);
 // none is set here, so no page claims another's canonical.
@@ -21,24 +20,21 @@ export const metadata: Metadata = {
   appleWebApp: { title: SITE_CONFIG.shortName, statusBarStyle: 'default', capable: true },
   formatDetection: { email: false, address: false, telephone: false },
   robots: isIndexable() ? { index: true, follow: true } : { index: false, follow: true },
-}
+};
 
 export const viewport: Viewport = {
-  // The browser bar in the blue of the storefront's top bar (--color-pastel-blue, app/theme-pastel.css),
-  // deeper at night. The admin keeps its deep emerald (app/admin/layout.tsx).
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#2F4A9E' },
-    { media: '(prefers-color-scheme: dark)', color: '#0D1231' },
-  ],
-}
+  // The browser bar in the blue of the storefront's top bar (--color-pastel-blue, app/theme-pastel.css).
+  // The site is light only. The admin keeps its deep emerald (app/admin/layout.tsx).
+  themeColor: '#2F4A9E',
+};
 
 export default function RootLayout({
   children,
 }: Readonly<{
-  children: React.ReactNode
+  children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={inkFontVariables} suppressHydrationWarning>
+    <html lang="en" className={inkFontVariables}>
       <head>
         <meta name="msapplication-TileColor" content="#2F4A9E" />
 
@@ -52,7 +48,7 @@ export default function RootLayout({
         <link rel="mask-icon" href="/safari-pinned-tab.svg?v=6" color="#1E2A78" />
       </head>
       <body className="bg-paper font-ink text-[15px] leading-[normal] text-ink antialiased" suppressHydrationWarning>
-        <SiteTheme>{children}</SiteTheme>
+        {children}
         {/* The installable app's service worker (public/sw.js), production builds only. */}
         <ServiceWorker />
         {/* The Meta Pixel (lib/meta-pixel.ts), only with NEXT_PUBLIC_META_PIXEL_ID set. It reads the
@@ -72,5 +68,5 @@ export default function RootLayout({
         )}
       </body>
     </html>
-  )
+  );
 }

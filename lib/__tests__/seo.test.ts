@@ -21,7 +21,11 @@ describe('metadata', () => {
     expect(metadata.title).toEqual({ absolute: 'Marker Set – Price in Sahiwal | BDH' });
     expect(metadata.description).toBe(description);
     expect(metadata.alternates).toEqual({ canonical: 'https://www.example.com/products/marker-set' });
-    expect(metadata.openGraph).toMatchObject({ url: 'https://www.example.com/products/marker-set', locale: 'en_PK', images: [{ url: 'https://res.cloudinary.com/x/marker.jpg', alt: 'Marker Set' }] });
+    expect(metadata.openGraph).toMatchObject({
+      url: 'https://www.example.com/products/marker-set',
+      locale: 'en_PK',
+      images: [{ url: 'https://res.cloudinary.com/x/marker.jpg', alt: 'Marker Set' }],
+    });
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
   });
 
@@ -34,9 +38,7 @@ describe('metadata', () => {
 
   test('a product without a real description: its price and stock, then any short note of its own', () => {
     const pen = { id: 1, name: 'Blue Ball Pen', price: '45.0', inStock: true, description: 'Multi Color' };
-    expect(pageSEO.product(pen).description).toBe(
-      'Buy Blue Ball Pen for ₨45 at Bharawan Di Hatti, Sahiwal. Home delivery, cash on delivery. Multi Color',
-    );
+    expect(pageSEO.product(pen).description).toBe('Buy Blue Ball Pen for ₨45 at Bharawan Di Hatti, Sahiwal. Home delivery, cash on delivery. Multi Color');
     const sizes = [
       { id: 1, sizeName: 'Small', price: '200.0', stock: 3 },
       { id: 2, sizeName: 'Large', price: '250.0', stock: 3 },
@@ -47,7 +49,7 @@ describe('metadata', () => {
   });
 
   test('local titles: the home page, the FAQ, categories and the contact page name Sahiwal', () => {
-    expect(generateMetadata(pageSEO.home()).title).toEqual({ absolute: 'Stationery Shop in Sahiwal | Bharawan Di Hatti' });
+    expect(generateMetadata(pageSEO.home()).title).toEqual({ absolute: 'Kids, Toys & Stationery Shop in Sahiwal | Bharawan Di Hatti' });
     expect(generateMetadata(pageSEO.faq())).toMatchObject({
       title: { absolute: 'FAQ: Buying Stationery in Sahiwal | BDH' },
       alternates: { canonical: 'https://www.example.com/faq' },
@@ -81,7 +83,18 @@ describe('metadata', () => {
 });
 
 describe('structured data', () => {
-  const pen = { id: 1, name: 'Blue Ball Pen', slug: 'blue-ball-pen', price: '45.0', sellingPrice: '50.0', hasDiscount: true, stock: 100, inStock: true, category: 'Stationery', image: 'https://res.cloudinary.com/x/pen.jpg' };
+  const pen = {
+    id: 1,
+    name: 'Blue Ball Pen',
+    slug: 'blue-ball-pen',
+    price: '45.0',
+    sellingPrice: '50.0',
+    hasDiscount: true,
+    stock: 100,
+    inStock: true,
+    category: 'Stationery',
+    image: 'https://res.cloudinary.com/x/pen.jpg',
+  };
 
   test('a product with one price: an Offer in PKR, in stock, with its photo', () => {
     expect(productSchema(pen)).toMatchObject({
@@ -102,7 +115,13 @@ describe('structured data', () => {
 
   test('sizes and packs make an AggregateOffer; no photo, no image; out of stock says so', () => {
     const markers = {
-      id: 5, name: 'Marker Set', slug: 'marker-set', price: '200.0', hasSizes: true, inStock: false, image: '/products/marker-set.jpg',
+      id: 5,
+      name: 'Marker Set',
+      slug: 'marker-set',
+      price: '200.0',
+      hasSizes: true,
+      inStock: false,
+      image: '/products/marker-set.jpg',
       sizes: [
         { id: 1, sizeName: 'Small', price: '200.0', stock: 0, sellPack: true, packSize: 10, packPrice: '1800.0' },
         { id: 2, sizeName: 'Medium', price: '250.0', stock: 0 },
@@ -110,7 +129,13 @@ describe('structured data', () => {
     };
     const schema = productSchema(markers)!;
     expect(schema).not.toHaveProperty('image');
-    expect(schema.offers).toMatchObject({ '@type': 'AggregateOffer', lowPrice: '200.00', highPrice: '1800.00', offerCount: 3, availability: 'https://schema.org/OutOfStock' });
+    expect(schema.offers).toMatchObject({
+      '@type': 'AggregateOffer',
+      lowPrice: '200.00',
+      highPrice: '1800.00',
+      offerCount: 3,
+      availability: 'https://schema.org/OutOfStock',
+    });
   });
 
   test('no price, no product schema', () => {
@@ -121,12 +146,28 @@ describe('structured data', () => {
     expect(storeSchema()).toMatchObject({
       '@type': 'Store',
       telephone: STORE_CONTACT.phoneHref.replace(/^tel:/, ''),
-      address: { streetAddress: 'Urdu Bazaar', addressLocality: 'Sahiwal', addressCountry: 'PK' },
+      address: { streetAddress: 'Urdu Bazar', addressLocality: 'Sahiwal', addressCountry: 'PK' },
       geo: { latitude: STORE_PIN.lat, longitude: STORE_PIN.lng },
       department: [
-        { '@type': 'Store', name: 'Bharawan Di Hatti, Outlet 1, Urdu Bazaar', address: { streetAddress: 'Urdu Bazaar' } },
-        { '@type': 'Store', name: 'Bharawan Di Hatti, Outlet 2, Pak Pattan Bazaar', address: { streetAddress: 'Pak Pattan Bazaar' } },
-        { '@type': 'Store', name: 'Bharawan Di Hatti, Outlet 3, Sadar Bazaar', address: { streetAddress: 'Sadar Bazaar' } },
+        // Each outlet's own pin on Google Maps.
+        {
+          '@type': 'Store',
+          name: 'Bharawan Di Hatti, Outlet 1, Urdu Bazar',
+          address: { streetAddress: 'Urdu Bazar' },
+          hasMap: 'https://www.google.com/maps?q=30.663578033447266,73.1095962524414&z=17&hl=en',
+        },
+        {
+          '@type': 'Store',
+          name: 'Bharawan Di Hatti, Outlet 2, Pakpattan Bazar',
+          address: { streetAddress: 'Pakpattan Bazar' },
+          hasMap: 'https://www.google.com/maps?q=30.663490295410156,73.10984802246094&z=17&hl=en',
+        },
+        {
+          '@type': 'Store',
+          name: 'Bharawan Di Hatti, Outlet 3, Sadar Bazar',
+          address: { streetAddress: 'Sadar Bazar' },
+          hasMap: 'https://www.google.com/maps?q=30.66405487060547,73.10975646972656&z=17&hl=en',
+        },
       ],
       openingHoursSpecification: [
         { dayOfWeek: ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'], opens: '08:00', closes: '21:00' },
@@ -152,7 +193,12 @@ describe('structured data', () => {
       contactPoint: { '@type': 'ContactPoint', telephone: STORE_CONTACT.phoneHref.replace(/^tel:/, ''), availableLanguage: ['English', 'Urdu'] },
     });
     expect(websiteSchema()).toMatchObject({ potentialAction: { target: { urlTemplate: 'https://www.example.com/products?search={search_term_string}' } } });
-    expect(breadcrumbSchema([{ name: 'Home', path: '/' }, { name: 'Stationery', path: '/categories/stationery' }])).toMatchObject({
+    expect(
+      breadcrumbSchema([
+        { name: 'Home', path: '/' },
+        { name: 'Stationery', path: '/categories/stationery' },
+      ]),
+    ).toMatchObject({
       itemListElement: [
         { position: 1, name: 'Home', item: 'https://www.example.com/' },
         { position: 2, name: 'Stationery', item: 'https://www.example.com/categories/stationery' },

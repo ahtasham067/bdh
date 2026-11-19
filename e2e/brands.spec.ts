@@ -111,7 +111,7 @@ test('customers browse brands, a brand by category, and find it by search', asyn
   expect((await request.get('/brands/no-such-brand')).status()).toBe(404);
 });
 
-test('shop by brand: the home section, the header, the phone menu and the filter chips', async ({ page }) => {
+test('shop by brand: the home section, the footer, the phone menu and the filter chips', async ({ page }) => {
   // The home page's "Shop by brand": only brands with products on sale (Piano has none).
   await page.goto('/');
   const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Shop by brand' }) });
@@ -120,12 +120,8 @@ test('shop by brand: the home section, the header, the phone menu and the filter
   await expect(section).toContainText('2 products');
   await expect(section.getByRole('link', { name: /^View all/ })).toBeHidden();
 
-  // The category row starts with all categories and the brands, however many categories follow.
-  const main = page.getByRole('navigation', { name: 'Main' }).getByRole('link');
-  await expect(main.nth(0)).toHaveText('All categories');
-  await expect(main.nth(0)).toHaveAttribute('href', '/categories');
-  await expect(main.nth(1)).toHaveText('Brands');
-  await expect(main.nth(1)).toHaveAttribute('href', '/brands');
+  // The footer links every brand, on every page.
+  await expect(page.locator('footer').getByRole('link', { name: 'Brands', exact: true })).toHaveAttribute('href', '/brands');
 
   // The phone menu has it too.
   await page.setViewportSize({ width: 390, height: 844 });

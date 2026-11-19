@@ -89,7 +89,7 @@ const siteName = () => new URL(siteUrl()).host.replace(/^www\./, '');
 
 const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
 
-/** "Three outlets in Sahiwal: Outlet 1 in Urdu Bazaar, …": the outlets (lib/store-contact.ts) in a sentence. */
+/** "Three outlets in Sahiwal: Outlet 1 in Urdu Bazar, …": the outlets (lib/store-contact.ts) in a sentence. */
 function outletsSentence(): string {
   const outlets = STORE_CONTACT.outlets.map((outlet) => `${outlet.name} in ${outlet.area}`);
   const list = outlets.length > 1 ? `${outlets.slice(0, -1).join(', ')} and ${outlets[outlets.length - 1]}` : outlets.join('');
@@ -229,8 +229,8 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
     },
     {
       id: 'products',
-      question: 'What stationery and school supplies do you sell?',
-      answer: 'School, office and art supplies and everyday essentials: pens, pencils, notebooks, paper, files and more.',
+      question: 'What toys, stationery and school supplies do you sell?',
+      answer: 'Toys, school, office and art supplies and everyday essentials: pens, pencils, notebooks, paper, files and more.',
       ...(categoriesLine && { more: categoriesLine }),
       link: { href: '/products', label: 'Browse all products' },
     },
