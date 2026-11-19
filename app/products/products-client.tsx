@@ -14,6 +14,7 @@ import { ProductSearchField } from '@/components/ink/product-search-field';
 import { cardFills } from '@/components/ink/section-styles';
 import { StoreShell } from '@/components/ink/store-shell';
 import { ViewToggle } from '@/components/ink/view-toggle';
+import { FilterIcon } from '@/components/ink/icons';
 import { useCategories, type LoadedCategory } from '@/hooks/use-categories';
 import { useProductView } from '@/hooks/use-product-view';
 import { useBrands } from '@/hooks/use-brands';
@@ -287,6 +288,11 @@ function ProductsPageContent({
   }
   if (search) activeFilters.push({ key: 'search', label: 'Search', value: search, remove: { onRemove: clearSearch } });
   const priced = price.min !== null || price.max !== null;
+  // Phones keep the filters behind a "Filters" button (closed at first, as on the server), with the
+  // number of filters on; from 1024 they are always out.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = (activeCategory ? 1 : 0) + (brandFilter ? 1 : 0) + (priced ? 1 : 0);
+  const collapsed = !filtersOpen && 'max-lg:hidden';
   const emptyMessage = priced
     ? 'No products found in this price range'
     : search
@@ -309,135 +315,166 @@ function ProductsPageContent({
       <PageHead title={title} lead={lead} breadcrumbs={crumbs} />
 
       <section className="ink-container flex flex-col gap-7 pb-20 pt-10 lg:pt-12">
-        {brand ? (
-          // The brand's categories, each with its count: they filter the brand's products here.
-          <div className="flex flex-col gap-3">
-            <h2 id="brand-categories" className="text-[16px] font-extrabold">
-              {brand.categories.length > 0 ? `${brand.name} by category` : `No ${brand.name} products on sale right now`}
-            </h2>
-            {brand.categories.length > 0 && (
-              <ChipRow
-                labelledBy="brand-categories"
-                chips={[{ name: 'All', productCount: brandTotal }, ...brand.categories].map((entry) => ({
-                  key: entry.name,
-                  active: brandCategory === entry.name,
-                  node: (
-                    <button
-                      type="button"
-                      aria-pressed={brandCategory === entry.name}
-                      onClick={() => setBrandCategory(entry.name)}
-                      className={pill(brandCategory === entry.name)}
-                    >
-                      {entry.name === 'All' ? 'All categories' : entry.name}
-                      <span className="font-semibold opacity-80">{entry.productCount}</span>
+        {/* The controls. On phones: the search (with the Filters button) first, then the filters chosen,
+            then the filters themselves when opened; from 1024 every filter shows, in this order. */}
+        <div className="flex flex-col gap-7">
+          <div id="listing-filters" className={cn('flex flex-col gap-7 max-lg:order-3', collapsed)}>
+            {brand ? (
+              // The brand's categories, each with its count: they filter the brand's products here.
+              <div className="flex flex-col gap-3">
+                <h2 id="brand-categories" className="text-[16px] font-extrabold">
+                  {brand.categories.length > 0 ? `${brand.name} by category` : `No ${brand.name} products on sale right now`}
+                </h2>
+                {brand.categories.length > 0 && (
+                  <ChipRow
+                    labelledBy="brand-categories"
+                    chips={[{ name: 'All', productCount: brandTotal }, ...brand.categories].map((entry) => ({
+                      key: entry.name,
+                      active: brandCategory === entry.name,
+                      node: (
+                        <button
+                          type="button"
+                          aria-pressed={brandCategory === entry.name}
+                          onClick={() => setBrandCategory(entry.name)}
+                          className={pill(brandCategory === entry.name)}
+                        >
+                          {entry.name === 'All' ? 'All categories' : entry.name}
+                          <span className="font-semibold opacity-80">{entry.productCount}</span>
+                        </button>
+                      ),
+                    }))}
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <p id="category-filter" className="text-[16px] font-extrabold">
+                  Filter by category
+                </p>
+                {/* One scrolling row on narrow screens, wrapping on wide ones; past 12, "+N more" (as on the home page). */}
+                <ChipRow
+                  as="nav"
+                  labelledBy="category-filter"
+                  chips={[
+                    ...filterPills.map(({ key, name, label, href }) => {
+                      const active = selectedCategory === name;
+                      return {
+                        key,
+                        active,
+                        node: (
+                          <Link
+                            href={href}
+                            aria-current={active ? 'page' : undefined}
+                            // White pills without a rim on the blue, the chosen one navy (as on the home page).
+                            className={pill(active)}
+                          >
+                            {label}
+                          </Link>
+                        ),
+                      };
+                    }),
+                    ...(categoriesStatus === 'loading'
+                      ? Array.from({ length: 3 }, (_, index) => ({
+                          key: `loading-${index}`,
+                          node: <span aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />,
+                        }))
+                      : []),
+                  ]}
+                />
+                {categoriesStatus === 'error' && (
+                  <Notice tone="error">
+                    {categoriesError}{' '}
+                    <button type="button" onClick={retryCategories} className={inkLink}>
+                      Try again
                     </button>
-                  ),
-                }))}
-              />
+                  </Notice>
+                )}
+              </div>
             )}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <p id="category-filter" className="text-[16px] font-extrabold">
-              Filter by category
-            </p>
-            {/* One scrolling row on narrow screens, wrapping on wide ones; past 12, "+N more" (as on the home page). */}
-            <ChipRow
-              as="nav"
-              labelledBy="category-filter"
-              chips={[
-                ...filterPills.map(({ key, name, label, href }) => {
-                  const active = selectedCategory === name;
-                  return {
-                    key,
-                    active,
-                    node: (
-                      <Link
-                        href={href}
-                        aria-current={active ? 'page' : undefined}
-                        // White pills without a rim on the blue, the chosen one navy (as on the home page).
-                        className={pill(active)}
-                      >
-                        {label}
-                      </Link>
-                    ),
-                  };
-                }),
-                ...(categoriesStatus === 'loading'
-                  ? Array.from({ length: 3 }, (_, index) => ({
-                      key: `loading-${index}`,
-                      node: <span aria-hidden="true" className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-surface" />,
-                    }))
-                  : []),
-              ]}
-            />
-            {categoriesStatus === 'error' && (
-              <Notice tone="error">
-                {categoriesError}{' '}
-                <button type="button" onClick={retryCategories} className={inkLink}>
-                  Try again
-                </button>
-              </Notice>
-            )}
-            {missingCategory && <Notice tone="info">The category &ldquo;{missingCategory}&rdquo; is no longer available. Showing all products.</Notice>}
-          </div>
-        )}
 
-        {/* Brand filter: the brands with products on sale here, as chips (`?brand=`); past 12, "+N more". */}
-        {!brand && filterBrands.length > 0 && (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-baseline justify-between gap-4">
-              <p id="brand-filter" className="text-[16px] font-extrabold">
-                Filter by brand
-              </p>
-              <Link href={BRANDS_PATH} className={cn(inkLink, 'inline-flex min-h-11 shrink-0 items-center text-[15px]')}>
-                All brands
-              </Link>
+            {/* Brand filter: the brands with products on sale here, as chips (`?brand=`); past 12, "+N more". */}
+            {!brand && filterBrands.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <div className="flex items-baseline justify-between gap-4">
+                  <p id="brand-filter" className="text-[16px] font-extrabold">
+                    Filter by brand
+                  </p>
+                  <Link href={BRANDS_PATH} className={cn(inkLink, 'inline-flex min-h-11 shrink-0 items-center text-[15px]')}>
+                    All brands
+                  </Link>
+                </div>
+                <ChipRow
+                  as="nav"
+                  labelledBy="brand-filter"
+                  chips={[
+                    { key: 'all', slug: '', name: category ? `All in ${category.name}` : 'All brands', count: null as number | null },
+                    ...filterBrands.map((entry) => ({ key: entry.id, slug: entry.slug, name: entry.name, count: entry.productCount as number | null })),
+                  ].map((entry) => {
+                    const active = brandFilter === entry.slug;
+                    return {
+                      key: entry.key,
+                      active,
+                      node: (
+                        <Link
+                          href={productListHref({ category: category?.name, brand: entry.slug, search })}
+                          aria-current={active ? 'page' : undefined}
+                          scroll={false}
+                          className={pill(active)}
+                        >
+                          {entry.name}
+                          {entry.count !== null && <span className="font-semibold opacity-80">{entry.count}</span>}
+                        </Link>
+                      ),
+                    };
+                  })}
+                />
+              </div>
+            )}
+          </div>
+
+          {missingCategory && (
+            <Notice tone="info" className="max-lg:order-2">
+              The category &ldquo;{missingCategory}&rdquo; is no longer available. Showing all products.
+            </Notice>
+          )}
+
+          <div className="flex flex-col gap-3 max-lg:order-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+            {/* Side by side from 640px: the search gives way, so the count and the toggle keep their room. */}
+            <div className="flex min-w-0 gap-2 sm:max-w-[480px] sm:flex-1">
+              <ProductSearchField value={searchInput} onChange={setSearchInput} className="min-w-0 flex-1" />
+              <button
+                type="button"
+                aria-expanded={filtersOpen}
+                aria-controls="listing-filters listing-sort"
+                onClick={() => setFiltersOpen((open) => !open)}
+                className={inkButton({ tone: 'control', size: 'pill', className: 'gap-2 border-transparent px-3.5 font-extrabold lg:hidden' })}
+              >
+                <FilterIcon size={18} />
+                Filters
+                {filterCount > 0 && (
+                  <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-[13px] text-on-brand">
+                    {filterCount}
+                    <span className="sr-only"> chosen</span>
+                  </span>
+                )}
+              </button>
             </div>
-            <ChipRow
-              as="nav"
-              labelledBy="brand-filter"
-              chips={[
-                { key: 'all', slug: '', name: category ? `All in ${category.name}` : 'All brands', count: null as number | null },
-                ...filterBrands.map((entry) => ({ key: entry.id, slug: entry.slug, name: entry.name, count: entry.productCount as number | null })),
-              ].map((entry) => {
-                const active = brandFilter === entry.slug;
-                return {
-                  key: entry.key,
-                  active,
-                  node: (
-                    <Link
-                      href={productListHref({ category: category?.name, brand: entry.slug, search })}
-                      aria-current={active ? 'page' : undefined}
-                      scroll={false}
-                      className={pill(active)}
-                    >
-                      {entry.name}
-                      {entry.count !== null && <span className="font-semibold opacity-80">{entry.count}</span>}
-                    </Link>
-                  ),
-                };
-              })}
-            />
+            <div className="flex items-center justify-between gap-4 sm:shrink-0 sm:justify-end">
+              {!loading && products.length > 0 && (
+                <p className="shrink-0 text-[15px] font-semibold text-ink-muted">
+                  Showing {products.length} product{products.length !== 1 ? 's' : ''}
+                </p>
+              )}
+              <ViewToggle view={view} onChange={setView} className="ml-auto sm:ml-0" />
+            </div>
           </div>
-        )}
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-          {/* Side by side from 640px: the search gives way, so the count and the toggle keep their room. */}
-          <ProductSearchField value={searchInput} onChange={setSearchInput} className="min-w-0 sm:max-w-[480px] sm:flex-1" />
-          <div className="flex items-center justify-between gap-4 sm:shrink-0 sm:justify-end">
-            {!loading && products.length > 0 && (
-              <p className="shrink-0 text-[15px] font-semibold text-ink-muted">
-                Showing {products.length} product{products.length !== 1 ? 's' : ''}
-              </p>
-            )}
-            <ViewToggle view={view} onChange={setView} className="ml-auto sm:ml-0" />
+          <div id="listing-sort" className={cn('max-lg:order-3', collapsed)}>
+            <ListingFilters sort={sort} price={price} onSortChange={setSort} onPriceChange={setPrice} />
           </div>
+
+          <ActiveFilters filters={activeFilters} className="max-lg:order-2" />
         </div>
-
-        <ListingFilters sort={sort} price={price} onSortChange={setSort} onPriceChange={setPrice} />
-
-        <ActiveFilters filters={activeFilters} />
 
         {/* A search that names a brand: its page, with all its categories. */}
         {namedBrands.length > 0 && (
