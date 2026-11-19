@@ -441,7 +441,7 @@ function ProductsPageContent({
           <div className="flex flex-col gap-3 max-lg:order-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
             {/* Side by side from 640px: the search gives way, so the count and the toggle keep their room. */}
             <div className="flex min-w-0 gap-2 sm:max-w-[480px] sm:flex-1">
-              <ProductSearchField value={searchInput} onChange={setSearchInput} className="min-w-0 flex-1" />
+              <ProductSearchField value={searchInput} onChange={setSearchInput} placeholder="Search products..." className="min-w-0 flex-1" />
               <button
                 type="button"
                 aria-expanded={filtersOpen}
