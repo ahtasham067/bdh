@@ -16,7 +16,7 @@ This list covers the accounts, keys, decisions and store material that need the 
 | Tracking                  | No Meta app events, no tracking prompt, no third-party tracking.                                                                                                                                      | [DATA_AND_SECURITY.md](DATA_AND_SECURITY.md#privacy)                                                                |
 | Devices                   | Phones only; tablets open in the phone layout.                                                                                                                                                        | [NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#supported-os-versions)                                                        |
 | Updates                   | Every version works at least 90 days after a newer one. Soft prompt; forced only for critical security or breaking API changes.                                                                       | [API_CONTRACT.md](API_CONTRACT.md#api-versioning-and-the-90-day-support-window)                                     |
-| Contact email             | Use the website's contact email for the listings.                                                                                                                                                     | [section 4](#4-contact-email-for-the-store-listings): **not in the repo**                                           |
+| Contact email             | **ahtasham067@gmail.com** (given by the owner) for the store listings, the deletion page and the privacy policy.                                                                                      | [section 4](#4-contact-email-for-the-store-listings)                                                                |
 | Outlets                   | Names exactly as stored, not corrected. The map pin is your to-do.                                                                                                                                    | [section 5](#5-outlets-as-stored-please-confirm)                                                                    |
 | Errors                    | Sentry free plan, scrubbed. New errors from the app and the website's server go to **ahtasham067@gmail.com**. You are asked before an account is created.                                             | [section 6](#sentry-and-error-emails)                                                                               |
 | Push                      | Order updates only (placed, confirmed, on hold, shipped, delivered, delivery charge set); no quiet hours; no marketing.                                                                               | [NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#notifications)                                                                |
@@ -81,12 +81,11 @@ Decided: sign-up stays exactly as on the website, and no production Supabase set
 
 ## 4. Contact email for the store listings
 
-**No address was found in the repo:**
+**Decided: ahtasham067@gmail.com.** It goes into both store listings (support email), the account deletion page and the privacy policy.
 
-- `CONTACT_EMAIL_TO` is empty in `.env.example` and in the local `.env.local`.
-- The Contact page shows the form, the phone and WhatsApp (0326 7888 628) and the outlets, but **no email**.
-
-The production value is only in **Vercel → the project → Settings → Environment Variables → `CONTACT_EMAIL_TO` (Production)**. Read it there, or tell me the address. It isn't a secret.
+- It is shown **publicly** on both store pages.
+- The repo doesn't hold it: `CONTACT_EMAIL_TO` is empty in `.env.example` and `.env.local`, and the Contact page shows no email.
+- If the website's contact form should reach the same inbox, set `CONTACT_EMAIL_TO` to this address in **Vercel → Settings → Environment Variables (Production)**. That is your action; nothing was changed.
 
 ## 5. Outlets as stored (please confirm)
 
@@ -141,7 +140,7 @@ These are exactly as the website stores them (`lib/store-contact.ts`, `STORE_OUT
 | Colours                               | Exactly the website's                                                | `app/theme-pastel.css`                                                                                                                                                                                                                                                                                                                                                       |
 | Privacy policy URL                    | Both stores                                                          | `<site>/privacy-policy` must add:<br>• the push token and app version<br>• crash reports (Sentry, scrubbed)<br>• location on request<br>• Firebase for push delivery only<br>• no tracking<br>• honestly: "Deleting your account closes it: you can no longer log in and notifications stop. Your orders and the details you gave with them are kept in the shop's records." |
 | Account deletion URL                  | Google Play (a web page, reachable without the app)                  | NEW page `<site>/account/delete`, with the same honest wording                                                                                                                                                                                                                                                                                                               |
-| Support URL and email                 | Both stores                                                          | `<site>/contact` and the address from [section 4](#4-contact-email-for-the-store-listings)                                                                                                                                                                                                                                                                                   |
+| Support URL and email                 | Both stores                                                          | `<site>/contact` and **ahtasham067@gmail.com**                                                                                                                                                                                                                                                                                                                               |
 | Full description, keywords, category  | Play full description ≤ 4,000; iOS keywords ≤ 100; category Shopping | The developer drafts them from `lib/faq.ts` and `lib/llms-txt.ts` for your approval                                                                                                                                                                                                                                                                                          |
 | Screenshots                           | iPhone and Android phone; Play feature graphic 1024×500              | Phones only (no iPad screenshots with `supportsTablet: false`)                                                                                                                                                                                                                                                                                                               |
 | Data safety / App privacy             | Questionnaires in both consoles                                      | No tracking, no ads ("Data Not Used to Track You"). Answer honestly that a deletion request **disables the account and keeps the data**.                                                                                                                                                                                                                                     |
@@ -159,10 +158,9 @@ These are exactly as the website stores them (`lib/store-contact.ts`, `STORE_OUT
 2. The Apple **Team ID**.
 3. The Play account finished ([section 2](#2-google-play-what-was-checked)), and which account publishes.
 4. The two Supabase Auth switches, read only ([section 3](#3-sign-up-and-supabase-auth-read-only-check)).
-5. The contact email ([section 4](#4-contact-email-for-the-store-listings)).
-6. The outlets confirmed, plus the real shop pin and street addresses from the client ([section 5](#5-outlets-as-stored-please-confirm)).
-7. Sentry ([section 6](#sentry-and-error-emails)), Firebase, the EAS keys and the Google Cloud keys, set up (names only in chat).
-8. Answers to the questions below.
+5. The outlets confirmed, plus the real shop pin and street addresses from the client ([section 5](#5-outlets-as-stored-please-confirm)).
+6. Sentry ([section 6](#sentry-and-error-emails)), Firebase, the EAS keys and the Google Cloud keys, set up (names only in chat).
+7. Answers to the questions below.
 
 ## Remaining open questions
 
