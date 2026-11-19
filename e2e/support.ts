@@ -208,6 +208,8 @@ export function watchConsole(page: Page): string[] {
     // GPU, reports the player's WebGPU request: neither is the site's.
     if (source && new URL(source).origin !== new URL(page.url()).origin) return;
     if (message.text() === 'Failed to create WebGPU Context Provider') return;
+    // Playwright's own note where it blocks the service worker (playwright.config.ts), not the site's.
+    if (message.text() === 'Service Worker registration blocked by Playwright') return;
     problems.push(`${new URL(page.url()).pathname}: ${message.text()}`);
   });
   page.on('pageerror', (error) => problems.push(`${new URL(page.url()).pathname}: ${error.message}`));
