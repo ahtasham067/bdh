@@ -96,6 +96,8 @@ function bdhTokenTables() {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+  // A page that builds its content in script (screen.html, contact.html, book.html) does it first.
+  if (window.BDH_RENDER) window.BDH_RENDER();
   bdhTokenTables();
   document.querySelectorAll('[data-icon]').forEach(function (el) {
     el.classList.add('ic');
@@ -104,7 +106,8 @@ document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('[data-mark]').forEach(function (el) {
     el.innerHTML = bdhMark(el.getAttribute('data-mark'), el.hasAttribute('data-rounded'));
   });
-  document.fonts.ready.then(function () {
+  // Ready once the fonts (and the page's own waits, like its images) have loaded.
+  Promise.all([document.fonts.ready, window.BDH_WAIT ? window.BDH_WAIT() : null]).then(function () {
     window.BDH_READY = true;
   });
 });

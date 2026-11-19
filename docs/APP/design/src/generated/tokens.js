@@ -47,7 +47,7 @@ window.BDH_TOKENS = {
       token: '--color-pastel-pink-line',
       group: 'Core',
       name: 'Pink line',
-      usage: 'Outline button rim',
+      usage: 'Website outline button rim. The app uses Ink muted instead (3:1+, a deliberate mobile difference)',
       value: '#efa3b3',
     },
     {
@@ -103,7 +103,7 @@ window.BDH_TOKENS = {
       token: '--color-ink-muted',
       group: 'Roles',
       name: 'Ink muted',
-      usage: 'Meta text, hints, inactive tab, old price',
+      usage: 'Meta text, hints, inactive tab, old price; in the app also input, chip and outline-button borders and row chevrons',
       value: '#505a94',
     },
     {
@@ -159,7 +159,7 @@ window.BDH_TOKENS = {
       token: '--color-line-strong',
       group: 'Roles',
       name: 'Line strong',
-      usage: 'Input and inactive chip borders',
+      usage: 'Website input and chip borders. The app uses Ink muted instead (3:1+, a deliberate mobile difference)',
       value: '#afc5e2',
     },
     {
@@ -170,10 +170,24 @@ window.BDH_TOKENS = {
       value: '#f6cbd3',
     },
     {
+      token: '--color-banner-2',
+      group: 'Roles',
+      name: 'Banner middle',
+      usage: 'Home banner gradient (with white and Banner end)',
+      value: '#fff4f6',
+    },
+    {
+      token: '--color-banner-3',
+      group: 'Roles',
+      name: 'Banner end',
+      usage: 'Home banner gradient end',
+      value: '#fde3e8',
+    },
+    {
       token: '--color-chevron',
       group: 'Roles',
       name: 'Chevron',
-      usage: 'Row chevrons',
+      usage: 'Website row chevrons. The app uses Ink muted instead (a deliberate mobile difference)',
       value: '#8c9bc9',
     },
     {

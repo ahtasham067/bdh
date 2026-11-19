@@ -215,12 +215,12 @@ body {
 .btn.outline {
   background: var(--color-surface);
   color: var(--color-pastel-navy);
-  border: 2px solid var(--color-pastel-pink-line);
+  border: 2px solid var(--color-ink-muted);
 }
 .btn.control {
   background: var(--color-surface);
   color: var(--color-ink-soft);
-  border: 1.5px solid var(--color-line-strong);
+  border: 1.5px solid var(--color-ink-muted);
   font-weight: 700;
 }
 .btn.text {
@@ -266,7 +266,7 @@ body {
   height: 46px;
   padding: 0 14px;
   border-radius: 14px;
-  border: 1.5px solid var(--color-line-strong);
+  border: 1.5px solid var(--color-ink-muted);
   background: var(--color-surface);
   font-size: 16px;
   font-weight: 500;
@@ -320,7 +320,7 @@ body {
   padding: 0 16px;
   border-radius: 999px;
   background: var(--color-surface);
-  border: 1.5px solid var(--color-line-strong);
+  border: 1.5px solid var(--color-ink-muted);
   color: var(--color-ink-soft);
   font-size: 14px;
   font-weight: 700;
@@ -542,7 +542,7 @@ body {
   height: 18px;
   border-radius: 999px;
   border: 2px solid var(--color-surface);
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+  box-shadow: 0 0 0 1px var(--color-ink-muted);
 }
 .tile {
   display: flex;
