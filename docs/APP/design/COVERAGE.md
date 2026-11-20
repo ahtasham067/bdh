@@ -21,18 +21,18 @@ Every feature in [FEATURES.md](../FEATURES.md) and every rule in [BUSINESS_RULES
 
 ### Home
 
-| Feature                                    | PNG                                               | Note                                                                           |
-| ------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Hero banner                                | `02-home.png`                                     | The deal / delivery promo cards are not shown on phones (website: from 1280px) |
-| "Shop by brand" strip, 4 chips + "+N more" | `02-home.png`, `00b-design-system-components.png` | Label "View all 8 more brands"; opens `07-brands.png`                          |
-| No brands → no strip                       | `02b-home-no-brands.png`                          |                                                                                |
-| "Shop by category" tiles                   | `02-home.png`, `02-home-full.png`                 |                                                                                |
-| Trust row                                  | `02-home-full.png`                                |                                                                                |
-| Featured products row                      | `02-home-full.png`                                |                                                                                |
-| "Shop our products"                        | `02-home-full.png`                                | View toggle, name search, category chips, Show more products                   |
-| WhatsApp band and "Visit or call us"       | `02-home-full.png`, `35-stores-hours.png`         |                                                                                |
-| Day-off notice                             | `51-day-off.png`                                  |                                                                                |
-| Search box                                 | `02-home.png`                                     |                                                                                |
+| Feature                                    | PNG                                               | Note                                                                                                                                                |
+| ------------------------------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hero banner                                | `02-home.png`                                     | With its collage of 3 product covers, as the website's phone layout; the deal / delivery promo cards are not shown on phones (website: from 1280px) |
+| "Shop by brand" strip, 4 chips + "+N more" | `02-home.png`, `00b-design-system-components.png` | Label "View all 8 more brands"; opens `07-brands.png`                                                                                               |
+| No brands → no strip                       | `02b-home-no-brands.png`                          |                                                                                                                                                     |
+| "Shop by category" tiles                   | `02-home.png`, `02-home-full.png`                 |                                                                                                                                                     |
+| Trust row                                  | `02-home-full.png`                                |                                                                                                                                                     |
+| Featured products row                      | `02-home-full.png`                                |                                                                                                                                                     |
+| "Shop our products"                        | `02-home-full.png`                                | View toggle, name search, category chips, Show more products                                                                                        |
+| WhatsApp band and "Visit or call us"       | `02-home-full.png`, `35-stores-hours.png`         |                                                                                                                                                     |
+| Day-off notice                             | `51-day-off.png`                                  |                                                                                                                                                     |
+| Search box                                 | `02-home.png`                                     |                                                                                                                                                     |
 
 ### Catalog
 
@@ -111,15 +111,15 @@ Every feature in [FEATURES.md](../FEATURES.md) and every rule in [BUSINESS_RULES
 
 ### Order confirmation and tracking
 
-| Feature                                                           | PNG                                                           |
-| ----------------------------------------------------------------- | ------------------------------------------------------------- |
-| Confirmation: number, items, bill, delivery, status               | `21-order-confirmation.png`, `21-order-confirmation-full.png` |
-| "Confirm your order on WhatsApp" note                             | `21-order-confirmation.png`                                   |
-| My orders and statuses (Pending, Approved, On the way, Delivered) | `22-orders.png`                                               |
-| "Your parcel" (LATER)                                             | `23-order-detail.png`                                         |
-| Delivery charge to be confirmed                                   | `22-orders.png` (order #117), `17-outside-radius.png`         |
-| Guest orders "On this phone" (NEW)                                | `22-orders.png`, `28b-account-logged-out.png`                 |
-| Push: placed, confirmed, shipped, delivered, delivery charge set  | `59-push-samples.png`                                         |
+| Feature                                                                                         | PNG                                                                                         |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Confirmation: number, items, bill, delivery, status                                             | `21-order-confirmation.png`, `21-order-confirmation-full.png`                               |
+| "Confirm your order on WhatsApp" note                                                           | `21-order-confirmation.png`                                                                 |
+| My orders and statuses (Pending, Approved, On the way, Delivered)                               | `22-orders.png`                                                                             |
+| "Your parcel" (LATER)                                                                           | `23-order-detail.png`                                                                       |
+| Delivery charge to be confirmed                                                                 | `22-orders.png` (order #117), `17-outside-radius.png`                                       |
+| Guest confirmation as on the website ("Keep this page's link…", Copy link); no guest order list | `21-order-confirmation.png` (the customer version; the guest one differs only in that line) |
+| Push: placed, confirmed, shipped, delivered, delivery charge set                                | `59-push-samples.png`                                                                       |
 
 ### Account
 
@@ -194,4 +194,6 @@ Every feature in [FEATURES.md](../FEATURES.md) and every rule in [BUSINESS_RULES
 - **Any cancel or on-hold control or push:** owner's decision.
 - **A "Cancelled" order pill:** orders can't be cancelled.
 - **"Coming soon" payment options:** the website hides them while switched off.
-- **Recent searches and a separate Saved addresses screen:** the website has neither ([DESIGN_HANDOFF.md](DESIGN_HANDOFF.md), open question 3).
+- **Recent searches and a separate Saved addresses screen:** the website has neither; removed (decided 20 Nov 2026).
+- **A guest order list ("On this phone"):** the website has none; removed (decided 20 Nov 2026).
+- **The home deal and WhatsApp promo cards:** the website shows them only from 1280 px.

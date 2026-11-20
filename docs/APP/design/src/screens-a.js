@@ -18,7 +18,37 @@ function heroBanner() {
     '</span><span class="btn outline lg block">' +
     I('whatsApp', 19) +
     'Send your list on WhatsApp</span></div>' +
-    '<p class="t-small soft" style="margin-top:12px">Not satisfied with your purchase? You can return eligible items according to our <span class="link">return policy</span>.</p></div>'
+    '<p class="t-small soft" style="margin-top:12px">Not satisfied with your purchase? You can return eligible items according to our <span class="link">return policy</span>.</p>' +
+    heroCollage() +
+    '</div>'
+  );
+}
+
+/**
+ * The banner's collage, as the website's phone layout draws it (components/home/hero.tsx): three tilted
+ * cards at the bottom, each one product's cover (featured products with photos first, then the first
+ * page's). Decorative and not tappable.
+ */
+function heroCollage() {
+  const cards = [
+    [P.notebook, 'left:60px;top:0;width:140px;height:104px;transform:rotate(5deg)'],
+    [P.glue, 'left:0;top:70px;width:130px;height:100px;transform:rotate(-6deg)'],
+    [P.pencil, 'right:0;top:76px;width:124px;height:96px;transform:rotate(4deg)'],
+  ];
+  return (
+    '<div aria-hidden="true" style="position:relative;width:280px;height:180px;margin:14px auto 0">' +
+    cards
+      .map(function (c) {
+        return (
+          '<div style="position:absolute;' +
+          c[1] +
+          ';border-radius:22px;background:var(--color-surface);padding:8px;box-shadow:var(--shadow-card)"><div class="photo center" data-photo="1" style="border-radius:16px;overflow:hidden">' +
+          I(c[0].glyph, 40, 1.2) +
+          '</div></div>'
+        );
+      })
+      .join('') +
+    '</div>'
   );
 }
 

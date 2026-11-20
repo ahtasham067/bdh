@@ -495,12 +495,7 @@ def('22-orders', function () {
       '₨1,110',
       '<span class="t-small soft">+ delivery, to be confirmed by the shop</span>',
     ) +
-    order('109', '<span class="pill green"><span class="dot"></span>Delivered</span>', '12 Oct 2026', 5, '₨2,300') +
-    '<div class="col" style="gap:8px;margin-top:6px"><div class="row" style="gap:8px"><span class="t-section" style="font-size:18px">On this phone</span>' +
-    tagNew() +
-    '</div><span class="t-small muted">Orders placed here as a guest. The app keeps their link for you.</span>' +
-    order('131', '<span class="pill amber"><span class="dot"></span>Pending</span>', '19 Nov 2026', 2, '₨560') +
-    '</div>';
+    order('109', '<span class="pill green"><span class="dot"></span>Delivered</span>', '12 Oct 2026', 5, '₨2,300');
   return screen({ header: innerHeader('My orders'), body: body, tab: 'account' });
 });
 
@@ -606,7 +601,6 @@ def('28b-account-logged-out', function () {
   const body =
     '<div class="card col" style="gap:12px"><span class="t-card-title" style="font-weight:900">Log in to see your orders</span><span class="btn navy lg block">Log in</span><span class="btn outline lg block">Create account</span></div>' +
     '<div class="list">' +
-    menuRow('package', 'My orders (on this phone)') +
     menuRow('heart', 'Wishlist', '<span class="badge-count">3</span>') +
     menuRow('store', 'Stores and hours') +
     menuRow('phone', 'Contact us') +
@@ -657,7 +651,7 @@ def('32-delete-account', function () {
   const body =
     '<div class="row">' +
     tagNew() +
-    '</div><div class="card col" style="gap:14px"><span class="t-card-title" style="font-weight:900">Delete your account</span><p class="t-body soft">Your account will be closed: you won’t be able to log in, and notifications will stop. Your orders and the details you gave with them stay in the shop’s records.</p>' +
+    '</div><div class="card col" style="gap:14px"><span class="t-card-title" style="font-weight:900">Delete your account</span><p class="t-body soft">Your account will be closed: you won’t be able to log in, and notifications will stop. Your email and phone number are removed from it, so you can use them again for a new account. Your orders keep the details you gave with them.</p>' +
     field('Password', '••••••••', { right: I('eye', 20) }) +
     '<span class="btn block lg" style="background:var(--color-sale);color:var(--color-surface)">Delete account</span><span class="btn outline lg block">Keep my account</span></div>';
   return screen({ header: innerHeader('Delete account'), body: body, tab: 'account' });
