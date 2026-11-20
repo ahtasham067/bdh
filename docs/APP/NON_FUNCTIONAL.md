@@ -183,7 +183,7 @@ The target is WCAG 2.2 AA, with platform conventions.
 
 ## Crash and error reporting
 
-- **Tool (decided):** Sentry, **free plan**, for the app (`@sentry/react-native` with its Expo config plugin) and for the website's server errors (`@sentry/nextjs`, server only; [API_CONTRACT.md](API_CONTRACT.md#10-error-emails-for-the-websites-server)). The owner creates the account; the developer asks before creating anything ([YOU_MUST_DO.md](YOU_MUST_DO.md#sentry-and-error-emails)).
+- **Tool (decided):** Sentry, **free plan**, for the app (`@sentry/react-native` with its Expo config plugin) and for the website's server errors (`@sentry/nextjs`, server only; [API_CONTRACT.md](API_CONTRACT.md#10-error-emails-for-the-websites-server)). The owner creates the account; the developer asks before creating anything ([YOU_MUST_DO.md](YOU_MUST_DO.md#6-sentry-and-error-emails)).
 - **Captured:**
   - JavaScript errors, native crashes and ANRs (Android)
   - release health

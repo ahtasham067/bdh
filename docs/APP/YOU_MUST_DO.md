@@ -18,7 +18,7 @@ This list covers the accounts, keys, decisions and store material that need the 
 | Updates                   | Every version works at least 90 days after a newer one. Soft prompt; forced only for critical security or breaking API changes.                                                                       | [API_CONTRACT.md](API_CONTRACT.md#api-versioning-and-the-90-day-support-window)                                     |
 | Contact email             | **ahtasham067@gmail.com** (given by the owner) for the store listings, the deletion page and the privacy policy.                                                                                      | [section 4](#4-contact-email-for-the-store-listings)                                                                |
 | Outlets                   | Names exactly as stored, not corrected. The map pin is your to-do.                                                                                                                                    | [section 5](#5-outlets-as-stored-please-confirm)                                                                    |
-| Errors                    | Sentry free plan, scrubbed. New errors from the app and the website's server go to **ahtasham067@gmail.com**. You are asked before an account is created.                                             | [section 6](#sentry-and-error-emails)                                                                               |
+| Errors                    | Sentry free plan, scrubbed. New errors from the app and the website's server go to **ahtasham067@gmail.com**. You are asked before an account is created.                                             | [section 6](#6-sentry-and-error-emails)                                                                               |
 | Push                      | Order updates only (placed, confirmed, shipped, delivered, delivery charge set); no quiet hours; no marketing.                                                                                        | [NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#notifications)                                                                |
 | `perPage`                 | Cap it after checking the admin pages: a cap of 50 would break 5 site pages; **100 for non-admin requests** is proposed.                                                                              | [API_CONTRACT.md](API_CONTRACT.md#9-a-perpage-cap), question 4                                                      |
 | Firebase                  | Android push delivery (FCM) only, no business data. Supabase is the one database for the website and the app.                                                                                         | [NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#notifications)                                                                |
@@ -33,7 +33,7 @@ This list covers the accounts, keys, decisions and store material that need the 
 | **Firebase project**        | **Android push delivery only (FCM)**               | Add the Android app `pk.bdh.app` and upload the **service-account JSON** to EAS (`eas credentials`). Don't turn on Analytics, Crashlytics, Firestore or Firebase Auth. |
 | **APNs key (.p8)**          | iOS push                                           | Created in the Apple Developer account (Keys), or by EAS during the first iOS build. Stored in EAS only.                                                               |
 | **Google Cloud (Maps)**     | The in-app map                                     | Two **new** keys: Maps SDK for Android (restricted to `pk.bdh.app` and the SHA-1 fingerprints) and Maps SDK for iOS (restricted to the bundle ID). Set daily quotas.   |
-| **Sentry** (free plan)      | Crash and error emails                             | **You create it**; the developer asks first ([section 6](#sentry-and-error-emails)).                                                                                   |
+| **Sentry** (free plan)      | Crash and error emails                             | **You create it**; the developer asks first ([section 6](#6-sentry-and-error-emails)).                                                                                   |
 | **Expo push access token**  | The server's push sender (NEW)                     | Created in the Expo account; goes to Vercel as `EXPO_ACCESS_TOKEN` (production only).                                                                                  |
 
 ## 2. Google Play: what was checked
@@ -159,7 +159,7 @@ These are exactly as the website stores them (`lib/store-contact.ts`, `STORE_OUT
 3. The Play account finished ([section 2](#2-google-play-what-was-checked)), and which account publishes.
 4. The two Supabase Auth switches, read only ([section 3](#3-sign-up-and-supabase-auth-read-only-check)).
 5. The outlets confirmed, plus the real shop pin and street addresses from the client ([section 5](#5-outlets-as-stored-please-confirm)).
-6. Sentry ([section 6](#sentry-and-error-emails)), Firebase, the EAS keys and the Google Cloud keys, set up (names only in chat).
+6. Sentry ([section 6](#6-sentry-and-error-emails)), Firebase, the EAS keys and the Google Cloud keys, set up (names only in chat).
 7. Answers to the questions below.
 
 ## Remaining open questions

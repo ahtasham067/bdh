@@ -281,7 +281,7 @@ Decided: Sentry, on the free plan.
 
 - **What:** `@sentry/nextjs`, **server only**, initialised in `instrumentation.ts`. No browser script, so the CSP is unchanged.
 - **Privacy:** `sendDefaultPii: false`, plus a `beforeSend` that removes headers, bodies, tokens, emails, phone numbers, names and addresses.
-- **Email alerts:** a new issue, or one that comes back, emails the owner (setup in [YOU_MUST_DO.md](YOU_MUST_DO.md#sentry-and-error-emails)).
+- **Email alerts:** a new issue, or one that comes back, emails the owner (setup in [YOU_MUST_DO.md](YOU_MUST_DO.md#6-sentry-and-error-emails)).
 - **Keys:** the DSN is server-only (`SENTRY_DSN`), and `SENTRY_AUTH_TOKEN` is only for uploading source maps at build.
 
 ### 11. WhatsApp confirmation only
