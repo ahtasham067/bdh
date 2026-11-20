@@ -113,23 +113,52 @@ Full shapes are in [openapi.yaml](openapi.yaml). "Limit" is the rate limit in `l
 
 ### Product pictures
 
-From the website's code (`lib/product-images.ts`, `lib/server/backend/product-gallery.ts`):
+Checked against `main` at d0cd952 (PR #15, "multi product images"): `lib/product-images.ts`, `lib/server/backend/product-gallery.ts`, `controllers/products.ts` (`show`, `bySlug`), `pricing.ts`, `controllers/orders.ts`, `serializers.ts`, `lib/images.ts` and migration `20261119000001_product_images.sql`.
 
-- `image` (string, every product answer: lists, search suggestions, related, `?ids=`, details): the **cover**'s URL. Without pictures it is the made-up path `/products/<name>.jpg` (`isPlaceholderImage`): draw the placeholder, never fetch it.
-- `images` (only `GET /api/products/{id}` and `by-slug`, only when the product has **2 or more** pictures): `[{ id, url, isCover }]`, the cover first, then upload order. Absent with one picture or none (the golden master's shape).
-  ```json
-  {
-    "id": 7,
-    "name": "Eraser",
-    "image": "https://res.cloudinary.com/<cloud>/image/upload/v1/bdh/production/abc.jpg",
-    "images": [
-      { "id": 41, "url": "https://res.cloudinary.com/<cloud>/image/upload/v1/bdh/production/abc.jpg", "isCover": true },
-      { "id": 39, "url": "https://res.cloudinary.com/<cloud>/image/upload/v1/bdh/production/def.jpg", "isCover": false }
-    ]
-  }
-  ```
-- **Size variants:** the server sends one URL per picture. The app asks Cloudinary for a sized copy by inserting `f_auto,q_auto,c_limit,w_<width>/` after `/image/upload/` (`cloudinaryUrl` in `lib/images.ts`), with the website's widths 320, 480, 640, 960 and 1280. A URL not on `res.cloudinary.com` (an old-site picture) is used as it is.
-- **Cart and orders:** `POST /api/cart/quote` lines and order items carry the cover only (`image`); an order item keeps the one stored when it was placed.
+**Which answer carries which picture:**
+
+| Answer                                                                                                                                         | Field           | Type                     | What it is                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every product: `GET /api/products` (lists, `?ids=`, `?featured=`), `/api/products/search` (suggestions), `/api/products/{id}/related`, details | `image`         | string, never null       | The **cover**'s URL. Without a picture: the made-up path `/products/<name>.jpg` (`isPlaceholderImage`)                                                      |
+| `GET /api/products/{id}` and `GET /api/products/by-slug/{slug}` only                                                                           | `images`        | array, 2 to 5, or absent | Every picture `{ id, url, isCover }`, the cover first, then upload order. **Absent** with one picture (it is `image`) or none                               |
+| `POST /api/cart/quote`                                                                                                                         | `lines[].image` | string or **null**       | The product's cover now (`image_file_url`, else the old-site `image`), null without a picture                                                               |
+| `GET /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/guest`                                                                       | `items[].image` | string or **null**       | The cover **when the order was placed** (the quote line's `image`, stored on the order item). It doesn't follow later cover changes; null without a picture |
+
+```json
+{
+  "id": 7,
+  "name": "Eraser",
+  "image": "https://res.cloudinary.com/<cloud>/image/upload/v1/bdh/production/abc.jpg",
+  "images": [
+    { "id": 41, "url": "https://res.cloudinary.com/<cloud>/image/upload/v1/bdh/production/abc.jpg", "isCover": true },
+    { "id": 39, "url": "https://res.cloudinary.com/<cloud>/image/upload/v1/bdh/production/def.jpg", "isCover": false }
+  ]
+}
+```
+
+(Here picture 41 was made the cover after 39 was uploaded: the cover comes first, the others keep their upload order.)
+
+**Rules for the app:**
+
+- **Cover:** the cover is `image`. The `images` entry with `isCover: true` has the same URL. There is no separate cover field.
+- **Gallery list:** `images` when present, in the order given (don't re-sort); else `[image]`; else nothing (the placeholder). This is the website's `galleryUrls()`.
+- **No picture:**
+  - A product's `image` is never null: a path starting `/products/` or `/categories/` is the made-up fallback. Draw the placeholder and never fetch it (`isPlaceholderImage`).
+  - Quote lines and order items use **null** instead. Treat null the same way.
+- **Old-site pictures:**
+  - A product whose only picture is the old website's (`products.image`, a full URL not on Cloudinary) shows it as `image`.
+  - Once staff upload a picture to it, that old URL stays **picture 1** in `images`, so `images[].url` can be a non-Cloudinary URL too.
+  - Use such URLs as they are.
+- **Size variants: none from the server.** Each picture is one URL. The app asks Cloudinary for a sized copy by inserting `f_auto,q_auto,c_limit,w_<width>/` after `/image/upload/` (`cloudinaryUrl` in `lib/images.ts`), at the website's widths 320, 480, 640, 960 and 1280 ([NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#images)). A URL not on `res.cloudinary.com`, or one already transformed, is used as it is.
+- **Not sent to customers:** `position` and `public_id`. Only the admin's `GET /api/products/{id}/images` (below, not for the app) answers `position`, `max` and `legacyImage`.
+- **Cart lines on the device** keep the `image` they were added with (`CartItem.image`, as on the website), and send it back in quote and order requests. The server ignores it for pricing and stores the catalog's cover on the order, never the device's value.
+
+**Differences from what the app docs might have assumed** (none in the existing docs since 275ac1c; listed so nobody adds them):
+
+- There is no `coverImage` / `coverImageUrl` field; the cover is `image`.
+- There are no `thumbnail` / `sizes` / `variants` fields; sizes are Cloudinary URL transformations made by the client.
+- `images` is not in lists, search, related, the cart quote or orders, and is absent from details with fewer than 2 pictures.
+- `image` is a string on products but nullable on quote lines and order items.
 
 ## Not for the app
 

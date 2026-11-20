@@ -226,17 +226,32 @@ Decided by the owner:
 
 ## Product pictures
 
-The website's model (`lib/product-images.ts`, migration `20261119000001_product_images.sql`):
+The website's model, checked against `main` (d0cd952): `lib/product-images.ts`, migration `20261119000001_product_images.sql` (table `product_images`), `controllers/product-images.ts`. The database enforces the count and the cover itself, so no client can break them.
 
-- A product has 0 to 5 pictures. When it has any, exactly one is the **cover**; a single picture is the cover.
-- **Order:** the cover first, then the others in the order they were uploaded. There is no reordering.
-- When staff delete the cover, the next picture (the earliest uploaded) becomes the cover.
-- `image` in the product JSON is always the cover, or, without pictures, a made-up path (`/products/<name>.jpg`) that is no picture at all (`isPlaceholderImage`): the app draws the placeholder.
-- **Where:** the product screen shows every picture. Everywhere else (cards, lists, search suggestions, related products, the options sheet, cart lines, checkout, wishlist, order confirmation, My orders, order details) shows the cover only.
-- **Orders** keep the picture stored when they were placed (the cover then), so a later cover change doesn't change them.
-- **Old products:** a product whose only picture is from the old website (a full URL in `image`, not on Cloudinary) shows it as its one picture, as is.
+| Rule                               | What happens                                                                                                                                                 | Enforced by                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| How many                           | 0 to **5** pictures per product. A sixth upload is refused: "A product can have at most 5 pictures." (422)                                                   | `product_images_before_insert` (locks the product row, so two uploads at once can't both pass) |
+| Exactly one cover                  | A product with pictures always has **exactly one** cover; one without has none                                                                               | Unique index `index_product_images_one_cover`, deferred trigger `product_images_settle`        |
+| The first cover                    | The first picture uploaded becomes the cover. Later uploads never take it over                                                                               | `product_images_before_insert`                                                                 |
+| Choosing the cover                 | Staff pick any picture as the cover ("Set as cover"); the old cover becomes an ordinary picture                                                              | `product_image_set_cover`                                                                      |
+| Order                              | The cover first, then the others in upload order (`position`). There is no other reordering                                                                  | `coverFirst()`                                                                                 |
+| The cover is deleted               | The remaining picture with the **lowest position (the earliest uploaded)** becomes the cover at once                                                         | `product_images_settle`                                                                        |
+| The last one is deleted            | No pictures: the product shows the placeholder everywhere                                                                                                    | `product_images_settle` (clears `products.image_file_url`)                                     |
+| The cover is the product's picture | The cover's URL is mirrored to `products.image_file_url`, so every product answer's `image`, the cart quote and new orders show it                           | `product_images_settle`                                                                        |
+| Older single-picture edits         | The product form's single picture, the workbook's `Image Changed` and the seed replace the **cover** (or add it as picture 1); removing it deletes the cover | `products_image_to_gallery`                                                                    |
+| Old-site picture                   | A product whose only picture is the old website's URL shows it as its one picture; once a picture is uploaded, that URL stays picture 1                      | `product_image_add`                                                                            |
+| Files                              | JPEG, PNG or WebP (judged by their bytes), at most 4 MB each, one per request                                                                                | `controllers/product-images.ts`                                                                |
+| Who                                | Only staff who may edit products (`product.update`), on the website's product form                                                                           | `admin_can_edit_products` (checked again in SQL)                                               |
+| Archive                            | An archived product keeps its pictures (restored with it); deleting it permanently removes every picture's file                                              | `archive-actions.ts`                                                                           |
+
+What the app shows:
+
+- **Where:** the product screen shows every picture. Everywhere else shows the cover only, one image per product: cards, list rows, search suggestions, related products, the options sheet, cart lines, the checkout summary, wishlist, order confirmation and order details. My orders (the list) shows no pictures, as on the website.
+- **No picture:** `image` in the product JSON is then a made-up path (`/products/<name>.jpg`, `isPlaceholderImage`), and quote lines and order items carry null. The app draws the placeholder (the kind's tint and drawing).
+- **Orders** keep the picture stored when they were placed (the cover then), so a later cover change doesn't change them. If staff later delete that picture's file, the order's picture no longer loads and the placeholder shows ([DATA_AND_SECURITY.md](DATA_AND_SECURITY.md#product-pictures)).
+- **Cart lines** keep the picture saved when they were added, as on the website.
 - **Alt text:** "{name}, image 2 of 5"; just the name when there is one picture.
-- Pictures are added, deleted and chosen as the cover only on the website's admin product form (`product.update`). The app never uploads.
+- The app never uploads, deletes or chooses a cover.
 
 ## Catalog visibility
 

@@ -62,7 +62,24 @@ The paths match the website, so a shared link or an email opens the same screen.
 
 ## Screens
 
-**Product pictures:** every screen that shows a product shows its **cover** only (`image`): Home (featured, newest), Category, Brand and Search results (cards and list rows), search suggestions, related products, the options sheet, Cart, Checkout's summary, Order confirmation, My orders, Order details and Wishlist. Only the Product screen shows all of a product's pictures ([Product](#product)). Without a picture, each shows the placeholder.
+### Product pictures (every screen)
+
+A product has 0 to 5 pictures, one of them the cover ([BUSINESS_RULES.md](BUSINESS_RULES.md#product-pictures)). Each screen below has a **Pictures** line saying which picture it shows.
+
+- **One image per product, the cover,** wherever a product appears in a card, row or line: Home, Category, Brand and Search results, search suggestions, related products, the options sheet, Cart, Checkout's summary, Order confirmation, Order details and Wishlist. Never a carousel or a second picture.
+- **All pictures** only on the Product screen, in its gallery ([Product](#product)).
+- **No product pictures** on My orders (the list) and the Brands and Categories directories, as on the website. Category tiles show their kind's drawing (`kindFor`) and brand chips and tiles the brand's logo (or initial), never a product's picture.
+- **Where the picture comes from:**
+  - Product answers: `image`, which is always the cover. Without a picture it is a made-up path (`/products/<name>.jpg`) that is drawn as the placeholder, never fetched.
+  - Cart lines: the picture saved on the device when the line was added, as on the website (`CartItem.image`).
+  - Checkout's summary: the quote line's `image`, which can be null.
+  - Orders: each item's `image`, the cover when the order was placed, which can be null.
+  - Sizes: [NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#images).
+- **States, the same everywhere** (the website's `ProductImage`):
+  - **Loading:** the well shows the placeholder (the kind's tint and drawing) at its final size; the photo covers it once it arrives. Nothing moves, and there is no spinner.
+  - **No picture (empty):** the placeholder stays.
+  - **Error:** a picture that fails to load (deleted, or the network dropped) leaves the placeholder showing. There is no error text and no retry button; the next visit tries again.
+  - **Offline:** a picture saved on the device shows; any other shows the placeholder.
 
 Each screen lists its data, its actions and its states. "Offline" means no internet: cached data with the banner "You are offline, showing saved items" ([NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#offline-and-cache)).
 
@@ -89,17 +106,26 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - chips shown: **4**. The website shows 4 / 6 / 8 / 10 by width (`lib/brand-strip.ts`, `BRAND_STRIP_TIERS`); the app always uses the phone tier, tablets included.
   - after them one **"+N more"** chip, where N = brands − 4, with the accessible name "View all N more brands" ("View 1 more brand" for one); it opens Brands
   - no brands with products: no heading, no box and no gap
+- **Pictures:** each card in the featured row, the deal card and the **Shop our products** grid shows its product's cover, one image per card. The brand strip shows logos; the category tiles show their kind's drawing.
 - **States:**
-  - **Loading:** skeleton tiles of fixed size, so nothing moves when the data arrives.
+  - **Loading:** skeleton tiles of fixed size, so nothing moves when the data arrives. Then each card's well shows the placeholder until its cover arrives.
   - **Error:** "Couldn't load. Pull to refresh."
-  - **Offline:** cached sections, plus the banner.
+  - **Offline:** cached sections, plus the banner. Covers saved with those sections show; others show the placeholder.
   - **Day off:** the closure notice once per day, with the admin's message.
 
 ### Brands
 
 - **Data:** `GET /api/brands`. It lists brands with `productCount > 0`.
 - **Content:** tiles with the logo or initial and the name. A "Find a brand" field appears when there are more than 12.
+- **Pictures:** no product pictures; brand logos only. A brand's own screen is a product list (below): covers only.
 - **Empty:** "No brands yet." and **Browse all products**.
+
+### Categories
+
+- **Data:** `GET /api/categories` (live categories).
+- **Content:** a tile per category with its kind's drawing (the website's `kindFor` icon) and its name; each opens its Category list.
+- **Pictures:** no product pictures, as on the website. A category's own screen is a product list (below): covers only.
+- **States:** loading skeleton tiles; error with **Try again**; offline, the cached list with the banner.
 
 ### Category, Brand and Search results (one list screen)
 
@@ -117,11 +143,13 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - A brand with nothing in the category shows "No {brand} products in {category}".
   - Otherwise the empty list shows "No products found matching your search", "No products found in this price range" or "No products found", each with **Clear filters**.
 - **Card / list view toggle:** remembered on the device.
+- **Pictures:** every card (grid) and every row (list view) shows **one image, the product's cover** (`image`), the same for the Category, Brand and Search results screens. A product without a picture shows the placeholder. Covers load lazily as cells come near the screen ([NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#images)).
 - **States:**
-  - **Loading:** skeleton cards.
+  - **Loading:** skeleton cards. Then each well shows the placeholder until its cover arrives.
   - **Next page:** a footer spinner.
-  - **Error:** the message plus **Try again**.
-  - **Offline:** cached first pages only; a filter combination that isn't cached shows "This list isn't saved for offline use." plus Clear filters.
+  - **Error:** the message plus **Try again**. A single cover that fails leaves its placeholder, without a message.
+  - **Empty:** the empty messages above; no pictures.
+  - **Offline:** cached first pages only, with the covers saved with them (others: the placeholder); a filter combination that isn't cached shows "This list isn't saved for offline use." plus Clear filters.
 
 ### Search (tab)
 
@@ -131,6 +159,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - "View all results".
 - **Search in** picker: All products, one category or one brand. The suggestions and "View all results" keep to that choice (`scopedSearchHref`).
 - **Recent searches:** stored on the device, last 10, with Clear.
+- **Pictures:** each product suggestion row shows the product's cover (`image`) as a small square, or the placeholder; brand rows show no product picture. "View all results" opens the list screen above (covers only).
 - **Offline:** suggestions are off. Results come only from cached lists, with the banner.
 
 ### Product
@@ -147,22 +176,41 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - **Add to cart**
   - wishlist heart
   - share (the web link)
-  - related products
+  - related products: a row of cards, each with its cover only
 - **Picker rules** (`startingChoice`):
   - A size or color is preselected only when there is just one.
   - Add to cart stays disabled until each choice is made; the button reads "Choose size", "Choose color" or "Choose options".
   - A bulk quantity starts at its minimum.
 - **Gallery** (the website's `ProductGallery` below 1024px, `lib/product-images.ts`):
-  - The cover first, then the other pictures in upload order (`images`, present when there are 2 or more; else `image`).
-  - A square well that never changes size. Swipe sideways; the counter "2 / 5" sits bottom-right and is read out as it changes. A zoom hint (a magnifier) sits bottom-left.
-  - Tap a picture to open it large on the whole screen: its title "{name}, image 2 of 5", the counter, previous / next buttons and Close. A tap zooms in around that spot (drag to look around), another zooms out; pinch zooms too.
-  - **One picture:** no counter, no previous / next; it still opens large.
-  - **No picture:** the placeholder (the kind's tint and drawing), not tappable.
-  - The cover loads first; the others as they are swiped near.
+  - **Order:** the cover first, then the other pictures in upload order: `images` when there are 2 or more, else `image` alone.
+  - **Layout:** one square well, full width, that never changes size. One picture shows at a time; there are no thumbnails and no dots (the website's phone layout).
+  - **Swipe** sideways to move one picture at a time. The gallery stops at the first and the last picture (no wrap).
+  - **Counter** "2 / 5" bottom-right, from 2 pictures, announced as it changes ("Image 2 / 5").
+  - **Zoom hint:** a magnifier bottom-left on a picture (not on the placeholder).
+  - **Gestures:** the swipe belongs to the well only. A vertical drag scrolls the screen, and the iOS back swipe from the screen's left edge still goes back.
+  - **Large view:** tap a picture to open it on the whole screen.
+    - It shows the title "{name}, image 2 of 5", **Close**, the picture, and **Previous** / "2 / 5" / **Next** (44 pt buttons).
+    - Previous and Next wrap around, as on the website: Next on 5 / 5 goes to 1 / 5.
+    - Swiping sideways does the same as Previous and Next.
+    - A tap zooms in around that spot (drag to look around) and another tap zooms out; pinch zooms too. A new picture opens unzoomed.
+    - Close and the Android back button close it. The gallery is still on the picture that was tapped, as on the website, whichever one the large view ended on.
+  - **Accessibility:** each picture's label is "{name}, image 2 of 5" (just the name for one picture); the well's hint is "Opens the picture large"; the counter is announced; with Reduce Motion, pictures change without the sliding animation.
+  - **One picture:** no counter and no Previous / Next; the zoom hint shows and it still opens large.
+  - **Five pictures** (the most): "1 / 5" to "5 / 5"; the large view's Previous and Next go round all five.
+  - **No picture:** the placeholder (the kind's tint and drawing), no hint, not tappable.
+  - **Loading:** the counter and well show at once from the product's data; each picture shows the placeholder until it arrives. The cover loads first; the next picture loads once the cover has, and the others as they are swiped near.
+  - **A picture that fails** (deleted, network error): the placeholder in its place, no hint on it; the counter still counts it, and the large view shows the placeholder for it.
 - **States:**
   - **Out of stock:** button disabled, labelled "Out of stock".
-  - **Not found / archived:** "This product is no longer available." and **Browse products**.
-  - **Offline:** the cached details with the banner. Add to cart still works, because the cart is on the device and is re-priced at checkout. The gallery shows the pictures already saved on the device; a picture that never loaded shows the placeholder in its place, and the counter still counts it.
+  - **Loading:** a skeleton (the well in the kind's tint, skeleton bars in sky soft for the name, price and options, as `44-loading.png`), then the gallery as above.
+  - **Not found / archived:** "This product is no longer available." and **Browse products**. No gallery.
+  - **Error:** the website's message (`lib/client/errors.ts`) and **Try again**, as on the list screens (`45-load-error.png`). No gallery.
+  - **Offline:** the cached details with the banner. Add to cart still works, because the cart is on the device and is re-priced at checkout. The gallery shows the pictures already saved on the device (those seen before); a picture that never loaded shows the placeholder in its place, without the zoom hint, and the counter still counts it.
+
+### Options sheet
+
+- Opened by a card's quick-add when a choice is needed (the website's `options-dialog.tsx`): the product's cover, name and price at the top, then the same picker as the Product screen.
+- **Pictures:** the cover only (`image`), or the placeholder. The sheet has no gallery; all the pictures are on the Product screen.
 
 ### Cart
 
@@ -173,11 +221,12 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - free-delivery hint and minimum-order hint ("Add ₨200 more to reach the minimum order of ₨1,000.")
   - **Checkout**
 - **States:**
-  - **Empty:** "Your cart is empty" and **Start shopping**.
+  - **Empty:** "Your cart is empty" and **Start shopping** (no pictures).
   - **Line problem:** the server's message under the line (for example "Only 3 pieces of "Pen" are available."), and checkout held.
   - **Below the minimum:** checkout held.
   - **Day off:** checkout held with the closure message.
   - **Offline:** the lines show with their last known prices, marked "Prices will be checked when you're online". **Checkout** is disabled with "You're offline. Connect to the internet to check prices and place your order."
+- **Pictures:** each line shows one image: the picture saved with the line when it was added (the product's cover then, `CartItem.image`), as the website's cart does. Offline it shows when saved on the device; otherwise, or when it fails (for example, staff deleted that picture since), the placeholder.
 
 ### Checkout
 
@@ -198,6 +247,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
    - `POST /api/cart/quote` with the items, `deliveryLocation` and `deliveryOption`.
    - The app shows the server's numbers only.
    - Outside the radius: "Delivery charges will be discussed. The shopkeeper will tell you." The total reads "₨X + delivery", and cash on delivery is the only payment.
+   - **Pictures:** the order summary lists each line with one small image, the quote line's `image` (the product's cover now), or the placeholder when it is null. The website's checkout lists the lines without pictures; the thumbnail is the app's presentation only (no step changes).
 5. **Instructions:** optional, at most 500 characters, with a counter.
 6. **Payment:**
    - Cash on delivery.
@@ -212,6 +262,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 ### Order confirmation
 
 - Shows "Thank you! Order #123", the items, the bill, the delivery choice, "Delivery charge to be confirmed" when pending, and the status.
+- **Pictures:** each item shows one small image: the order item's `image`, the cover when the order was placed (it doesn't follow later cover changes), or the placeholder when it is null or no longer loads. The website lists the items without pictures; the thumbnail is the app's presentation only.
 - When WhatsApp confirmation is on: "We've sent a WhatsApp message to 03XX… Tap Confirm to confirm your order."
 - Guest: the order id and token are stored on the device (secure store) and listed under My orders, "On this phone".
 - **Notification permission:** the first time an order is placed, a short explainer appears ("Get updates when your order is confirmed, shipped and delivered"), with **Turn on** / **Not now**. The system prompt follows only after **Turn on**. It is never asked on first launch.
@@ -221,6 +272,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - **Data:**
   - Logged in: `GET /api/orders?page=&perPage=10`, newest first.
   - Guest orders stored on the device: `POST /api/orders/<id>/guest`.
+- **Pictures:** the list shows **no product pictures**, as on the website (decided). Order details show one small image per item: the item's `image`, the cover when the order was placed, or the placeholder when it is null or no longer loads.
 - **Each order:** number, date, item count, total (or "₨X + delivery"), and a status pill: Pending, Approved, On the way or Delivered. An unpaid online order whose payment time ran out (PayFast, later) shows "Payment expired".
 - **Details:**
   - items, bill, address, delivery time, instructions
@@ -229,7 +281,8 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - **States:**
   - **Empty:** "No orders yet" and **Start shopping**.
   - **Logged out:** "Log in to see your orders" plus the guest orders on this phone.
-  - **Offline:** the last loaded list with the banner.
+  - **Offline:** the last loaded list with the banner; order details opened before show with the item pictures saved on the device (others: the placeholder).
+  - **Loading / error:** skeleton cards, then the error message with **Try again**.
 
 ### Account
 
@@ -263,6 +316,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 
 - Up to 100 items on the device; prices are refreshed with `GET /api/products?ids=…`.
 - Products no longer sold are listed as "No longer available", with **Remove**.
+- **Pictures:** each saved product shows its cover from the refreshed answer (`image`); a product no longer sold shows the picture saved with it, dimmed, or the placeholder. Offline, the saved picture.
 - **Empty:** "Your wishlist is empty".
 
 ### Contact and Help
@@ -276,6 +330,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
    - Home → category tile → Category list
    - → brand chip (category + brand) → Product → options → Add to cart
    - Home → brand chip → Brand screen → category chip → list
+   - The steps are the website's. On the Product step, swiping the pictures and opening one large are optional and change nothing else.
 2. **Search with filters:**
    - Search tab → type "pen" → "View all results" → Search results
    - → Filters → category "Stationery" and brand "Dollar" → results narrow → chips show

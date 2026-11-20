@@ -1127,7 +1127,7 @@ components:
       required: [id, url, isCover]
       properties:
         id: { type: integer }
-        url: { type: string, description: Cloudinary URL (sized copies as for Product.image) }
+        url: { type: string, description: "A Cloudinary URL (sized copies as for Product.image), or the old website's URL kept as picture 1 (used as it is)" }
         isCover: { type: boolean, description: Exactly one picture is the cover; it is also Product.image }
     ProductDetail:
       description: A product as GET /api/products/{id} and by-slug answer it.
@@ -1162,7 +1162,7 @@ components:
               originalPrice: { oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }] }
               discountedPrice: { oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }] }
               hasDiscount: { type: boolean }
-              image: { type: string }
+              image: { type: string, description: The cover (as Product.image); the made-up /products/<name>.jpg path without a picture }
               inStock: { type: boolean }
               hasSizes: { type: boolean }
               priceRange: { type: [string, 'null'] }
@@ -1250,7 +1250,7 @@ components:
         quantity: { type: integer, minimum: 1, description: Units (pieces, or packs for purchase pack) }
         price: { type: number, description: The unit price the app showed; only detects a change }
         name: { type: string }
-        image: { type: string }
+        image: { type: string, description: The picture saved with the cart line on the device (the cover when it was added); not used for pricing or stored }
     QuoteRequest:
       type: object
       required: [items]
@@ -1267,7 +1267,7 @@ components:
         sizeName: { type: [string, 'null'] }
         title: { type: string, example: Pencil (Small, Pack of 10, Blue) }
         name: { type: string }
-        image: { type: [string, 'null'] }
+        image: { type: [string, 'null'], description: "The product's cover now; null without a picture (draw the placeholder)" }
         purchase: { type: string, enum: [single, pack, bulk] }
         packSize: { type: [integer, 'null'] }
         minQuantity: { type: integer }
@@ -1345,7 +1345,7 @@ components:
               id: { type: [integer, 'null'], description: The product id }
               name: { type: string }
               price: { type: [number, 'null'] }
-              image: { type: [string, 'null'] }
+              image: { type: [string, 'null'], description: The cover when the order was placed (it doesn't follow later changes); null without a picture }
               quantity: { type: integer }
         shippingAddress:
           oneOf:
