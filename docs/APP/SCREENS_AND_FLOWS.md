@@ -186,7 +186,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - **Layout:** one square well, full width, that never changes size. One picture shows at a time; there are no thumbnails and no dots (the website's phone layout).
   - **Swipe** sideways to move one picture at a time. The gallery stops at the first and the last picture (no wrap).
   - **Counter** "2 / 5" bottom-right, from 2 pictures, announced as it changes ("Image 2 / 5").
-  - **Zoom hint:** a magnifier bottom-left on a picture (not on the placeholder).
+  - **Zoom hint:** a magnifier bottom-left on each picture, also while it loads. It is absent for a product without pictures and on a picture that failed or isn't saved offline.
   - **Gestures:** the swipe belongs to the well only. A vertical drag scrolls the screen, and the iOS back swipe from the screen's left edge still goes back.
   - **Large view:** tap a picture to open it on the whole screen.
     - It shows the title "{name}, image 2 of 5", **Close**, the picture, and **Previous** / "2 / 5" / **Next** (44 pt buttons).
@@ -196,13 +196,13 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
     - Close and the Android back button close it. The gallery is still on the picture that was tapped, as on the website, whichever one the large view ended on.
   - **Accessibility:** each picture's label is "{name}, image 2 of 5" (just the name for one picture); the well's hint is "Opens the picture large"; the counter is announced; with Reduce Motion, pictures change without the sliding animation.
   - **One picture:** no counter and no Previous / Next; the zoom hint shows and it still opens large.
-  - **Five pictures** (the most): "1 / 5" to "5 / 5"; the large view's Previous and Next go round all five.
+  - **Five pictures** (the most): "1 / 5" to "5 / 5" (`10g-product-five-last.png`); the large view's Previous and Next go round all five.
   - **No picture:** the placeholder (the kind's tint and drawing), no hint, not tappable.
-  - **Loading:** the counter and well show at once from the product's data; each picture shows the placeholder until it arrives. The cover loads first; the next picture loads once the cover has, and the others as they are swiped near.
+  - **Loading:** the counter, the zoom hint and the well show at once from the product's data; each picture shows the placeholder until it arrives (`10h-product-loading.png`). The cover loads first; the next picture loads once the cover has, and the others as they are swiped near.
   - **A picture that fails** (deleted, network error): the placeholder in its place, no hint on it; the counter still counts it, and the large view shows the placeholder for it.
 - **States:**
   - **Out of stock:** button disabled, labelled "Out of stock".
-  - **Loading:** a skeleton (the well in the kind's tint, skeleton bars in sky soft for the name, price and options, as `44-loading.png`), then the gallery as above.
+  - **Loading:** a skeleton in sky soft (the well, the name, the price and the options), as `44-loading.png`, until the product's data arrives; then the gallery as above.
   - **Not found / archived:** "This product is no longer available." and **Browse products**. No gallery.
   - **Error:** the website's message (`lib/client/errors.ts`) and **Try again**, as on the list screens (`45-load-error.png`). No gallery.
   - **Offline:** the cached details with the banner. Add to cart still works, because the cart is on the device and is re-priced at checkout. The gallery shows the pictures already saved on the device (those seen before); a picture that never loaded shows the placeholder in its place, without the zoom hint, and the counter still counts it.
