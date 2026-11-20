@@ -14,7 +14,7 @@ const CART_LINES = [
 function cartLine(l, problem) {
   return (
     '<div class="card col" style="gap:10px;padding:12px"><div class="row" style="gap:12px;align-items:flex-start">' +
-    thumb(l.p, 72) +
+    cover(l.p, 72) +
     '<div class="col grow" style="gap:2px"><span class="t-name">' +
     l.p.name +
     '</span>' +
@@ -202,7 +202,7 @@ function checkoutSummary(o) {
     CART_LINES.map(function (l) {
       return (
         '<div class="row" style="gap:10px">' +
-        thumb(l.p, 44) +
+        cover(l.p, 44) +
         '<div class="col grow"><span class="t-small" style="font-weight:800">' +
         l.p.name +
         '</span><span class="t-small muted">× ' +
@@ -418,7 +418,7 @@ function confirmationBody(o) {
     CART_LINES.map(function (l) {
       return (
         '<div class="row" style="gap:10px">' +
-        thumb(l.p, 44) +
+        cover(l.p, 44) +
         '<div class="col grow"><span class="t-small" style="font-weight:800">' +
         l.p.name +
         '</span><span class="t-small muted">× ' +
@@ -667,7 +667,8 @@ def('33-wishlist', function () {
   const row = function (p, extra) {
     return (
       '<div class="card row" style="gap:12px;padding:12px">' +
-      thumb(p, 72) +
+      // The live cover; a product no longer sold keeps the picture saved with it, dimmed (the website).
+      (p.gone ? '<div style="opacity:0.6;flex-shrink:0">' + cover(p, 72) + '</div>' : cover(p, 72)) +
       '<div class="col grow" style="gap:4px"><span class="t-name">' +
       p.name +
       '</span>' +
@@ -691,7 +692,7 @@ def('33-wishlist', function () {
     row(P.geo) +
     row(P.sketch, '<span class="pill rose" style="align-self:flex-start"><span class="dot"></span>Out of stock</span>') +
     row(
-      { name: 'Water Colour Box', kind: 'violet', glyph: 'palette' },
+      { name: 'Water Colour Box', kind: 'violet', glyph: 'palette', pics: 1, gone: true },
       '<span class="t-small muted">No longer available</span><span class="btn outline sm" style="align-self:flex-start">Remove</span>',
     );
   return screen({ header: innerHeader('Your wishlist'), body: body, tab: 'account' });

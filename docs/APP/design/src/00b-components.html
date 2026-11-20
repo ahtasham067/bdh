@@ -189,8 +189,9 @@
     <div class="sec">
       <h2>Cards</h2>
       <p class="lead">
-        Product cards take the pastel fills in turn (pink, butter, mint, lilac) with a white inset photo well. Without a photo the well shows the product kind's
-        tint and glyph (components/ink/kinds.ts), exactly as the website.
+        Product cards take the pastel fills in turn (pink, butter, mint, lilac) with a white inset photo well holding one image: the product's cover (the
+        striped stand-in here). Without a picture the well shows the product kind's tint and glyph (components/ink/kinds.ts), exactly as the website (Geometry
+        Box below).
       </p>
       <div class="row" style="gap: 32px; align-items: flex-start">
         <div class="col" style="gap: 10px">
@@ -212,7 +213,7 @@
             </div>
             <div class="product fill-butter" style="width: 174px">
               <div class="well" style="position: relative">
-                <div class="art k-sky"><span data-icon="paper" data-size="56" data-sw="1.2"></span></div>
+                <div class="art photo" data-photo="1"><span data-icon="paper" data-size="56" data-sw="1.2"></span></div>
                 <span class="tag navy" style="position: absolute; left: 8px; bottom: 8px">2 in cart</span>
               </div>
               <span class="heart"><span data-icon="heart" data-size="18" data-fill="currentColor"></span></span>
@@ -227,7 +228,7 @@
           <div class="row" style="gap: 10px; align-items: stretch; width: 358px">
             <div class="product fill-mint" style="width: 174px">
               <div class="well" style="position: relative">
-                <div class="art k-violet"><span data-icon="palette" data-size="56" data-sw="1.2"></span></div>
+                <div class="art photo" data-photo="1"><span data-icon="palette" data-size="56" data-sw="1.2"></span></div>
                 <div
                   class="center"
                   style="position: absolute; inset: 0; display: flex; background: color-mix(in srgb, var(--color-pastel-sky-soft) 60%, transparent)"
@@ -245,7 +246,7 @@
             </div>
             <div class="product fill-lilac" style="width: 174px">
               <div class="well">
-                <div class="art k-blue"><span data-icon="pen" data-size="56" data-sw="1.2"></span></div>
+                <div class="art photo" data-photo="1"><span data-icon="pen" data-size="56" data-sw="1.2"></span></div>
               </div>
               <span class="heart"><span data-icon="heart" data-size="18"></span></span>
               <div class="body">
@@ -431,8 +432,10 @@
     <div class="sec">
       <h2>Product pictures</h2>
       <p class="lead">
-        The website's product gallery (up to 5 pictures, cover first). Striped white wells stand in for real photos, which come later; the tinted drawing is the
-        website's no-picture placeholder. Cards, lists, cart and orders show the cover only.
+        The website's product gallery (up to 5 pictures, cover first, then upload order). Striped white wells stand in for real photos, which come later (each
+        picture's stripes turn, so a swipe shows a change; picture 1 is the cover); the tinted drawing is the website's no-picture placeholder. Cards, rows,
+        suggestions, the options sheet, cart, checkout and order lines show the cover only, one image each; My orders shows none. No dots and no thumbnails on
+        phones: the counter is the only position cue, as on the website.
       </p>
       <div class="row wrap" style="gap: 24px; align-items: flex-start">
         <div class="col" style="gap: 10px; width: 220px">
@@ -461,12 +464,40 @@
           <span class="note">The kind's tint and drawing (isPlaceholderImage). Not tappable.</span>
         </div>
         <div class="col" style="gap: 10px; width: 220px">
-          <div class="sub">Offline, not saved</div>
+          <div class="sub">Five, the last</div>
+          <div class="gallery-well" style="width: 220px">
+            <div class="photo center" data-photo="5"><span data-icon="pen" data-size="88" data-sw="1.2"></span></div>
+            <span class="g-count">5 / 5</span><span class="g-zoom"><span data-icon="zoom-in" data-size="18"></span></span>
+          </div>
+          <span class="note">The most a product has. The swipe stops here (no wrap); the large view's Next goes back to 1 / 5.</span>
+        </div>
+        <div class="col" style="gap: 10px; width: 220px">
+          <div class="sub">Loading</div>
           <div class="gallery-well" style="width: 220px">
             <div class="k-blue center"><span data-icon="pen" data-size="88" data-sw="1.2"></span></div>
-            <span class="g-count">3 / 5</span>
+            <span class="g-count">1 / 5</span><span class="g-zoom"><span data-icon="zoom-in" data-size="18"></span></span>
           </div>
-          <span class="note">A picture never loaded on this device: the placeholder in its place; the counter still counts it.</span>
+          <span class="note">Counter and hint at once from the data; the placeholder until the photo arrives. No spinner, nothing moves.</span>
+        </div>
+        <div class="col" style="gap: 10px; width: 220px">
+          <div class="sub">Offline, not saved (or failed)</div>
+          <div class="gallery-well" style="width: 220px">
+            <div class="k-blue center"><span data-icon="pen" data-size="88" data-sw="1.2"></span></div>
+            <span class="g-count">4 / 5</span>
+          </div>
+          <span class="note">A picture never saved on this device, or one that fails: the placeholder, no hint; the counter still counts it.</span>
+        </div>
+        <div class="col" style="gap: 10px; width: 220px">
+          <div class="sub">Cover in a line</div>
+          <div class="row" style="gap: 12px">
+            <div class="photo center" data-photo="1" style="width: 72px; height: 72px; border-radius: 16px; overflow: hidden">
+              <span data-icon="pen" data-size="36" data-sw="1.2"></span>
+            </div>
+            <div class="k-stone center" style="width: 72px; height: 72px; border-radius: 16px; display: flex">
+              <span data-icon="clipboard" data-size="36" data-sw="1.2"></span>
+            </div>
+          </div>
+          <span class="note">Cart, checkout, order, wishlist and suggestion lines: the cover (left) or, without a picture, the placeholder (right).</span>
         </div>
         <div class="col" style="gap: 10px; width: 260px">
           <div class="sub">Large view (tap a picture)</div>

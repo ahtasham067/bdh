@@ -748,6 +748,20 @@ body {
   background: repeating-linear-gradient(135deg, var(--color-surface) 0 14px, var(--color-pastel-sky-soft) 14px 28px);
   color: var(--color-ink-soft);
 }
+/* Each picture of a product looks a little different (the stripes turn), so a swipe visibly changes
+   it; picture 1, the cover, is the same stand-in on its card. */
+.photo[data-photo='2'] {
+  background: repeating-linear-gradient(45deg, var(--color-surface) 0 14px, var(--color-pastel-sky-soft) 14px 28px);
+}
+.photo[data-photo='3'] {
+  background: repeating-linear-gradient(90deg, var(--color-surface) 0 14px, var(--color-pastel-sky-soft) 14px 28px);
+}
+.photo[data-photo='4'] {
+  background: repeating-linear-gradient(0deg, var(--color-surface) 0 14px, var(--color-pastel-sky-soft) 14px 28px);
+}
+.photo[data-photo='5'] {
+  background: repeating-linear-gradient(135deg, var(--color-surface) 0 6px, var(--color-pastel-sky-soft) 6px 12px);
+}
 .gallery-well {
   position: relative;
   aspect-ratio: 1 / 1;

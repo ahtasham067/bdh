@@ -146,7 +146,7 @@ def('02b-home-no-brands', function () {
 function suggestionRow(p) {
   return (
     '<div class="li" style="gap:12px">' +
-    thumb(p, 48) +
+    cover(p, 48) +
     '<div class="col grow"><span class="t-name">' +
     p.name +
     '</span><span class="t-small muted">' +
@@ -380,11 +380,11 @@ function sizeOption(name, price, on, extra) {
   );
 }
 
-/** The product screen; `pictures` is the gallery's state (gallery() in app.js): five by default, none for Geometry Box. */
+/** The product screen; `pictures` is the gallery's state (gallery() in app.js): the product's own count by default (Pencil 5, Geometry Box none). */
 function productBody(bulk, pictures) {
   const p = bulk ? P.geo : P.pencil;
   return (
-    gallery(p, pictures || { count: bulk ? 0 : 5 }) +
+    gallery(p, pictures || {}) +
     '<div class="col" style="gap:8px"><span class="t-caps muted" style="font-size:14px">' +
     p.cat +
     ' · <span class="link">Dollar</span></span><h1 class="t-hero" style="font-size:28px">' +
@@ -471,7 +471,8 @@ def('10b-product-bulk', function () {
   });
 });
 
-// The gallery's states (the website's ProductGallery): one picture, none, the large view, offline.
+// The gallery's states (the website's ProductGallery): one picture, none, the large view, offline, the
+// last of five, and the pictures still loading.
 def('10c-product-one-picture', function () {
   return screen({ header: innerHeader('Café Crème Pencil'), body: productBody(false, { count: 1 }), sticky: productSticky(false) });
 });
@@ -493,15 +494,24 @@ def('10f-product-offline', function () {
   return screen({
     header: innerHeader('Café Crème Pencil'),
     offline: true,
-    body: productBody(false, { count: 5, at: 3, missing: [3, 4, 5] }),
+    // Seen online up to picture 2, so 3 was prefetched; 4 and 5 were never saved.
+    body: productBody(false, { count: 5, at: 4, missing: [4, 5] }),
     sticky: productSticky(false),
   });
+});
+
+def('10g-product-five-last', function () {
+  return screen({ header: innerHeader('Café Crème Pencil'), body: productBody(false, { count: 5, at: 5 }), sticky: productSticky(false) });
+});
+
+def('10h-product-loading', function () {
+  return screen({ header: innerHeader('Café Crème Pencil'), body: productBody(false, { count: 5, at: 1, loading: true }), sticky: productSticky(false) });
 });
 
 def('11-options', function () {
   const body =
     '<div class="row" style="gap:12px">' +
-    thumb(P.pencil, 64) +
+    cover(P.pencil, 64) +
     '<div class="col"><span class="t-name">Café Crème Pencil</span><span class="t-price">₨25</span></div></div>' +
     '<span class="t-label">Size <span class="muted">(choose one)</span></span><div class="grid2">' +
     sizeOption('HB', '₨25', true) +
@@ -532,7 +542,7 @@ def('11-options', function () {
 function listRow(p) {
   return (
     '<div class="row" style="gap:12px;background:var(--color-surface);border-radius:22px;padding:12px;box-shadow:var(--shadow-card)">' +
-    thumb(p, 96) +
+    cover(p, 96) +
     '<div class="col grow" style="gap:4px"><span class="t-small muted">' +
     p.cat +
     '</span><span class="t-name">' +

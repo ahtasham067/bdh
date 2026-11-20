@@ -177,6 +177,20 @@
       "scale": 2
     },
     {
+      "file": "screen.html?id=10g-product-five-last",
+      "out": "10g-product-five-last.png",
+      "width": 390,
+      "height": 844,
+      "scale": 2
+    },
+    {
+      "file": "screen.html?id=10h-product-loading",
+      "out": "10h-product-loading.png",
+      "width": 390,
+      "height": 844,
+      "scale": 2
+    },
+    {
       "file": "screen.html?id=11-options",
       "out": "11-options.png",
       "width": 390,

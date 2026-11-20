@@ -160,15 +160,29 @@ function chips(list, on) {
 
 /* --- Sample data (seed products, the website's placeholder illustrations) ------------------------- */
 
+// `pics`: how many pictures the product has (0 to 5, lib/product-images.ts). With any, cards and lines
+// show the cover (picture 1 here) as the photo stand-in; with none, the kind's tint and drawing (the
+// website's placeholder). Only the product screen shows them all (gallery()).
+
 const P = {
-  geo: { name: 'Geometry Box', cat: 'Stationery', kind: 'stone', glyph: 'clipboard', price: '100', old: '150', save: '50', disc: 33 },
-  notebook: { name: 'Red Notebook', cat: 'Stationery', kind: 'sky', glyph: 'paper', price: '120' },
-  pencil: { name: 'Café Crème Pencil', cat: 'Stationery', kind: 'blue', glyph: 'pen', price: '25', from: true, swatches: true, choose: 'Choose color' },
-  glue: { name: 'Glue Stick', cat: 'General Store', kind: 'stone', glyph: 'clipboard', price: '40', old: '60', save: '20', disc: 33 },
-  sketch: { name: 'Sketch Pad', cat: 'Art Supplies', kind: 'violet', glyph: 'palette', price: '100', out: true },
-  eraser: { name: 'Eraser', cat: 'General Store', kind: 'teal', glyph: 'eraser', price: '10', out: true },
-  stapler: { name: 'Stapler', cat: 'General Store', kind: 'stone', glyph: 'clipboard', price: '250', old: '350', save: '100', disc: 29 },
-  file: { name: 'Clear File Folder', cat: 'Stationery', kind: 'green', glyph: 'folder', price: '45', unit: 'Pack of 10' },
+  geo: { name: 'Geometry Box', cat: 'Stationery', kind: 'stone', glyph: 'clipboard', price: '100', old: '150', save: '50', disc: 33, pics: 0 },
+  notebook: { name: 'Red Notebook', cat: 'Stationery', kind: 'sky', glyph: 'paper', price: '120', pics: 1 },
+  pencil: {
+    name: 'Café Crème Pencil',
+    cat: 'Stationery',
+    kind: 'blue',
+    glyph: 'pen',
+    price: '25',
+    from: true,
+    swatches: true,
+    choose: 'Choose color',
+    pics: 5,
+  },
+  glue: { name: 'Glue Stick', cat: 'General Store', kind: 'stone', glyph: 'clipboard', price: '40', old: '60', save: '20', disc: 33, pics: 2 },
+  sketch: { name: 'Sketch Pad', cat: 'Art Supplies', kind: 'violet', glyph: 'palette', price: '100', out: true, pics: 3 },
+  eraser: { name: 'Eraser', cat: 'General Store', kind: 'teal', glyph: 'eraser', price: '10', out: true, pics: 0 },
+  stapler: { name: 'Stapler', cat: 'General Store', kind: 'stone', glyph: 'clipboard', price: '250', old: '350', save: '100', disc: 29, pics: 1 },
+  file: { name: 'Clear File Folder', cat: 'Stationery', kind: 'green', glyph: 'folder', price: '45', unit: 'Pack of 10', pics: 4 },
 };
 const FILLS = ['pink', 'butter', 'mint', 'lilac'];
 
@@ -180,9 +194,9 @@ function card(p, i, extra) {
     fill +
     '"' +
     (e.width ? ' style="width:' + e.width + 'px;flex-shrink:0"' : '') +
-    '><div class="well" style="position:relative"><div class="art k-' +
-    p.kind +
-    '">' +
+    '><div class="well" style="position:relative">' +
+    // One image per card: the cover (the photo stand-in) or, without pictures, the placeholder.
+    (p.pics ? '<div class="art photo" data-photo="1">' : '<div class="art k-' + p.kind + '">') +
     I(p.glyph, e.width ? 44 : 52, 1.2) +
     '</div>' +
     (p.inCart ? '<span class="tag navy" style="position:absolute;left:8px;bottom:8px">' + p.inCart + ' in cart</span>' : '') +
@@ -255,6 +269,25 @@ function thumb(p, size) {
     'px;height:' +
     s +
     'px;border-radius:16px;display:flex;flex-shrink:0">' +
+    I(p.glyph, s * 0.5, 1.2) +
+    '</div>'
+  );
+}
+
+/**
+ * A product's one image in a row or line (suggestions, list rows, the options sheet, cart, checkout,
+ * orders, wishlist): the cover's photo stand-in, or the placeholder (`thumb`) without pictures.
+ */
+function cover(p, size, o) {
+  const s = size || 64;
+  const opts = o || {};
+  if (!p.pics || opts.missing) return thumb(p, s);
+  return (
+    '<div class="photo center" data-photo="1" style="width:' +
+    s +
+    'px;height:' +
+    s +
+    'px;border-radius:16px;flex-shrink:0;overflow:hidden">' +
     I(p.glyph, s * 0.5, 1.2) +
     '</div>'
   );
@@ -394,22 +427,27 @@ function photo(p, size, n) {
 
 /**
  * The product screen's pictures (the website's ProductGallery below 1024px): a square well, swiped;
- * "2 / 5" bottom-right from 2 pictures; the zoom hint bottom-left on a picture. `count` 0 is the
- * placeholder; `missing` lists the pictures not saved on the device (offline: the placeholder).
+ * "2 / 5" bottom-right from 2 pictures; the zoom hint bottom-left on a picture. `count` (default: the
+ * product's `pics`) 0 is the placeholder; `at` the picture shown; `missing` lists the pictures not
+ * saved on the device (offline: the placeholder); `loading` shows the placeholder until the photo comes.
  */
 function gallery(p, o) {
   const opts = o || {};
-  const count = opts.count === undefined ? 5 : opts.count;
+  const count = opts.count === undefined ? p.pics || 0 : opts.count;
   const at = opts.at || 1;
   if (count === 0) {
-    return '<div class="k-' + p.kind + ' center gallery-well">' + I(p.glyph, 140, 1.2) + '</div>';
+    // The tint sits inside the well (the well's own surface would cover it).
+    return '<div class="gallery-well"><div class="k-' + p.kind + ' center">' + I(p.glyph, 140, 1.2) + '</div></div>';
   }
   const missing = (opts.missing || []).indexOf(at) >= 0;
+  // Loading: the placeholder until the photo arrives (the website's ProductImage), with the counter and
+  // hint already there. Missing (offline, or failed): the placeholder without the hint.
+  const drawn = missing || opts.loading;
   return (
     '<div class="gallery-well" role="region" aria-label="Pictures of ' +
     p.name +
     '">' +
-    (missing ? '<div class="k-' + p.kind + ' center">' + I(p.glyph, 140, 1.2) + '</div>' : photo(p, 140, at)) +
+    (drawn ? '<div class="k-' + p.kind + ' center">' + I(p.glyph, 140, 1.2) + '</div>' : photo(p, 140, at)) +
     (count > 1 ? '<span class="g-count">' + at + ' / ' + count + '</span>' : '') +
     (missing ? '' : '<span class="g-zoom">' + I('zoom-in', 18) + '</span>') +
     '</div>'
@@ -494,6 +532,7 @@ window.BDH_APP = {
   grid,
   rail,
   thumb,
+  cover,
   photo,
   gallery,
   zoomView,
