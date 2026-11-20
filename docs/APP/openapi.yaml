@@ -806,10 +806,12 @@ paths:
       tags: [Account]
       summary: (proposed) "Delete my account" - disables the customer's account
       description: |
-        Password confirmed. Disables the account (owner's decision): sets users.disabled_at, bans the Auth
-        login, ends every session (the token stops working at once) and removes the push devices. All other
-        data (profile, saved addresses, orders) stays in the database; no retention period. The app and the
-        web page say so honestly. Both stores say disabling is not deletion (see API_CONTRACT.md).
+        Password confirmed. Disables the account (owner's decision): sets users.disabled_at, frees the email
+        and phone (the email becomes a unique placeholder, the phone null, in users and in Supabase Auth) so
+        they can register a new account, bans the Auth login, ends every session (the token stops working at
+        once) and removes the push devices. No re-enable. The name, saved addresses and orders (with their own
+        saved details) stay; no retention period. The app and the web page say so honestly. Both stores say
+        disabling is not deletion (see API_CONTRACT.md).
         Rate-limited like change-password.
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -823,7 +825,7 @@ paths:
                 password: { type: string }
       responses:
         '200':
-          description: '"Your account has been deleted."'
+          description: '"Your account has been closed."'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Message' }

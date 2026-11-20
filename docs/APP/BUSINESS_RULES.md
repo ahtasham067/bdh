@@ -181,14 +181,15 @@ Decided by the owner:
 
 ## Accounts
 
-- **Customers** register themselves (`POST /api/auth/user-register`), exactly as on the website (decided: **don't change it**). The server creates the Supabase Auth user with the admin API, **already confirmed**, so **no confirmation email** is sent. Registration is limited to 10 an hour per IP. Register needs a name and an email (the login and password-reset address); the phone is optional and must be unique.
+- **Customers** register themselves (`POST /api/auth/user-register`), exactly as on the website (decided: **don't change it**; an **email is required**, as it is the password-reset address, while an order needs only a phone). The server creates the Supabase Auth user with the admin API, **already confirmed**, so **no confirmation email** is sent. Registration is limited to 10 an hour per IP. Register needs a name and an email (the login and password-reset address); the phone is optional and must be unique.
 - **Staff** accounts are created only by the super admin (Store → Team, `staff.manage`), or by the developer's `npm run admin:create` script on the server. The app has no staff sign-up or login.
 - **Guests** have no account, so there is nothing to delete. Their order data stays in the database, and a guest can ask the shop by phone or email to remove something.
 - **"Delete my account" = disable (decided):**
   - The customer can no longer log in. Their sessions end at once, and their push tokens are removed.
-  - **All data stays in the database:** the profile, saved addresses and orders. There is no retention period.
+  - **The email and phone are freed** (decided 20 Nov 2026): cleared or anonymised on the account, so the same email or phone can register a **new** account. There is no re-enable, as on the website.
+  - **Kept in the database:** the name, saved addresses and orders, each order with the details saved with it. There is no retention period.
   - The deletion page and the in-app button stay, because both stores require a visible option.
-  - The privacy policy and the store data forms say honestly that **the account is disabled and order records are kept**.
+  - The privacy policy and the store data forms say honestly that **the account is disabled, its email and phone are removed, and order records are kept**.
   - **Store-policy risk:** both stores say disabling is not deletion. The owner confirmed disabling and accepted the risk on 20 November 2026 ([YOU_MUST_DO.md](YOU_MUST_DO.md#decisions-recorded-19-november-2026-updated)).
 
 ## Phone and email at checkout (decided)

@@ -20,7 +20,6 @@ Tabs
 └── Account                   /orders, /login, …
     ├── Log in / Register / Forgot password / Reset password (deep link)
     ├── My orders → Order details
-    ├── Saved addresses
     ├── Change password
     ├── Notifications (NEW)
     ├── Delete account (NEW)
@@ -93,7 +92,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - ordering status (for the day-off notice)
 - **Order, top to bottom:**
   - search box
-  - hero / deal card
+  - hero banner, with its collage of 3 product covers at the bottom (as the website's phone layout). The website's deal and WhatsApp promo cards show only from 1280 px wide (`max-xl:hidden` in `components/home/hero.tsx`), so phones have none (decided).
   - **Shop by brand** strip
   - **Shop by category** tiles
   - trust row
@@ -106,7 +105,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - chips shown: **4**. The website shows 4 / 6 / 8 / 10 by width (`lib/brand-strip.ts`, `BRAND_STRIP_TIERS`); the app always uses the phone tier, tablets included.
   - after them one **"+N more"** chip, where N = brands − 4, with the accessible name "View all N more brands" ("View 1 more brand" for one); it opens Brands
   - no brands with products: no heading, no box and no gap
-- **Pictures:** each card in the featured row, the deal card and the **Shop our products** grid shows its product's cover, one image per card. The brand strip shows logos; the category tiles show their kind's drawing.
+- **Pictures:** the hero's collage shows 3 covers (featured products with photos first, then the first page's), decorative and not tappable. Each card in the featured row and the **Shop our products** grid shows its product's cover, one image per card. The brand strip shows logos; the category tiles show their kind's drawing.
 - **States:**
   - **Loading:** skeleton tiles of fixed size, so nothing moves when the data arrives. Then each card's well shows the placeholder until its cover arrives.
   - **Error:** "Couldn't load. Pull to refresh."
@@ -157,8 +156,8 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - "Brands" rows: the brand and its first categories.
   - Product rows.
   - "View all results".
-- **Search in** picker: All products, one category or one brand. The suggestions and "View all results" keep to that choice (`scopedSearchHref`).
-- **Recent searches:** stored on the device, last 10, with Clear.
+- **Search in** (decided: kept; it is the website's category and brand scoped search, which the website shows from 1024 px): All products, one category or one brand, chosen in a **filter bottom sheet** on phones (`03b-search-in.png`). The suggestions and "View all results" keep to that choice (`scopedSearchHref`).
+- No recent searches: the website has none (decided).
 - **Pictures:** each product suggestion row shows the product's cover (`image`) as a small square, or the placeholder; brand rows show no product picture. "View all results" opens the list screen above (covers only).
 - **Offline:** suggestions are off. Results come only from cached lists, with the banner.
 
@@ -233,7 +232,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
 Checkout is online only. If the connection drops on this screen, **Place order** is disabled with the same message as the cart.
 
 1. **Who:**
-   - **Logged in:** name, phone, email and address filled from the account, plus the saved addresses (pick, or "Save this address to my account", max 5).
+   - **Logged in:** name, phone, email and address filled from the account, plus the saved addresses, exactly as the website's checkout handles them: pick one, remove one (**Remove**), or tick "Save this address to my account" (at most 5). There is no separate address screen: the website has none (decided).
    - **Guest:** name (2–100) and address (10–500). Also offers "Log in for faster checkout".
    - **Both (decided):** the **phone is required** and must be a valid Pakistani mobile ("0300 1234567"); the **email is optional**. For logged-in customers this needs NEW server work.
 2. **Where:**
@@ -264,14 +263,13 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - Shows "Thank you! Order #123", the items, the bill, the delivery choice, "Delivery charge to be confirmed" when pending, and the status.
 - **Pictures (app-only presentation addition):** each item shows one small image, the order item's `image` from the order answer (the picture saved with the order line, the cover when it was placed; it doesn't follow later cover changes), or the placeholder when it is null or the file is gone. No extra API call. The website lists the items without pictures.
 - When WhatsApp confirmation is on: "We've sent a WhatsApp message to 03XX… Tap Confirm to confirm your order."
-- Guest: the order id and token are stored on the device (secure store) and listed under My orders, "On this phone".
+- **Guest** (as the website): no **View my orders**; instead the website's line "Keep this page's link to check your order later." with **Copy link** (the website's link `/order-confirmation/<id>#t=<token>`, shown in a browser's address bar), and **Continue shopping**. The order id and token are kept in secure store only so that a push about this order opens its confirmation. There is no list of guest orders (decided: the website has none).
 - **Notification permission:** the first time an order is placed, a short explainer appears ("Get updates when your order is confirmed, shipped and delivered"), with **Turn on** / **Not now**. The system prompt follows only after **Turn on**. It is never asked on first launch.
 
 ### My orders and Order details
 
 - **Data:**
-  - Logged in: `GET /api/orders?page=&perPage=10`, newest first.
-  - Guest orders stored on the device: `POST /api/orders/<id>/guest`.
+  - Logged in: `GET /api/orders?page=&perPage=10`, newest first. Guest orders are not listed (the website has no such list).
 - **Pictures:** the list shows **no product pictures**, as on the website (decided). Order details show one small image per item, an **app-only presentation addition**: the item's `image` from the order answer (the cover when the order was placed), or the placeholder when it is null or the file is gone. No extra API call.
 - **Each order:** number, date, item count, total (or "₨X + delivery"), and a status pill: Pending, Approved, On the way or Delivered. An unpaid online order whose payment time ran out (PayFast, later) shows "Payment expired".
 - **Details:**
@@ -280,7 +278,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
   - "Your parcel": courier, tracking number (copy) and events, once booked (**later**)
 - **States:**
   - **Empty:** "No orders yet" and **Start shopping**.
-  - **Logged out:** "Log in to see your orders" plus the guest orders on this phone.
+  - **Logged out:** opens Log in, then My orders (the website's `/login?redirect=/orders`).
   - **Offline:** the last loaded list with the banner; order details opened before show with the item pictures saved on the device (others: the placeholder).
   - **Loading / error:** skeleton cards, then the error message with **Try again**.
 
@@ -290,7 +288,6 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - **Logged in:**
   - name and contact details
   - My orders
-  - Saved addresses
   - Change password
   - Notifications (on / off, and a link to system settings when the OS permission is off)
   - Wishlist, Contact, Help
@@ -308,7 +305,8 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - **Reset password:** opened from the email link (deep link). New password ≥ 8. "Reset token is invalid or has expired" offers **Send a new link**.
 - **Delete account** (NEW):
   - asks for the password
-  - says honestly what happens (decided: the account is disabled): "Your account will be closed: you won't be able to log in, and notifications will stop. Your orders and the details you gave with them stay in the shop's records."
+  - says honestly what happens (decided: the account is disabled, and its email and phone are freed): "Your account will be closed: you won't be able to log in, and notifications will stop. Your email and phone number are removed from it, so you can use them again for a new account. Your orders keep the details you gave with them."
+  - there is no way to re-enable it (the website has none); the same email or phone can register a **new** account
   - logs out and removes this phone's push token
   - shows "Your account has been closed."
 
@@ -339,7 +337,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 4. **Cart to order (customer):**
    - Cart → Checkout → saved address → pin → normal delivery → bill from the server
    - → COD → Place order → Confirmation → notification explainer
-5. **Cart to order (guest):** as flow 4 with the guest details. The order and token are kept on the device.
+5. **Cart to order (guest):** as flow 4 with the guest details, ending on the confirmation ("Keep this page's link…", **Copy link**). The token is kept on the device only for push.
 6. **Order tracking:**
    - a push "Your order #123 is on the way" → tap → Order details
    - or Account → My orders → order

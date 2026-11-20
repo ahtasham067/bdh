@@ -239,13 +239,15 @@ Body `{ password }`. This is the "Delete my account" button. Decided: it **disab
 - **What it does:**
   - checks the password
   - sets NEW `users.disabled_at` (an additive migration)
-  - bans the Supabase Auth login (`ban_duration`, as switching off a staff account does in `controllers/staff.ts`)
+  - **frees the email and phone** (decided 20 Nov 2026), in one transaction: `users.email` (NOT NULL, unique) becomes a unique placeholder such as `disabled-<id>@<AUTH_INTERNAL_EMAIL_DOMAIN>`, `users.phone_number` (unique) becomes null, `auth_email` and the reset token are cleared
+  - changes the Supabase Auth user's email to the same placeholder and bans the login (admin API `updateUserById` with `ban_duration`, as switching off a staff account does in `controllers/staff.ts`)
   - removes the customer's `push_devices` and their subscriptions
 - **Effect:**
   - `currentUser()` returns null for a disabled customer, so every token stops working at once, as for a switched-off admin
-  - login answers "This account has been deleted."
-  - forgot-password sends nothing
-- **Kept in the database:** everything else: the profile, saved addresses and all orders. There is no retention period and no purge job.
+  - the old email or phone now belongs to no account: login with it answers "Invalid email/phone number or password", forgot-password sends nothing (its answer is the same either way), and **register with it creates a new account** with no link to the old one
+  - there is **no re-enable**, as on the website
+  - staff see the old orders as before; the account's phone (`userPhoneNumber`, read from `users`) is empty from then on, and each order's own saved phone (`shipping_addresses.phone`, required by [item 8](#8-phone-required-email-optional-at-checkout)) remains
+- **Kept in the database:** the name, saved addresses and all orders with the details saved with them (`shipping_addresses`: name, email, phone, address). There is no retention period and no purge job.
 - **Web page:** `/account/delete` (NEW) does the same with the email or phone and the password. It is the "data deletion URL" Google Play asks for.
 - **Honest wording:** the button, the page, the privacy policy and the store data forms say that the account is **disabled**, login stops, notifications stop, and order records and the details given with them are **kept**.
 - **Store policy:** both stores say that disabling is not deleting:
