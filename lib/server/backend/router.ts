@@ -7,6 +7,7 @@ import * as courier from './controllers/courier';
 import * as imports from './controllers/imports';
 import * as orders from './controllers/orders';
 import * as products from './controllers/products';
+import * as productImages from './controllers/product-images';
 import * as revenues from './controllers/revenues';
 import * as schedule from './controllers/schedule';
 import * as brands from './controllers/brands';
@@ -129,6 +130,12 @@ route('GET', '/products/:product_id/sizes/:id', sizes.show, PRODUCT_SIZE);
 route(UPDATE, '/products/:product_id/sizes/:id', sizes.update, PRODUCT_SIZE);
 route('DELETE', '/products/:product_id/sizes/:id', sizes.destroy, PRODUCT_SIZE);
 // Added after the port, before the product routes ("export" would read as a product id).
+// A product's pictures (added after the port): at most 5, one the cover.
+route('GET', '/products/:id/images', productImages.index);
+route('POST', '/products/:id/images', productImages.create);
+route('PUT', '/products/:id/images/:image_id/cover', productImages.setCover);
+route('DELETE', '/products/:id/images/:image_id', productImages.destroy);
+
 route('GET', '/products/export', imports.exportProducts);
 route('POST', '/products/import', imports.importProducts);
 route('GET', '/products', products.index, PRODUCT);

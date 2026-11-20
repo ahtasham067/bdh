@@ -424,6 +424,29 @@ the hover background, `link` = underlined text. Sizes: `default` 46px, `sm` 40px
   List view, icons only on phones) above every product list. The choice is kept in the
   `product_view` cookie, so the server renders it.
 
+### Product gallery (derived)
+
+The product page's pictures (`ProductGallery`), cover first, then in upload order, in the pink
+card's white well (`aspect-square`, radius 20/24), one track at every width so each picture is
+fetched once.
+
+- **Track**: the pictures side by side, scroll-snapped; swiped below 1024. Each is a button that
+  opens it large ("Zoom: {name}, image 2 of 5"); the mouse still magnifies it in place
+  (`ProductImage`'s zoom). Alt text "{name}, image N of M" (just the name for a single picture). The
+  cover loads at once (`fetchpriority="high"`), the others lazily; the square well never shifts.
+- **Counter** (below 1024, from 2 pictures): "2 / 5", 14/700 `on-brand` on an `ink/75` pill at the
+  bottom-right, read out as it changes. A 36px `surface/90` circle with a zoom glyph sits
+  bottom-left as the hint.
+- **Thumbnails** (from 1024, from 2 pictures): up to five 1:1 buttons under the well, gap 10,
+  radius 12, a 2px border: `brand` on the one shown (`aria-current`), clear otherwise
+  (`line-strong` on hover); "Show image N of M". The arrow keys, Home and End move along from a
+  picture or a thumbnail.
+- **Zoom**: shadcn's `Dialog`, nearly the whole screen (900px wide at most from 640): the title
+  "{name}, image N of M", the picture `object-contain` on `surface`; a tap or click magnifies it
+  2.5× around that spot (drag to look around; pinch works too), another shrinks it. With several
+  pictures, 44px round previous / next buttons around "N / M".
+- **One picture**: no counter or thumbnails. **None**: the kind's tint and illustration, as before.
+
 ### WhatsApp band
 
 A butter strip (`pastel-butter`), radius 24 (30 from 768), padding 24/20
@@ -604,8 +627,11 @@ lines, status tints) stays Emerald & Mint.
   `ink-muted` under an icon); a photo that fails to load says "Can't load" instead.
 - **Product form**: three numbered steps, each a `surface` card headed by a 28px `brand` number
   disc with `on-brand` text, a Poppins 18/600 title and a 14px `ink-muted` lead: ① Basic
-  information (name, category, visibility, "Featured on the home page", description, the image
-  beside its file input); ② Variants (colours; sizes, each a row of Size and Price side by side,
+  information (name, category, visibility, "Featured on the home page", description, then
+  Pictures: "N of 5 pictures", a grid of square tiles (2 across, 3 from 640, 5 from 1024; radius
+  12), the cover's with a `brand` "Cover" pill, each with "Set as cover" and Delete (asked first in
+  an `AlertDialog`), a progress bar while one uploads and its error on its own tile when it fails,
+  and an outline "Add pictures" button for several files at once, off at five); ② Variants (colours; sizes, each a row of Size and Price side by side,
   with Active, Default, move and remove; a size sold only in packs has its Price disabled); ③ Stock
   & pricing (per size: stock, cost, the discounted price, packs). Size codes and SKUs are not in the
   form: saving sends a size's stored ones back (a new size's code is its name). Save, Cancel and
@@ -712,6 +738,7 @@ in landscape.
 | Storefront frame: utility bar, header (search, tools, menu), main, footer (with Our locations)                                               | `components/ink/store-shell.tsx`, `announcement-bar.tsx`, `header.tsx` (`InkHeader`), `footer.tsx`                                                                                                                                                                                                          |
 | Home sections: hero (category list, banner, promos), trust row, featured rail, WhatsApp band, visit cards                                    | `components/home/*.tsx`; the page in `app/page-client.tsx` (featured products from `featuredProducts()` in `lib/server/storefront.ts`)                                                                                                                                                                      |
 | Product card (and the `productGrid` / `productListing` classes), category tile, product search field                                         | `components/ink/product-card.tsx`, `category-tile.tsx`, `product-search-field.tsx`                                                                                                                                                                                                                          |
+| Product gallery (the product page's pictures, thumbnails, counter, zoom); admin Pictures                                                     | `components/ink/product-gallery.tsx`; `components/admin/product-images.tsx`                                                                                                                                                                                                                                 |
 | Quick-add dialog, the picker it shares with the product page, size option, quantity stepper, product image                                   | `components/ink/options-dialog.tsx`, `purchase-picker.tsx`, `size-option.tsx`, `quantity-stepper.tsx`, `product-image.tsx`                                                                                                                                                                                  |
 | What is preselected, prices, stock and cart lines of a product's variants                                                                    | `lib/client/purchase.ts` (`startingChoice`, `listingPrice`, `unitsAvailable`, `cartItemFor`)                                                                                                                                                                                                                |
 | Page head, back link, panel and section headings                                                                                             | `components/ink/page-head.tsx`                                                                                                                                                                                                                                                                              |

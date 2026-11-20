@@ -27,6 +27,8 @@ export interface PurgeSteps {
   archived(id: number): Promise<{ id: number; name: string; image_file_public_id: string | null } | null>;
   /** Whether another product (archived ones too) or a category uses the same Cloudinary image. */
   imageShared(publicId: string, productId: number): Promise<boolean>;
+  /** Its other pictures' Cloudinary ids (product_images besides the cover), added after the port. */
+  otherImages(productId: number): Promise<string[]>;
   destroyImage(publicId: string): Promise<void>;
   /** purge_archived_product: false when the product is no longer archived. */
   purge(id: number): Promise<boolean>;
@@ -42,7 +44,13 @@ export async function restoreArchivedProduct(id: number, steps: RestoreSteps): P
   // Its category must be live.
   const category = await steps.category(product.category_id);
   if (category?.deleted_at) {
-    return { id, name: product.name, ok: false, status: 422, message: `Restore the category ${quoted(category.name)} first: ${quoted(product.name)} belongs to it.` };
+    return {
+      id,
+      name: product.name,
+      ok: false,
+      status: 422,
+      message: `Restore the category ${quoted(category.name)} first: ${quoted(product.name)} belongs to it.`,
+    };
   }
   await steps.restore(product.id);
   return { id, name: product.name, ok: true, status: 200, message: `${quoted(product.name)} is back in the shop.` };
@@ -53,16 +61,14 @@ export async function restoreArchivedProduct(id: number, steps: RestoreSteps): P
  * items with its image, to be tried again (an image is never left behind without its product). An
  * image another product or a category also uses is kept. A restore never touches the image.
  */
-export async function purgeArchivedProduct(
-  id: number,
-  steps: PurgeSteps,
-  log: (...details: unknown[]) => void = console.error,
-): Promise<ArchiveResult> {
+export async function purgeArchivedProduct(id: number, steps: PurgeSteps, log: (...details: unknown[]) => void = console.error): Promise<ArchiveResult> {
   const product = await steps.archived(id);
   if (!product) return { id, name: null, ok: false, status: 404, message: NOT_IN_DELETED };
   const name = quoted(product.name);
-  const publicId = product.image_file_public_id;
-  if (publicId && !(await steps.imageShared(publicId, product.id))) {
+  // Its cover, then its other pictures; each is kept when another record shows it.
+  const publicIds = [...new Set([product.image_file_public_id, ...(await steps.otherImages(product.id))])].filter((value): value is string => Boolean(value));
+  for (const publicId of publicIds) {
+    if (await steps.imageShared(publicId, product.id)) continue;
     try {
       await steps.destroyImage(publicId);
     } catch (error) {

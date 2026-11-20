@@ -69,7 +69,10 @@ export async function archivedProducts(ctx: ActionContext): Promise<Response> {
     .select('id, name, slug, category_id, image_file_url, deleted_at, deleted_by', { count: 'exact' })
     .not('deleted_at', 'is', null);
   if (search) query = query.ilike('name', `%${search}%`);
-  const result = await query.order('deleted_at', { ascending: false }).order('id', { ascending: false }).range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
+  const result = await query
+    .order('deleted_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
   const rows = (check(result) ?? []) as (ArchivedRow & { slug: string | null; category_id: number; image_file_url: string | null })[];
 
   const categoryIds = [...new Set(rows.map((row) => row.category_id))];
@@ -86,7 +89,7 @@ export async function archivedProducts(ctx: ActionContext): Promise<Response> {
       category: byId.get(row.category_id)?.name ?? null,
       categoryDeleted: Boolean(byId.get(row.category_id)?.deleted_at),
       deletedAt: iso(row.deleted_at),
-      deletedBy: row.deleted_by === null ? null : admins.get(row.deleted_by) ?? null,
+      deletedBy: row.deleted_by === null ? null : (admins.get(row.deleted_by) ?? null),
     })),
     pagination: pagination(page, PER_PAGE, result.count ?? rows.length),
   });
@@ -100,7 +103,10 @@ export async function archivedCategories(ctx: ActionContext): Promise<Response> 
   const search = stringParam(ctx.params.search)?.trim();
   let query = db().from('categories').select('id, name, description, image_url, deleted_at, deleted_by', { count: 'exact' }).not('deleted_at', 'is', null);
   if (search) query = query.ilike('name', `%${search}%`);
-  const result = await query.order('deleted_at', { ascending: false }).order('id', { ascending: false }).range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
+  const result = await query
+    .order('deleted_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
   const rows = (check(result) ?? []) as (ArchivedRow & { description: string | null; image_url: string | null })[];
   const admins = await adminNames(rows);
   return renderJson({
@@ -110,7 +116,7 @@ export async function archivedCategories(ctx: ActionContext): Promise<Response> 
       description: row.description,
       image: row.image_url,
       deletedAt: iso(row.deleted_at),
-      deletedBy: row.deleted_by === null ? null : admins.get(row.deleted_by) ?? null,
+      deletedBy: row.deleted_by === null ? null : (admins.get(row.deleted_by) ?? null),
     })),
     pagination: pagination(page, PER_PAGE, result.count ?? rows.length),
   });
@@ -139,6 +145,10 @@ const restoreSteps: RestoreSteps = {
 const purgeSteps: PurgeSteps = {
   archived: (id) => archivedProduct(id, 'id, name, image_file_public_id'),
   imageShared: (publicId, productId) => imageShared(publicId, { product: productId }),
+  otherImages: async (productId) =>
+    (check(await db().from('product_images').select('public_id').eq('product_id', productId).eq('is_cover', false)) as { public_id: string | null }[])
+      .map((row) => row.public_id)
+      .filter((value): value is string => Boolean(value)),
   destroyImage,
   purge: async (id) => check(await db().rpc('purge_archived_product', { p_product_id: id })) === true,
 };
@@ -191,9 +201,10 @@ export async function bulkProducts(ctx: ActionContext): Promise<Response> {
 export async function restoreCategory(ctx: ActionContext): Promise<Response> {
   const denied = await guard(ctx, 'category.restore');
   if (denied) return denied;
-  const rows = check(
-    await db().from('categories').select('id, name').eq('id', rubyToI(ctx.params.id)).not('deleted_at', 'is', null).limit(1),
-  ) as { id: number; name: string }[];
+  const rows = check(await db().from('categories').select('id, name').eq('id', rubyToI(ctx.params.id)).not('deleted_at', 'is', null).limit(1)) as {
+    id: number;
+    name: string;
+  }[];
   const category = rows[0];
   if (!category) return notFound();
   const taken = check(await db().from('categories').select('id').eq('name', category.name).is('deleted_at', null).limit(1)) ?? [];

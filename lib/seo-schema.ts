@@ -1,5 +1,5 @@
 import { faqText, type FaqEntry } from '@/lib/faq';
-import { isPlaceholderImage } from '@/lib/images';
+import { galleryUrls } from '@/lib/product-images';
 import { offersOf, variantsOf, type ProductJson } from '@/lib/client/purchase';
 import { RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
 import { SITE_CONFIG, productPath } from '@/lib/seo';
@@ -112,6 +112,8 @@ interface ProductForSchema extends ProductJson {
   category?: string | null;
   /** Only on products that have one (added after the port). */
   brand?: { name: string } | null;
+  /** Its pictures when it has several, cover first (lib/product-images.ts). */
+  images?: readonly { id: number; url: string; isCover: boolean }[] | null;
 }
 
 /**
@@ -119,7 +121,9 @@ interface ProductForSchema extends ProductJson {
  * (AggregateOffer), in PKR, with its availability. Null when the product has no price to state.
  */
 export function productSchema(product: ProductForSchema): Schema | null {
-  const prices = variantsOf(product).flatMap((variant) => offersOf(variant).map((offer) => offer.price)).filter((price) => price > 0);
+  const prices = variantsOf(product)
+    .flatMap((variant) => offersOf(variant).map((offer) => offer.price))
+    .filter((price) => price > 0);
   if (prices.length === 0) return null;
   const low = Math.min(...prices);
   const high = Math.max(...prices);
@@ -129,13 +133,15 @@ export function productSchema(product: ProductForSchema): Schema | null {
   const seller = { '@type': 'Store', '@id': STORE_ID(), name: SITE_CONFIG.name };
   const common = { priceCurrency: 'PKR', availability, url, itemCondition: 'https://schema.org/NewCondition', seller };
   const description = product.description?.replace(/\s+/g, ' ').trim();
+  // Every picture, the cover first; one picture stays a single address.
+  const images = galleryUrls(product).map((image) => absoluteUrl(image));
   return {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
     url,
     ...(description && { description }),
-    ...(product.image && !isPlaceholderImage(product.image) && { image: absoluteUrl(product.image) }),
+    ...(images.length > 0 && { image: images.length === 1 ? images[0] : images }),
     ...(product.category && { category: product.category }),
     ...(product.brand?.name && { brand: { '@type': 'Brand', name: product.brand.name } }),
     offers:

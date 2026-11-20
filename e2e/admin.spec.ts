@@ -17,7 +17,11 @@ function productRow(page: Page, name: string) {
 }
 
 function categoryCard(page: Page, name: string) {
-  return page.locator('div').filter({ has: page.getByRole('heading', { name, exact: true }) }).filter({ has: page.getByRole('link', { name: 'Edit' }) }).last();
+  return page
+    .locator('div')
+    .filter({ has: page.getByRole('heading', { name, exact: true }) })
+    .filter({ has: page.getByRole('link', { name: 'Edit' }) })
+    .last();
 }
 
 /** A size's row in the product form's Variants step (labelled `Size "<name>"`; its heading adds "· inactive" when it is). */
@@ -60,7 +64,7 @@ test('product create with image, edit, and delete from the products page', async
   await page.locator('#stock').fill('7');
   await page.locator('#cost').fill('100');
   await page.locator('#product-price').fill('180');
-  await page.locator('#image').setInputFiles(IMAGE);
+  await page.locator('#product-images').setInputFiles(IMAGE);
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL('/admin/products');
 
@@ -124,7 +128,7 @@ test('sizes in the product form: add, set default, remove', async ({ page }) => 
   await expect(page.getByRole('button', { name: /^Jumbo/ })).toHaveCount(0);
 });
 
-test('featuring a product puts it in the home page\'s featured row', async ({ page }) => {
+test("featuring a product puts it in the home page's featured row", async ({ page }) => {
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
   const featured = page.getByRole('checkbox', { name: 'Featured on the home page' });
   const rail = page.getByRole('region', { name: 'Featured products' });
@@ -181,7 +185,10 @@ async function manualOrder(page: Page, customer: { name: string; phone: string; 
   await page.locator('#address').fill(customer.address);
   await page.getByPlaceholder('Search products...').fill('Geometry');
   await page.getByRole('button', { name: 'Add Geometry Box' }).click();
-  await page.getByRole('button', { name: /Today|Tomorrow/ }).first().click();
+  await page
+    .getByRole('button', { name: /Today|Tomorrow/ })
+    .first()
+    .click();
   const created = page.waitForResponse((r) => r.url().endsWith('/api/orders') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Create Order' }).click();
   return (await created).json();
@@ -213,7 +220,9 @@ test('manual order for a known phone without its email fails, as in Rails (D-12)
   // runs and creating the guest hits the phone uniqueness validation.
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
   await manualOrder(page, { name: ACCOUNTS.sara.name, phone: ACCOUNTS.sara.phone, address: 'Anywhere' });
-  await expect(page.locator('main').getByRole('alert')).toHaveText('Something went wrong on our end while trying to create this order. Please try again in a moment.');
+  await expect(page.locator('main').getByRole('alert')).toHaveText(
+    'Something went wrong on our end while trying to create this order. Please try again in a moment.',
+  );
 });
 
 test('orders page: status update persists, status filter', async ({ page }) => {
