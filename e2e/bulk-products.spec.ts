@@ -19,7 +19,7 @@ async function startProduct(page: Page, name: string, stock: string) {
   await page.goto('/admin/products/new');
   await page.locator('#name').fill(name);
   await chooseCategory(page, 'Stationery');
-  await page.locator('#image').setInputFiles(IMAGE);
+  await page.locator('#product-images').setInputFiles(IMAGE);
   await page.locator('#stock').fill(stock);
 }
 
@@ -56,8 +56,20 @@ test('the admin creates a pencil box (single, or bulk from 12) and a notebook (b
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products(\?|$)/);
 
-  expect(await listed(request, 'Bulk Pencil Box')).toMatchObject({ sellSingle: true, sellPack: true, packMode: 'bulk', packSize: 12, image: expect.stringContaining('res.cloudinary.com') });
-  expect(await listed(request, 'Bulk Notebook')).toMatchObject({ sellSingle: false, sellPack: true, packMode: 'bulk', packSize: 6, image: expect.stringContaining('res.cloudinary.com') });
+  expect(await listed(request, 'Bulk Pencil Box')).toMatchObject({
+    sellSingle: true,
+    sellPack: true,
+    packMode: 'bulk',
+    packSize: 12,
+    image: expect.stringContaining('res.cloudinary.com'),
+  });
+  expect(await listed(request, 'Bulk Notebook')).toMatchObject({
+    sellSingle: false,
+    sellPack: true,
+    packMode: 'bulk',
+    packSize: 6,
+    image: expect.stringContaining('res.cloudinary.com'),
+  });
   const admin = { Authorization: `Bearer ${await adminToken(request)}` };
   const notebook = await (await request.get(`/api/products/${(await listed(request, 'Bulk Notebook')).id}`, { headers: admin })).json();
   expect(notebook).toMatchObject({ packDiscountPercent: 10 });
@@ -79,7 +91,11 @@ test('customers buy 6, 7, 8 or 9 notebooks, fewer is refused, and the order keep
   const summary = page.getByRole('complementary');
   await expect(quantity).toHaveValue('6');
   await expect(summary).toContainText('₨648');
-  for (const [count, total] of [[7, '₨756'], [8, '₨864'], [9, '₨972']] as const) {
+  for (const [count, total] of [
+    [7, '₨756'],
+    [8, '₨864'],
+    [9, '₨972'],
+  ] as const) {
     await line.getByRole('button', { name: /One more Bulk Notebook/ }).click();
     await expect(quantity).toHaveValue(String(count));
     await expect(summary).toContainText(total);

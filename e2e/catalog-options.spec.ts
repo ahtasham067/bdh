@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ACCOUNTS, loginAdmin, loginCustomer, resetData } from './support';
+import { ACCOUNTS, loginAdmin, loginCustomer, photoPng, resetData } from './support';
 
 // Admin-managed categories on the storefront, the cart count, product colors and single piece /
 // pack selling from the admin form through the product page, cart and checkout, and image zoom.
 test.beforeAll(resetData);
 
-// A 1×1 PNG, served for product photos (the seeded image URLs don't resolve).
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+// A photo-sized PNG, served for product photos (the seeded image URLs don't resolve).
+const PNG = photoPng();
 
 const cartLink = (page: Page) => page.locator('header').getByRole('link', { name: /^Cart, / });
 
@@ -253,14 +253,16 @@ test.describe('image zoom', () => {
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test('tapping the photo does not zoom, and the page fits the phone', async ({ page }) => {
+  test('tapping the photo opens it large instead of magnifying it in place, and the page fits the phone', async ({ page }) => {
     await page.route('**/*.{jpg,jpeg,png}', (route) =>
       new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.fulfill({ contentType: 'image/png', body: PNG }),
     );
     await page.goto('/products/blue-ball-pen');
     const photo = page.locator('main img[alt="Blue Ball Pen"]');
     await photo.tap();
+    await expect(page.getByRole('dialog', { name: 'Blue Ball Pen' })).toBeVisible();
     await expect(photo).toHaveCSS('transform', 'none');
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });

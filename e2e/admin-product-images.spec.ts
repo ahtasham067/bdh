@@ -16,7 +16,8 @@ async function stubPhotos(page: Page) {
 }
 
 const productRow = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) });
-const productCard = (page: Page, name: string) => page.locator('section[aria-label="Products"] li').filter({ has: page.getByRole('link', { name, exact: true }) });
+const productCard = (page: Page, name: string) =>
+  page.locator('section[aria-label="Products"] li').filter({ has: page.getByRole('link', { name, exact: true }) });
 
 async function expectThumbs(item: (name: string) => Locator) {
   // An uploaded photo: loaded, asked of Cloudinary at thumbnail size, 48px square.
@@ -64,30 +65,33 @@ test('phone: each product card shows its photo, or says it has none, within the 
   expect(await fitsWidth(page)).toBe(true);
 });
 
-test('a picture can be removed in the product form: the product stays, with the placeholder', async ({ page }) => {
+test('a picture can be deleted in the product form: the product stays, with the placeholder', async ({ page }) => {
   await stubPhotos(page);
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
   const before = await (await page.request.get('/api/products/1')).json();
   expect(before.image).toMatch(/wv54q89zxj24y2euuehjyz61qcqv\.jpg$/);
 
   await page.goto('/admin/products/1');
-  const preview = page.getByAltText('Product preview');
-  await expect(preview).toBeVisible();
-  // Removing can be undone until the form is saved.
-  await page.getByRole('button', { name: 'Remove picture' }).click();
-  await expect(page.getByText('The picture is removed when you save.')).toBeVisible();
-  await expect(preview).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(preview).toBeVisible();
-  await page.getByRole('button', { name: 'Remove picture' }).click();
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page).toHaveURL('/admin/products');
+  const pictures = page.getByRole('region', { name: 'Pictures', exact: true });
+  await expect(pictures.getByText('1 of 5 pictures')).toBeVisible();
+  await expect(pictures.getByText('Cover', { exact: true })).toBeVisible();
+  // Deleting asks first; Cancel keeps the picture.
+  await pictures.getByRole('button', { name: 'Delete picture 1' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(pictures.getByText('1 of 5 pictures')).toBeVisible();
+  await pictures.getByRole('button', { name: 'Delete picture 1' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  // Saved at once, without the form's Save.
+  await expect(pictures.getByText('0 of 5 pictures')).toBeVisible();
 
   // The product and everything else about it stay; the shop shows its drawing instead.
   const after = await (await page.request.get('/api/products/1')).json();
   expect(after).toMatchObject({ id: 1, name: before.name, stock: before.stock, price: before.price, image: '/products/blue-ball-pen.jpg' });
+  await page.goto('/admin/products');
   await expect(productRow(page, 'Blue Ball Pen').getByText('No image', { exact: true })).toBeVisible();
-  await expect.poll(async () => (await cloudinaryCalls()).some((call) => call.action === 'destroy' && call.publicId === 'bdh/parity/wv54q89zxj24y2euuehjyz61qcqv')).toBe(true);
+  await expect
+    .poll(async () => (await cloudinaryCalls()).some((call) => call.action === 'destroy' && call.publicId === 'bdh/parity/wv54q89zxj24y2euuehjyz61qcqv'))
+    .toBe(true);
   await page.goto('/products/blue-ball-pen');
   await expect(page.getByRole('heading', { level: 1, name: 'Blue Ball Pen' })).toBeVisible();
   await expect(page.locator('main img[src*="wv54q89zxj24y2euuehjyz61qcqv"]')).toHaveCount(0);
