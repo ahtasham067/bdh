@@ -10,7 +10,7 @@ import {
 } from '../archive-actions';
 
 // Deleted items in memory: what each step was asked to do is recorded in `calls`.
-function world(options: { failDestroy?: boolean; shared?: string[]; restoredMeanwhile?: number[] } = {}) {
+function world(options: { failDestroy?: boolean; shared?: string[]; restoredMeanwhile?: number[]; gallery?: Record<number, string[]> } = {}) {
   const archived = new Map([
     [8, { id: 8, name: 'Stapler', category_id: 2, image_file_public_id: 'bdh/test/stapler' }],
     [11, { id: 11, name: 'Legacy Product', category_id: 4, image_file_public_id: null }],
@@ -24,6 +24,7 @@ function world(options: { failDestroy?: boolean; shared?: string[]; restoredMean
   const purge: PurgeSteps = {
     archived: async (id) => archived.get(id) ?? null,
     imageShared: async (publicId) => (options.shared ?? []).includes(publicId),
+    otherImages: async (id) => options.gallery?.[id] ?? [],
     destroyImage: async (publicId) => {
       calls.push(`destroy ${publicId}`);
       if (options.failDestroy) throw new Error('Cloudinary is down');
@@ -48,9 +49,21 @@ function world(options: { failDestroy?: boolean; shared?: string[]; restoredMean
 const quiet = () => {};
 
 describe('permanent delete', () => {
+  test('removes every picture of the product, cover first, keeping a shared one', async () => {
+    const { calls, purge } = world({ gallery: { 8: ['bdh/test/stapler-2', 'bdh/test/shared'] }, shared: ['bdh/test/shared'] });
+    expect((await purgeArchivedProduct(8, purge, quiet)).ok).toBe(true);
+    expect(calls).toEqual(['destroy bdh/test/stapler', 'destroy bdh/test/stapler-2', 'purge 8']);
+  });
+
   test('removes the image from Cloudinary first, then the product', async () => {
     const { calls, purge, archived } = world();
-    expect(await purgeArchivedProduct(8, purge, quiet)).toEqual({ id: 8, name: 'Stapler', ok: true, status: 200, message: '“Stapler” is permanently deleted.' });
+    expect(await purgeArchivedProduct(8, purge, quiet)).toEqual({
+      id: 8,
+      name: 'Stapler',
+      ok: true,
+      status: 200,
+      message: '“Stapler” is permanently deleted.',
+    });
     expect(calls).toEqual(['destroy bdh/test/stapler', 'purge 8']);
     expect(archived.has(8)).toBe(false);
   });

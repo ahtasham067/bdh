@@ -10,6 +10,7 @@ import { assignProduct, changedAttributes, NEW_PRODUCT, PRODUCT_PARAMS, productA
 import { castSizes, defaultSize, sizeConfigErrors, syncPayload, type SizeInput } from '../size-config';
 import type { ActionContext } from '../router';
 import { productJson, type ProductRow, type SizeRow } from '../serializers';
+import { galleryField } from '../product-gallery';
 import { listingSortColumn, parseListingSort, parsePriceRange } from '@/lib/listing-filters';
 
 /** `params[:page].to_i > 0 ? ... : default`. */
@@ -172,7 +173,8 @@ export async function show(ctx: ActionContext): Promise<Response> {
   const product = await findProduct(ctx.params.id);
   if (await hiddenFrom(ctx, product)) throw new RecordNotFound();
   const [json] = await productsJson(ctx, [product], await includeSizes(ctx));
-  return renderJson(json);
+  // Its pictures, when it has several (added after the port; the cover stays `image`).
+  return renderJson({ ...json, ...(await galleryField(product.id)) });
 }
 
 // ProductsController#show_by_slug: slug, then name (as typed or with dashes), then a numeric original_id.
@@ -190,7 +192,7 @@ export async function showBySlug(ctx: ActionContext): Promise<Response> {
     if (rows.length > 0 && (await hiddenFrom(ctx, rows[0]))) break;
     if (rows.length > 0) {
       const [json] = await productsJson(ctx, rows, await includeSizes(ctx));
-      return renderJson(json);
+      return renderJson({ ...json, ...(await galleryField(rows[0].id)) });
     }
   }
   return renderJson({ error: 'Product not found' }, 404);

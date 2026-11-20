@@ -32,6 +32,13 @@ const BY_EXTENSION: Record<string, string> = {
   webp: 'image/webp',
 };
 
+/** The type a file's first bytes show, or null: no trust in its name or declared type (added after the port). */
+export async function sniffedContentType(file: File): Promise<string | null> {
+  const head = new Uint8Array(await file.slice(0, 512).arrayBuffer());
+  const detected = MAGIC.find(([, test]) => test(head, Buffer.from(head).toString('latin1')));
+  return detected ? detected[0] : null;
+}
+
 /**
  * Active Storage identifies uploads with Marcel: magic bytes win, then the declared type, then the
  * file name. Only whether the result is in a model's allowed list matters here.
@@ -110,13 +117,17 @@ export type ImageOwner = { product: number } | { category: number } | { brand: n
 /** Whether another product (archived ones too), a category or a brand uses the same Cloudinary image. */
 export async function imageShared(publicId: string, owner: ImageOwner): Promise<boolean> {
   let products = db().from('products').select('id').eq('image_file_public_id', publicId);
+  // A product's other pictures (product_images, added after the port) count too.
+  let gallery = db().from('product_images').select('id').eq('public_id', publicId);
   let categories = db().from('categories').select('id').eq('image_public_id', publicId);
   let brands = db().from('brands').select('id').eq('image_public_id', publicId);
-  if ('product' in owner) products = products.neq('id', owner.product);
-  else if ('category' in owner) categories = categories.neq('id', owner.category);
+  if ('product' in owner) {
+    products = products.neq('id', owner.product);
+    gallery = gallery.neq('product_id', owner.product);
+  } else if ('category' in owner) categories = categories.neq('id', owner.category);
   else brands = brands.neq('id', owner.brand);
-  const [productRows, categoryRows, brandRows] = await Promise.all([products.limit(1), categories.limit(1), brands.limit(1)]);
-  return [productRows, categoryRows, brandRows].some((rows) => (check(rows) ?? []).length > 0);
+  const results = await Promise.all([products.limit(1), gallery.limit(1), categories.limit(1), brands.limit(1)]);
+  return results.some((rows) => (check(rows) ?? []).length > 0);
 }
 
 /**
