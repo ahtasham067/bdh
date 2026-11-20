@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, ImageIcon, Plus, Trash2 } from 'lucide-react';
+import { createContext, useContext, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { CategoryCombobox, type PickerWords } from '@/components/admin/category-picker';
+import { ProductImagesField, uploadPendingImages, type PendingImage } from '@/components/admin/product-images';
 import { allows, useAdminIdentity } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
@@ -568,26 +569,23 @@ interface ProductFormProps {
   categories: { id: number; name: string }[];
   /** The product being edited; null for a new one. */
   productId: number | null;
-  /** The image it has now, if any. */
-  image?: string | null;
   /** Shown above the form (e.g. a failure to load the categories). */
   notice?: ReactNode;
 }
 
 /**
  * The admin product form, for new products and edits, in three steps: ① basic information and the
- * image, ② variants (colors and the sizes), ③ stock and pricing (for the product, or a card per
- * size: stock, single piece and pack prices and discounts). Saved together in one request.
+ * pictures, ② variants (colors and the sizes), ③ stock and pricing (for the product, or a card per
+ * size: stock, single piece and pack prices and discounts). Saved together in one request; the
+ * pictures are saved on their own (at once on an edit, right after the create on a new product).
  */
-export function ProductForm({ initial, categories, productId, image, notice }: ProductFormProps) {
+export function ProductForm({ initial, categories, productId, notice }: ProductFormProps) {
   const router = useRouter();
   const admin = useAdminIdentity();
   const [form, setForm] = useState<ProductFormState>(initial);
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState(image ?? '');
-  // The stored picture is to be removed on save (an edit only).
-  const [removeImage, setRemoveImage] = useState(false);
-  const imageInput = useRef<HTMLInputElement>(null);
+  // A new product's chosen pictures, uploaded once it exists, and their progress then.
+  const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
+  const [uploading, setUploading] = useState<Record<string, number>>({});
   const [problems, setProblems] = useState<string[]>([]);
   const [invalidSizes, setInvalidSizes] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -639,19 +637,6 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
       return { ...current, sizes };
     });
 
-  const handleImage = (file: File | null) => {
-    setImageFile(file);
-    setRemoveImage(false);
-    if (!file) {
-      if (imageInput.current) imageInput.current.value = '';
-      setPreview(image ?? '');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onloadend = () => setPreview(String(reader.result));
-    reader.readAsDataURL(file);
-  };
-
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const found = productFormProblems(form);
@@ -668,9 +653,6 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
     try {
       const body = new FormData();
       for (const [name, value] of productFormFields(form)) body.append(name, value);
-      if (imageFile) body.append('product[image_file]', imageFile);
-      // An empty value removes the stored picture.
-      else if (removeImage) body.append('product[image_file]', '');
       const response = await authFetch('admin', productId ? `/api/products/${productId}` : '/api/products', {
         method: productId ? 'PUT' : 'POST',
         body,
@@ -680,6 +662,18 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
         const listed = Array.isArray(data?.errors) ? data.errors.filter((entry: unknown): entry is string => typeof entry === 'string') : [];
         setProblems(listed.length > 1 ? listed : [errorMessage(response.status, data, action)]);
         return;
+      }
+      // A new product's pictures go up now, cover first; one that fails is named on its edit page.
+      if (!productId && pendingImages.length > 0) {
+        const created = await response.json().catch(() => null);
+        const id = Number(created?.id);
+        if (Number.isSafeInteger(id) && id > 0) {
+          const failed = await uploadPendingImages(id, pendingImages, (key, fraction) => setUploading((current) => ({ ...current, [key]: fraction })));
+          if (failed.length > 0) {
+            router.push(`/admin/products/${id}?pictures_failed=${failed.length}`);
+            return;
+          }
+        }
       }
       router.push('/admin/products');
     } catch (failure) {
@@ -723,7 +717,7 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
         {notice}
 
-        <FormStep step={1} id="basics-title" title="Basic information" lead="The name, category, description and photo customers see.">
+        <FormStep step={1} id="basics-title" title="Basic information" lead="The name, category, description and pictures customers see.">
           <Field label="Product name" htmlFor="name">
             <Input id="name" value={form.name} onChange={(event) => update({ name: event.target.value })} placeholder="e.g. Blue ball pen" />
           </Field>
@@ -771,61 +765,7 @@ export function ProductForm({ initial, categories, productId, image, notice }: P
               className="resize-none"
             />
           </Field>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-            <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-line bg-tint-stone">
-              {preview ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={preview} alt="Product preview" onError={() => setPreview('')} className="size-full object-cover" />
-              ) : (
-                <ImageIcon size={32} aria-hidden="true" className="text-ink-muted" />
-              )}
-            </div>
-            <div className="flex min-w-0 grow flex-col gap-2.5">
-              <Field label="Product image" htmlFor="image" hint="Optional. JPG, PNG or WebP, up to 4 MB." className="min-w-0">
-                <Input
-                  ref={imageInput}
-                  id="image"
-                  type="file"
-                  accept="image/*"
-                  onChange={(event) => handleImage(event.target.files?.[0] ?? null)}
-                  className="pl-1.5"
-                />
-              </Field>
-              {imageFile ? (
-                <button type="button" onClick={() => handleImage(null)} className={cn(inkLink, 'self-start text-[15px]')}>
-                  {image ? 'Keep the current picture' : 'Clear the chosen picture'}
-                </button>
-              ) : removeImage ? (
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-ink-soft" role="status">
-                  The picture is removed when you save.
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRemoveImage(false);
-                      setPreview(image ?? '');
-                    }}
-                    className={inkLink}
-                  >
-                    Undo
-                  </button>
-                </p>
-              ) : (
-                image && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRemoveImage(true);
-                      setPreview('');
-                    }}
-                    className={inkButton({ tone: 'control', size: 'card', className: 'self-start text-sale' })}
-                  >
-                    <Trash2 size={18} aria-hidden="true" />
-                    Remove picture
-                  </button>
-                )
-              )}
-            </div>
-          </div>
+          <ProductImagesField productId={productId} pending={pendingImages} onPendingChange={setPendingImages} uploading={uploading} />
         </FormStep>
 
         <FormStep step={2} id="variants-title" title="Variants" lead="The colors and sizes customers choose from.">
