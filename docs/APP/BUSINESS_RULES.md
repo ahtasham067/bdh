@@ -224,6 +224,20 @@ Decided by the owner:
 | Delivery pin                   | latitude −90 to 90, longitude −180 to 180: "The delivery location is not valid. Please set it again on the map."                                                                                                                | `delivery.ts`                            |
 | Wishlist                       | ≤ 100 products; stores no price                                                                                                                                                                                                 | `lib/client/wishlist.ts`                 |
 
+## Product pictures
+
+The website's model (`lib/product-images.ts`, migration `20261119000001_product_images.sql`):
+
+- A product has 0 to 5 pictures. When it has any, exactly one is the **cover**; a single picture is the cover.
+- **Order:** the cover first, then the others in the order they were uploaded. There is no reordering.
+- When staff delete the cover, the next picture (the earliest uploaded) becomes the cover.
+- `image` in the product JSON is always the cover, or, without pictures, a made-up path (`/products/<name>.jpg`) that is no picture at all (`isPlaceholderImage`): the app draws the placeholder.
+- **Where:** the product screen shows every picture. Everywhere else (cards, lists, search suggestions, related products, the options sheet, cart lines, checkout, wishlist, order confirmation, My orders, order details) shows the cover only.
+- **Orders** keep the picture stored when they were placed (the cover then), so a later cover change doesn't change them.
+- **Old products:** a product whose only picture is from the old website (a full URL in `image`, not on Cloudinary) shows it as its one picture, as is.
+- **Alt text:** "{name}, image 2 of 5"; just the name when there is one picture.
+- Pictures are added, deleted and chosen as the cover only on the website's admin product form (`product.update`). The app never uploads.
+
 ## Catalog visibility
 
 - Customers see only published, non-archived products, live categories and **active** brands.

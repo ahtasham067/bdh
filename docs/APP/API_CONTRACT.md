@@ -90,8 +90,8 @@ Full shapes are in [openapi.yaml](openapi.yaml). "Limit" is the rate limit in `l
 | -------------------- | --------------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | Catalog              | `GET /api/products`                                                                                 | none                     | Filters AND together: `category` (name), `brand` (slug), `search`, `sort`, `minPrice`, `maxPrice`, `featured`, `ids` (≤ 100), `include_sizes` |
 | Catalog              | `GET /api/products/search?q=&limit=&category=&brand=`                                               | none                     | Suggestions; `limit` 1–20 (8 by default)                                                                                                      |
-| Catalog              | `GET /api/products/by-slug/{slug}?include_sizes=true`                                               | none                     | The product screen                                                                                                                            |
-| Catalog              | `GET /api/products/{id}`                                                                            | none                     | By id (deep links with an id)                                                                                                                 |
+| Catalog              | `GET /api/products/by-slug/{slug}?include_sizes=true`                                               | none                     | The product screen: `image` is the cover; `images` lists every picture, cover first, when there are 2 or more ([pictures](#product-pictures)) |
+| Catalog              | `GET /api/products/{id}`                                                                            | none                     | By id (deep links with an id); `images` as by slug                                                                                            |
 | Catalog              | `GET /api/products/{id}/related`                                                                    | none                     | `{ success, data: Product[] }`, up to 12                                                                                                      |
 | Catalog              | `GET /api/categories`, `GET /api/categories/{id}`                                                   | none                     | Live categories only                                                                                                                          |
 | Catalog              | `GET /api/brands[?category=][&search=]`, `GET /api/brands/{slug}`                                   | none                     | Customers get active brands only; show those with `productCount > 0`                                                                          |
@@ -111,12 +111,33 @@ Full shapes are in [openapi.yaml](openapi.yaml). "Limit" is the rate limit in `l
 | Account              | `POST /api/contact`                                                                                 | none                     | Limit 5 / h / IP                                                                                                                              |
 | Payments (**later**) | `POST /api/payments/start` / `return` / `status`                                                    | bearer or `guestToken`   | Only while `onlinePayments.enabled`; 120 / h / IP                                                                                             |
 
+### Product pictures
+
+From the website's code (`lib/product-images.ts`, `lib/server/backend/product-gallery.ts`):
+
+- `image` (string, every product answer: lists, search suggestions, related, `?ids=`, details): the **cover**'s URL. Without pictures it is the made-up path `/products/<name>.jpg` (`isPlaceholderImage`): draw the placeholder, never fetch it.
+- `images` (only `GET /api/products/{id}` and `by-slug`, only when the product has **2 or more** pictures): `[{ id, url, isCover }]`, the cover first, then upload order. Absent with one picture or none (the golden master's shape).
+  ```json
+  {
+    "id": 7,
+    "name": "Eraser",
+    "image": "https://res.cloudinary.com/<cloud>/image/upload/v1/bdh/production/abc.jpg",
+    "images": [
+      { "id": 41, "url": "https://res.cloudinary.com/<cloud>/image/upload/v1/bdh/production/abc.jpg", "isCover": true },
+      { "id": 39, "url": "https://res.cloudinary.com/<cloud>/image/upload/v1/bdh/production/def.jpg", "isCover": false }
+    ]
+  }
+  ```
+- **Size variants:** the server sends one URL per picture. The app asks Cloudinary for a sized copy by inserting `f_auto,q_auto,c_limit,w_<width>/` after `/image/upload/` (`cloudinaryUrl` in `lib/images.ts`), with the website's widths 320, 480, 640, 960 and 1280. A URL not on `res.cloudinary.com` (an old-site picture) is used as it is.
+- **Cart and orders:** `POST /api/cart/quote` lines and order items carry the cover only (`image`); an order item keeps the one stored when it was placed.
+
 ## Not for the app
 
 These handlers exist but the customer app must never call them:
 
 - every `/api/admin/**` route
 - the catalog writes (`POST`/`PUT`/`DELETE` on products, sizes, categories and brands)
+- the product pictures routes (`GET`/`POST /api/products/{id}/images`, `PUT /api/products/{id}/images/{imageId}/cover`, `DELETE /api/products/{id}/images/{imageId}`): admins with `product.update` only
 - `PUT /api/orders/{id}`, `PUT /api/settings`, `PUT /api/store-hours`, `GET /api/revenues`
 - `/api/cron/*` (Vercel Cron with `CRON_SECRET`)
 - `/api/whatsapp/webhook` (Meta)

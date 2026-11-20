@@ -100,10 +100,10 @@ paths:
         - { name: include_sizes, in: query, schema: { type: string, enum: ['true'] } }
       responses:
         '200':
-          description: The product
+          description: The product, with its pictures when it has several
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Product' }
+              schema: { $ref: '#/components/schemas/ProductDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/products/by-slug/{slug}:
     get:
@@ -114,10 +114,10 @@ paths:
         - { name: include_sizes, in: query, schema: { type: string, enum: ['true'] } }
       responses:
         '200':
-          description: The product
+          description: The product, with its pictures when it has several
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Product' }
+              schema: { $ref: '#/components/schemas/ProductDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/products/{id}/related:
     get:
@@ -1092,7 +1092,13 @@ components:
             categoryId: { type: [integer, 'null'] }
             category: { type: [string, 'null'] }
             description: { type: [string, 'null'], description: Plain text; bullets and numbered lines become lists (lib/description.ts) }
-            image: { type: string }
+            image:
+              type: string
+              description: >-
+                The cover picture's URL (the only picture cards, lists, the cart and orders show). Without
+                pictures, a made-up path /products/<name>.jpg that is no picture (isPlaceholderImage): draw
+                the placeholder. Sized copies: insert f_auto,q_auto,c_limit,w_<320|480|640|960|1280>/ after
+                /image/upload/ on res.cloudinary.com URLs (cloudinaryUrl); other URLs as they are.
             stock: { type: integer }
             featured: { type: boolean }
             trackStockQuantity: { type: boolean }
@@ -1115,6 +1121,28 @@ components:
                 name: { type: string }
                 slug: { type: string }
         - { $ref: '#/components/schemas/Selling' }
+    ProductImage:
+      type: object
+      description: One of a product's pictures (lib/product-images.ts).
+      required: [id, url, isCover]
+      properties:
+        id: { type: integer }
+        url: { type: string, description: Cloudinary URL (sized copies as for Product.image) }
+        isCover: { type: boolean, description: Exactly one picture is the cover; it is also Product.image }
+    ProductDetail:
+      description: A product as GET /api/products/{id} and by-slug answer it.
+      allOf:
+        - { $ref: '#/components/schemas/Product' }
+        - type: object
+          properties:
+            images:
+              type: array
+              minItems: 2
+              maxItems: 5
+              description: >-
+                Every picture, the cover first, then in upload order. Only when the product has 2 or more
+                pictures; absent with one (it is image) or none.
+              items: { $ref: '#/components/schemas/ProductImage' }
     SearchSuggestions:
       type: object
       properties:

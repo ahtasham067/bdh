@@ -62,6 +62,8 @@ The paths match the website, so a shared link or an email opens the same screen.
 
 ## Screens
 
+**Product pictures:** every screen that shows a product shows its **cover** only (`image`): Home (featured, newest), Category, Brand and Search results (cards and list rows), search suggestions, related products, the options sheet, Cart, Checkout's summary, Order confirmation, My orders, Order details and Wishlist. Only the Product screen shows all of a product's pictures ([Product](#product)). Without a picture, each shows the placeholder.
+
 Each screen lists its data, its actions and its states. "Offline" means no internet: cached data with the banner "You are offline, showing saved items" ([NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#offline-and-cache)).
 
 ### Home
@@ -135,7 +137,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
 
 - **Data:** `GET /api/products/by-slug/<slug>?include_sizes=true` and `GET /api/products/<id>/related`.
 - **Content:**
-  - photo
+  - pictures (the gallery, below)
   - name and brand link
   - price, with the discount and savings when there is one
   - stock status
@@ -150,10 +152,17 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - A size or color is preselected only when there is just one.
   - Add to cart stays disabled until each choice is made; the button reads "Choose size", "Choose color" or "Choose options".
   - A bulk quantity starts at its minimum.
+- **Gallery** (the website's `ProductGallery` below 1024px, `lib/product-images.ts`):
+  - The cover first, then the other pictures in upload order (`images`, present when there are 2 or more; else `image`).
+  - A square well that never changes size. Swipe sideways; the counter "2 / 5" sits bottom-right and is read out as it changes. A zoom hint (a magnifier) sits bottom-left.
+  - Tap a picture to open it large on the whole screen: its title "{name}, image 2 of 5", the counter, previous / next buttons and Close. A tap zooms in around that spot (drag to look around), another zooms out; pinch zooms too.
+  - **One picture:** no counter, no previous / next; it still opens large.
+  - **No picture:** the placeholder (the kind's tint and drawing), not tappable.
+  - The cover loads first; the others as they are swiped near.
 - **States:**
   - **Out of stock:** button disabled, labelled "Out of stock".
   - **Not found / archived:** "This product is no longer available." and **Browse products**.
-  - **Offline:** the cached details with the banner. Add to cart still works, because the cart is on the device and is re-priced at checkout.
+  - **Offline:** the cached details with the banner. Add to cart still works, because the cart is on the device and is re-priced at checkout. The gallery shows the pictures already saved on the device; a picture that never loaded shows the placeholder in its place, and the counter still counts it.
 
 ### Cart
 

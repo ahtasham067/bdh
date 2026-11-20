@@ -74,11 +74,19 @@ Reference devices:
 
 - Always `cloudinaryUrl(url, width)` (`lib/images.ts`: `f_auto,q_auto,c_limit,w_<n>`). The app's widths come from the website's `IMAGE_WIDTHS` (320, 480, 640, 960, 1280).
 - **Sizes:**
-  - product card: 320 (480 on 3x screens)
-  - product page: 960 (1280 on tablets)
+  - product card, list row, cart and order lines: 320 (480 on 3x screens): the cover only
+  - product gallery: 960 (1280 on tablets), the cover and the other pictures alike
+  - the large (zoom) view: 1280
   - category tile: 320
   - brand logo: 56 (a 28 pt chip at 2x)
   - Never the original upload.
+- **Gallery loading:** the cover is requested first, at high priority, with the product screen. The next picture is prefetched once the cover has loaded; the rest load as they are swiped near (the website loads them lazily too). The large view loads its 1280 copy only when opened.
+- **Budgets** (f_auto, q_auto; mobile data):
+  - a card or line image ≤ 40 KB
+  - a gallery picture ≤ 150 KB; the product screen's first view (the cover and one more) ≤ 300 KB
+  - a large view picture ≤ 350 KB
+  - Measured on the seed's pictures in the release gate; a picture over budget is reported, not blocked.
+- **Offline:** pictures follow the image cache above. Covers come with every list viewed; the other pictures only once the customer has seen them in a gallery. A picture not on the device shows the placeholder in its place; the counter still counts it.
 - Placeholder: the website's placeholder rule (`isPlaceholderImage`), a sky-blue box. Fixed aspect ratio, so nothing jumps.
 
 ## Notifications
