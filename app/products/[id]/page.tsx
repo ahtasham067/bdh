@@ -21,47 +21,42 @@ export interface ProductPageData extends ProductJson {
   brand?: { id: number; name: string; slug: string } | null;
   description?: string | null;
   priceRange?: string | null;
+  /** Its pictures, cover first, only when it has several (added after the port); `image` is the cover. */
+  images?: { id: number; url: string; isCover: boolean }[] | null;
 }
 
 // Loaded once per request: metadata and the page share it.
 const getProduct = cache(async (idOrSlug: string): Promise<ProductPageData | null> => {
   try {
     // First try to find by slug
-    let response = await backendFetch(
-      `/products/by-slug/${idOrSlug}?include_sizes=true`,
-      { 
-        cache: 'no-store',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      }
-    );
-    
+    let response = await backendFetch(`/products/by-slug/${idOrSlug}?include_sizes=true`, {
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+    });
+
     if (response.ok) {
       const data = await response.json();
       return transformProductData(data);
     }
-    
+
     // If slug lookup fails, try treating as ID (backward compatibility)
-    response = await backendFetch(
-      `/products/${idOrSlug}?include_sizes=true`,
-      { 
-        cache: 'no-store',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      }
-    );
-    
+    response = await backendFetch(`/products/${idOrSlug}?include_sizes=true`, {
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+    });
+
     if (response.status === 404) return null;
     // Anything else is a failure rather than a missing product: app/error.tsx shows it.
     if (!response.ok) throw new Error(`Loading product ${idOrSlug} failed with status ${response.status}`);
-    
+
     const data = await response.json();
     return transformProductData(data);
-    
   } catch (error) {
     console.error('Error fetching product:', error);
     throw error;
@@ -73,11 +68,7 @@ function transformProductData(data: ProductPageData): ProductPageData {
   return { ...data, description: data.description || '', colors: data.colors ?? [] };
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const product = await getProduct(id);
 
@@ -92,11 +83,7 @@ export async function generateMetadata({
   return generateSEOMetadata(pageSEO.product(product));
 }
 
-export default async function ProductPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const product = await getProduct(id);
 

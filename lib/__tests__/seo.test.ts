@@ -138,6 +138,14 @@ describe('structured data', () => {
     });
   });
 
+  test('a product with several pictures lists them all, the cover first', () => {
+    const images = [
+      { id: 2, url: 'https://res.cloudinary.com/x/pen-side.jpg', isCover: false },
+      { id: 1, url: 'https://res.cloudinary.com/x/pen.jpg', isCover: true },
+    ];
+    expect(productSchema({ ...pen, images })?.image).toEqual(['https://res.cloudinary.com/x/pen.jpg', 'https://res.cloudinary.com/x/pen-side.jpg']);
+  });
+
   test('no price, no product schema', () => {
     expect(productSchema({ ...pen, price: '0', sellingPrice: '0' })).toBeNull();
   });

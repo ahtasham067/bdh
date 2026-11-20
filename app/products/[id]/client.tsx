@@ -7,7 +7,7 @@ import { inkButton } from '@/components/ink/button';
 import { CheckIcon, PhoneIcon, WhatsAppIcon } from '@/components/ink/icons';
 import { sectionHeading } from '@/components/ink/page-head';
 import { ProductDescription } from '@/components/ink/product-description';
-import { ProductImage } from '@/components/ink/product-image';
+import { ProductGallery } from '@/components/ink/product-gallery';
 import { PurchasePicker } from '@/components/ink/purchase-picker';
 import { StoreShell } from '@/components/ink/store-shell';
 import { WishlistButton } from '@/components/ink/wishlist-button';
@@ -100,18 +100,9 @@ export function ProductPageClient({ product, initialRelated, categories, storeHo
         />
 
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:gap-14">
-          {/* The photo on a white well inside a soft pink card, like the product cards. */}
-          <div className="self-start rounded-[28px] bg-pastel-pink-soft p-2.5 shadow-(--shadow-card) sm:rounded-[34px] sm:p-3.5">
-            <ProductImage
-              name={product.name}
-              category={product.category}
-              image={product.image}
-              alt={product.name}
-              iconSize={140}
-              zoom
-              priority
-              className="aspect-square rounded-[20px] bg-surface sm:rounded-[24px]"
-            />
+          {/* The pictures on a white well inside a soft pink card, like the product cards. */}
+          <div className="min-w-0 self-start rounded-[28px] bg-pastel-pink-soft p-2.5 shadow-(--shadow-card) sm:rounded-[34px] sm:p-3.5">
+            <ProductGallery name={product.name} category={product.category} image={product.image} images={product.images} />
           </div>
 
           <div className="flex flex-col gap-7">
@@ -204,10 +195,7 @@ export function ProductPageClient({ product, initialRelated, categories, storeHo
           ) : (
             <div className="flex flex-col items-center gap-4 py-10 text-center">
               <p className="text-[17px] text-ink-muted">No related products found.</p>
-              <Link
-                href={categoryPath(product.category ?? '')}
-                className={inkButton({ tone: 'outline', size: 'lg' })}
-              >
+              <Link href={categoryPath(product.category ?? '')} className={inkButton({ tone: 'outline', size: 'lg' })}>
                 View all {product.category} products
               </Link>
             </div>

@@ -33,7 +33,19 @@ const ZOOM = 2;
  * illustration, covered by the product photo once it loads. A photo that fails leaves the
  * illustration showing.
  */
-export function ProductImage({ name, category, image, index = 0, iconSize = 76, alt = '', zoom = false, sizes = '100vw', priority = false, className, children }: ProductImageProps) {
+export function ProductImage({
+  name,
+  category,
+  image,
+  index = 0,
+  iconSize = 76,
+  alt = '',
+  zoom = false,
+  sizes = '100vw',
+  priority = false,
+  className,
+  children,
+}: ProductImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const photo = useRef<HTMLImageElement | null>(null);
   const kind = productKind(name, category, index);
@@ -64,8 +76,9 @@ export function ProductImage({ name, category, image, index = 0, iconSize = 76, 
         // eslint-disable-next-line @next/next/no-img-element -- remote Cloudinary URLs; images are unoptimized site-wide
         <img
           src={cloudinaryUrl(image!, zoomable ? 1280 : 960)}
-          srcSet={zoomable ? undefined : cloudinarySrcSet(image!)}
-          sizes={zoomable ? undefined : sizes}
+          srcSet={cloudinarySrcSet(image!)}
+          // Magnified twice under the mouse, the photo needs its largest size wherever a mouse is likely.
+          sizes={zoomable ? '(min-width: 1024px) 1280px, 100vw' : sizes}
           alt={alt}
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : undefined}
