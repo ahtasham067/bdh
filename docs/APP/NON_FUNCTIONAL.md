@@ -28,8 +28,14 @@ The cache is TanStack Query, persisted to MMKV (`react-native-mmkv`) through a p
 - **Stale-while-revalidate:** cached data shows at once and refetches in the background when stale and online. Pull to refresh forces a refetch.
 - **Size limit:** the persisted cache is capped at **5 MB**. Above that, the oldest lists and then the oldest products are evicted first. Everything persisted is wiped after 30 days unused, and on an app version change that changes the cache schema (persister `buster`).
 - **Pages 2+** of lists are memory only. Offline they show "More products need a connection".
-- **Images:**
-  - `expo-image` with `cachePolicy: "memory-disk"` (Glide on Android, SDWebImage on iOS, each with its own disk limit).
+- **Images** (product pictures and brand logos):
+  - `expo-image` with `cachePolicy: "memory-disk"` (Glide on Android, SDWebImage on iOS).
+  - **Disk cap: 150 MB** for all pictures together, least recently used evicted first. This sits apart from the 5 MB data cache above.
+    - expo-image's native caches are not sized from JavaScript, so the cap is set natively: SDWebImage's `maxDiskSize` on iOS and Glide's disk cache size on Android, through a small config plugin.
+    - Confirm in the first build that both caps hold. Until then, the 30-day and eviction rule below still bounds the cache.
+  - **What gets saved:** only pictures the customer has actually seen, plus the one prefetched gallery picture. Nothing is downloaded in the background for offline use.
+    - **Covers of viewed lists:** each card or row rendered on screen (Home, Category, Brand, Search results, related products, suggestions, wishlist, cart and order lines) saves its cover at its list size.
+    - **Gallery pictures of viewed products:** each picture shown in a product's gallery, plus the next one prefetched, saved at the gallery size. Large-view copies are saved too, within the same cap.
   - The app keeps the footprint small by asking Cloudinary for sized copies only ([below](#images)).
   - When the persisted catalog is evicted or reaches 30 days, the app clears the image disk cache.
   - Account → "Clear saved data" clears both.
@@ -72,22 +78,31 @@ Reference devices:
 
 ### Images
 
-- Always `cloudinaryUrl(url, width)` (`lib/images.ts`: `f_auto,q_auto,c_limit,w_<n>`). The app's widths come from the website's `IMAGE_WIDTHS` (320, 480, 640, 960, 1280).
-- **Sizes:**
-  - product card, list row, cart and order lines: 320 (480 on 3x screens): the cover only
-  - product gallery: 960 (1280 on tablets), the cover and the other pictures alike
-  - the large (zoom) view: 1280
-  - category tile: 320
-  - brand logo: 56 (a 28 pt chip at 2x)
+- Always `cloudinaryUrl(url, width)` (`lib/images.ts`: `f_auto,q_auto,c_limit,w_<n>`), from the website's `IMAGE_WIDTHS` (320, 480, 640, 960, 1280). The server sends one URL per picture and no size variants ([API_CONTRACT.md](API_CONTRACT.md#product-pictures)). A URL not on `res.cloudinary.com` (an old-site picture) is loaded as it is.
+- **Sizes**, each the smallest width that covers the rendered size × the screen's pixel ratio:
+  - card, list row, suggestion, options sheet, cart, checkout, order and wishlist lines: **320** (480 on 3x screens). The cover only.
+  - product gallery: **960** (1280 on screens over 430 pt wide). The cover and the other pictures alike.
+  - the large (zoom) view: **1280**, requested only when it opens.
+  - brand logo: 56 (a 28 pt chip at 2x), as the website's brand strip.
   - Never the original upload.
-- **Gallery loading:** the cover is requested first, at high priority, with the product screen. The next picture is prefetched once the cover has loaded; the rest load as they are swiped near (the website loads them lazily too). The large view loads its 1280 copy only when opened.
+- **Lazy loading:**
+  - Lists (FlashList) mount only the cells near the screen, and a cell asks for its cover when it mounts. A scrolled-past cell's request is cancelled, and `recyclingKey` keeps a recycled cell from flashing the previous product's picture.
+  - Each well shows the placeholder until its photo has decoded; there is no spinner. Pictures decode at their rendered size, never at the full 1280.
+  - **Gallery:**
+    - The cover is requested first, at high priority, with the product screen.
+    - The next picture is prefetched once the cover has loaded.
+    - The others load as they are swiped near; the website loads them lazily too.
+    - With the system's data saver on (Android Data Saver, iOS Low Data Mode), nothing is prefetched: each picture loads when it is swiped to.
 - **Budgets** (f_auto, q_auto; mobile data):
-  - a card or line image ≤ 40 KB
-  - a gallery picture ≤ 150 KB; the product screen's first view (the cover and one more) ≤ 300 KB
-  - a large view picture ≤ 350 KB
+  - a card or line picture ≤ 40 KB; a list page of 20 cards ≤ 800 KB of pictures
+  - a gallery picture ≤ 150 KB; the product screen's first view (the cover and the prefetched next one) ≤ 300 KB; all 5 pictures of a product ≤ 750 KB
+  - a large-view picture ≤ 350 KB
   - Measured on the seed's pictures in the release gate; a picture over budget is reported, not blocked.
-- **Offline:** pictures follow the image cache above. Covers come with every list viewed; the other pictures only once the customer has seen them in a gallery. A picture not on the device shows the placeholder in its place; the counter still counts it.
-- Placeholder: the website's placeholder rule (`isPlaceholderImage`), a sky-blue box. Fixed aspect ratio, so nothing jumps.
+- **Offline:**
+  - Pictures follow the image cache above: covers saved with every list viewed, gallery pictures only once the customer has seen them in a gallery.
+  - A picture not on the device shows the placeholder in its place, without the zoom hint, and the gallery counter still counts it.
+  - The app never shows a broken-image icon or an error text for a picture.
+- **Placeholder:** the website's rule (`isPlaceholderImage`: the made-up `/products/` or `/categories/` path, or null on cart and order lines) draws the kind's tint and drawing. It has a fixed aspect ratio, so nothing jumps when a photo arrives.
 
 ## Notifications
 
