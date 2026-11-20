@@ -252,7 +252,7 @@ Body `{ password }`. This is the "Delete my account" button. Decided: it **disab
   - Apple: "only offering to temporarily deactivate or disable an account is insufficient"
   - Google Play: "temporary account deactivation, disabling, or 'freezing' the app account does not qualify as account deletion"
 
-  An app review may refuse this ([YOU_MUST_DO.md](YOU_MUST_DO.md#remaining-open-questions)).
+  An app review may refuse this. The owner confirmed disabling and accepted that risk on 20 November 2026 ([YOU_MUST_DO.md](YOU_MUST_DO.md#decisions-recorded-19-november-2026-updated)).
 
 ### 5. `GET /api/app/config?platform=&version=`
 
@@ -294,7 +294,7 @@ Decided, on the website and in the app: an order needs a phone number but not an
 
 ### 9. A `perPage` cap
 
-Decided: cap it. I checked every caller, and a flat cap of 50 in the backend would **break**:
+Decided (20 November 2026): **100 for requests without an admin token**, as proposed below. I checked every caller, and a flat cap of 50 in the backend would **break**:
 
 | Caller                                                          | Sends                                                    | What would break                                     |
 | --------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------- |
@@ -305,7 +305,7 @@ Decided: cap it. I checked every caller, and a flat cap of 50 in the backend wou
 | `app/wishlist/client.tsx`                                       | `perPage=100` with `ids`                                 | a wishlist past 50 items would lose some             |
 | Parity scenario `products.index.perPage1000`                    | `perPage=1000`                                           | `pagination.perPage` would differ from the recording |
 
-**Proposal that breaks none of them:**
+**The decided cap, which breaks none of them:**
 
 - Cap at **100** in the `/api/products` and `/api/orders` **route handlers**, for requests without an admin token.
   - The wishlist's 100 still fits.

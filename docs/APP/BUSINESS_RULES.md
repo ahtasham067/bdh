@@ -189,7 +189,7 @@ Decided by the owner:
   - **All data stays in the database:** the profile, saved addresses and orders. There is no retention period.
   - The deletion page and the in-app button stay, because both stores require a visible option.
   - The privacy policy and the store data forms say honestly that **the account is disabled and order records are kept**.
-  - **Store-policy risk:** both stores say disabling is not deletion ([YOU_MUST_DO.md](YOU_MUST_DO.md#remaining-open-questions)).
+  - **Store-policy risk:** both stores say disabling is not deletion. The owner confirmed disabling and accepted the risk on 20 November 2026 ([YOU_MUST_DO.md](YOU_MUST_DO.md#decisions-recorded-19-november-2026-updated)).
 
 ## Phone and email at checkout (decided)
 

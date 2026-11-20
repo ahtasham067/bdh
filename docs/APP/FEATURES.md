@@ -29,7 +29,7 @@ This is every customer feature of the website, by screen, as the iOS and Android
   - delivered
   - delivery charge set
 
-- **"Delete my account" disables the account:** no more login, and push tokens are removed. All data stays, with no retention period. The wording says so honestly. **Store-policy risk:** see [YOU_MUST_DO.md](YOU_MUST_DO.md#remaining-open-questions).
+- **"Delete my account" disables the account:** no more login, and push tokens are removed. All data stays, with no retention period. The wording says so honestly. **Store-policy risk:** accepted by the owner on 20 November 2026 ([YOU_MUST_DO.md](YOU_MUST_DO.md#decisions-recorded-19-november-2026-updated)).
 - **Guests** have no account; their data stays, and they can ask the shop by phone or email.
 - **No third-party tracking:** no Meta, no ads, no analytics SDKs. Sentry (free plan, scrubbed) is for crashes only, emailed to ahtasham067@gmail.com.
 - **Firebase is used only to deliver Android pushes (FCM).** It holds no business data. Supabase is the only database, shared with the website, so stock is kept in one place.
