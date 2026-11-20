@@ -738,3 +738,83 @@ body {
   left: 50%;
   margin-left: 8px;
 }
+
+/* Product pictures (the website's ProductGallery): a photo stand-in, the gallery well, its counter and
+   zoom hint, and the large view. */
+.photo {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  background: repeating-linear-gradient(135deg, var(--color-surface) 0 14px, var(--color-pastel-sky-soft) 14px 28px);
+  color: var(--color-ink-soft);
+}
+.gallery-well {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  background: var(--color-surface);
+}
+.gallery-well > div {
+  width: 100%;
+  height: 100%;
+  display: flex;
+}
+.g-count {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-surface);
+  background: color-mix(in srgb, var(--color-pastel-navy) 75%, transparent);
+}
+.g-zoom {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-ink-soft);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+}
+.zoom-overlay {
+  padding: 16px;
+}
+.zoom-dialog {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+}
+.zoom-frame {
+  flex: 1;
+  min-height: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+}
+.round-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-pastel-navy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

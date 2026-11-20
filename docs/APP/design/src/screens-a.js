@@ -380,14 +380,11 @@ function sizeOption(name, price, on, extra) {
   );
 }
 
-function productBody(bulk) {
+/** The product screen; `pictures` is the gallery's state (gallery() in app.js): five by default, none for Geometry Box. */
+function productBody(bulk, pictures) {
   const p = bulk ? P.geo : P.pencil;
   return (
-    '<div class="k-' +
-    p.kind +
-    ' center" style="aspect-ratio:1/1;border-radius:20px;display:flex;position:relative">' +
-    I(p.glyph, 140, 1.2) +
-    '</div>' +
+    gallery(p, pictures || { count: bulk ? 0 : 5 }) +
     '<div class="col" style="gap:8px"><span class="t-caps muted" style="font-size:14px">' +
     p.cat +
     ' · <span class="link">Dollar</span></span><h1 class="t-hero" style="font-size:28px">' +
@@ -471,6 +468,33 @@ def('10b-product-bulk', function () {
     header: innerHeader('Geometry Box'),
     body: productBody(true),
     sticky: productSticky(true),
+  });
+});
+
+// The gallery's states (the website's ProductGallery): one picture, none, the large view, offline.
+def('10c-product-one-picture', function () {
+  return screen({ header: innerHeader('Café Crème Pencil'), body: productBody(false, { count: 1 }), sticky: productSticky(false) });
+});
+
+def('10d-product-no-picture', function () {
+  return screen({ header: innerHeader('Café Crème Pencil'), body: productBody(false, { count: 0 }), sticky: productSticky(false) });
+});
+
+def('10e-product-zoom', function () {
+  return screen({
+    header: innerHeader('Café Crème Pencil'),
+    body: productBody(false, { count: 5, at: 2 }),
+    sticky: productSticky(false),
+    overlay: zoomView(P.pencil, 2, 5),
+  });
+});
+
+def('10f-product-offline', function () {
+  return screen({
+    header: innerHeader('Café Crème Pencil'),
+    offline: true,
+    body: productBody(false, { count: 5, at: 3, missing: [3, 4, 5] }),
+    sticky: productSticky(false),
   });
 });
 

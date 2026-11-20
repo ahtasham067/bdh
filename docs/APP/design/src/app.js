@@ -383,6 +383,65 @@ function stepper(value, minDisabled) {
   );
 }
 
+/**
+ * A product photo stand-in: the designs keep real photos for later (DESIGN_HANDOFF.md), so a photo is
+ * a white well with pale sky stripes and the product's glyph. The tinted drawing (`thumb`, cards) is
+ * the website's no-picture placeholder.
+ */
+function photo(p, size, n) {
+  return '<div class="photo center" data-photo="' + (n || 1) + '">' + I(p.glyph, size || 140, 1.2) + '</div>';
+}
+
+/**
+ * The product screen's pictures (the website's ProductGallery below 1024px): a square well, swiped;
+ * "2 / 5" bottom-right from 2 pictures; the zoom hint bottom-left on a picture. `count` 0 is the
+ * placeholder; `missing` lists the pictures not saved on the device (offline: the placeholder).
+ */
+function gallery(p, o) {
+  const opts = o || {};
+  const count = opts.count === undefined ? 5 : opts.count;
+  const at = opts.at || 1;
+  if (count === 0) {
+    return '<div class="k-' + p.kind + ' center gallery-well">' + I(p.glyph, 140, 1.2) + '</div>';
+  }
+  const missing = (opts.missing || []).indexOf(at) >= 0;
+  return (
+    '<div class="gallery-well" role="region" aria-label="Pictures of ' +
+    p.name +
+    '">' +
+    (missing ? '<div class="k-' + p.kind + ' center">' + I(p.glyph, 140, 1.2) + '</div>' : photo(p, 140, at)) +
+    (count > 1 ? '<span class="g-count">' + at + ' / ' + count + '</span>' : '') +
+    (missing ? '' : '<span class="g-zoom">' + I('zoom-in', 18) + '</span>') +
+    '</div>'
+  );
+}
+
+/** A picture large (the website's zoom dialog): title, the picture, previous / next around "2 / 5". */
+function zoomView(p, at, count) {
+  const title = count > 1 ? p.name + ', image ' + at + ' of ' + count : p.name;
+  return (
+    '<div class="overlay middle zoom-overlay"><div class="zoom-dialog"><div class="row between" style="gap:12px"><span class="t-card-title" style="font-size:16px;font-weight:900">' +
+    title +
+    '</span><span class="icon-btn" aria-label="Close">' +
+    I('close', 22) +
+    '</span></div><div class="zoom-frame">' +
+    photo(p, 200, at) +
+    '</div>' +
+    (count > 1
+      ? '<div class="row between"><span class="round-btn" aria-label="Previous image">' +
+        I('chevron-left', 20) +
+        '</span><span class="t-label" style="font-size:15px">' +
+        at +
+        ' / ' +
+        count +
+        '</span><span class="round-btn" aria-label="Next image">' +
+        I('chevron-right', 20) +
+        '</span></div>'
+      : '') +
+    '</div></div>'
+  );
+}
+
 function sheet(title, body, o) {
   const opts = o || {};
   return (
@@ -435,6 +494,9 @@ window.BDH_APP = {
   grid,
   rail,
   thumb,
+  photo,
+  gallery,
+  zoomView,
   brandStrip,
   categoryTiles,
   hoursCard,
