@@ -30,9 +30,9 @@ The cache is TanStack Query, persisted to MMKV (`react-native-mmkv`) through a p
 - **Pages 2+** of lists are memory only. Offline they show "More products need a connection".
 - **Images** (product pictures and brand logos):
   - `expo-image` with `cachePolicy: "memory-disk"` (Glide on Android, SDWebImage on iOS).
-  - **Disk cap: 150 MB** for all pictures together, least recently used evicted first. This sits apart from the 5 MB data cache above.
-    - expo-image's native caches are not sized from JavaScript, so the cap is set natively: SDWebImage's `maxDiskSize` on iOS and Glide's disk cache size on Android, through a small config plugin.
-    - Confirm in the first build that both caps hold. Until then, the 30-day and eviction rule below still bounds the cache.
+  - **Disk cap: 150 MB** (decided 20 Nov 2026) for all pictures together, least recently used evicted first. This sits apart from the 5 MB data cache above.
+    - expo-image's native caches are not sized from JavaScript, so the cap **must be set in native code**: SDWebImage's `maxDiskSize` on iOS and Glide's disk cache size on Android, through a small config plugin.
+    - **Confirm it in the first build** on both platforms (fill the cache past the cap and check its size on disk). Until then, the 30-day and eviction rule below still bounds the cache.
   - **What gets saved:** only pictures the customer has actually seen, plus the one prefetched gallery picture. Nothing is downloaded in the background for offline use.
     - **Covers of viewed lists:** each card or row rendered on screen (Home, Category, Brand, Search results, related products, suggestions, wishlist, cart and order lines) saves its cover at its list size.
     - **Gallery pictures of viewed products:** each picture shown in a product's gallery, plus the next one prefetched, saved at the gallery size. Large-view copies are saved too, within the same cap.
@@ -78,13 +78,28 @@ Reference devices:
 
 ### Images
 
-- Always `cloudinaryUrl(url, width)` (`lib/images.ts`: `f_auto,q_auto,c_limit,w_<n>`), from the website's `IMAGE_WIDTHS` (320, 480, 640, 960, 1280). The server sends one URL per picture and no size variants ([API_CONTRACT.md](API_CONTRACT.md#product-pictures)). A URL not on `res.cloudinary.com` (an old-site picture) is loaded as it is.
-- **Sizes**, each the smallest width that covers the rendered size × the screen's pixel ratio:
-  - card, list row, suggestion, options sheet, cart, checkout, order and wishlist lines: **320** (480 on 3x screens). The cover only.
-  - product gallery: **960** (1280 on screens over 430 pt wide). The cover and the other pictures alike.
-  - the large (zoom) view: **1280**, requested only when it opens.
-  - brand logo: 56 (a 28 pt chip at 2x), as the website's brand strip.
-  - Never the original upload.
+- Always the website's `cloudinaryUrl(url, width)` rule (`lib/images.ts`: `f_auto,q_auto,c_limit,w_<n>`), with the widths below. The server sends one URL per picture and no size variants ([API_CONTRACT.md](API_CONTRACT.md#product-pictures)). A URL not on `res.cloudinary.com` (an old-site picture) is loaded as it is.
+- **Sizes: only the website's own** (decided 20 Nov 2026), so the app never depends on Cloudinary's strict-transformations setting ([API_CONTRACT.md](API_CONTRACT.md#product-pictures)):
+  - the transformation is exactly `f_auto,q_auto,c_limit,w_<width>`, nothing else;
+  - `<width>` is one of **56, 112, 160, 320, 480, 640, 960, 1280** (the website's storefront: brand strip 56, brand tiles 112, desktop gallery thumbnails 160, product photo `srcset` and zoom 320 to 1280);
+  - each picture takes the smallest of those widths that is at least its displayed size in pixels (points × the screen's scale), 1280 at most;
+  - never the original upload, and never the website's admin-only sizes (96, the workbook's `c_pad…w_240,h_240`).
+
+  | Where                                                        | Displayed (pt) | 2x screen | 3x screen |
+  | ------------------------------------------------------------ | -------------- | --------- | --------- |
+  | Checkout summary, order confirmation and order details lines | 44             | 160       | 160       |
+  | Search suggestion rows                                       | 48             | 160       | 160       |
+  | Options sheet                                                | 64             | 160       | 320       |
+  | Cart and wishlist lines                                      | 72             | 160       | 320       |
+  | List-view rows                                               | 96             | 320       | 320       |
+  | Cards (two across, about 158 pt) and the related row         | 158            | 320       | 480       |
+  | Product gallery (full width, about 358 pt)                   | 358            | 960       | 1280      |
+  | Large (zoom) view, requested only when it opens              | full screen    | 1280      | 1280      |
+  | Brand strip chip logo                                        | 28             | 56        | 112       |
+  | Brand tile logo                                              | 52             | 112       | 160       |
+
+  On a wider phone the same rule picks the next width up, never past 1280.
+
 - **Lazy loading:**
   - Lists (FlashList) mount only the cells near the screen, and a cell asks for its cover when it mounts. A scrolled-past cell's request is cancelled, and `recyclingKey` keeps a recycled cell from flashing the previous product's picture.
   - Each well shows the placeholder until its photo has decoded; there is no spinner. Pictures decode at their rendered size, never at the full 1280.
@@ -101,7 +116,7 @@ Reference devices:
 - **Offline:**
   - Pictures follow the image cache above: covers saved with every list viewed, gallery pictures only once the customer has seen them in a gallery.
   - A picture not on the device shows the placeholder in its place, without the zoom hint, and the gallery counter still counts it.
-  - The app never shows a broken-image icon or an error text for a picture.
+  - **A missing file** (a Cloudinary 404 after staff deleted it, an old-site host that is gone) is handled like an offline picture: the placeholder, no broken-image icon, no error text, no retry loop, and no Sentry report (it is expected, see [API_CONTRACT.md S1](API_CONTRACT.md#server-follow-ups-recommended-website-fixes)). The next time the screen opens it is tried once more.
 - **Placeholder:** the website's rule (`isPlaceholderImage`: the made-up `/products/` or `/categories/` path, or null on cart and order lines) draws the kind's tint and drawing. It has a fixed aspect ratio, so nothing jumps when a photo arrives.
 
 ## Notifications

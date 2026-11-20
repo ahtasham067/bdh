@@ -249,7 +249,9 @@ What the app shows:
 - **Where:** the product screen shows every picture. Everywhere else shows the cover only, one image per product: cards, list rows, search suggestions, related products, the options sheet, cart lines, the checkout summary, wishlist, order confirmation and order details. My orders (the list) shows no pictures, as on the website.
 - **No picture:** `image` in the product JSON is then a made-up path (`/products/<name>.jpg`, `isPlaceholderImage`), and quote lines and order items carry null. The app draws the placeholder (the kind's tint and drawing).
 - **Orders** keep the picture stored when they were placed (the cover then), so a later cover change doesn't change them. If staff later delete that picture's file, the order's picture no longer loads and the placeholder shows ([DATA_AND_SECURITY.md](DATA_AND_SECURITY.md#product-pictures)).
-- **Cart lines** keep the picture saved when they were added, as on the website.
+- **Cart lines** keep the picture saved when they were added, exactly as on the website, in the Cart and in Checkout's summary. They are never switched to the current cover. If that file is no longer available, the placeholder shows (decided 20 Nov 2026).
+- **Line thumbnails** in Checkout's summary, Order confirmation and Order details are an app-only presentation addition (the website lists those lines without pictures). They use the picture saved with the line and make no extra API call.
+- **A missing file** never shows an error: the placeholder takes its place. The website can delete files that orders, carts and wishlists still use; keeping them is a recommended website fix ([API_CONTRACT.md S1](API_CONTRACT.md#server-follow-ups-recommended-website-fixes)).
 - **Alt text:** "{name}, image 2 of 5"; just the name when there is one picture.
 - The app never uploads, deletes or chooses a cover.
 

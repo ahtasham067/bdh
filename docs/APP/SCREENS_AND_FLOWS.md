@@ -66,19 +66,19 @@ The paths match the website, so a shared link or an email opens the same screen.
 
 A product has 0 to 5 pictures, one of them the cover ([BUSINESS_RULES.md](BUSINESS_RULES.md#product-pictures)). Each screen below has a **Pictures** line saying which picture it shows.
 
-- **One image per product, the cover,** wherever a product appears in a card, row or line: Home, Category, Brand and Search results, search suggestions, related products, the options sheet, Cart, Checkout's summary, Order confirmation, Order details and Wishlist. Never a carousel or a second picture.
+- **One image per product, the cover,** wherever a product appears in a card, row or line: Home, Category, Brand and Search results, search suggestions, related products, the options sheet, Cart, Checkout's summary, Order confirmation, Order details and Wishlist. Never a carousel or a second picture. Cart, checkout and order lines show the cover **saved with the line** (when it was added or ordered), not the current one.
 - **All pictures** only on the Product screen, in its gallery ([Product](#product)).
 - **No product pictures** on My orders (the list) and the Brands and Categories directories, as on the website. Category tiles show their kind's drawing (`kindFor`) and brand chips and tiles the brand's logo (or initial), never a product's picture.
 - **Where the picture comes from:**
   - Product answers: `image`, which is always the cover. Without a picture it is a made-up path (`/products/<name>.jpg`) that is drawn as the placeholder, never fetched.
-  - Cart lines: the picture saved on the device when the line was added, as on the website (`CartItem.image`).
-  - Checkout's summary: the quote line's `image`, which can be null.
-  - Orders: each item's `image`, the cover when the order was placed, which can be null.
-  - Sizes: [NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#images).
+  - Cart lines and Checkout's summary: the picture saved on the device with each cart line when it was added (`CartItem.image`), exactly as the website's cart. Never swapped for the current cover; when that file is gone, the placeholder.
+  - Order confirmation and Order details: each item's `image` from the order answer, the picture saved with the order line (the cover when the order was placed), which can be null.
+  - No extra API calls for pictures: every picture comes with the data the screen already loads.
+  - Sizes: only the website's own Cloudinary sizes ([NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#images)).
 - **States, the same everywhere** (the website's `ProductImage`):
   - **Loading:** the well shows the placeholder (the kind's tint and drawing) at its final size; the photo covers it once it arrives. Nothing moves, and there is no spinner.
   - **No picture (empty):** the placeholder stays.
-  - **Error:** a picture that fails to load (deleted, or the network dropped) leaves the placeholder showing. There is no error text and no retry button; the next visit tries again.
+  - **Error or missing file:** a picture that fails to load (the file was deleted, Cloudinary answers 404, or the network dropped) leaves the placeholder showing. There is no error text, no broken-image icon, no retry button and no crash report; the next visit tries again.
   - **Offline:** a picture saved on the device shows; any other shows the placeholder.
 
 Each screen lists its data, its actions and its states. "Offline" means no internet: cached data with the banner "You are offline, showing saved items" ([NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#offline-and-cache)).
@@ -203,7 +203,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
 - **States:**
   - **Out of stock:** button disabled, labelled "Out of stock".
   - **Loading:** a skeleton in sky soft (the well, the name, the price and the options), as `44-loading.png`, until the product's data arrives; then the gallery as above.
-  - **Not found / archived:** "This product is no longer available." and **Browse products**. No gallery.
+  - **Not found** (deleted, archived or draft products, and links to a slug that doesn't exist): the title **"Product not found"**, the message **"This product is no longer available."**, and the website's 404 buttons **Shop products** and **Go to the home page** (`46-product-not-found.png`). No gallery.
   - **Error:** the website's message (`lib/client/errors.ts`) and **Try again**, as on the list screens (`45-load-error.png`). No gallery.
   - **Offline:** the cached details with the banner. Add to cart still works, because the cart is on the device and is re-priced at checkout. The gallery shows the pictures already saved on the device (those seen before); a picture that never loaded shows the placeholder in its place, without the zoom hint, and the counter still counts it.
 
@@ -226,7 +226,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
   - **Below the minimum:** checkout held.
   - **Day off:** checkout held with the closure message.
   - **Offline:** the lines show with their last known prices, marked "Prices will be checked when you're online". **Checkout** is disabled with "You're offline. Connect to the internet to check prices and place your order."
-- **Pictures:** each line shows one image: the picture saved with the line when it was added (the product's cover then, `CartItem.image`), as the website's cart does. Offline it shows when saved on the device; otherwise, or when it fails (for example, staff deleted that picture since), the placeholder.
+- **Pictures:** each line shows one image: the picture saved with the line when it was added (the product's cover then, `CartItem.image`), exactly as the website's cart. It is **never replaced by the current cover**, even when the quote returns a different `image`. When that file is no longer available (or isn't saved offline), the placeholder shows, without an error.
 
 ### Checkout
 
@@ -247,7 +247,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
    - `POST /api/cart/quote` with the items, `deliveryLocation` and `deliveryOption`.
    - The app shows the server's numbers only.
    - Outside the radius: "Delivery charges will be discussed. The shopkeeper will tell you." The total reads "₨X + delivery", and cash on delivery is the only payment.
-   - **Pictures:** the order summary lists each line with one small image, the quote line's `image` (the product's cover now), or the placeholder when it is null. The website's checkout lists the lines without pictures; the thumbnail is the app's presentation only (no step changes).
+   - **Pictures (app-only presentation addition):** the order summary shows each line with one small image, the picture saved with its cart line (as in the Cart), or the placeholder. No extra API call; the quote's `image` isn't used for it. The website's checkout lists the lines without pictures; the thumbnail adds no step and changes nothing else.
 5. **Instructions:** optional, at most 500 characters, with a counter.
 6. **Payment:**
    - Cash on delivery.
@@ -262,7 +262,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 ### Order confirmation
 
 - Shows "Thank you! Order #123", the items, the bill, the delivery choice, "Delivery charge to be confirmed" when pending, and the status.
-- **Pictures:** each item shows one small image: the order item's `image`, the cover when the order was placed (it doesn't follow later cover changes), or the placeholder when it is null or no longer loads. The website lists the items without pictures; the thumbnail is the app's presentation only.
+- **Pictures (app-only presentation addition):** each item shows one small image, the order item's `image` from the order answer (the picture saved with the order line, the cover when it was placed; it doesn't follow later cover changes), or the placeholder when it is null or the file is gone. No extra API call. The website lists the items without pictures.
 - When WhatsApp confirmation is on: "We've sent a WhatsApp message to 03XX… Tap Confirm to confirm your order."
 - Guest: the order id and token are stored on the device (secure store) and listed under My orders, "On this phone".
 - **Notification permission:** the first time an order is placed, a short explainer appears ("Get updates when your order is confirmed, shipped and delivered"), with **Turn on** / **Not now**. The system prompt follows only after **Turn on**. It is never asked on first launch.
@@ -272,7 +272,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - **Data:**
   - Logged in: `GET /api/orders?page=&perPage=10`, newest first.
   - Guest orders stored on the device: `POST /api/orders/<id>/guest`.
-- **Pictures:** the list shows **no product pictures**, as on the website (decided). Order details show one small image per item: the item's `image`, the cover when the order was placed, or the placeholder when it is null or no longer loads.
+- **Pictures:** the list shows **no product pictures**, as on the website (decided). Order details show one small image per item, an **app-only presentation addition**: the item's `image` from the order answer (the cover when the order was placed), or the placeholder when it is null or the file is gone. No extra API call.
 - **Each order:** number, date, item count, total (or "₨X + delivery"), and a status pill: Pending, Approved, On the way or Delivered. An unpaid online order whose payment time ran out (PayFast, later) shows "Payment expired".
 - **Details:**
   - items, bill, address, delivery time, instructions
