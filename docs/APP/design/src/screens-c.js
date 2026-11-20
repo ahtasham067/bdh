@@ -90,10 +90,18 @@ def('45-load-error', function () {
   return screen({ header: listHeader('Stationery'), body: body, tab: 'categories' });
 });
 
+// The owner's wording (20 Nov 2026) for a product that is gone (deleted, archived, a draft, a wrong
+// link); the buttons are the website's 404 page's (app/not-found.tsx).
 def('46-product-not-found', function () {
   return screen({
     header: innerHeader(''),
-    body: emptyState('package', 'Product Not Found', 'The product you are looking for could not be found.', 'Browse products'),
+    body: emptyState(
+      'package',
+      'Product not found',
+      'This product is no longer available.',
+      'Shop products',
+      '<span class="btn outline lg">Go to the home page</span>',
+    ),
     tab: 'home',
   });
 });
