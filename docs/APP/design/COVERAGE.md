@@ -114,7 +114,7 @@ Every feature in [FEATURES.md](../FEATURES.md) and every rule in [BUSINESS_RULES
 | Feature                                                                                                                                      | PNG                                                           |
 | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | Confirmation: number, items, bill, delivery, status                                                                                          | `21-order-confirmation.png`, `21-order-confirmation-full.png` |
-| "Confirm your order on WhatsApp" note                                                                                                        | `21-order-confirmation.png`                                   |
+| WhatsApp note ("We'll send you a WhatsApp message… Tap Confirm…")                                                                            | `21-order-confirmation.png`                                   |
 | My orders and statuses (Pending, Approved, On the way, Delivered)                                                                            | `22-orders.png`                                               |
 | "Your parcel" (LATER)                                                                                                                        | `23-order-detail.png`                                         |
 | Delivery charge to be confirmed                                                                                                              | `22-orders.png` (order #117), `17-outside-radius.png`         |

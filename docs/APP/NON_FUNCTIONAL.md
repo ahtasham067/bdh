@@ -38,7 +38,7 @@ The cache is TanStack Query, persisted to MMKV (`react-native-mmkv`) through a p
     - **Gallery pictures of viewed products:** each picture shown in a product's gallery, plus the next one prefetched, saved at the gallery size. Large-view copies are saved too, within the same cap.
   - The app keeps the footprint small by asking Cloudinary for sized copies only ([below](#images)).
   - When the persisted catalog is evicted or reaches 30 days, the app clears the image disk cache.
-  - Account → "Clear saved data" clears both.
+  - There is no "Clear saved data" control (the website has none): the caps and the 30-day rule keep both caches bounded, and the phone's own "Clear storage" / "Offload app" empties them.
 - **Cart** (MMKV key `cart`) and **wishlist** (`wishlist`): the same shapes as the website (`lib/client/cart.ts` `CartItem`, `lib/client/wishlist.ts` `WishlistEntry`). They are saved on the device, have no TTL, and survive offline use and app updates.
 - **Secrets** (tokens, guest order tokens) live only in `expo-secure-store`, never in the cache.
 

@@ -24,7 +24,11 @@ Tabs
     ├── Notifications (NEW)
     ├── Delete account (NEW)
     ├── Wishlist              /wishlist
-    ├── Contact us            /contact
+    ├── Shop (the website footer's Shop and Contact columns, and the home page's Visit us)
+    │   ├── Stores and hours  outlets, opening hours, call or WhatsApp
+    │   ├── Contact us        /contact
+    │   ├── Rate us on Google (the footer's link, opens Google)
+    │   └── About BDH         (the website's own words only)
     └── Help: FAQ, How to order, Return policy, Privacy policy (in-app browser)
 Shared
 ├── Product                   /products/<slug>   (from any card, suggestion or deep link)
@@ -40,6 +44,11 @@ There are 5 tabs: Home, Categories, Search, Cart (with a count badge) and Accoun
 
 **App-wide states:**
 
+- **Every screen that loads data** follows one rule unless its section says more:
+  - **Loading:** skeleton blocks of the final size in sky soft (`44-loading.png`); nothing moves when the data arrives.
+  - **Error:** the website's message for that status (`lib/client/errors.ts`, for example "We couldn't find what you're looking for. It may have been removed." for 404, "Too many attempts. Please wait a few minutes and try again." for 429) with **Try again** (`45-load-error.png`). Never a raw API body.
+  - **Offline:** the cached copy with the offline banner; with nothing cached, "You're offline. Connect to the internet and try again." with **Try again**.
+- **Every form that sends** (log in, register, forgot and reset password, change password, contact, delete account, checkout): the button shows a spinner and is disabled while it waits; offline, the button is disabled with "You're offline. Connect to the internet and try again."; the server's messages show above the button or under the fields, as on the website.
 - **"Update available"** (soft, dismissible, once per version) when `GET /api/app/config` reports a newer `latestVersion`.
 - **"Please update the app to place an order."** with a store link, only below `minimumVersion`. Browsing still works.
 
@@ -118,6 +127,7 @@ Each screen lists its data, its actions and its states. "Offline" means no inter
 - **Content:** tiles with the logo or initial and the name. A "Find a brand" field appears when there are more than 12.
 - **Pictures:** no product pictures; brand logos only. A brand's own screen is a product list (below): covers only.
 - **Empty:** "No brands yet." and **Browse all products**.
+- **States:** loading skeleton tiles; error with **Try again**; offline, the cached list with the banner (the app-wide rule).
 
 ### Categories
 
@@ -262,8 +272,9 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 
 - Shows "Thank you! Order #123", the items, the bill, the delivery choice, "Delivery charge to be confirmed" when pending, and the status.
 - **Pictures (app-only presentation addition):** each item shows one small image, the order item's `image` from the order answer (the picture saved with the order line, the cover when it was placed; it doesn't follow later cover changes), or the placeholder when it is null or the file is gone. No extra API call. The website lists the items without pictures.
-- When WhatsApp confirmation is on: "We've sent a WhatsApp message to 03XX… Tap Confirm to confirm your order."
-- **Guest** (as the website): no **View my orders**; instead the website's line "Keep this page's link to check your order later." with **Copy link** (the website's link `/order-confirmation/<id>#t=<token>`, shown in a browser's address bar), and **Continue shopping**. The order id and token are kept in secure store only so that a push about this order opens its confirmation. There is no list of guest orders (decided: the website has none).
+- When WhatsApp confirmation is on (`whatsappConfirmation`), the order is still Pending and it isn't an online payment: the website's note "We'll send you a WhatsApp message to confirm your order. Tap **Confirm** and we'll get it ready."
+- **Guest** (as the website, `21b-order-confirmation-guest-full.png`): no **View my orders**; instead the website's line "Keep this page's link to check your order later." and **Continue shopping**; "What happens next?" starts "Keep this page's link: it is how you can see your order again". **Copy link** is an app-only presentation need: the website shows its link `/order-confirmation/<id>#t=<token>` in the browser's address bar, which the app doesn't have, so the button copies that link (`expo-clipboard`) and says "Link copied". The order id and token are kept in secure store only so that a push about this order opens its confirmation. There is no list of guest orders (decided: the website has none).
+- **States:** loading skeleton; a 404 (or a guest token that doesn't match) shows the website's **"Order not found"** with **Back to shopping**; a customer's link while logged out shows "Please log in to see this order." with **Log in**, then the order; other errors the message with **Try again**; offline, an order opened before shows from the cache with the banner.
 - **Notification permission:** the first time an order is placed, a short explainer appears ("Get updates when your order is confirmed, shipped and delivered"), with **Turn on** / **Not now**. The system prompt follows only after **Turn on**. It is never asked on first launch.
 
 ### My orders and Order details
@@ -284,15 +295,18 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 
 ### Account
 
-- **Logged out:** **Log in**, **Register**, Wishlist, Contact, Help.
+The tab gathers the website header's Account menu and its footer's links (`28-account.png`, `28-account-full.png`, `28b-account-logged-out.png`, `28b-account-logged-out-full.png`), in this order:
+
+- **Logged out:**
+  - a card "Log in to see your orders" with **Log in** and **Create account** (no My orders row, as the website's menu)
+  - Wishlist (with its count), Notifications (NEW: the switch for this phone's guest-order pushes)
+  - **Shop:** Stores and hours, Contact us, Rate us on Google, About BDH
+  - **Help:** How to order, FAQ, Return policy, Privacy policy (in-app browser)
 - **Logged in:**
   - name and contact details
-  - My orders
-  - Change password
-  - Notifications (on / off, and a link to system settings when the OS permission is off)
-  - Wishlist, Contact, Help
-  - **Log out**
-  - **Delete account**
+  - **Account:** My orders, Wishlist, Change password, Notifications (on / off, and **Open settings** when the OS permission is off), **Log out**
+  - **Shop** and **Help** as above
+  - **Delete account** (NEW), last
 - **Log in:**
   - email or phone, and password
   - errors appear inline ("Invalid email/phone number or password")
@@ -302,7 +316,7 @@ Checkout is online only. If the connection drops on this screen, **Place order**
   - the server's `errors[]` appear under the fields
   - as on the website, the account works at once (no confirmation email today), and register is limited to 10 an hour per IP
 - **Forgot password:** email. It always answers "If an account exists with that email, a reset link has been sent."
-- **Reset password:** opened from the email link (deep link). New password ≥ 8. "Reset token is invalid or has expired" offers **Send a new link**.
+- **Reset password:** opened from the email link (deep link). New password ≥ 8 and its confirmation ("Passwords do not match."). The website's messages: an expired or used link gives "This password reset link is invalid or has expired. Please request a new one.", a link without its token "This password reset link is incomplete. Please request a new one."; **Back to log in** (and Forgot password from there), as on the website.
 - **Delete account** (NEW):
   - asks for the password
   - says honestly what happens (decided: the account is disabled, and its email and phone are freed): "Your account will be closed: you won't be able to log in, and notifications will stop. Your email and phone number are removed from it, so you can use them again for a new account. Your orders keep the details you gave with them."
@@ -316,11 +330,29 @@ Checkout is online only. If the connection drops on this screen, **Place order**
 - Products no longer sold are listed as "No longer available", with **Remove**.
 - **Pictures:** each saved product shows its cover from the refreshed answer (`image`); a product no longer sold shows the picture saved with it, dimmed, or the placeholder. Offline, the saved picture.
 - **Empty:** "Your wishlist is empty".
+- **States:** "Loading your wishlist..." skeleton; an error shows the message with **Try again** above the saved items (they stay listed from the device); offline, the saved items with their saved pictures and no prices refreshed.
 
 ### Contact and Help
 
-- **Contact form:** name, email, subject, message. **Call** and **WhatsApp** buttons, and the three outlets with "Open in Google Maps".
+- **Contact form:** name, email, subject, message, all required (`POST /api/contact`; at most 100, 254, 150 and 5,000 characters; a valid email). **Call** and **WhatsApp** buttons, and the three outlets with "Open in Google Maps".
+  - **Sent:** the server's message, else "Your message has been sent successfully!", and the form clears.
+  - **Not sent** (500, 502, 503): "Your message couldn't be sent right now. Please try again later, or call or WhatsApp us on 0326 7888 628." Other errors: the server's message (`lib/client/errors.ts`). 429: "Too many attempts. Please wait a few minutes and try again."
+  - **Offline:** **Send message** disabled with the offline message; Call and WhatsApp still work.
 - **Help:** FAQ, How to order, Return policy and Privacy policy open in the in-app browser (the website pages).
+
+### Stores and hours
+
+- `35-stores-hours.png`: the website's **Visit us** block and footer **Our locations** on one screen: the three outlets exactly as stored (`lib/store-contact.ts`: "Outlet 1, Urdu Bazar" and so on), each with **Open in Google Maps**; the opening hours from `GET /api/settings` (`storeHours`, the website's `lib/store-hours.ts` wording); **Call** and **Chat on WhatsApp** (0326 7888 628).
+- Street addresses and exact pins: not stored on the website yet (owner's to-do); the screen shows only what is stored.
+- **Offline:** the hours last fetched (cached 3 days), the outlets and the phone (fixed in the app).
+
+### About BDH
+
+- `36-about.png`: only text the website already shows: the logo, "Bharawan Di Hatti", "Kids, Toys & Stationery", the home hero's paragraph, the trust row, the outlets, the hours and the Help links. Nothing new is written for the app.
+
+### Rate us on Google
+
+- A row that opens the website footer's link (`STORE_CONTACT.reviewUrl` in `lib/store-contact.ts`) in the browser. No in-app review prompt.
 
 ## Main flows
 
