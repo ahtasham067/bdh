@@ -148,6 +148,8 @@ M0a goes first (the app's foundation needs it). M0b before checkout (M3), M0c an
 
 ## Start the build
 
+What can be built now, what waits for server work or the owner, and the open questions: [READINESS_AUDIT.md](READINESS_AUDIT.md).
+
 Where each step runs:
 
 - **Website repo** `/media/ahtasham/Partion C6/projects/bdh`: all server work (M0a to M0f), on branches from `main`.
