@@ -50,11 +50,12 @@ window.BDH_BATCHES = {
       fullPage: true,
     },
     {
-      file: 'screen.html?id=02b-home-no-brands',
+      file: 'screen.html?id=02b-home-no-brands&full=1',
       out: '02b-home-no-brands.png',
       width: 390,
       height: 844,
       scale: 2,
+      fullPage: true,
     },
     {
       file: 'screen.html?id=03-search',
@@ -319,6 +320,14 @@ window.BDH_BATCHES = {
       fullPage: true,
     },
     {
+      file: 'screen.html?id=21b-order-confirmation-guest&full=1',
+      out: '21b-order-confirmation-guest-full.png',
+      width: 390,
+      height: 844,
+      scale: 2,
+      fullPage: true,
+    },
+    {
       file: 'screen.html?id=22-orders',
       out: '22-orders.png',
       width: 390,
@@ -396,6 +405,14 @@ window.BDH_BATCHES = {
       width: 390,
       height: 844,
       scale: 2,
+    },
+    {
+      file: 'screen.html?id=28b-account-logged-out&full=1',
+      out: '28b-account-logged-out-full.png',
+      width: 390,
+      height: 844,
+      scale: 2,
+      fullPage: true,
     },
     {
       file: 'screen.html?id=30-change-password',

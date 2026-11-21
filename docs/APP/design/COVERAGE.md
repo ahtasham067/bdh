@@ -111,41 +111,43 @@ Every feature in [FEATURES.md](../FEATURES.md) and every rule in [BUSINESS_RULES
 
 ### Order confirmation and tracking
 
-| Feature                                                                                         | PNG                                                                                         |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Confirmation: number, items, bill, delivery, status                                             | `21-order-confirmation.png`, `21-order-confirmation-full.png`                               |
-| "Confirm your order on WhatsApp" note                                                           | `21-order-confirmation.png`                                                                 |
-| My orders and statuses (Pending, Approved, On the way, Delivered)                               | `22-orders.png`                                                                             |
-| "Your parcel" (LATER)                                                                           | `23-order-detail.png`                                                                       |
-| Delivery charge to be confirmed                                                                 | `22-orders.png` (order #117), `17-outside-radius.png`                                       |
-| Guest confirmation as on the website ("Keep this page's link…", Copy link); no guest order list | `21-order-confirmation.png` (the customer version; the guest one differs only in that line) |
-| Push: placed, confirmed, shipped, delivered, delivery charge set                                | `59-push-samples.png`                                                                       |
+| Feature                                                                                                                                      | PNG                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Confirmation: number, items, bill, delivery, status                                                                                          | `21-order-confirmation.png`, `21-order-confirmation-full.png` |
+| "Confirm your order on WhatsApp" note                                                                                                        | `21-order-confirmation.png`                                   |
+| My orders and statuses (Pending, Approved, On the way, Delivered)                                                                            | `22-orders.png`                                               |
+| "Your parcel" (LATER)                                                                                                                        | `23-order-detail.png`                                         |
+| Delivery charge to be confirmed                                                                                                              | `22-orders.png` (order #117), `17-outside-radius.png`         |
+| Guest confirmation as on the website ("Keep this page's link…"; Copy link is app-only, as the phone has no address bar); no guest order list | `21b-order-confirmation-guest-full.png`                       |
+| Push: placed, confirmed, shipped, delivered, delivery charge set                                                                             | `59-push-samples.png`                                         |
 
 ### Account
 
-| Feature                          | PNG                                               | Note                                            |
-| -------------------------------- | ------------------------------------------------- | ----------------------------------------------- |
-| Log in (email or phone)          | `24-login.png`, `52-rate-limited.png`             |                                                 |
-| Register                         | `25-register.png`, `25b-register-error.png`       |                                                 |
-| Stay logged in                   | `53-session-expired.png`                          | Silent when it works; the failure path is drawn |
-| Log out                          | `28-account.png`                                  |                                                 |
-| Forgot and reset password        | `26-forgot-password.png`, `27-reset-password.png` |                                                 |
-| Change password                  | `30-change-password.png`                          |                                                 |
-| Profile shown                    | `28-account.png`                                  |                                                 |
-| Saved addresses                  | `13-checkout.png`                                 | Only at checkout, as on the website             |
-| Delete my account (disables it)  | `32-delete-account.png`                           | NEW                                             |
-| Notification settings            | `31-notifications.png`                            | NEW                                             |
-| Update available / please update | `54-update-available.png`, `55-please-update.png` | NEW                                             |
+| Feature                                                                  | PNG                                                                    | Note                                            |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------- |
+| Log in (email or phone)                                                  | `24-login.png`, `52-rate-limited.png`                                  |                                                 |
+| Register                                                                 | `25-register.png`, `25b-register-error.png`                            |                                                 |
+| Stay logged in                                                           | `53-session-expired.png`                                               | Silent when it works; the failure path is drawn |
+| Log out                                                                  | `28-account.png`                                                       |                                                 |
+| Forgot and reset password                                                | `26-forgot-password.png`, `27-reset-password.png`                      |                                                 |
+| Change password                                                          | `30-change-password.png`                                               |                                                 |
+| Profile shown                                                            | `28-account.png`                                                       |                                                 |
+| Saved addresses                                                          | `13-checkout.png`                                                      | Only at checkout, as on the website             |
+| Delete my account (disables it)                                          | `32-delete-account.png`                                                | NEW                                             |
+| Notification settings (logged in, and logged out for guest-order pushes) | `31-notifications.png`, `28-account.png`, `28b-account-logged-out.png` | NEW                                             |
+| Update available / please update                                         | `54-update-available.png`, `55-please-update.png`                      | NEW                                             |
 
 ### Wishlist, help and info
 
-| Feature                                                    | PNG                                                              |
-| ---------------------------------------------------------- | ---------------------------------------------------------------- |
-| Wishlist with live prices; "No longer available"           | `33-wishlist.png`, `42-empty-wishlist.png`                       |
-| Contact form                                               | `34-contact.png`                                                 |
-| Call or WhatsApp, three outlets with "Open in Google Maps" | `34-contact-full.png`, `35-stores-hours.png`, `02-home-full.png` |
-| FAQ, How to order, Return policy, Privacy policy           | `37-help-browser.png`, `28-account.png`                          |
-| About BDH (website content only)                           | `36-about.png`                                                   |
+| Feature                                                              | PNG                                                                             |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Wishlist with live prices; "No longer available"                     | `33-wishlist.png`, `42-empty-wishlist.png`                                      |
+| Contact form                                                         | `34-contact.png`                                                                |
+| Call or WhatsApp, three outlets with "Open in Google Maps"           | `34-contact-full.png`, `35-stores-hours.png`, `02-home-full.png`                |
+| FAQ, How to order, Return policy, Privacy policy (logged in and out) | `37-help-browser.png`, `28-account-full.png`, `28b-account-logged-out-full.png` |
+| About BDH (website content only)                                     | `36-about.png`                                                                  |
+| Stores and hours (the website's Visit us and footer Our locations)   | `35-stores-hours.png`, `28-account.png`                                         |
+| Rate us on Google (the footer's link, `reviewUrl`)                   | `28-account.png`, `28b-account-logged-out.png`, `02-home-full.png`              |
 
 ## Rules (BUSINESS_RULES.md)
 
@@ -173,7 +175,7 @@ Every feature in [FEATURES.md](../FEATURES.md) and every rule in [BUSINESS_RULES
 | WhatsApp confirmation (Confirm only)                                                       | `21-order-confirmation.png`                                                                       |                                                          |
 | Push: order updates only, no quiet hours, no marketing                                     | `59-push-samples.png`, `31-notifications.png`                                                     |                                                          |
 | Customers register as on the website; staff never in the app                               | `25-register.png`                                                                                 |                                                          |
-| Guests: no account; data stays                                                             | `14-checkout-guest-full.png`, `22-orders.png`                                                     |                                                          |
+| Guests: no account; data stays                                                             | `14-checkout-guest-full.png`, `21b-order-confirmation-guest-full.png`                             |                                                          |
 | "Delete my account" = disable, honest wording                                              | `32-delete-account.png`                                                                           |                                                          |
 | Phone required and validated, email optional (website and app)                             | `13-checkout.png`, `14b-checkout-errors.png`                                                      |                                                          |
 | Validation: guest name, address, email, phone                                              | `14b-checkout-errors.png`                                                                         |                                                          |

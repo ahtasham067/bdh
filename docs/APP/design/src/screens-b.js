@@ -429,7 +429,9 @@ function confirmationBody(o) {
       );
     }).join('') +
     '</div>' +
-    '<div class="card col" style="gap:6px"><span class="t-card-title" style="font-weight:900">Shipping address</span><span class="t-body">Ali Raza · 0300 1234567</span><span class="t-body soft">House 12, Street 4, Farid Town, Sahiwal</span><span class="label-sm" style="margin-top:8px">Delivery time slot</span><span class="t-body">Normal delivery (within 7 days)</span><span class="label-sm" style="margin-top:8px">Payment method</span><span class="t-body">Cash on delivery</span></div>' +
+    '<div class="card col" style="gap:6px"><span class="t-card-title" style="font-weight:900">Shipping address</span><span class="t-body">' +
+    (opts.guest ? 'Sara Ahmed' : 'Ali Raza') +
+    ' · 0300 1234567</span><span class="t-body soft">House 12, Street 4, Farid Town, Sahiwal</span><span class="label-sm" style="margin-top:8px">Delivery time slot</span><span class="t-body">Normal delivery (within 7 days)</span><span class="label-sm" style="margin-top:8px">Payment method</span><span class="t-body">Cash on delivery</span></div>' +
     '<div class="card col" style="gap:12px"><span class="t-card-title" style="font-weight:900">Order summary</span>' +
     bill(
       [
@@ -440,10 +442,15 @@ function confirmationBody(o) {
       '₨1,171',
     ) +
     '</div>' +
-    '<div class="col" style="gap:10px"><span class="btn solid lg block">View my orders</span><span class="btn outline lg block">Continue shopping</span></div>' +
+    (opts.guest
+      ? '<div class="card col" style="gap:10px"><p class="t-body soft">Keep this page’s link to check your order later.</p><span class="btn outline lg block">' +
+        I('copy', 18) +
+        ' Copy link</span><span class="mobile-diff">App only: the phone has no address bar, so Copy link copies the website’s link to this page</span></div>' +
+        '<div class="col" style="gap:10px"><span class="btn solid lg block">Continue shopping</span></div>'
+      : '<div class="col" style="gap:10px"><span class="btn solid lg block">View my orders</span><span class="btn outline lg block">Continue shopping</span></div>') +
     '<div class="card col" style="gap:10px"><span class="t-card-title" style="font-weight:900">What happens next?</span>' +
     [
-      'You will receive a confirmation email shortly',
+      opts.guest ? 'Keep this page’s link: it is how you can see your order again' : 'You will receive a confirmation email shortly',
       'Our team will prepare your order for delivery',
       'You’ll receive delivery updates via SMS or email',
       'Pay via cash on delivery when your order arrives',
@@ -464,6 +471,10 @@ function confirmationBody(o) {
 
 def('21-order-confirmation', function () {
   return screen({ header: innerHeader('Order confirmation', { back: false }), body: confirmationBody(), tab: 'cart', cart: 0 });
+});
+
+def('21b-order-confirmation-guest', function () {
+  return screen({ header: innerHeader('Order confirmation', { back: false }), body: confirmationBody({ guest: true }), tab: 'cart', cart: 0 });
 });
 
 def('22-orders', function () {
@@ -602,11 +613,17 @@ def('28b-account-logged-out', function () {
     '<div class="card col" style="gap:12px"><span class="t-card-title" style="font-weight:900">Log in to see your orders</span><span class="btn navy lg block">Log in</span><span class="btn outline lg block">Create account</span></div>' +
     '<div class="list">' +
     menuRow('heart', 'Wishlist', '<span class="badge-count">3</span>') +
+    menuRow('bell', 'Notifications', tagNew()) +
+    '</div><span class="label-sm">Shop</span><div class="list">' +
     menuRow('store', 'Stores and hours') +
     menuRow('phone', 'Contact us') +
+    menuRow('star', 'Rate us on Google', I('external-link', 18)) +
     menuRow('book-open', 'About BDH') +
+    '</div><span class="label-sm">Help</span><div class="list">' +
     menuRow('circle-help', 'How to order', I('external-link', 18)) +
     menuRow('info', 'FAQ', I('external-link', 18)) +
+    menuRow('rotate-ccw', 'Return policy', I('external-link', 18)) +
+    menuRow('shield-check', 'Privacy policy', I('external-link', 18)) +
     '</div>';
   return screen({ header: innerHeader('Account', { back: false }), body: body, tab: 'account' });
 });
