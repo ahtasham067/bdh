@@ -2,7 +2,7 @@
 
 The app calls the website's own route handlers (`/api/*`, `app/api/**/route.ts`). These run the same server logic (`lib/server/backend/`) on the same Supabase database. The app never talks to Supabase directly and ships no Supabase key ([DATA_AND_SECURITY.md](DATA_AND_SECURITY.md)).
 
-The machine-readable contract is [openapi.yaml](openapi.yaml) (OpenAPI 3.1). It covers 40 operations: 35 that exist and 5 marked `x-status: proposed`. The `bdh-app` repo generates its types from it ([STACK_AND_PLAN.md](STACK_AND_PLAN.md)).
+The machine-readable contract is [openapi.yaml](openapi.yaml) (OpenAPI 3.1). It covers 39 operations: 34 that exist and 5 marked `x-status: proposed` (plus the proposed `Idempotency-Key` header). The `bdh-app` repo generates its types from it ([STACK_AND_PLAN.md](STACK_AND_PLAN.md)).
 
 ## Server actions
 
@@ -91,7 +91,7 @@ Full shapes are in [openapi.yaml](openapi.yaml). "Limit" is the rate limit in `l
 | Catalog              | `GET /api/products`                                                                                 | none                     | Filters AND together: `category` (name), `brand` (slug), `search`, `sort`, `minPrice`, `maxPrice`, `featured`, `ids` (≤ 100), `include_sizes` |
 | Catalog              | `GET /api/products/search?q=&limit=&category=&brand=`                                               | none                     | Suggestions; `limit` 1–20 (8 by default)                                                                                                      |
 | Catalog              | `GET /api/products/by-slug/{slug}?include_sizes=true`                                               | none                     | The product screen: `image` is the cover; `images` lists every picture, cover first, when there are 2 or more ([pictures](#product-pictures)) |
-| Catalog              | `GET /api/products/{id}`                                                                            | none                     | By id (deep links with an id); `images` as by slug                                                                                            |
+| Catalog              | `GET /api/products/{id}`                                                                            | none                     | By id (deep links with an id); `images` as by slug. Its 404 body is the route handler's own `{ "error": "Product not found" }`                |
 | Catalog              | `GET /api/products/{id}/related`                                                                    | none                     | `{ success, data: Product[] }`, up to 12                                                                                                      |
 | Catalog              | `GET /api/categories`, `GET /api/categories/{id}`                                                   | none                     | Live categories only                                                                                                                          |
 | Catalog              | `GET /api/brands[?category=][&search=]`, `GET /api/brands/{slug}`                                   | none                     | Customers get active brands only; show those with `productCount > 0`                                                                          |
@@ -187,7 +187,18 @@ These handlers exist but the customer app must never call them:
 
 ## NEW server work
 
-None of this exists yet. Each item needs its own change in this repo, with tests and the usual migration rules: expand, then contract, with RLS on and no grants to `anon` or `authenticated`. The app's milestones depend on it ([STACK_AND_PLAN.md](STACK_AND_PLAN.md)).
+None of this exists yet. It is built in the website repo in this order (milestones, also in [STACK_AND_PLAN.md](STACK_AND_PLAN.md#server-milestones-website-repo)):
+
+| Milestone                     | Items below                                                                                                         | Needed before |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------- |
+| **M0a Contract groundwork**   | 9 (`perPage` cap), the `X-App-*` logging, 3 (`/api/me`), 5 (`/api/app/config`), 10 (Sentry), test-stack host option | app M1        |
+| **M0b Order integrity**       | 1 (idempotency), 8 (phone required, email optional), 7 (Delivered is final)                                         | app M3        |
+| **M0c Account closing**       | 4 (`DELETE /api/account`, `/account/delete`, privacy policy)                                                        | app M4        |
+| **M0d Push**                  | 2 (tables, endpoints, sender, the five events)                                                                      | app M5        |
+| **M0e WhatsApp Confirm-only** | 11 (needs Meta's approval of the new template)                                                                      | release       |
+| **M0f App links**             | 6 (needs the domain, `APPLE_TEAM_ID` and the Play SHA-256)                                                          | app M4 / M6   |
+
+Each item needs its own change in this repo, with tests and the usual migration rules: expand, then contract, with RLS on and no grants to `anon` or `authenticated`. The app's milestones depend on it ([STACK_AND_PLAN.md](STACK_AND_PLAN.md)).
 
 ### 1. Idempotent order placement
 
@@ -195,7 +206,7 @@ None of this exists yet. Each item needs its own change in this repo, with tests
 - **Table:** `order_requests` (`key uuid`, `actor text` = `user:<id>` or `guest:<sha256(phone)>`, `request_hash text`, `status` (`processing` | `done`), `response jsonb`, `order_id bigint`, `created_at`), `unique (actor, key)`.
 - **How it works:**
   - The route handler claims the key **before** the rate-limit hit and the backend call.
-  - **Same key, same body hash, done:** replay the stored answer (same `orderId`; a guest's `guestToken` is stored encrypted or replayed from the device's own copy), with no new order and no WhatsApp send.
+  - **Same key, same body hash, done:** replay the stored answer (same `orderId`), with no new order and no WhatsApp send. A guest's `guestToken` is part of that answer: it is stored **encrypted** (AES-256-GCM, key from the NEW server secret `IDEMPOTENCY_SECRET`) and returned on replay, because the device has no copy when the first answer was lost. The row, and the token with it, is deleted after 24 h.
   - **Still processing:** 409 `idempotency_in_progress`.
   - **Different body:** 422 `idempotency_mismatch`.
 - Rows expire after 24 h (daily cron).
@@ -209,11 +220,12 @@ None of this exists yet. Each item needs its own change in this repo, with tests
   - Delivery is recorded on `push_messages` (`order_id`, `device_id`, `event`, `ticket_id`, `status`, `error`, `created_at`), so the same event is never sent twice.
 - **Endpoints:**
   - `POST /api/push/devices` (register or refresh, link to the customer and guest orders)
-  - `DELETE /api/push/devices/{token}` (unsubscribe: logout, or the app's switch turned off)
+  - `DELETE /api/push/devices/{token}` (unsubscribe: logout, or the app's switch turned off). The token is URL-encoded in the path (`ExponentPushToken[…]` holds brackets).
 - **Sender:** `lib/server/push.ts` sends to the **Expo Push Service** (`expo-server-sdk`, which wraps FCM v1 and APNs) in `after()`.
   - It reads receipts and deletes tokens that answer `DeviceNotRegistered`.
   - The access token (`EXPO_ACCESS_TOKEN`) is server-only.
-  - Turned off unless set, like WhatsApp.
+  - Turned off unless set, like WhatsApp. On the test stack `PUSH_API_BASE` points the sender at a mock (like `WHATSAPP_API_BASE`), with a control route to read what was sent.
+  - `GET /api/app/config` answers `flags.push: true` only while sending is configured.
 - **Events and where they fire:**
 
   | Event                                           | Message                                                                            | Hook point (today's code)                                                                                               |
@@ -259,8 +271,8 @@ Body `{ password }`. This is the "Delete my account" button. Decided: it **disab
 ### 5. `GET /api/app/config?platform=&version=`
 
 - **Returns:**
-  - `latestVersion` (soft prompt), `minimumVersion` (forced update) and an optional `message`, from env per platform
-  - `storeUrl`
+  - `latestVersion` (soft prompt), `minimumVersion` (forced update) and an optional `message`, from env per platform: `APP_IOS_LATEST_VERSION`, `APP_IOS_MINIMUM_VERSION`, `APP_ANDROID_LATEST_VERSION`, `APP_ANDROID_MINIMUM_VERSION` (semver; unset = no prompt) and `APP_UPDATE_MESSAGE`
+  - `storeUrl` from `APP_IOS_STORE_URL` / `APP_ANDROID_STORE_URL` (Android: `https://play.google.com/store/apps/details?id=pk.bdh.app`; iOS: known once the App Store record exists)
   - `flags`: `push`, `onlinePayments`, `courierTracking`
   - contact numbers
   - the help page URLs
@@ -270,8 +282,8 @@ Body `{ password }`. This is the "Delete my account" button. Decided: it **disab
 
 ### 6. Links that open the app
 
-- **iOS:** `public/.well-known/apple-app-site-association` (universal links) for the paths in [SCREENS_AND_FLOWS.md](SCREENS_AND_FLOWS.md#deep-links).
-- **Android:** add the app signing key's SHA-256 (from Play Console, after the first upload) to `public/.well-known/assetlinks.json`. It is empty today (`[]`).
+- **iOS:** `/.well-known/apple-app-site-association` (universal links) for the paths in [SCREENS_AND_FLOWS.md](SCREENS_AND_FLOWS.md#deep-links), served as JSON by a route handler (`app/.well-known/apple-app-site-association/route.ts`) from the NEW env `APPLE_TEAM_ID` (app ID `<APPLE_TEAM_ID>.pk.bdh.app`); without it the route answers 404.
+- **Android:** add the app signing key's SHA-256 (from Play Console, after the first upload), and the upload key's for internal builds, to the static `public/.well-known/assetlinks.json` (package `pk.bdh.app`, relation `delegate_permission/common.handle_all_urls`). It is empty today (`[]`). The fingerprints are public, so they are committed.
 - The reset email already links to `<site>/reset-password?token=…`. It needs no change once the links open the app.
 
 ### 7. Delivered is final

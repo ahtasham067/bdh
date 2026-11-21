@@ -104,7 +104,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProductDetail' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404':
+          description: 'Not found (also drafts and archived products). This route handler answers its own body, { "error": "Product not found" }, whatever the backend said.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RailsError' }
   /api/products/by-slug/{slug}:
     get:
       tags: [Catalog]
@@ -881,7 +885,7 @@ paths:
     delete:
       x-status: proposed
       tags: [Push (proposed)]
-      summary: (proposed) Unsubscribe this device (logout, or notifications turned off in the app)
+      summary: (proposed) Unsubscribe this device (logout, or notifications turned off in the app). The token is URL-encoded in the path (ExponentPushToken[…] holds brackets).
       description: Always 200, so nobody can tell which tokens exist. On logout the app calls it before ending the session; the server also drops tokens Expo reports as DeviceNotRegistered.
       parameters:
         - { name: token, in: path, required: true, schema: { type: string } }
@@ -1456,6 +1460,11 @@ components:
     AppConfig:
       type: object
       x-status: proposed
+      description: |
+        (proposed) Read from the server's environment per platform: APP_IOS_LATEST_VERSION,
+        APP_IOS_MINIMUM_VERSION, APP_ANDROID_LATEST_VERSION, APP_ANDROID_MINIMUM_VERSION (semver; unset means
+        no prompt), APP_UPDATE_MESSAGE (optional), APP_IOS_STORE_URL and APP_ANDROID_STORE_URL. flags.push is
+        true while push sending is configured (EXPO_ACCESS_TOKEN, or PUSH_API_BASE on the test stack).
       properties:
         minimumVersion:
           type: string
