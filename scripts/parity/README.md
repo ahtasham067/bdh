@@ -25,7 +25,9 @@ Pieces: `npm run parity:record -- [--label name] [--suites a,b] [--no-build] [--
 `npm run parity:test` and `npm run parity:typecheck` check the harness itself.
 
 Ports: Next on 3000, the Resend mock on 4010, the Cloudinary mock on 4011 (override with
-`PARITY_NEXT_PORT` / `PARITY_RESEND_PORT` / `PARITY_CLOUDINARY_PORT`).
+`PARITY_NEXT_PORT` / `PARITY_RESEND_PORT` / `PARITY_CLOUDINARY_PORT`). Next listens on `127.0.0.1`;
+`PARITY_NEXT_HOST=0.0.0.0` also opens it to the local network, for a phone running the mobile app's
+development build (TESTING.md).
 
 ## How it works
 
