@@ -56,6 +56,14 @@ export async function userRegister(ctx: ActionContext): Promise<Response> {
   return renderJson({ user: customerJson(user), ...session }, 201);
 }
 
+// GET /me (added after the port, for the mobile app): the logged-in customer, as the login answers it,
+// so the app can restore a session at launch and notice an account that is gone. Customers only: no
+// token, an admin's token or a deleted account is a 401.
+export async function me(ctx: ActionContext): Promise<Response> {
+  const user = await ctx.auth.currentUser();
+  return user ? renderJson({ user: customerJson(user) }) : unauthorized();
+}
+
 // Api::Auth::AuthController#logout (the UI logs out client-side; kept for API parity).
 export async function userLogout(): Promise<Response> {
   return renderJson({ message: 'Logged out successfully' });

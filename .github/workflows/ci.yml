@@ -110,6 +110,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Supabase's local ports (56420-56429, supabase/config.toml) lie inside Linux's ephemeral port
+      # range (32768-60999), so an outgoing connection (an image pull, a download) can take one first
+      # and fail the start with "address already in use". Reserved, they are never given to one.
+      - name: Reserve the Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=56420-56429
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -129,6 +134,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
+      # First, before npm ci and the browser and image downloads (see the database job).
+      - name: Reserve the Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=56420-56429
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false

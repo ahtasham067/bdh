@@ -3,7 +3,7 @@ import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { CLOUDINARY_URL, LOG_DIR, NEXT_PORT, NEXT_URL, PAYFAST_URL, REPO_ROOT, RESEND_URL, ROUTES_URL, supabaseStack } from '../config.ts';
+import { CLOUDINARY_URL, LOG_DIR, NEXT_HOST, NEXT_PORT, NEXT_URL, PAYFAST_URL, REPO_ROOT, RESEND_URL, ROUTES_URL, supabaseStack } from '../config.ts';
 import { MOCK_PAYFAST } from './mock-payfast.ts';
 import { run } from './exec.ts';
 import { MOCK_CLOUD } from './mock-cloudinary.ts';
@@ -51,6 +51,16 @@ export function nextEnv(): NodeJS.ProcessEnv {
     GOOGLE_PLACES_API_BASE: ROUTES_URL,
     NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: 'maps-browser-parity-mock',
     NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: 'parity-map-id',
+    // The mobile app's update prompts (GET /api/app/config): iOS set, Android unset, whatever the shell holds.
+    APP_IOS_LATEST_VERSION: '1.3.0',
+    APP_IOS_MINIMUM_VERSION: '1.0.0',
+    APP_IOS_STORE_URL: 'https://apps.apple.com/app/id0000000000',
+    APP_ANDROID_LATEST_VERSION: '',
+    APP_ANDROID_MINIMUM_VERSION: '',
+    APP_ANDROID_STORE_URL: '',
+    APP_UPDATE_MESSAGE: 'Please update the app to place an order.',
+    // Never report the test stack's errors to Sentry.
+    SENTRY_DSN: '',
     // WhatsApp order confirmation: the same mock server stands in for Meta's Graph API.
     WHATSAPP_TOKEN: MOCK_WHATSAPP.token,
     WHATSAPP_PHONE_NUMBER_ID: MOCK_WHATSAPP.phoneNumberId,
@@ -126,9 +136,9 @@ function spawnLogged(name: string, command: string, args: string[], cwd: string,
 }
 
 /** Whether something already accepts connections on the port (a leftover server, another app). */
-function portInUse(port: number): Promise<boolean> {
+function portInUse(port: number, host = '127.0.0.1'): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = connect({ port, host: '127.0.0.1' });
+    const socket = connect({ port, host });
     socket.once('connect', () => {
       socket.destroy();
       resolve(true);
@@ -156,10 +166,10 @@ async function waitForHttp(proc: ManagedProcess, url: string, timeoutMs: number)
 }
 
 export async function startNext(env: NodeJS.ProcessEnv = nextEnv()): Promise<ManagedProcess> {
-  if (await portInUse(NEXT_PORT)) {
+  if (await portInUse(NEXT_PORT, new URL(NEXT_URL).hostname)) {
     throw new Error(`Port ${NEXT_PORT} is already in use; stop what listens there (a leftover \`next start\`?) and retry.`);
   }
-  const proc = spawnLogged('next', NEXT_BIN, ['start', '-p', String(NEXT_PORT), '-H', '127.0.0.1'], REPO_ROOT, env);
+  const proc = spawnLogged('next', NEXT_BIN, ['start', '-p', String(NEXT_PORT), '-H', NEXT_HOST], REPO_ROOT, env);
   await waitForHttp(proc, `${NEXT_URL}/favicon.ico`, 120_000);
   return proc;
 }

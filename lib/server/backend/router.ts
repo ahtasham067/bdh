@@ -1,6 +1,7 @@
 import 'server-only';
 import { Authentication } from './auth';
 import * as archive from './controllers/archive';
+import * as appConfig from './controllers/app-config';
 import * as auth from './controllers/auth';
 import * as categories from './controllers/categories';
 import * as courier from './controllers/courier';
@@ -102,6 +103,10 @@ route('POST', '/auth/change-password', auth.changePassword);
 route('POST', '/auth/forgot-password', auth.forgotPassword);
 route('POST', '/auth/reset-password', auth.resetPassword);
 route('POST', '/auth/refresh', auth.refreshSession);
+// Added after the port, for the mobile app: the logged-in customer's profile.
+route('GET', '/me', auth.me);
+// Added after the port, for the mobile app: update prompts and the server's switches.
+route('GET', '/app/config', appConfig.show);
 route('POST', '/admin/login', auth.adminLogin);
 route('GET', '/admin/session', auth.adminSession);
 // Added with sub-users: the super admin's Team page.

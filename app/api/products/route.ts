@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { backendFetch, passThrough } from '@/lib/server/backend';
+import { capPerPage } from '@/lib/server/page-size';
 
 // Allow up to 10MB uploads
 export const maxDuration = 60;
 
 // The product list, as the storefront and the admin ask for it (filters, sort, include_sizes); an
-// admin's token lets drafts through.
+// admin's token lets drafts through. Without an admin token a page holds at most 100 products
+// (lib/server/page-size.ts); the search string is rebuilt only then, so every other request reaches
+// the backend exactly as it came.
 export async function GET(request: NextRequest) {
-  return passThrough(request, `/products${request.nextUrl.search}`);
+  const params = new URLSearchParams(request.nextUrl.search);
+  const search = (await capPerPage(request, params)) ? `?${params.toString()}` : request.nextUrl.search;
+  return passThrough(request, `/products${search}`);
 }
 
 export async function POST(request: NextRequest) {
@@ -33,7 +38,7 @@ export async function POST(request: NextRequest) {
       fetchOptions = {
         method: 'POST',
         headers: {
-          'Authorization': request.headers.get('Authorization') || '',
+          Authorization: request.headers.get('Authorization') || '',
         },
         body: outgoingForm,
       };
@@ -43,7 +48,7 @@ export async function POST(request: NextRequest) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': request.headers.get('Authorization') || '',
+          Authorization: request.headers.get('Authorization') || '',
         },
         body: JSON.stringify({ product: body }),
       };
@@ -65,9 +70,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(data, { status: 201 });
   } catch (error) {
     console.error('Error creating product:', error);
-    return NextResponse.json(
-      { message: 'An error occurred' },
-      { status: 500 }
-    );
+    return NextResponse.json({ message: 'An error occurred' }, { status: 500 });
   }
 }

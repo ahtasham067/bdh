@@ -10,7 +10,8 @@
 // and POST /payments/overdue ({"orderId": n} puts an order awaiting its online payment past its deadline).
 // The PayFast mock (lib/mock-payfast.ts) has its own test controls on PAYFAST_PORT.
 import { createServer } from 'node:http';
-import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_URL, PAYFAST_PORT, RESEND_PORT, ROUTES_PORT, supabaseStack } from './config.ts';
+import { networkInterfaces } from 'node:os';
+import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_HOST, NEXT_PORT, NEXT_URL, PAYFAST_PORT, RESEND_PORT, ROUTES_PORT, supabaseStack } from './config.ts';
 import { startMockPayfast } from './lib/mock-payfast.ts';
 import { writeAssets } from './lib/assets.ts';
 import { psql, resetData, showBrands, showOnlyCategories } from './lib/db.ts';
@@ -136,4 +137,12 @@ try {
 }
 
 console.log(`Stack ready at ${NEXT_URL}; control on port ${CONTROL_PORT}.`);
+if (NEXT_HOST === '0.0.0.0') {
+  // PARITY_NEXT_HOST=0.0.0.0: a phone on this network (the mobile app's development build) reaches it here.
+  const lan = Object.values(networkInterfaces())
+    .flat()
+    .filter((address) => address && address.family === 'IPv4' && !address.internal)
+    .map((address) => `http://${address!.address}:${NEXT_PORT}`);
+  console.log(`Also on this network (test data, trusted networks only): ${lan.join(', ') || 'no network address found'}.`);
+}
 for (const [role, credentials] of Object.entries(CREDENTIALS)) console.log(`  ${role}: ${credentials.login} / ${credentials.password}`);

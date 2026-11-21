@@ -66,6 +66,12 @@ read the emails the app sent. They use the system Chrome (`E2E_CHANNEL=` for Pla
 
 Both the parity suite and the browser tests reset the local database to `supabase/seed.sql`.
 
+**A phone on the stack** (the mobile app's development builds): Next listens on `127.0.0.1` only. An
+Android emulator reaches it at `10.0.2.2`, an Android phone over USB after `adb reverse tcp:3100
+tcp:3100`. For a physical iPhone, start it with `PARITY_NEXT_HOST=0.0.0.0 PARITY_NEXT_PORT=3100 npm run
+parity:serve`: it then also answers on this computer's network address (printed at start), with the test
+data and mocked services, to anyone on that network, so use it on a trusted network only.
+
 `contrastProblems(page)` in `e2e/support.ts` runs axe-core's color-contrast rule on the page as it
 is and returns one line per failing element; `light-only.spec.ts` and `product-views.spec.ts` expect
 none.
