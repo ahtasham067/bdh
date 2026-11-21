@@ -47,14 +47,14 @@ function ignored(name: string, why: string): undefined {
   return undefined;
 }
 
-function versionFrom(env: Env, name: string): string | undefined {
-  const value = env[name]?.trim();
+function versionFrom(name: string, raw: string | undefined): string | undefined {
+  const value = raw?.trim();
   if (!value) return undefined;
   return isAppVersion(value) ? value : ignored(name, 'is not a version like 1.2.0');
 }
 
-function storeUrlFrom(env: Env, name: string): string | undefined {
-  const value = env[name]?.trim();
+function storeUrlFrom(name: string, raw: string | undefined): string | undefined {
+  const value = raw?.trim();
   if (!value) return undefined;
   try {
     if (new URL(value).protocol === 'https:') return value;
@@ -64,14 +64,26 @@ function storeUrlFrom(env: Env, name: string): string | undefined {
   return ignored(name, 'is not an https address');
 }
 
+/** Each platform's variables, named in full so scripts/ci/check-env.ts sees every one. */
+function platformEnv(platform: AppPlatform, env: Env) {
+  return platform === 'ios'
+    ? {
+        minimum: versionFrom('APP_IOS_MINIMUM_VERSION', env.APP_IOS_MINIMUM_VERSION),
+        latest: versionFrom('APP_IOS_LATEST_VERSION', env.APP_IOS_LATEST_VERSION),
+        storeUrl: storeUrlFrom('APP_IOS_STORE_URL', env.APP_IOS_STORE_URL),
+      }
+    : {
+        minimum: versionFrom('APP_ANDROID_MINIMUM_VERSION', env.APP_ANDROID_MINIMUM_VERSION),
+        latest: versionFrom('APP_ANDROID_LATEST_VERSION', env.APP_ANDROID_LATEST_VERSION),
+        storeUrl: storeUrlFrom('APP_ANDROID_STORE_URL', env.APP_ANDROID_STORE_URL),
+      };
+}
+
 export function appConfig(platform: AppPlatform, flags: AppConfigFlags, env: Env = process.env): AppConfig {
-  const prefix = platform === 'ios' ? 'APP_IOS' : 'APP_ANDROID';
-  const minimumVersion = versionFrom(env, `${prefix}_MINIMUM_VERSION`);
-  const latestVersion = versionFrom(env, `${prefix}_LATEST_VERSION`);
-  const storeUrl = storeUrlFrom(env, `${prefix}_STORE_URL`);
+  const { minimum, latest, storeUrl } = platformEnv(platform, env);
   return {
-    ...(minimumVersion && { minimumVersion }),
-    ...(latestVersion && { latestVersion }),
+    ...(minimum && { minimumVersion: minimum }),
+    ...(latest && { latestVersion: latest }),
     message: env.APP_UPDATE_MESSAGE?.trim() || null,
     ...(storeUrl && { storeUrl }),
     flags: { push: false, onlinePayments: flags.onlinePayments, courierTracking: flags.courierTracking },
