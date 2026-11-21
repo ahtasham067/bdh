@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { backendFetch } from '@/lib/server/backend';
+import { capPerPage } from '@/lib/server/page-size';
 import { normalizePakistaniMobile } from '@/lib/phone';
 import { browserContext, conversionsApiEnabled, sendPurchaseEvent } from '@/lib/server/meta-capi';
 import { hitRate, isRateBlocked, limitRequest, RATE_RULES, tooManyRequests } from '@/lib/server/rate-limit';
@@ -44,6 +45,9 @@ export async function GET(request: NextRequest) {
     if (searchParams.get('perPage')) {
       params.append('perPage', searchParams.get('perPage')!);
     }
+
+    // Without an admin token a page holds at most 100 orders (lib/server/page-size.ts).
+    await capPerPage(request, params);
 
     const url = `/orders${params.toString() ? `?${params.toString()}` : ''}`;
 

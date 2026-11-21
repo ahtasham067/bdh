@@ -13,12 +13,13 @@ export const F10 =
 export const F11 =
   'F-11: products import and export as an .xlsx workbook (one row per product or size, identified by ID, all or nothing), ' +
   'for signed-in admins only; the old CSV columns are no longer read.';
-export const F13 =
-  'F-13: what a product costs the shop (purchasingPrice, of the product and its sizes) is sent to admins only; Rails sent it to everyone.';
+export const F13 = 'F-13: what a product costs the shop (purchasingPrice, of the product and its sizes) is sent to admins only; Rails sent it to everyone.';
+export const F17 =
+  'F-17: without an admin token, /api/products and /api/orders answer at most 100 per page (perPage is capped; the mobile ' +
+  "app's contract, M0a); admin pages send their token and keep their sizes.";
 export const F14 = 'F-14: passwords need at least 8 characters (Rails: 6), so the "too short" messages say 8.';
 export const F15 = "F-15: images may be up to 4 MB (Rails: 5 MB), under Vercel's 4.5 MB request limit, so the message says 4MB.";
-export const F16 =
-  'F-16: deleting a category or product archives it (deleted_at) for the super admin to restore; the row stays, out of every list.';
+export const F16 = 'F-16: deleting a category or product archives it (deleted_at) for the super admin to restore; the row stays, out of every list.';
 /** Routes removed for security (S1 in docs/SECURITY_AUDIT.md): unused, they served costs to anyone. */
 export const REMOVED_ROUTE = 'Removed: the unused legacy /api/admin/products routes served product costs without a login (S1).';
 
@@ -38,24 +39,50 @@ export const catalogRead: Suite = {
     scenario('products.index.lastPage', 'C1', 'Partial last page', get('/api/products?page=4&perPage=4'), { candidate: { expectedDiff: F13 } }),
     scenario('products.index.pastEnd', 'C1', 'Page past the end', get('/api/products?page=99&perPage=4')),
     scenario('products.index.perPageZero', 'C1', 'perPage=0 falls back to 10', get('/api/products?perPage=0'), { candidate: { expectedDiff: F13 } }),
-    scenario('products.index.pageNotNumber', 'C1', 'Non-numeric page falls back to 1', get('/api/products?page=abc&perPage=3'), { candidate: { expectedDiff: F13 } }),
-    scenario('products.index.perPage1000', ['C1', 'AD16'], 'Manual-order page loads 1000', get('/api/products?perPage=1000'), { candidate: { expectedDiff: F10 } }),
+    scenario('products.index.pageNotNumber', 'C1', 'Non-numeric page falls back to 1', get('/api/products?page=abc&perPage=3'), {
+      candidate: { expectedDiff: F13 },
+    }),
+    scenario('products.index.perPage1000', ['C1', 'AD16'], 'Manual-order page loads 1000', get('/api/products?perPage=1000'), {
+      candidate: { expectedDiff: `${F10} ${F17}` },
+    }),
     scenario('products.index.home', 'C1', 'Home page first page', get('/api/products?page=1&perPage=20'), { candidate: { expectedDiff: F10 } }),
-    scenario('products.index.category', 'C1', 'Category filter by exact name', get('/api/products?page=1&perPage=20&category=Stationery'), { candidate: { expectedDiff: F13 } }),
-    scenario('products.index.categoryUnknown', 'C1', 'Unknown category name applies no filter', get('/api/products?perPage=50&category=Nope'), { candidate: { expectedDiff: F10 } }),
+    scenario('products.index.category', 'C1', 'Category filter by exact name', get('/api/products?page=1&perPage=20&category=Stationery'), {
+      candidate: { expectedDiff: F13 },
+    }),
+    scenario('products.index.categoryUnknown', 'C1', 'Unknown category name applies no filter', get('/api/products?perPage=50&category=Nope'), {
+      candidate: { expectedDiff: F10 },
+    }),
     scenario('products.index.categoryAll', 'C1', 'category=all', get('/api/products?perPage=3&category=all'), { candidate: { expectedDiff: F13 } }),
-    scenario('products.index.categoryWrongCase', 'C1', 'Category names are case-sensitive', get('/api/products?perPage=50&category=stationery'), { candidate: { expectedDiff: F10 } }),
-    scenario('products.index.categoryId', ['C1', 'AD4'], 'categoryId filter', get(`/api/products?perPage=50&categoryId=${C.general}`), { candidate: { expectedDiff: F10 } }),
-    scenario('products.index.categoryIdShadowing', 'C1', 'categoryId filters by the real FK', get(`/api/products?perPage=50&categoryId=${C.shadowing}`), { candidate: { expectedDiff: F13 } }),
-    scenario('products.index.categoryIdEmpty', 'C1', 'Empty categoryId is not forwarded', get('/api/products?perPage=3&categoryId='), { candidate: { expectedDiff: F13 } }),
+    scenario('products.index.categoryWrongCase', 'C1', 'Category names are case-sensitive', get('/api/products?perPage=50&category=stationery'), {
+      candidate: { expectedDiff: F10 },
+    }),
+    scenario('products.index.categoryId', ['C1', 'AD4'], 'categoryId filter', get(`/api/products?perPage=50&categoryId=${C.general}`), {
+      candidate: { expectedDiff: F10 },
+    }),
+    scenario('products.index.categoryIdShadowing', 'C1', 'categoryId filters by the real FK', get(`/api/products?perPage=50&categoryId=${C.shadowing}`), {
+      candidate: { expectedDiff: F13 },
+    }),
+    scenario('products.index.categoryIdEmpty', 'C1', 'Empty categoryId is not forwarded', get('/api/products?perPage=3&categoryId='), {
+      candidate: { expectedDiff: F13 },
+    }),
     scenario('products.index.search', 'C1', 'Name search', get('/api/products?perPage=50&search=pen'), { candidate: { expectedDiff: F13 } }),
-    scenario('products.index.searchUpper', 'C1', 'Name search is case-insensitive', get('/api/products?perPage=50&search=PEN'), { candidate: { expectedDiff: F13 } }),
-    scenario('products.index.searchPercent', 'C1', '% is a wildcard in search', get('/api/products?perPage=50&search=%25'), { candidate: { expectedDiff: F10 } }),
-    scenario('products.index.searchUnderscore', 'C1', '_ is a wildcard in search', get('/api/products?perPage=50&search=_'), { candidate: { expectedDiff: F10 } }),
+    scenario('products.index.searchUpper', 'C1', 'Name search is case-insensitive', get('/api/products?perPage=50&search=PEN'), {
+      candidate: { expectedDiff: F13 },
+    }),
+    scenario('products.index.searchPercent', 'C1', '% is a wildcard in search', get('/api/products?perPage=50&search=%25'), {
+      candidate: { expectedDiff: F10 },
+    }),
+    scenario('products.index.searchUnderscore', 'C1', '_ is a wildcard in search', get('/api/products?perPage=50&search=_'), {
+      candidate: { expectedDiff: F10 },
+    }),
     scenario('products.index.searchUrdu', 'C1', 'Urdu search', get('/api/products?search=%D9%82%D9%84%D9%85'), { candidate: { expectedDiff: F13 } }),
     scenario('products.index.searchNoMatch', 'C1', 'Search without results', get('/api/products?search=zzz')),
-    scenario('products.index.stockLow', ['C1', 'AD4'], 'Low-stock filter (stock <= 10)', get('/api/products?perPage=50&stockFilter=low'), { candidate: { expectedDiff: F13 } }),
-    scenario('products.index.stockUnknown', 'C1', 'Unknown stockFilter is ignored', get('/api/products?perPage=3&stockFilter=high'), { candidate: { expectedDiff: F13 } }),
+    scenario('products.index.stockLow', ['C1', 'AD4'], 'Low-stock filter (stock <= 10)', get('/api/products?perPage=50&stockFilter=low'), {
+      candidate: { expectedDiff: F13 },
+    }),
+    scenario('products.index.stockUnknown', 'C1', 'Unknown stockFilter is ignored', get('/api/products?perPage=3&stockFilter=high'), {
+      candidate: { expectedDiff: F13 },
+    }),
     scenario(
       'products.index.dashboardFilters',
       'AD4',
@@ -63,8 +90,20 @@ export const catalogRead: Suite = {
       get(`/api/products?page=1&perPage=10&search=pen&stockFilter=low&categoryId=${C.stationery}`),
       { candidate: { expectedDiff: F13 } },
     ),
-    scenario('products.index.statusDropped', ['AD4', 'AD8'], 'Draft/Published filter is dropped by the route', get('/api/products?page=1&perPage=10&status=draft'), { candidate: { expectedDiff: F13 } }),
-    scenario('products.index.includeSizesDropped', 'C1', 'include_sizes is not forwarded by the list route', get('/api/products?perPage=3&include_sizes=true'), { candidate: { expectedDiff: F12 } }),
+    scenario(
+      'products.index.statusDropped',
+      ['AD4', 'AD8'],
+      'Draft/Published filter is dropped by the route',
+      get('/api/products?page=1&perPage=10&status=draft'),
+      { candidate: { expectedDiff: F13 } },
+    ),
+    scenario(
+      'products.index.includeSizesDropped',
+      'C1',
+      'include_sizes is not forwarded by the list route',
+      get('/api/products?perPage=3&include_sizes=true'),
+      { candidate: { expectedDiff: F12 } },
+    ),
     scenario('products.index.railsWithSizes', 'AD11', 'Rails listing with sizes (export call)', rails(get('/api/products?perPage=10000&include_sizes=true')), {
       candidate: { skip: 'The export route makes this call internally; export.* scenarios cover it end to end.' },
     }),
@@ -78,13 +117,25 @@ export const catalogRead: Suite = {
 
     // C4 / C6 / C9 single product.
     scenario('products.show.plain', ['C4', 'C9'], 'Product with image', get(`/api/products/${P.bluePen}`), { candidate: { expectedDiff: F13 } }),
-    scenario('products.show.withSizes', ['C6', 'C9'], 'Sized product with sizes', get(`/api/products/${P.markerSet}?include_sizes=true`), { candidate: { expectedDiff: F13 } }),
-    scenario('products.show.inactiveDefaultSize', ['C6', 'C9'], 'Default size is inactive', get(`/api/products/${P.sketchPad}?include_sizes=true`), { candidate: { expectedDiff: F13 } }),
-    scenario('products.show.sizesNotRequested', 'C9', 'Sized product without include_sizes', get(`/api/products/${P.markerSet}`), { candidate: { expectedDiff: F13 } }),
-    scenario('products.show.discount', 'C9', 'Discount 90 of 120, legacy image column', get(`/api/products/${P.redNotebook}`), { candidate: { expectedDiff: F13 } }),
+    scenario('products.show.withSizes', ['C6', 'C9'], 'Sized product with sizes', get(`/api/products/${P.markerSet}?include_sizes=true`), {
+      candidate: { expectedDiff: F13 },
+    }),
+    scenario('products.show.inactiveDefaultSize', ['C6', 'C9'], 'Default size is inactive', get(`/api/products/${P.sketchPad}?include_sizes=true`), {
+      candidate: { expectedDiff: F13 },
+    }),
+    scenario('products.show.sizesNotRequested', 'C9', 'Sized product without include_sizes', get(`/api/products/${P.markerSet}`), {
+      candidate: { expectedDiff: F13 },
+    }),
+    scenario('products.show.discount', 'C9', 'Discount 90 of 120, legacy image column', get(`/api/products/${P.redNotebook}`), {
+      candidate: { expectedDiff: F13 },
+    }),
     scenario('products.show.discount2', 'C9', 'Discount 100 of 150', get(`/api/products/${P.geometryBox}`), { candidate: { expectedDiff: F13 } }),
-    scenario('products.show.discountZero', 'C9', 'discounted_price 0 counts as a discount (D-1)', get(`/api/products/${P.glueStick}`), { candidate: { expectedDiff: F10 } }),
-    scenario('products.show.discountEqualsPrice', 'C9', 'Discount equal to price is no discount', get(`/api/products/${P.priceMatchPen}`), { candidate: { expectedDiff: F13 } }),
+    scenario('products.show.discountZero', 'C9', 'discounted_price 0 counts as a discount (D-1)', get(`/api/products/${P.glueStick}`), {
+      candidate: { expectedDiff: F10 },
+    }),
+    scenario('products.show.discountEqualsPrice', 'C9', 'Discount equal to price is no discount', get(`/api/products/${P.priceMatchPen}`), {
+      candidate: { expectedDiff: F13 },
+    }),
     scenario('products.show.untrackedStock', 'C9', 'Untracked stock is in stock', get(`/api/products/${P.eraser}`), { candidate: { expectedDiff: F13 } }),
     scenario('products.show.outOfStock', 'C9', 'Tracked stock 0', get(`/api/products/${P.stapler}`), { candidate: { expectedDiff: F13 } }),
     scenario('products.show.urduName', 'C4', 'Non-Latin name has an empty slug', get(`/api/products/${P.urduPen}`), { candidate: { expectedDiff: F13 } }),
@@ -94,7 +145,13 @@ export const catalogRead: Suite = {
     scenario('products.show.leadingDigits', 'C4', 'Ruby to_i: "3abc" finds product 3', get('/api/products/3abc'), { candidate: { expectedDiff: F13 } }),
     scenario('products.show.notFound', 'C4', 'Unknown id', get('/api/products/999')),
     scenario('products.show.notNumeric', 'C4', 'Non-numeric id', get('/api/products/abc')),
-    scenario('products.show.extraParams', 'C4', 'Unknown query params are forwarded and ignored', get(`/api/products/${P.bluePen}?include_sizes=false&foo=bar`), { candidate: { expectedDiff: F13 } }),
+    scenario(
+      'products.show.extraParams',
+      'C4',
+      'Unknown query params are forwarded and ignored',
+      get(`/api/products/${P.bluePen}?include_sizes=false&foo=bar`),
+      { candidate: { expectedDiff: F13 } },
+    ),
 
     // C4 server-rendered product page: Rails called directly by app/products/[id]/page.tsx.
     scenario('products.bySlug.slug', 'C4', 'By slug', slug('blue-ball-pen'), { candidate: { expectedDiff: F13 } }),
@@ -106,7 +163,9 @@ export const catalogRead: Suite = {
     scenario('products.bySlug.numericShadow', 'C4', 'Numeric slug matching an original_id', slug('12'), { candidate: { expectedDiff: F13 } }),
     scenario('products.bySlug.numericPlainId', 'C4', 'Numeric slug that is only an id', slug('1')),
     scenario('products.bySlug.missing', 'C4', 'Unknown slug', slug('no-such-product')),
-    scenario('products.bySlug.showFallback', 'C4', 'Page fallback lookup by id', rails(get(`/api/products/${P.bluePen}?include_sizes=true`)), { candidate: { expectedDiff: F13 } }),
+    scenario('products.bySlug.showFallback', 'C4', 'Page fallback lookup by id', rails(get(`/api/products/${P.bluePen}?include_sizes=true`)), {
+      candidate: { expectedDiff: F13 },
+    }),
 
     // C5 related products: the browser calls Rails directly today; Rails applies no ORDER BY.
     scenario('products.related', 'C5', 'Related products', rails(get(`/api/products/${P.bluePen}/related`)), {
@@ -149,7 +208,9 @@ export const catalogRead: Suite = {
     scenario('search.basic', 'C7', 'Suggestions', get('/api/products/search?q=pen&limit=8'), { candidate: { expectedDiff: F12 } }),
     scenario('search.limit', 'C7', 'Suggestions limit', get('/api/products/search?q=pen&limit=2'), { candidate: { expectedDiff: F12 } }),
     scenario('search.defaultLimit', 'C7', 'Default limit', get('/api/products/search?q=pen'), { candidate: { expectedDiff: F12 } }),
-    scenario('search.discounts', 'C7', 'hasDiscount from string comparison (D-2)', get('/api/products/search?q=o&limit=20'), { candidate: { expectedDiff: F12 } }),
+    scenario('search.discounts', 'C7', 'hasDiscount from string comparison (D-2)', get('/api/products/search?q=o&limit=20'), {
+      candidate: { expectedDiff: F12 },
+    }),
     scenario('search.empty', 'C7', 'Empty query', get('/api/products/search?q=')),
     scenario('search.missing', 'C7', 'Missing query', get('/api/products/search')),
     scenario('search.noMatch', 'C7', 'No suggestions', get('/api/products/search?q=zzz')),
@@ -157,15 +218,27 @@ export const catalogRead: Suite = {
 
     // AD10 / AD11 admin product pages.
     scenario('adminProducts.list', 'AD10', 'Admin product list defaults', get('/api/admin/products'), { candidate: { skip: REMOVED_ROUTE } }),
-    scenario('adminProducts.list.paged', 'AD10', 'Admin product list page 2', get('/api/admin/products?page=2&perPage=5'), { candidate: { skip: REMOVED_ROUTE } }),
-    scenario('adminProducts.list.filtered', 'AD10', 'Products page filters', get('/api/admin/products?category=Stationery&search=pen&perPage=1000'), { candidate: { skip: REMOVED_ROUTE } }),
-    scenario('adminProducts.list.categoryAll', 'AD10', 'category=all', get('/api/admin/products?category=all&perPage=1000'), { candidate: { skip: REMOVED_ROUTE } }),
+    scenario('adminProducts.list.paged', 'AD10', 'Admin product list page 2', get('/api/admin/products?page=2&perPage=5'), {
+      candidate: { skip: REMOVED_ROUTE },
+    }),
+    scenario('adminProducts.list.filtered', 'AD10', 'Products page filters', get('/api/admin/products?category=Stationery&search=pen&perPage=1000'), {
+      candidate: { skip: REMOVED_ROUTE },
+    }),
+    scenario('adminProducts.list.categoryAll', 'AD10', 'category=all', get('/api/admin/products?category=all&perPage=1000'), {
+      candidate: { skip: REMOVED_ROUTE },
+    }),
     scenario('adminProducts.show', 'AD10', 'Admin product with sizes', get(`/api/admin/products/${P.markerSet}`), { candidate: { skip: REMOVED_ROUTE } }),
     scenario('adminProducts.show.notFound', 'AD10', 'Admin product unknown', get('/api/admin/products/999'), { candidate: { skip: REMOVED_ROUTE } }),
-    scenario('adminProducts.show.byOriginalId', 'AD10', 'Admin product by original_id', get('/api/admin/products/1001'), { candidate: { skip: REMOVED_ROUTE } }),
+    scenario('adminProducts.show.byOriginalId', 'AD10', 'Admin product by original_id', get('/api/admin/products/1001'), {
+      candidate: { skip: REMOVED_ROUTE },
+    }),
     scenario('export.all', 'AD11', 'CSV export of everything', get('/api/admin/products/export?perPage=10000'), { candidate: { expectedDiff: F11 } }),
-    scenario('export.category', 'AD11', 'CSV export of one category', get('/api/admin/products/export?category=Stationery&perPage=10000'), { candidate: { expectedDiff: F11 } }),
-    scenario('export.unknownCategory', 'AD11', 'CSV export with unknown category', get('/api/admin/products/export?category=Nope'), { candidate: { expectedDiff: F11 } }),
+    scenario('export.category', 'AD11', 'CSV export of one category', get('/api/admin/products/export?category=Stationery&perPage=10000'), {
+      candidate: { expectedDiff: F11 },
+    }),
+    scenario('export.unknownCategory', 'AD11', 'CSV export with unknown category', get('/api/admin/products/export?category=Nope'), {
+      candidate: { expectedDiff: F11 },
+    }),
 
     // AD9 size reads (admin only).
     scenario('sizes.list.anon', 'AD9', 'Sizes need an admin token', get(`/api/products/${P.markerSet}/sizes`)),
