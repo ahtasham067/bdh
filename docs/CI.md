@@ -47,6 +47,7 @@ Details per check:
 
   They run first, so a broken core path fails in minutes.
 
+- **Supabase's ports.** The database and end-to-end jobs first reserve the local stack's ports (56420–56429, `supabase/config.toml`) with `sysctl net.ipv4.ip_local_reserved_ports`. They lie inside Linux's ephemeral port range (32768–60999), so without it an outgoing connection (an image pull, a download) can take one first, and `supabase start` fails now and then with `failed to bind host port 0.0.0.0:56422/tcp: address already in use`. If you change those ports in `config.toml`, change the reservation too.
 - **Lighthouse** scores performance, accessibility, best practices and SEO on `/`, `/products`, a category, `/brands` and a product page (`lighthouserc.json`). The reports are in the run's artifacts. Scores below the targets are warnings.
 - **Bundle size**: the gzipped browser JavaScript, against a budget of 1100 kB in total and 250 kB per file (`BUNDLE_BUDGET_KB`, `BUNDLE_FILE_BUDGET_KB`). Going over shows a warning on the run.
 - **Secret scan**: gitleaks reads every commit of every branch. A finding that is not a real secret (a fake value in a test) is marked on its line with `// gitleaks:allow`. If it is already in history, add its fingerprint (from `gitleaks git --verbose`) to `.gitleaksignore` with a comment. A real secret is never ignored: rotate it at its provider first, then remove it from history.
