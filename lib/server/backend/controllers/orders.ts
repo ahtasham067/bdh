@@ -21,10 +21,13 @@ import {
 import { bill, billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
 import { MAX_PLACE_LENGTH, NORMAL_DELIVERY_SLOT, parseDeliveryOption, type DeliveryOption } from '@/lib/delivery-options';
-import { validateGuestContact } from '@/lib/guest-checkout';
+import { validateCustomerContact, validateGuestContact } from '@/lib/guest-checkout';
 import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
 import { toMoney } from '@/lib/money';
 import { parseOrderInstructions } from '@/lib/order-instructions';
+import { DELIVERED_FINAL_MESSAGE, isDeliveredStatus } from '@/lib/order-status';
+import { guestActor, userActor } from '@/lib/idempotency';
+import { claimedIdempotencyKey, sealGuestToken } from '@/lib/server/idempotency';
 import { roadDistanceKm } from '@/lib/server/road-distance';
 import {
   changedChargeMessage,
@@ -396,6 +399,29 @@ function orderItems(lines: QuotedLine[], discounts: LineDiscount[] = []) {
   }));
 }
 
+interface CreateOrderArgs {
+  p_user_id: number | null;
+  p_order: Record<string, unknown>;
+  p_items: ReturnType<typeof orderItems>;
+  p_address: Record<string, string | null> | null;
+}
+
+/**
+ * create_order. When the route handler claimed the request's Idempotency-Key (the mobile app's contract,
+ * M0b; lib/server/idempotency.ts), the order is recorded on that claim in the same transaction, with a
+ * guest's token sealed, so a retry finds the order even if this answer gets lost.
+ */
+async function placeOrder(
+  ctx: ActionContext,
+  args: CreateOrderArgs,
+  { actor, guestToken }: { actor: string | null; guestToken?: string },
+): Promise<{ order_id?: number; stock_errors?: unknown[] }> {
+  const key = actor ? claimedIdempotencyKey(ctx.request) : null;
+  if (!actor || !key) return check(await db().rpc('create_order', args));
+  const sealed = guestToken ? sealGuestToken(guestToken, actor, key) : null;
+  return check(await db().rpc('create_order_for_request', { ...args, p_actor: actor, p_key: key, p_guest_token_cipher: sealed }));
+}
+
 const GUEST_MESSAGES = {
   slot: 'Please choose a delivery time slot.',
   payment: 'Cash on delivery is the only payment method for now.',
@@ -467,8 +493,9 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   if (!orderErrorsFound.empty) return renderJson({ errors: orderErrorsFound.fullMessages() }, 422);
 
   const { token, hash } = createGuestToken();
-  const result = check(
-    await db().rpc('create_order', {
+  const result = await placeOrder(
+    ctx,
+    {
       p_user_id: null,
       p_order: {
         ...order,
@@ -480,8 +507,9 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
       },
       p_items: orderItems(quote.lines),
       p_address: { name: contact.name, email: contact.email, phone: contact.phone, address: contact.address, city: null, zip_code: null },
-    }),
-  ) as { order_id?: number };
+    },
+    { actor: guestActor(contact.phone), guestToken: token },
+  );
   if (!result.order_id) {
     const again = await quoteItems(inputs);
     const problems = again.lines.flatMap((line) => line.problems);
@@ -501,6 +529,25 @@ export async function guestShow(ctx: ActionContext): Promise<Response> {
   const row = data?.[0] as unknown as (OrderRow & { guest_token_hash: string | null }) | undefined;
   if (!row || !guestTokenMatches(token, row.guest_token_hash)) throw new RecordNotFound('guest order');
   return renderJson(orderJson(row));
+}
+
+/** A customer's details from the order's shipping address (lib/guest-checkout.ts), cast as Rails casts params. */
+function customerContact(value: ParamValue | undefined) {
+  const shipping: Params = truthy(value) ? hashParam(value, 'shippingAddress') : {};
+  return validateCustomerContact({
+    name: castString(shipping.name),
+    phone: castString(shipping.phone),
+    email: castString(shipping.email),
+    address: castString(shipping.address),
+  });
+}
+
+/** The optional city and zip code of a shipping address. */
+function cityAndZip(shipping: Params): { city: string | null; zip_code: string | null } {
+  return {
+    city: present(shipping.city) ? castString(shipping.city) : null,
+    zip_code: present(shipping.zipCode) ? castString(shipping.zipCode) : null,
+  };
 }
 
 // POST /orders: checkout by a customer, or a manual (phone) order by an admin with `adminCreated`.
@@ -526,6 +573,10 @@ export async function create(ctx: ActionContext): Promise<Response> {
     user = await ctx.auth.currentUser();
     if (!user) return renderJson({ error: 'Unauthorized' }, 401);
   }
+  // A customer's order needs a name, a Pakistani mobile (stored as 03XXXXXXXXX) and an address; the email
+  // is optional (the mobile app's contract, M0b). Staff's phone orders keep Rails' rule further down.
+  const customer = manual ? null : customerContact(params.shippingAddress);
+  if (customer && !customer.contact) return invalidOrder(customer.errors);
   // Normal or urgent delivery (added after the port); a request naming neither is priced as before.
   const option = parseDeliveryOption(params.deliveryOption);
   if (option === 'invalid') return invalidOrder([DELIVERY_MESSAGES.invalidOption]);
@@ -583,18 +634,20 @@ export async function create(ctx: ActionContext): Promise<Response> {
   };
   const raw = { subtotal: order.subtotal, delivery_charges: order.delivery_charges, total: order.total };
 
-  // has_one :shipping_address is saved after the order without failing it: an invalid address is
-  // simply not stored, as in Rails.
+  // A customer's order keeps the address checked above (M0b). A staff's phone order follows Rails:
+  // has_one :shipping_address is saved after the order without failing it, so an address without all
+  // of name, email, phone and address is simply not stored.
   let address: Record<string, string | null> | null = null;
-  if (truthy(params.shippingAddress)) {
+  if (customer?.contact) {
+    address = { ...customer.contact, ...cityAndZip(hashParam(params.shippingAddress, 'shippingAddress')) };
+  } else if (manual && truthy(params.shippingAddress)) {
     const shipping = hashParam(params.shippingAddress, 'shippingAddress');
     const candidate = {
       name: castString(shipping.name),
       email: castString(shipping.email),
       phone: castString(shipping.phone),
       address: castString(shipping.address),
-      city: present(shipping.city) ? castString(shipping.city) : null,
-      zip_code: present(shipping.zipCode) ? castString(shipping.zipCode) : null,
+      ...cityAndZip(shipping),
     };
     const addressErrors = new Errors();
     for (const key of ['name', 'email', 'phone', 'address'] as const) addressErrors.presence(key, candidate[key]);
@@ -605,8 +658,9 @@ export async function create(ctx: ActionContext): Promise<Response> {
   if (!errors.empty) return renderJson({ errors: errors.fullMessages() }, 422);
   if (manual) user = await customerForManualOrder(hashParam(params.shippingAddress, 'shippingAddress'));
 
-  const result = check(
-    await db().rpc('create_order', {
+  const result = await placeOrder(
+    ctx,
+    {
       p_user_id: user!.id,
       p_order: {
         ...order,
@@ -617,8 +671,10 @@ export async function create(ctx: ActionContext): Promise<Response> {
       },
       p_items: orderItems(quote.lines, extras.discounts),
       p_address: address,
-    }),
-  ) as { order_id?: number; stock_errors?: unknown[] };
+    },
+    // Staff's phone orders take no Idempotency-Key.
+    { actor: manual ? null : userActor(user!.id) },
+  );
   // Another order took the last pieces between the check above and this one: say what is left now.
   if (!result.order_id) {
     const again = await quoteItems(inputs);
@@ -657,20 +713,21 @@ export async function setDeliveryCharge(ctx: ActionContext): Promise<Response> {
     return renderJson({ message: DELIVERY_CHARGE_MESSAGES.amount, errors: [DELIVERY_CHARGE_MESSAGES.amount] }, 422);
   }
   const totals = bill(order.subtotal ?? 0, charge);
-  check(
-    await db()
-      .from('orders')
-      .update({
-        delivery_charges: money(totals.deliveryCharges ?? 0),
-        rounding_adjustment: money(totals.roundingAdjustment ?? 0),
-        total: money(totals.total ?? 0),
-        delivery_charge_pending: false,
-        delivery_charge_set_at: new Date().toISOString().replace('Z', ''),
-        delivery_charge_set_by: admin?.id ?? null,
-        updated_at: new Date().toISOString().replace('Z', ''),
-      })
-      .eq('id', order.id),
-  );
+  const saved = await db()
+    .from('orders')
+    .update({
+      delivery_charges: money(totals.deliveryCharges ?? 0),
+      rounding_adjustment: money(totals.roundingAdjustment ?? 0),
+      total: money(totals.total ?? 0),
+      delivery_charge_pending: false,
+      delivery_charge_set_at: new Date().toISOString().replace('Z', ''),
+      delivery_charge_set_by: admin?.id ?? null,
+      updated_at: new Date().toISOString().replace('Z', ''),
+    })
+    .eq('id', order.id);
+  // Delivered meanwhile: the database refuses the change (orders_delivered_final), as the check above does.
+  if (isDeliveredFinalError(saved.error)) return renderJson({ message: DELIVERY_CHARGE_MESSAGES.closed, errors: [DELIVERY_CHARGE_MESSAGES.closed] }, 422);
+  check(saved);
   return renderJson({
     deliveryCharges: totals.deliveryCharges,
     roundingAdjustment: totals.roundingAdjustment,
@@ -680,6 +737,13 @@ export async function setDeliveryCharge(ctx: ActionContext): Promise<Response> {
 }
 
 const ORDER_PARAMS = ['status', 'payment_method', 'delivery_slot', 'subtotal', 'delivery_charges', 'total'] as const;
+
+/** The database's refusal to change a delivered order (the trigger orders_delivered_final, 20261123000001). */
+function isDeliveredFinalError(error: { code?: string; message?: string } | null): boolean {
+  return error?.code === '55000' && error.message === DELIVERED_FINAL_MESSAGE;
+}
+
+const deliveredFinal = () => renderJson({ errors: [DELIVERED_FINAL_MESSAGE] }, 422);
 
 // PATCH/PUT /orders/:id: top-level permitted fields only (the admin UI sends { status }).
 export async function update(ctx: ActionContext): Promise<Response> {
@@ -705,15 +769,19 @@ export async function update(ctx: ActionContext): Promise<Response> {
     (next as Record<string, unknown>)[key] = decimal ? castDecimal(permitted[key]) : castString(permitted[key]);
     raw[key] = permitted[key];
   }
-  const errors = orderErrors(next, raw);
-  if (!errors.empty) return renderJson({ errors: errors.fullMessages() }, 422);
-
   const changes: Record<string, unknown> = {};
   for (const key of ORDER_PARAMS) {
     const decimal = key === 'subtotal' || key === 'delivery_charges' || key === 'total';
     const same = decimal ? Number(current[key]) === Number(next[key]) : current[key] === next[key];
     if (!same) changes[key] = next[key];
   }
+  // Delivered is final (the mobile app's contract, M0b): nothing about a delivered order changes again,
+  // and the database refuses it too (orders_delivered_final). Writing the same values is no change.
+  if (isDeliveredStatus(order.status) && Object.keys(changes).length > 0) return deliveredFinal();
+
+  const errors = orderErrors(next, raw);
+  if (!errors.empty) return renderJson({ errors: errors.fullMessages() }, 422);
+
   // An order paid online (added after the port): its money is PayFast's record, so its method and
   // amounts never change here, and it moves along (Approved, On the way...) only once it is paid.
   if (order.payment_status && Object.keys(changes).length > 0) {
@@ -728,6 +796,11 @@ export async function update(ctx: ActionContext): Promise<Response> {
       );
     }
   }
-  if (Object.keys(changes).length > 0) check(await db().from('orders').update(changes).eq('id', order.id));
+  if (Object.keys(changes).length > 0) {
+    const saved = await db().from('orders').update(changes).eq('id', order.id);
+    // Delivered meanwhile (another admin, the same moment): the database's refusal, answered the same way.
+    if (isDeliveredFinalError(saved.error)) return deliveredFinal();
+    check(saved);
+  }
   return renderJson(orderJson(await findOrder(order.id)));
 }

@@ -14,15 +14,53 @@ const APPROVED =
   'Added after the port: staff’s manual (phone) orders are placed as Approved, not Pending (the customer agreed on the phone), ' +
   'so the orders recorded after the first manual order show that one as approved.';
 
+const F18 =
+  'F-18: a delivered order is final (the mobile app’s contract, M0b): any change to it is refused with 422 ' +
+  '{ errors: ["This order is delivered, so it can\'t be changed."] }, and the database refuses it too, so order 2 stays delivered ' +
+  '(at 179) in every orders table recorded from then on.';
+const F19 =
+  'F-19: a customer’s order needs a name, a valid Pakistani mobile (stored as 03XXXXXXXXX) and an address, the email being ' +
+  'optional (the mobile app’s contract, M0b): an address without an email is now kept (Rails dropped it), so the shipping ' +
+  'addresses recorded from create.incompleteAddress on hold one more row.';
+
 const legacyImage =
   'https://backend-2kr4.onrender.com/rails/active_storage/blobs/redirect/' +
   'eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0000000000000000000000000000000000000000/blue-ball-pen.jpg';
 
 // Cart items exactly as the three add-to-cart paths store them in localStorage (prices are the API's strings).
 const cartItems = [
-  { id: P.bluePen, product_id: P.bluePen, name: 'Blue Ball Pen', price: '50.0', sellingPrice: '50.0', image: 'https://images.example.com/pen.jpg', quantity: 2 },
-  { id: `${P.markerSet}-${S.markerS}`, product_id: P.markerSet, name: 'Marker Set', price: '200.0', image: 'https://images.example.com/markers.png', quantity: 1, size_id: S.markerS, size_name: 'Small', size_code: 'S' },
-  { id: P.sketchPad, product_id: P.sketchPad, name: 'Sketch Pad - A4', price: '180.0', originalPrice: '260.0', image: null, quantity: 1, sizeId: S.sketchA4, sizeName: 'A4', sizeCode: 'A4' },
+  {
+    id: P.bluePen,
+    product_id: P.bluePen,
+    name: 'Blue Ball Pen',
+    price: '50.0',
+    sellingPrice: '50.0',
+    image: 'https://images.example.com/pen.jpg',
+    quantity: 2,
+  },
+  {
+    id: `${P.markerSet}-${S.markerS}`,
+    product_id: P.markerSet,
+    name: 'Marker Set',
+    price: '200.0',
+    image: 'https://images.example.com/markers.png',
+    quantity: 1,
+    size_id: S.markerS,
+    size_name: 'Small',
+    size_code: 'S',
+  },
+  {
+    id: P.sketchPad,
+    product_id: P.sketchPad,
+    name: 'Sketch Pad - A4',
+    price: '180.0',
+    originalPrice: '260.0',
+    image: null,
+    quantity: 1,
+    sizeId: S.sketchA4,
+    sizeName: 'A4',
+    sizeCode: 'A4',
+  },
 ];
 
 const address = { name: 'Ali Customer', email: 'ali@example.com', phone: '03001234567', address: 'House 1, Street 2, Sahiwal' };
@@ -103,12 +141,22 @@ export const orders: Suite = {
       post('/api/orders', checkout({ items: [{ ...cartItems[0], image: legacyImage }], subtotal: 100, total: 189 }), 'ali'),
       { db: ['order_items'], candidate: { expectedDiff: F9 } },
     ),
-    scenario('create.zeroPrice', 'O2', 'Item price 0 is rejected', post('/api/orders', checkout({ items: [{ ...cartItems[0], price: '0.0' }] }), 'ali'), { candidate: { expectedDiff: F9 } }),
+    scenario('create.zeroPrice', 'O2', 'Item price 0 is rejected', post('/api/orders', checkout({ items: [{ ...cartItems[0], price: '0.0' }] }), 'ali'), {
+      candidate: { expectedDiff: F9 },
+    }),
     scenario('create.zeroTotal', 'O2', 'Total 0 is rejected', post('/api/orders', checkout({ total: 0 }), 'ali'), { candidate: { expectedDiff: F9 } }),
     scenario('create.anon', 'O2', 'Anonymous checkout', post('/api/orders', checkout())),
-    scenario('create.noItems', 'O2', 'Order without items', post('/api/orders', checkout({ items: undefined }), 'ali'), { db: ['orders'], candidate: { expectedDiff: F9 } }),
+    scenario('create.noItems', 'O2', 'Order without items', post('/api/orders', checkout({ items: undefined }), 'ali'), {
+      db: ['orders'],
+      candidate: { expectedDiff: F9 },
+    }),
     scenario('create.adminWithoutFlag', ['O2', 'AD16'], 'Admin token without adminCreated', post('/api/orders', checkout(), 'admin')),
-    scenario('create.manualStockManager', ['AD16', 'AD3'], 'Stock manager cannot create manual orders', post('/api/orders', manualOrder(address), 'stockManager')),
+    scenario(
+      'create.manualStockManager',
+      ['AD16', 'AD3'],
+      'Stock manager cannot create manual orders',
+      post('/api/orders', manualOrder(address), 'stockManager'),
+    ),
     scenario('create.manualExistingEmail', 'AD16', 'Manual order for an existing email', post('/api/orders', manualOrder(address), 'admin'), {
       db: ORDER_TABLES,
       candidate: { expectedDiff: F9 },
@@ -140,10 +188,16 @@ export const orders: Suite = {
       db: ['orders'],
       candidate: { expectedDiff: APPROVED },
     }),
-    scenario('update.otherFields', 'AD15', 'Only permitted top-level fields change', put('/api/orders/2', { status: 'pending', total: 500, deliverySlot: 'x' }, 'admin'), {
-      db: ['orders'],
-      candidate: { expectedDiff: APPROVED },
-    }),
+    scenario(
+      'update.otherFields',
+      'AD15',
+      'Only permitted top-level fields change',
+      put('/api/orders/2', { status: 'pending', total: 500, deliverySlot: 'x' }, 'admin'),
+      {
+        db: ['orders'],
+        candidate: { expectedDiff: `${APPROVED} ${F18}` },
+      },
+    ),
     scenario('update.invalidTotal', 'AD15', 'Invalid total', put('/api/orders/3', { total: 0 }, 'admin')),
     scenario('update.blankStatus', 'AD15', 'Blank status', put('/api/orders/3', { status: '' }, 'admin')),
     scenario('update.stockManager', ['AD15', 'AD3'], 'Stock manager is forbidden', put('/api/orders/1', { status: 'pending' }, 'stockManager')),
@@ -152,20 +206,23 @@ export const orders: Suite = {
     scenario('update.notFound', 'AD15', 'Unknown order', put('/api/orders/999', { status: 'pending' }, 'admin')),
     scenario('update.readBack', 'AD15', 'Updated order', get('/api/orders/1', 'admin')),
 
-    scenario('revenues.afterOrders', 'AD17', 'Monthly revenue after new orders', rails(get('/api/revenues', 'admin')), { unordered: ['$.body'], candidate: { expectedDiff: F9 } }),
+    scenario('revenues.afterOrders', 'AD17', 'Monthly revenue after new orders', rails(get('/api/revenues', 'admin')), {
+      unordered: ['$.body'],
+      candidate: { expectedDiff: F9 },
+    }),
     scenario(
       'create.incompleteAddress',
       'O2',
       'Address without email: Rails keeps the order and drops the address',
       post('/api/orders', checkout({ shippingAddress: { ...address, email: '' } }), 'ali'),
-      { db: ['orders', 'shipping_addresses'], candidate: { expectedDiff: APPROVED } },
+      { db: ['orders', 'shipping_addresses'], candidate: { expectedDiff: `${APPROVED} ${F18} ${F19}` } },
     ),
     scenario(
       'create.manualByPhone',
       'AD16',
       'Manual order without email matches by phone',
       post('/api/orders', manualOrder({ name: 'Sara', phone: '03007654321', address: 'Flat 5, Gulberg, Lahore' }), 'admin'),
-      { db: ['orders', 'users', 'shipping_addresses'], candidate: { expectedDiff: APPROVED } },
+      { db: ['orders', 'users', 'shipping_addresses'], candidate: { expectedDiff: `${APPROVED} ${F18} ${F19}` } },
     ),
     // D-14: revenue rows are written after the order is saved; a product sold below cost fails that
     // step, so the customer gets an error although the order (and the earlier rows) were saved.
@@ -183,7 +240,7 @@ export const orders: Suite = {
         }),
         'ali',
       ),
-      { db: ['orders', 'order_items', 'shipping_addresses', 'revenues'], candidate: { expectedDiff: F8 } },
+      { db: ['orders', 'order_items', 'shipping_addresses', 'revenues'], candidate: { expectedDiff: `${F8} ${F18} ${F19}` } },
     ),
     scenario('rails.destroy', 'O3', 'Orders cannot be deleted', rails(del('/api/orders/1', 'admin')), {
       candidate: { skip: 'No delete action exists; Rails answers 404 for the route.' },

@@ -72,6 +72,11 @@ tcp:3100`. For a physical iPhone, start it with `PARITY_NEXT_HOST=0.0.0.0 PARITY
 parity:serve`: it then also answers on this computer's network address (printed at start), with the test
 data and mocked services, to anyone on that network, so use it on a trusted network only.
 
+**Safe retries on the stack** (the app's `Idempotency-Key`, M0b): the stack makes its own throwaway
+`IDEMPOTENCY_SECRET` at each start (`scripts/parity/lib/stack.ts`), so nothing needs setting. Its control
+server's `POST /order-requests/hold` claims a key as if its request were still running (or `ageHours` old),
+which `e2e/order-integrity.spec.ts` uses for the 409 and the daily expiry.
+
 `contrastProblems(page)` in `e2e/support.ts` runs axe-core's color-contrast rule on the page as it
 is and returns one line per failing element; `light-only.spec.ts` and `product-views.spec.ts` expect
 none.

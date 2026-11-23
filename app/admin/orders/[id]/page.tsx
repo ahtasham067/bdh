@@ -19,6 +19,7 @@ import { directionsUrl, formatKm, googleMapsUrl } from '@/lib/client/delivery-lo
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { riderMessage, whatsappShareUrl } from '@/lib/client/rider-message';
 import { formatOrderDay, formatOrderTime, normalizeOrderStatus, ORDER_STATUSES, paymentMethodLabel, saveOrderStatus } from '@/lib/client/orders';
+import { isDeliveredStatus } from '@/lib/order-status';
 import { bill, formatAdjustment, ROUNDING_LABEL } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
 import { toPaisa } from '@/lib/money';
@@ -565,7 +566,9 @@ export default function AdminOrderPage() {
                   aria-label={`Status of order ${order.id}`}
                   value={normalizeOrderStatus(order.status)}
                   onChange={(event) => changeStatus(event.target.value)}
-                  disabled={savingStatus}
+                  // Delivered is final: the backend and the database refuse any change.
+                  disabled={savingStatus || isDeliveredStatus(order.status)}
+                  aria-describedby={isDeliveredStatus(order.status) ? 'status-final' : undefined}
                   className="min-w-[150px]"
                 >
                   {ORDER_STATUSES.map((entry) => (
@@ -574,6 +577,11 @@ export default function AdminOrderPage() {
                     </option>
                   ))}
                 </NativeSelect>
+              )}
+              {isDeliveredStatus(order.status) && (
+                <span id="status-final" className="text-[13px] text-ink-muted">
+                  Delivered orders can&apos;t be changed.
+                </span>
               )}
             </div>
           )

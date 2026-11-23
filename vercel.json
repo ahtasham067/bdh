@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/courier-sync",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/idempotency-expire",
+      "schedule": "0 2 * * *"
     }
   ]
 }

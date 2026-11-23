@@ -34,7 +34,7 @@ import { formatKm, type LatLng } from '@/lib/client/delivery-location';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 import { forgetGuestDetails, readGuestDetails, saveGuestDetails } from '@/lib/client/guest-details';
 import { checkoutParams, trackPixel, trackPurchase } from '@/lib/client/meta-pixel';
-import { validateGuestContact } from '@/lib/guest-checkout';
+import { validateCustomerContact, validateGuestContact } from '@/lib/guest-checkout';
 import { parseOrderInstructions } from '@/lib/order-instructions';
 import { STORE_CONTACT, STORE_PIN } from '@/lib/store-contact';
 import { fetchCartQuote, useCartQuote, type CartQuote } from '@/hooks/use-cart-quote';
@@ -229,19 +229,12 @@ export default function CheckoutPage() {
     setLoginRequired(false);
     setSlotTouched(true);
 
-    if (guest) {
-      const problems = validateGuestContact(formData).errors;
-      if (slotMissing) problems.push('Please choose a delivery time slot.');
-      if (problems.length > 0) {
-        setError(problems.join(' '));
-        return;
-      }
-    } else if (!formData.name || !formData.email || !formData.phone || !formData.address || slotMissing) {
-      setError(
-        slotMissing
-          ? 'Please fill in your name, email, phone number and address, and choose a delivery time slot.'
-          : 'Please fill in your name, email, phone number and address.',
-      );
+    // A guest's details are checked as the server checks them; a customer's need a name, a Pakistani
+    // mobile and an address, the email being optional for both (lib/guest-checkout.ts).
+    const problems = (guest ? validateGuestContact(formData) : validateCustomerContact(formData)).errors;
+    if (slotMissing) problems.push('Please choose a delivery time slot.');
+    if (problems.length > 0) {
+      setError(problems.join(' '));
       return;
     }
     // Without a map there may be no pin: the order then goes without one, for the shop to price.
@@ -463,8 +456,8 @@ export default function CheckoutPage() {
                 </Field>
 
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  <Field label={guest ? 'Email (optional)' : 'Email *'} htmlFor="email">
-                    <Input id="email" name="email" type="email" autoComplete="email" value={formData.email} onChange={handleInputChange} required={!guest} />
+                  <Field label="Email (optional)" htmlFor="email">
+                    <Input id="email" name="email" type="email" autoComplete="email" value={formData.email} onChange={handleInputChange} />
                   </Field>
                   <Field label="Phone number *" htmlFor="phone">
                     <Input
@@ -476,7 +469,7 @@ export default function CheckoutPage() {
                       value={formData.phone}
                       onChange={handleInputChange}
                       required
-                      placeholder={guest ? '0300 1234567' : undefined}
+                      placeholder="0300 1234567"
                     />
                   </Field>
                 </div>

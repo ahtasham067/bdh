@@ -101,6 +101,11 @@ export default function PrivacyPolicyPage() {
                 <span className={strong}>Security:</span> to stop password guessing and spam, we count recent attempts to log in, register, order or send a
                 message, by IP address or account. These counters hold the address only in a scrambled form, and are deleted after about a day.
               </li>
+              <li>
+                <span className={strong}>Safe retries:</span> when our app places an order or starts an online payment, we keep our answer for about a day, so
+                that trying again after a lost connection gives the same order instead of a second one. A guest’s order link in it is kept only in encrypted
+                form.
+              </li>
             </List>
           </Section>
 
