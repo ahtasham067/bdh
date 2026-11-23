@@ -6,8 +6,10 @@
 // the Cloudinary mock stored and deleted), GET /whatsapp (the WhatsApp messages the Graph mock received),
 // POST /cloudinary/fail ({"destroy": true} makes deletes fail), POST /whatsapp/fail ({"code": 132001,
 // "status": 400, "times": 1} makes the Graph mock refuse the next sends),
-// POST /categories ({"names": [...]} makes them the only live categories)
-// and POST /payments/overdue ({"orderId": n} puts an order awaiting its online payment past its deadline).
+// POST /categories ({"names": [...]} makes them the only live categories),
+// POST /payments/overdue ({"orderId": n} puts an order awaiting its online payment past its deadline)
+// and POST /order-requests/hold ({"actor", "key", "requestHash", "scope", "ageHours"?} claims an
+// Idempotency-Key as if its request were still running, or a claim that many hours old).
 // The PayFast mock (lib/mock-payfast.ts) has its own test controls on PAYFAST_PORT.
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
@@ -64,6 +66,31 @@ const control = createServer((req, res) => {
         `update public.orders set payment_expires_at = (now() at time zone 'utc') - interval '1 minute' where id = ${orderId} and payment_status = 'pending_payment'`,
       );
       res.end(JSON.stringify({ overdue: orderId }));
+    } else if (req.method === 'POST' && req.url === '/order-requests/hold') {
+      // An Idempotency-Key claimed and still being worked on (lib/server/idempotency.ts), or one `ageHours`
+      // old, for the tests of 409 idempotency_in_progress and the daily expiry. Every value is checked
+      // against the table's own rules before it reaches SQL.
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as Record<string, unknown>;
+      const text = (value: unknown, pattern: RegExp) => (typeof value === 'string' && pattern.test(value) ? value : null);
+      const actor = text(body.actor, /^(user:[1-9][0-9]{0,18}|guest:[0-9a-f]{64})$/);
+      const key = text(body.key, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      const requestHash = text(body.requestHash, /^[0-9a-f]{64}$/);
+      const scope = text(body.scope, /^(orders|payments_start)$/);
+      const ageHours = body.ageHours === undefined ? 0 : body.ageHours;
+      if (!actor || !key || !requestHash || !scope || typeof ageHours !== 'number' || !Number.isInteger(ageHours) || ageHours < 0 || ageHours > 48) {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ error: 'actor, key (a UUID v4), requestHash (sha256 hex), scope (orders | payments_start), ageHours (0 to 48)' }));
+        return;
+      }
+      psql(
+        supabaseStack().DB_URL,
+        `insert into public.order_requests (actor, key, scope, request_hash, status, created_at, locked_until)
+         values ('${actor}', '${key}', '${scope}', '${requestHash}', 'processing', (now() at time zone 'utc') - interval '${ageHours} hours',
+                 (now() at time zone 'utc') + interval '15 minutes')`,
+      );
+      res.end(JSON.stringify({ held: key }));
     } else if (req.method === 'GET' && req.url === '/whatsapp') {
       res.end(JSON.stringify(routes.whatsapp));
     } else if (req.method === 'POST' && req.url === '/whatsapp/fail') {
