@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
@@ -82,6 +83,8 @@ export function nextEnv(): NodeJS.ProcessEnv {
     PAYMENT_TIMEOUT_MINUTES: '30',
     // A fake value for the test stack only (gitleaks would take any long value named *SECRET for a key).
     CRON_SECRET: 'cron-parity-secret-0123456789abcdef', // gitleaks:allow
+    // Idempotency-Key replays (the mobile app's safe retries): a throwaway key for each start, never committed.
+    IDEMPOTENCY_SECRET: randomBytes(32).toString('base64'),
     // Courier booking against the in-process mock (lib/server/courier/mock.ts), never Leopards.
     COURIER_PROVIDER: 'mock',
     CLOUDINARY_URL: `cloudinary://parity-key:parity-secret@${MOCK_CLOUD}?upload_prefix=${encodeURIComponent(CLOUDINARY_URL)}`,

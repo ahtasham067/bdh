@@ -3,6 +3,9 @@ import { after, type NextRequest } from 'next/server';
 import { backendFetch } from '@/lib/server/backend';
 import { browserContext, conversionsApiEnabled, sendPurchaseEvent, type BrowserContext } from '@/lib/server/meta-capi';
 import { limitRequest, type RateRule } from '@/lib/server/rate-limit';
+import { IDEMPOTENCY_HEADER } from '@/lib/idempotency';
+import { paymentActor, startIdempotent, type IdempotencyClaim } from '@/lib/server/idempotency';
+import { rubyToI } from '@/lib/server/rails-compat/integer';
 
 // The payment route handlers (app/api/payments/*): thin, as every handler. They cap the body, count
 // requests per address, pass the call to the backend (lib/server/backend/controllers/payments.ts), and
@@ -35,8 +38,48 @@ export function purchaseWhenPaid(data: unknown, context: BrowserContext): void {
   after(() => sendPurchaseEvent(orderId, context));
 }
 
+const NO_STORE = { 'cache-control': 'no-store' };
+
+/**
+ * POST /payments/start with the mobile app's Idempotency-Key (M0b; lib/server/idempotency.ts): the key is
+ * claimed before the rate limit, so a retry gets the same form (one payment attempt), counted nowhere.
+ */
+async function startPaymentOnce(request: NextRequest, rule: RateRule): Promise<Response> {
+  const body = await readJsonBody(request);
+  if (!body) return json({ message: 'The request could not be read.' }, 400);
+  let claim: IdempotencyClaim | null = null;
+  try {
+    const started = await startIdempotent(request, body, 'payments_start', () => paymentActor(request, body), NO_STORE);
+    if (started.answer) return started.answer;
+    claim = started.claim;
+    const limited = await limitRequest(request, rule);
+    if (limited) {
+      await claim?.release();
+      return limited;
+    }
+    const response = await backendFetch('/payments/start', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: request.headers.get('authorization') ?? '' },
+      body: JSON.stringify(body),
+    });
+    const data: unknown = await response.json().catch(() => ({}));
+    if (claim) {
+      // Started: kept for retries. Refused, or PayFast unreachable (that attempt is closed): the key is free
+      // again. Any other server error: its outcome is unknown, so retries wait a minute.
+      if (response.ok) await claim.complete(response.status, (data ?? {}) as Record<string, unknown>, rubyToI(body.orderId) || null);
+      else if (response.status < 500 || response.status === 502) await claim.release();
+      else await claim.unsettled();
+    }
+    return json(data, response.status);
+  } catch (error) {
+    await claim?.unsettled();
+    throw error;
+  }
+}
+
 /** A customer's payment call (start, return, status, cancel): rate-limited, the session passed on. */
 export async function forwardPaymentCall(request: NextRequest, path: string, rule: RateRule): Promise<Response> {
+  if (path === '/payments/start' && request.headers.has(IDEMPOTENCY_HEADER)) return startPaymentOnce(request, rule);
   const limited = await limitRequest(request, rule);
   if (limited) return limited;
   const body = await readJsonBody(request);

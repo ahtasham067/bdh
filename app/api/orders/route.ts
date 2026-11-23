@@ -6,6 +6,8 @@ import { browserContext, conversionsApiEnabled, sendPurchaseEvent } from '@/lib/
 import { hitRate, isRateBlocked, limitRequest, RATE_RULES, tooManyRequests } from '@/lib/server/rate-limit';
 import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
 import { isOnlineMethod } from '@/lib/payments';
+import { IDEMPOTENCY_HEADER } from '@/lib/idempotency';
+import { orderActor, startIdempotent, type IdempotencyClaim } from '@/lib/server/idempotency';
 
 export async function GET(request: NextRequest) {
   try {
@@ -77,39 +79,58 @@ export async function GET(request: NextRequest) {
   }
 }
 
+/** Refused before the backend (a rate limit): nothing was placed, so a claimed key is free again. */
+async function refused(claim: IdempotencyClaim | null, response: Response): Promise<Response> {
+  await claim?.release();
+  return response;
+}
+
 export async function POST(request: NextRequest) {
+  // The request's Idempotency-Key, once claimed (lib/server/idempotency.ts): settled by the outcome.
+  let claim: IdempotencyClaim | null = null;
   try {
     const body = await request.json();
+    // A retry of the mobile app's tap (its Idempotency-Key, M0b) is answered before anything is counted:
+    // the first answer again, or why not. Without the header nothing changes.
+    const started = await startIdempotent(request, body, 'orders', () => orderActor(request, body));
+    if (started.answer) return started.answer;
+    claim = started.claim;
     // Checkout orders per address and per session, against fake orders holding stock. An admin's
     // manual (phone) orders aren't counted: the backend refuses adminCreated from anyone else.
     if (body?.adminCreated !== true) {
       const token = request.headers.get('Authorization') || '';
       const limited = (await limitRequest(request, RATE_RULES.orderIp)) || (token ? await limitRequest(request, RATE_RULES.orderSession, token) : null);
-      if (limited) return limited;
+      if (limited) return refused(claim, limited);
     }
     // Guest orders (no account): fewer per address, and at most a few placed per phone number a day.
     const guest = body?.guest === true;
     const guestPhone = guest ? normalizePakistaniMobile(body?.shippingAddress?.phone) : null;
     if (guest) {
       const limited = await limitRequest(request, RATE_RULES.guestOrderIp);
-      if (limited) return limited;
-      if (guestPhone && (await isRateBlocked(RATE_RULES.guestOrderPhone, guestPhone))) return tooManyRequests(RATE_RULES.guestOrderPhone);
+      if (limited) return refused(claim, limited);
+      if (guestPhone && (await isRateBlocked(RATE_RULES.guestOrderPhone, guestPhone))) return refused(claim, tooManyRequests(RATE_RULES.guestOrderPhone));
     }
     const response = await backendFetch(`/orders`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: request.headers.get('Authorization') || '',
+        // The claimed key: the backend records the order on its claim in the same transaction.
+        ...(claim && { [IDEMPOTENCY_HEADER]: claim.key }),
       },
       body: JSON.stringify(body),
     });
 
     if (!response.ok) {
       const error = await response.json();
+      // Refused (4xx): no order, and the key is free again. A server error's outcome is unknown.
+      if (claim) await (response.status < 500 ? claim.release() : claim.unsettled());
       return NextResponse.json(error, { status: response.status });
     }
 
     const data = await response.json();
+    // Kept for a day: a retry with this key gets this answer again, and nothing below runs twice.
+    await claim?.complete(201, data, Number(data?.orderId) || null);
     if (guestPhone) await hitRate(RATE_RULES.guestOrderPhone, guestPhone);
     // An order paid online (docs/PAYMENTS.md) is confirmed by its payment: its Purchase goes once PayFast
     // confirms it (app/api/payments/...), and it gets no WhatsApp Confirm / Cancel (it is Approved when paid).
@@ -126,6 +147,8 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json(data, { status: 201 });
   } catch (error) {
+    // The order may or may not have been placed: retries wait a minute (lib/server/idempotency.ts).
+    await claim?.unsettled();
     return NextResponse.json({ message: 'An error occurred while creating the order' }, { status: 500 });
   }
 }

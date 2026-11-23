@@ -26,6 +26,8 @@ import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order'
 import { toMoney } from '@/lib/money';
 import { parseOrderInstructions } from '@/lib/order-instructions';
 import { DELIVERED_FINAL_MESSAGE, isDeliveredStatus } from '@/lib/order-status';
+import { guestActor, userActor } from '@/lib/idempotency';
+import { claimedIdempotencyKey, sealGuestToken } from '@/lib/server/idempotency';
 import { roadDistanceKm } from '@/lib/server/road-distance';
 import {
   changedChargeMessage,
@@ -397,6 +399,29 @@ function orderItems(lines: QuotedLine[], discounts: LineDiscount[] = []) {
   }));
 }
 
+interface CreateOrderArgs {
+  p_user_id: number | null;
+  p_order: Record<string, unknown>;
+  p_items: ReturnType<typeof orderItems>;
+  p_address: Record<string, string | null> | null;
+}
+
+/**
+ * create_order. When the route handler claimed the request's Idempotency-Key (the mobile app's contract,
+ * M0b; lib/server/idempotency.ts), the order is recorded on that claim in the same transaction, with a
+ * guest's token sealed, so a retry finds the order even if this answer gets lost.
+ */
+async function placeOrder(
+  ctx: ActionContext,
+  args: CreateOrderArgs,
+  { actor, guestToken }: { actor: string | null; guestToken?: string },
+): Promise<{ order_id?: number; stock_errors?: unknown[] }> {
+  const key = actor ? claimedIdempotencyKey(ctx.request) : null;
+  if (!actor || !key) return check(await db().rpc('create_order', args));
+  const sealed = guestToken ? sealGuestToken(guestToken, actor, key) : null;
+  return check(await db().rpc('create_order_for_request', { ...args, p_actor: actor, p_key: key, p_guest_token_cipher: sealed }));
+}
+
 const GUEST_MESSAGES = {
   slot: 'Please choose a delivery time slot.',
   payment: 'Cash on delivery is the only payment method for now.',
@@ -468,8 +493,9 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   if (!orderErrorsFound.empty) return renderJson({ errors: orderErrorsFound.fullMessages() }, 422);
 
   const { token, hash } = createGuestToken();
-  const result = check(
-    await db().rpc('create_order', {
+  const result = await placeOrder(
+    ctx,
+    {
       p_user_id: null,
       p_order: {
         ...order,
@@ -481,8 +507,9 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
       },
       p_items: orderItems(quote.lines),
       p_address: { name: contact.name, email: contact.email, phone: contact.phone, address: contact.address, city: null, zip_code: null },
-    }),
-  ) as { order_id?: number };
+    },
+    { actor: guestActor(contact.phone), guestToken: token },
+  );
   if (!result.order_id) {
     const again = await quoteItems(inputs);
     const problems = again.lines.flatMap((line) => line.problems);
@@ -631,8 +658,9 @@ export async function create(ctx: ActionContext): Promise<Response> {
   if (!errors.empty) return renderJson({ errors: errors.fullMessages() }, 422);
   if (manual) user = await customerForManualOrder(hashParam(params.shippingAddress, 'shippingAddress'));
 
-  const result = check(
-    await db().rpc('create_order', {
+  const result = await placeOrder(
+    ctx,
+    {
       p_user_id: user!.id,
       p_order: {
         ...order,
@@ -643,8 +671,10 @@ export async function create(ctx: ActionContext): Promise<Response> {
       },
       p_items: orderItems(quote.lines, extras.discounts),
       p_address: address,
-    }),
-  ) as { order_id?: number; stock_errors?: unknown[] };
+    },
+    // Staff's phone orders take no Idempotency-Key.
+    { actor: manual ? null : userActor(user!.id) },
+  );
   // Another order took the last pieces between the check above and this one: say what is left now.
   if (!result.order_id) {
     const again = await quoteItems(inputs);
