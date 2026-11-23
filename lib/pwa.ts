@@ -13,6 +13,9 @@ export const APP_NAME = BRAND.shortName;
  */
 export const ANDROID_PACKAGE = 'pk.bdh.app';
 
+/** The iOS app's bundle ID (the same as the Android package); the app links file names it (lib/server/app-links.ts). */
+export const IOS_BUNDLE_ID = 'pk.bdh.app';
+
 /** The installed app's colours: the status bar in the blue of the utility bar, the splash screen in the page's baby blue (app/theme-pastel.css). */
 export const APP_THEME_COLOR = '#2F4A9E';
 export const APP_BACKGROUND_COLOR = '#DCEBF7';
