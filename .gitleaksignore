@@ -1,3 +1,8 @@
 # Findings reviewed and accepted (docs/CI.md, "Secret scan"). One line per finding: its fingerprint.
 # The test stack's fake CRON_SECRET (scripts/parity/lib/stack.ts), added before it carried gitleaks:allow.
 320407117e61dcfd54a62de18d9a0a9ab83c9fde:scripts/parity/lib/stack.ts:generic-api-key:68
+# Test fixtures of the order integrity milestone (M0b), added before they carried gitleaks:allow: a UUID v4
+# used as an Idempotency-Key in two unit tests, and the e2e copy of the test stack's fake CRON_SECRET.
+5827bef6c347f798fa3921b17783e61ef54bb7f2:lib/__tests__/idempotency.test.ts:generic-api-key:14
+5827bef6c347f798fa3921b17783e61ef54bb7f2:lib/server/__tests__/idempotency.test.ts:generic-api-key:57
+8fbde3b421b84c73487ce4ea9b46544c7d14cf45:e2e/order-integrity.spec.ts:generic-api-key:15

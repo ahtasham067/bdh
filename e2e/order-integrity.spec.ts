@@ -12,7 +12,7 @@ test.beforeAll(resetData);
 test.afterAll(resetData);
 
 const CONTROL_URL = process.env.E2E_CONTROL_URL ?? 'http://127.0.0.1:4012';
-const CRON_SECRET = 'cron-parity-secret-0123456789abcdef';
+const CRON_SECRET = 'cron-parity-secret-0123456789abcdef'; // the test stack's fake value: gitleaks:allow
 const PHONE_MESSAGE = 'Please enter a valid Pakistani mobile number, like 0300 1234567.';
 const DELIVERED = "This order is delivered, so it can't be changed.";
 const GEOMETRY_BOX = 3;

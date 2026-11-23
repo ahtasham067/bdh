@@ -54,7 +54,7 @@ import {
   startIdempotent,
 } from '../idempotency';
 
-const KEY = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b';
+const KEY = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b'; // a test Idempotency-Key, not a secret: gitleaks:allow
 const SECRET = randomBytes(32).toString('base64');
 const TOKEN = 'A'.repeat(20) + '_-' + 'b'.repeat(21); // 43 characters, as createGuestToken makes them
 const ACTOR = 'user:7';
