@@ -6,6 +6,7 @@ import { inkButton } from '@/components/ink/button';
 import { PhoneIcon, WhatsAppIcon } from '@/components/ink/icons';
 import { PageHead, sectionHeading } from '@/components/ink/page-head';
 import { StoreShell } from '@/components/ink/store-shell';
+import { ACCOUNT_DELETE_PATH } from '@/lib/account-closing';
 import { PRIVACY_POLICY_UPDATED } from '@/lib/privacy-policy';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
 import { STORE_CONTACT } from '@/lib/store-contact';
@@ -163,14 +164,24 @@ export default function PrivacyPolicyPage() {
               </Link>
               ). Contact messages stay as long as we need them to help you.
             </p>
+            <p>
+              When you close your account, its email address and phone number are removed from it at once. Your name, saved addresses and orders, with the
+              details you gave with each order, stay in our records.
+            </p>
           </Section>
 
           <Section title="Your choices">
             <List>
               <li>
-                Ask us what we hold about you, to correct it, or to delete your account and details. Records of past orders that we need for our accounts may be
-                kept.
+                Close your account yourself, on our{' '}
+                <Link href={ACCOUNT_DELETE_PATH} className="font-semibold text-brand-strong underline">
+                  account deletion page
+                </Link>{' '}
+                or in our app (Account, then Delete account), with your email address or phone number and your password. It is closed at once: you can no longer
+                log in, and notifications stop. Your email address and phone number are removed from it, so you can use them again for a new account. Your name,
+                saved addresses and orders, with the details you gave with each order, stay in our records. A closed account can’t be opened again.
               </li>
+              <li>Ask us what we hold about you, or to correct it.</li>
               <li>Change your password from your account, or reset it from the login page.</li>
               <li>Say no to location access: you can place the delivery pin yourself.</li>
               <li>Block or limit Meta’s cookies in your browser settings, and your ad choices in your Facebook settings.</li>

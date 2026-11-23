@@ -205,7 +205,7 @@ export const pageSEO = {
 
   privacyPolicy: (): SEOData => ({
     title: 'Privacy Policy',
-    description: `What ${BRAND.name}, Sahiwal collects when you order on its website or app, why, who it is shared with, and how to ask us to see or delete your details.`,
+    description: `What ${BRAND.name}, Sahiwal collects when you order on its website or app, why, who it is shared with, how to close your account and how to ask us to see your details.`,
     path: '/privacy-policy',
   }),
 
@@ -221,5 +221,6 @@ export const pageSEO = {
   forgotPassword: (): SEOData => ({ title: 'Forgot Password', path: '/forgot-password', noIndex: true }),
   resetPassword: (): SEOData => ({ title: 'Reset Password', path: '/reset-password', noIndex: true }),
   changePassword: (): SEOData => ({ title: 'Change Password', path: '/change-password', noIndex: true }),
+  accountDelete: (): SEOData => ({ title: 'Delete Your Account', path: '/account/delete', noIndex: true }),
   notFound: (): SEOData => ({ title: 'Page Not Found', noIndex: true }),
 };

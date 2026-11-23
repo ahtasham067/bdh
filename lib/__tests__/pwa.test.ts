@@ -38,8 +38,7 @@ test('the manifest has what browsers and app stores ask for', () => {
   expect(app.description).toBeTruthy();
   // PNG icons of 192 and 512 pixels, for any use and masked by the launcher; never an .ico.
   for (const purpose of ['any', 'maskable'])
-    for (const sizes of ['192x192', '512x512'])
-      expect(app.icons).toContainEqual(expect.objectContaining({ sizes, purpose, type: 'image/png' }));
+    for (const sizes of ['192x192', '512x512']) expect(app.icons).toContainEqual(expect.objectContaining({ sizes, purpose, type: 'image/png' }));
   expect(app.screenshots?.filter((shot) => shot.form_factor === 'narrow').length).toBeGreaterThanOrEqual(2);
   expect(app.screenshots?.filter((shot) => shot.form_factor === 'wide').length).toBeGreaterThanOrEqual(1);
 });
@@ -70,7 +69,22 @@ test('the service worker shows the offline page, and leaves private pages and th
   const worker = readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
   expect(worker).toContain(`const OFFLINE_URL = '${OFFLINE_PATH}'`);
   const privatePages = new RegExp(worker.match(/const PRIVATE = \/(.+)\/;/)?.[1] ?? 'missing');
-  for (const pathname of ['/api/orders', '/admin', '/admin/orders/3', '/cart', '/checkout', '/login', '/register', '/orders', '/order-confirmation/12', '/wishlist', '/reset-password', '/change-password', '/_vercel/insights/script.js'])
+  for (const pathname of [
+    '/api/orders',
+    '/admin',
+    '/admin/orders/3',
+    '/cart',
+    '/checkout',
+    '/login',
+    '/register',
+    '/orders',
+    '/order-confirmation/12',
+    '/wishlist',
+    '/reset-password',
+    '/change-password',
+    '/account/delete',
+    '/_vercel/insights/script.js',
+  ])
     expect(`${pathname} ${privatePages.test(pathname)}`).toBe(`${pathname} true`);
   for (const pathname of ['/', '/products', '/products/blue-ball-pen', '/categories/pens', '/contact', '/orders-guide', '/cartoon'])
     expect(`${pathname} ${privatePages.test(pathname)}`).toBe(`${pathname} false`);
