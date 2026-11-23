@@ -21,7 +21,7 @@ import {
 import { bill, billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
 import { MAX_PLACE_LENGTH, NORMAL_DELIVERY_SLOT, parseDeliveryOption, type DeliveryOption } from '@/lib/delivery-options';
-import { validateGuestContact } from '@/lib/guest-checkout';
+import { validateCustomerContact, validateGuestContact } from '@/lib/guest-checkout';
 import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
 import { toMoney } from '@/lib/money';
 import { parseOrderInstructions } from '@/lib/order-instructions';
@@ -504,6 +504,25 @@ export async function guestShow(ctx: ActionContext): Promise<Response> {
   return renderJson(orderJson(row));
 }
 
+/** A customer's details from the order's shipping address (lib/guest-checkout.ts), cast as Rails casts params. */
+function customerContact(value: ParamValue | undefined) {
+  const shipping: Params = truthy(value) ? hashParam(value, 'shippingAddress') : {};
+  return validateCustomerContact({
+    name: castString(shipping.name),
+    phone: castString(shipping.phone),
+    email: castString(shipping.email),
+    address: castString(shipping.address),
+  });
+}
+
+/** The optional city and zip code of a shipping address. */
+function cityAndZip(shipping: Params): { city: string | null; zip_code: string | null } {
+  return {
+    city: present(shipping.city) ? castString(shipping.city) : null,
+    zip_code: present(shipping.zipCode) ? castString(shipping.zipCode) : null,
+  };
+}
+
 // POST /orders: checkout by a customer, or a manual (phone) order by an admin with `adminCreated`.
 export async function create(ctx: ActionContext): Promise<Response> {
   // Guest checkout (added after the port): only an explicit `guest: true` from a caller without a
@@ -527,6 +546,10 @@ export async function create(ctx: ActionContext): Promise<Response> {
     user = await ctx.auth.currentUser();
     if (!user) return renderJson({ error: 'Unauthorized' }, 401);
   }
+  // A customer's order needs a name, a Pakistani mobile (stored as 03XXXXXXXXX) and an address; the email
+  // is optional (the mobile app's contract, M0b). Staff's phone orders keep Rails' rule further down.
+  const customer = manual ? null : customerContact(params.shippingAddress);
+  if (customer && !customer.contact) return invalidOrder(customer.errors);
   // Normal or urgent delivery (added after the port); a request naming neither is priced as before.
   const option = parseDeliveryOption(params.deliveryOption);
   if (option === 'invalid') return invalidOrder([DELIVERY_MESSAGES.invalidOption]);
@@ -584,18 +607,20 @@ export async function create(ctx: ActionContext): Promise<Response> {
   };
   const raw = { subtotal: order.subtotal, delivery_charges: order.delivery_charges, total: order.total };
 
-  // has_one :shipping_address is saved after the order without failing it: an invalid address is
-  // simply not stored, as in Rails.
+  // A customer's order keeps the address checked above (M0b). A staff's phone order follows Rails:
+  // has_one :shipping_address is saved after the order without failing it, so an address without all
+  // of name, email, phone and address is simply not stored.
   let address: Record<string, string | null> | null = null;
-  if (truthy(params.shippingAddress)) {
+  if (customer?.contact) {
+    address = { ...customer.contact, ...cityAndZip(hashParam(params.shippingAddress, 'shippingAddress')) };
+  } else if (manual && truthy(params.shippingAddress)) {
     const shipping = hashParam(params.shippingAddress, 'shippingAddress');
     const candidate = {
       name: castString(shipping.name),
       email: castString(shipping.email),
       phone: castString(shipping.phone),
       address: castString(shipping.address),
-      city: present(shipping.city) ? castString(shipping.city) : null,
-      zip_code: present(shipping.zipCode) ? castString(shipping.zipCode) : null,
+      ...cityAndZip(shipping),
     };
     const addressErrors = new Errors();
     for (const key of ['name', 'email', 'phone', 'address'] as const) addressErrors.presence(key, candidate[key]);

@@ -1,7 +1,9 @@
 import { normalizePakistaniMobile } from './phone';
 
 // Guest checkout (an order without an account): the contact details a guest must give, checked the
-// same way by the checkout page and by the backend (lib/server/backend/controllers/orders.ts).
+// same way by the checkout page and by the backend (lib/server/backend/controllers/orders.ts). A
+// logged-in customer's order (validateCustomerContact, the mobile app's contract M0b) needs the same
+// phone and an address, and no email either.
 
 export const GUEST_LIMITS = {
   nameMin: 2,
@@ -46,4 +48,33 @@ export function validateGuestContact(input: { name?: unknown; phone?: unknown; e
   if (address.length < GUEST_LIMITS.addressMin || address.length > GUEST_LIMITS.addressMax) errors.push(GUEST_MESSAGES.address);
   if (errors.length > 0 || !phone) return { contact: null, errors };
   return { contact: { name, phone, email: email || null, address }, errors };
+}
+
+export interface CustomerContact {
+  name: string;
+  /** Normalized: 03XXXXXXXXX. */
+  phone: string;
+  email: string | null;
+  address: string;
+}
+
+const given = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+
+/**
+ * A logged-in customer's details for an order: a name and an address (kept as given), a Pakistani mobile
+ * (normalized) and, optionally, an email (none when blank). Their account already holds them, so only
+ * what an order can't do without is checked. Null and the messages (in form order) when one is missing.
+ */
+export function validateCustomerContact(input: { name?: unknown; phone?: unknown; email?: unknown; address?: unknown } | null | undefined): {
+  contact: CustomerContact | null;
+  errors: string[];
+} {
+  const { name, email, address } = input ?? {};
+  const phone = normalizePakistaniMobile(input?.phone);
+  const errors: string[] = [];
+  if (!given(name)) errors.push(GUEST_MESSAGES.name);
+  if (!phone) errors.push(GUEST_MESSAGES.phone);
+  if (!given(address)) errors.push(GUEST_MESSAGES.address);
+  if (!given(name) || !phone || !given(address)) return { contact: null, errors };
+  return { contact: { name, phone, email: given(email) ? email : null, address }, errors };
 }
