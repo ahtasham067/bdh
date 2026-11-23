@@ -25,6 +25,7 @@ import { validateGuestContact } from '@/lib/guest-checkout';
 import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
 import { toMoney } from '@/lib/money';
 import { parseOrderInstructions } from '@/lib/order-instructions';
+import { DELIVERED_FINAL_MESSAGE, isDeliveredStatus } from '@/lib/order-status';
 import { roadDistanceKm } from '@/lib/server/road-distance';
 import {
   changedChargeMessage,
@@ -657,20 +658,21 @@ export async function setDeliveryCharge(ctx: ActionContext): Promise<Response> {
     return renderJson({ message: DELIVERY_CHARGE_MESSAGES.amount, errors: [DELIVERY_CHARGE_MESSAGES.amount] }, 422);
   }
   const totals = bill(order.subtotal ?? 0, charge);
-  check(
-    await db()
-      .from('orders')
-      .update({
-        delivery_charges: money(totals.deliveryCharges ?? 0),
-        rounding_adjustment: money(totals.roundingAdjustment ?? 0),
-        total: money(totals.total ?? 0),
-        delivery_charge_pending: false,
-        delivery_charge_set_at: new Date().toISOString().replace('Z', ''),
-        delivery_charge_set_by: admin?.id ?? null,
-        updated_at: new Date().toISOString().replace('Z', ''),
-      })
-      .eq('id', order.id),
-  );
+  const saved = await db()
+    .from('orders')
+    .update({
+      delivery_charges: money(totals.deliveryCharges ?? 0),
+      rounding_adjustment: money(totals.roundingAdjustment ?? 0),
+      total: money(totals.total ?? 0),
+      delivery_charge_pending: false,
+      delivery_charge_set_at: new Date().toISOString().replace('Z', ''),
+      delivery_charge_set_by: admin?.id ?? null,
+      updated_at: new Date().toISOString().replace('Z', ''),
+    })
+    .eq('id', order.id);
+  // Delivered meanwhile: the database refuses the change (orders_delivered_final), as the check above does.
+  if (isDeliveredFinalError(saved.error)) return renderJson({ message: DELIVERY_CHARGE_MESSAGES.closed, errors: [DELIVERY_CHARGE_MESSAGES.closed] }, 422);
+  check(saved);
   return renderJson({
     deliveryCharges: totals.deliveryCharges,
     roundingAdjustment: totals.roundingAdjustment,
@@ -680,6 +682,13 @@ export async function setDeliveryCharge(ctx: ActionContext): Promise<Response> {
 }
 
 const ORDER_PARAMS = ['status', 'payment_method', 'delivery_slot', 'subtotal', 'delivery_charges', 'total'] as const;
+
+/** The database's refusal to change a delivered order (the trigger orders_delivered_final, 20261123000001). */
+function isDeliveredFinalError(error: { code?: string; message?: string } | null): boolean {
+  return error?.code === '55000' && error.message === DELIVERED_FINAL_MESSAGE;
+}
+
+const deliveredFinal = () => renderJson({ errors: [DELIVERED_FINAL_MESSAGE] }, 422);
 
 // PATCH/PUT /orders/:id: top-level permitted fields only (the admin UI sends { status }).
 export async function update(ctx: ActionContext): Promise<Response> {
@@ -705,15 +714,19 @@ export async function update(ctx: ActionContext): Promise<Response> {
     (next as Record<string, unknown>)[key] = decimal ? castDecimal(permitted[key]) : castString(permitted[key]);
     raw[key] = permitted[key];
   }
-  const errors = orderErrors(next, raw);
-  if (!errors.empty) return renderJson({ errors: errors.fullMessages() }, 422);
-
   const changes: Record<string, unknown> = {};
   for (const key of ORDER_PARAMS) {
     const decimal = key === 'subtotal' || key === 'delivery_charges' || key === 'total';
     const same = decimal ? Number(current[key]) === Number(next[key]) : current[key] === next[key];
     if (!same) changes[key] = next[key];
   }
+  // Delivered is final (the mobile app's contract, M0b): nothing about a delivered order changes again,
+  // and the database refuses it too (orders_delivered_final). Writing the same values is no change.
+  if (isDeliveredStatus(order.status) && Object.keys(changes).length > 0) return deliveredFinal();
+
+  const errors = orderErrors(next, raw);
+  if (!errors.empty) return renderJson({ errors: errors.fullMessages() }, 422);
+
   // An order paid online (added after the port): its money is PayFast's record, so its method and
   // amounts never change here, and it moves along (Approved, On the way...) only once it is paid.
   if (order.payment_status && Object.keys(changes).length > 0) {
@@ -728,6 +741,11 @@ export async function update(ctx: ActionContext): Promise<Response> {
       );
     }
   }
-  if (Object.keys(changes).length > 0) check(await db().from('orders').update(changes).eq('id', order.id));
+  if (Object.keys(changes).length > 0) {
+    const saved = await db().from('orders').update(changes).eq('id', order.id);
+    // Delivered meanwhile (another admin, the same moment): the database's refusal, answered the same way.
+    if (isDeliveredFinalError(saved.error)) return deliveredFinal();
+    check(saved);
+  }
   return renderJson(orderJson(await findOrder(order.id)));
 }

@@ -13,6 +13,7 @@ import { inkPanel, inkTable } from '@/components/ink/table';
 import { authFetch } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { normalizeOrderStatus, ORDER_STATUSES, paymentMethodLabel, saveOrderStatus } from '@/lib/client/orders';
+import { DELIVERED_FINAL_MESSAGE, isDeliveredStatus } from '@/lib/order-status';
 import { formatCurrency } from '@/lib/currency';
 import { sumMoney } from '@/lib/money';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
@@ -189,7 +190,9 @@ export default function AdminOrdersPage() {
         aria-label={`Status of order ${order.id}`}
         value={statusOf(order)}
         onChange={(event) => updateStatus(order, event.target.value)}
-        disabled={busyId === order.id}
+        // Delivered is final: the backend and the database refuse any change.
+        disabled={busyId === order.id || isDeliveredStatus(order.status)}
+        title={isDeliveredStatus(order.status) ? DELIVERED_FINAL_MESSAGE : undefined}
         className="min-w-[140px]"
       >
         {STATUSES.map((entry) => (
