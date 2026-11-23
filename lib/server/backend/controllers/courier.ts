@@ -17,7 +17,7 @@ import type { ActionContext } from '../router';
 interface OrderForCourier extends CourierOrder {
   id: number;
   instructions: string | null;
-  users: { name: string | null; email: string | null; phone_number: string | null; address: string | null } | null;
+  users: { name: string | null; email: string | null; phone_number: string | null; address: string | null; disabled_at?: string | null } | null;
   shipping_addresses: { id: number; name: string; email: string | null; phone: string; address: string; city: string | null }[];
 }
 
@@ -47,7 +47,7 @@ interface ShipmentRow {
 }
 
 const ORDER_COLUMNS =
-  'id, status, payment_status, delivery_charge_pending, total, instructions, users(name, email, phone_number, address), shipping_addresses(id, name, email, phone, address, city)';
+  'id, status, payment_status, delivery_charge_pending, total, instructions, users(name, email, phone_number, address, disabled_at), shipping_addresses(id, name, email, phone, address, city)';
 
 const utcNow = () => new Date().toISOString().replace('Z', '');
 
@@ -194,7 +194,8 @@ export async function book(ctx: ActionContext): Promise<Response> {
     name: address?.name ?? order.users?.name ?? 'Customer',
     phone: address?.phone ?? order.users?.phone_number ?? '',
     address: [address?.address ?? order.users?.address ?? '', address?.city].filter(Boolean).join(', '),
-    email: address?.email ?? order.users?.email ?? null,
+    // A closed account's email is a placeholder (milestone M0c), never sent to the courier.
+    email: address?.email ?? (order.users?.disabled_at ? null : order.users?.email) ?? null,
   };
   const codAmount = codAmountFor(order);
   const admin = await ctx.auth.currentAdmin();

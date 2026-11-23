@@ -32,7 +32,7 @@ export const RATE_RULES = {
   resetRequestIp: { name: 'reset-request-ip', limit: 5, windowSeconds: HOUR, perIp: true },
   /** Reset emails to one address, so nobody can flood someone's inbox. */
   resetRequestEmail: { name: 'reset-request-email', limit: 3, windowSeconds: HOUR },
-  /** Reset and change password. */
+  /** Reset and change password, and closing an account (each checks a password). */
   password: { name: 'password-ip', limit: 10, windowSeconds: HOUR, perIp: true },
   contact: { name: 'contact-ip', limit: 5, windowSeconds: HOUR, perIp: true },
   orderIp: { name: 'order-ip', limit: 30, windowSeconds: HOUR, perIp: true },

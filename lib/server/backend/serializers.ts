@@ -418,7 +418,15 @@ export interface OrderDetailRow {
   /** An online payment (added after the port): its status, when it was paid; null for cash on delivery. */
   payment_status?: string | null;
   paid_at?: string | null;
-  users: { name: string | null; email: string | null; phone_number: string | null; address: string | null; created_at: string } | null;
+  /** `disabled_at`: when the customer closed the account (milestone M0c); its email is then a placeholder. */
+  users: {
+    name: string | null;
+    email: string | null;
+    phone_number: string | null;
+    address: string | null;
+    created_at: string;
+    disabled_at?: string | null;
+  } | null;
   order_items: Array<{
     id: number;
     product_id: number | null;
@@ -445,7 +453,7 @@ export const ORDER_DETAIL_SELECT =
   'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, ' +
   'delivery_charge_pending, delivery_charge_set_at, delivery_distance_source, ' +
   'whatsapp_error, whatsapp_attempts, whatsapp_last_attempt_at, whatsapp_delivery, instructions, payment_status, paid_at, ' +
-  'users(name, email, phone_number, address, created_at), ' +
+  'users(name, email, phone_number, address, created_at, disabled_at), ' +
   'order_items(id, product_id, product_size_id, name, price, image, quantity, pack_size, size_name, color, original_price, sku, ' +
   'extra_discount_type, extra_discount_value, extra_discount_amount), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
@@ -551,6 +559,9 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
           phone: row.users.phone_number,
           address: row.users.address,
           customerSince: railsIso8601(row.users.created_at),
+          // Closed by the customer (milestone M0c): when. Its email is a placeholder and its phone gone;
+          // the order keeps the details given with it.
+          ...(row.users.disabled_at && { closedAt: railsIso8601(row.users.disabled_at) }),
         }
       : null,
     shippingAddress: address

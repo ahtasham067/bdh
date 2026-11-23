@@ -76,7 +76,16 @@ interface OrderDetail {
   total: number;
   itemCount: number;
   pieceCount: number;
-  customer: { id: number; name: string | null; email: string | null; phone: string | null; address: string | null; customerSince: string } | null;
+  customer: {
+    id: number;
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    address: string | null;
+    customerSince: string;
+    /** When the customer closed the account: its email is a placeholder and its phone gone. */
+    closedAt?: string;
+  } | null;
   shippingAddress: { name: string; email: string | null; phone: string; address: string; city: string | null; zipCode: string | null } | null;
   /** Placed without an account: the shipping address holds the guest's details. */
   guest?: boolean;
@@ -764,6 +773,18 @@ export default function AdminOrderPage() {
                         'Not given'
                       )}
                     </Detail>
+                  </dl>
+                ) : order.customer?.closedAt ? (
+                  <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-1">
+                    <div>
+                      <InkPill tone="stone">Account closed</InkPill>
+                      <p className="mt-1 text-[14px] text-ink-muted">
+                        Closed by the customer on {formatOrderDay(order.customer.closedAt)}. Its email and phone were removed; the delivery address below keeps
+                        the details given with this order.
+                      </p>
+                    </div>
+                    <Detail label="Name">{order.customer.name || 'Not given'}</Detail>
+                    <Detail label="Customer since">{formatOrderDay(order.customer.customerSince)}</Detail>
                   </dl>
                 ) : order.customer ? (
                   <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-1">

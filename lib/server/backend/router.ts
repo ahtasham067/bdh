@@ -105,6 +105,8 @@ route('POST', '/auth/reset-password', auth.resetPassword);
 route('POST', '/auth/refresh', auth.refreshSession);
 // Added after the port, for the mobile app: the logged-in customer's profile.
 route('GET', '/me', auth.me);
+// Added after the port, for the mobile app's "Delete my account": the customer closes their own account.
+route('DELETE', '/account', auth.closeAccount);
 // Added after the port, for the mobile app: update prompts and the server's switches.
 route('GET', '/app/config', appConfig.show);
 route('POST', '/admin/login', auth.adminLogin);

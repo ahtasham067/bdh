@@ -11,6 +11,8 @@ export interface CurrentUser {
   address: string | null;
   auth_user_id: string | null;
   auth_email: string | null;
+  /** Added for the mobile app (milestone M0c): when the customer closed the account; null while open. */
+  disabled_at?: string | null;
 }
 
 export interface CurrentAdmin {
@@ -27,7 +29,7 @@ export interface CurrentAdmin {
   permissions: string[] | null;
 }
 
-const USER_COLUMNS = 'id, email, name, phone_number, address, auth_user_id, auth_email';
+const USER_COLUMNS = 'id, email, name, phone_number, address, auth_user_id, auth_email, disabled_at';
 export const ADMIN_COLUMNS = 'id, original_id, username, email, role, auth_user_id, auth_email, name, active, permissions';
 
 /** Rails: `request.headers['Authorization']&.split(' ')&.last` (so a bare token works too). */
@@ -72,7 +74,9 @@ export class Authentication {
       const metadata = await this.appMetadata();
       if (metadata?.actor !== 'customer' || typeof metadata.user_id !== 'number') return null;
       const { data } = await supabaseAdmin().from('users').select(USER_COLUMNS).eq('id', metadata.user_id).maybeSingle();
-      return (data as CurrentUser | null) ?? null;
+      const user = (data as CurrentUser | null) ?? null;
+      // A closed account's tokens stop working at once (milestone M0c), like a switched-off admin's.
+      return user?.disabled_at ? null : user;
     })();
     return this.user;
   }
