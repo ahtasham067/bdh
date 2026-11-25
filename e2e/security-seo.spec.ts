@@ -136,8 +136,10 @@ test('robots.txt keeps crawlers to the shop, and the sitemap lists only public p
     `${SITE}/faq</loc>`,
     `${SITE}/contact</loc>`,
     `${SITE}/how-to-order</loc>`,
+    `${SITE}/shipping-policy</loc>`,
     `${SITE}/return-policy</loc>`,
     `${SITE}/privacy-policy</loc>`,
+    `${SITE}/terms</loc>`,
     `${SITE}/categories/stationery</loc>`,
     `${SITE}/products/geometry-box</loc>`,
   ]) {
@@ -190,7 +192,15 @@ test('/llms.txt sums up the shop for AI assistants, with links to its key pages'
   const text = await response.text();
   expect(text.startsWith('# Bharawan Di Hatti\n')).toBe(true);
   expect(text).toContain('Sahiwal');
-  for (const link of [`(${SITE}/faq)`, `(${SITE}/products)`, `(${SITE}/contact)`, `(${SITE}/return-policy)`, `(${SITE}/categories/stationery)`])
+  for (const link of [
+    `(${SITE}/faq)`,
+    `(${SITE}/products)`,
+    `(${SITE}/contact)`,
+    `(${SITE}/shipping-policy)`,
+    `(${SITE}/return-policy)`,
+    `(${SITE}/terms)`,
+    `(${SITE}/categories/stationery)`,
+  ])
     expect(text).toContain(link);
 });
 

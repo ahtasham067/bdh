@@ -26,8 +26,10 @@ const PAGES = [
   '/forgot-password',
   '/contact',
   '/how-to-order',
+  '/shipping-policy',
   '/return-policy',
   '/privacy-policy',
+  '/terms',
   '/account/delete',
   '/no-such-page',
 ];

@@ -4,9 +4,11 @@ import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
+import { SHIPPING_POLICY_PATH } from '@/lib/shipping-policy';
 import { SITE_CONFIG } from '@/lib/seo';
 import { absoluteUrl, siteUrl } from '@/lib/site';
 import { outletLine, STORE_CONTACT } from '@/lib/store-contact';
+import { TERMS_PATH } from '@/lib/terms';
 import { DEFAULT_STORE_HOURS, hoursNote, hoursRows } from '@/lib/store-hours';
 
 // /llms.txt (llmstxt.org): the shop in a few lines for AI assistants, then links to its key pages.
@@ -50,6 +52,7 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
     '',
     `- Outlets: ${STORE_CONTACT.outlets.map(outletLine).join('; ')} (all in Sahiwal, Punjab, Pakistan)`,
     `- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`,
+    `- Email: ${STORE_CONTACT.email}`,
     `- Shop timings: ${hours}.${note ? ` ${note}` : ''}`,
     `- Delivery: ${faq['delivery-speed']} ${area} ${faq['delivery-charge']}`,
     `- Minimum order: ${faq['minimum-order']}`,
@@ -72,11 +75,13 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
     link('FAQ', FAQ_PATH, 'answers on buying stationery in Sahiwal: delivery, charges, payment, shop timings and returns'),
     link('How to order', ORDER_TUTORIAL_PATH, 'a short video on ordering online'),
     link('Contact and shop timings', '/contact', 'address, map, phone, WhatsApp and a contact form'),
-    link('Return policy', RETURN_POLICY_PATH, 'what can be returned, and how'),
+    link('Shipping policy', SHIPPING_POLICY_PATH, 'where the shop delivers, how fast, and the delivery charges'),
+    link('Return and refund policy', RETURN_POLICY_PATH, 'what can be returned, how, and how refunds are made'),
     '',
     '## Optional',
     '',
     link('Privacy policy', PRIVACY_POLICY_PATH),
+    link('Terms and conditions', TERMS_PATH),
     link('Sitemap', '/sitemap.xml', 'every category and product page'),
     '',
   ].join('\n');

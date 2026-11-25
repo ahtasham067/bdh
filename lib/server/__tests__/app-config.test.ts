@@ -30,7 +30,7 @@ test("each platform reads its own versions and store page; the shop's details an
     message: 'Please update for safer checkout.',
     storeUrl: 'https://apps.apple.com/app/id123',
     flags: { push: false, onlinePayments: false, courierTracking: true },
-    contact: { phone: '0326 7888 628', whatsapp: 'https://wa.me/923267888628' },
+    contact: { phone: '0324 7888 628', whatsapp: 'https://wa.me/923247888628' },
     pages: {
       faq: 'https://shop.example.com/faq',
       howToOrder: 'https://shop.example.com/how-to-order',

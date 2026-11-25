@@ -330,7 +330,7 @@ test('admin Settings checks the WhatsApp set-up: the number and the approved tem
   await page.goto('/admin/settings');
   const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'WhatsApp confirmations' }) });
   await expect(card).toContainText('Ready: customers get a WhatsApp message to confirm each order.');
-  await expect(card).toContainText('+92 326 7888628');
+  await expect(card).toContainText('+92 324 7888628');
   await expect(card).toContainText('APPROVED in en · 4 variables · 2 buttons');
 
   const health = await (await request.get('/api/admin/whatsapp/health', { headers: { Authorization: `Bearer ${await adminToken(request)}` } })).json();

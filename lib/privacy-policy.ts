@@ -5,4 +5,4 @@
 export const PRIVACY_POLICY_PATH = '/privacy-policy';
 
 /** When the policy last changed, as the page shows it. */
-export const PRIVACY_POLICY_UPDATED = '23 November 2026';
+export const PRIVACY_POLICY_UPDATED = '25 November 2026';

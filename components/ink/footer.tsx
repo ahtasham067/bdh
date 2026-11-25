@@ -2,13 +2,15 @@ import Link from 'next/link';
 import { PinIcon, StarIcon } from '@/components/ink/icons';
 import { StoreLogo } from '@/components/ink/logo';
 import { BRAND, SITE_CREDIT } from '@/lib/brand';
-import { STORE_CONTACT, STORE_OUTLETS } from '@/lib/store-contact';
+import { outletAddress, STORE_CONTACT, STORE_OUTLETS } from '@/lib/store-contact';
 import { BRANDS_PATH } from '@/lib/brands';
 import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { FAQ_PATH } from '@/lib/faq';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
+import { SHIPPING_POLICY_PATH } from '@/lib/shipping-policy';
+import { TERMS_PATH } from '@/lib/terms';
 
 // 44px rows on touch screens (below 1024px, and a tablet held sideways), the links' usual spacing
 // with a mouse on wide ones.
@@ -71,11 +73,17 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
             <Link href={FAQ_PATH} className={link}>
               FAQ
             </Link>
+            <Link href={SHIPPING_POLICY_PATH} className={link}>
+              Shipping policy
+            </Link>
             <Link href={RETURN_POLICY_PATH} className={link}>
-              Return policy
+              Return &amp; refund policy
             </Link>
             <Link href={PRIVACY_POLICY_PATH} className={link}>
               Privacy policy
+            </Link>
+            <Link href={TERMS_PATH} className={link}>
+              Terms &amp; conditions
             </Link>
             <Link href="/contact" className={link}>
               Contact
@@ -89,6 +97,9 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
             </a>
             <a href={STORE_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className={link}>
               Chat on WhatsApp
+            </a>
+            <a href={STORE_CONTACT.emailHref} className={`${link} break-all`}>
+              {STORE_CONTACT.email}
             </a>
             <a href={STORE_CONTACT.directionsUrl} target="_blank" rel="noopener noreferrer" className={link}>
               Get directions
@@ -105,8 +116,8 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
           </div>
         </div>
 
-        {/* One under another on phones, three across from 640. The links' names say which branch:
-            "Open in Google Maps: Urdu Bazar". */}
+        {/* One under another on phones, three across from 640: each branch's full address (the shop's
+            name first), then its pin. The links' names say which branch: "Open in Google Maps: Urdu Bazar". */}
         <div className={`border-t border-white/[0.18] pb-6 pt-5 lg:pb-7 lg:pt-6 ${linkColumn}`}>
           <h3 id="footer-locations" className={title}>
             Our locations
@@ -117,6 +128,7 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
                 <PinIcon size={18} className="mt-px shrink-0 text-on-deep" />
                 <div className="flex min-w-0 flex-col">
                   <span className="font-semibold text-on-deep">{outlet.area}</span>
+                  <address className="not-italic leading-[1.5]">{outletAddress(outlet)}</address>
                   <a href={outlet.mapsUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open in Google Maps: ${outlet.area}`} className={link}>
                     Open in Google Maps
                   </a>

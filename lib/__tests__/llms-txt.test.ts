@@ -42,6 +42,7 @@ describe('/llms.txt', () => {
   test('the facts people ask about: address, phone, timings, delivery, minimum order, payment, returns', () => {
     expect(text).toContain('- Outlets: Outlet 1, Urdu Bazar; Outlet 2, Pakpattan Bazar; Outlet 3, Sadar Bazar (all in Sahiwal, Punjab, Pakistan)');
     expect(text).toContain(`- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`);
+    expect(text).toContain('- Email: hamzashahzad123439@gmail.com');
     expect(text).toContain('Saturday to Thursday 8:00 AM – 9:00 PM');
     expect(text).toContain('₨25 per km (minimum ₨70) within 12 km of our shop');
     expect(text).toContain('Within 12 km of our shop in Sahiwal');
@@ -53,7 +54,7 @@ describe('/llms.txt', () => {
   test('absolute links to the categories (first sentence of their description) and the key pages', () => {
     expect(text).toContain('- [Art Supplies](https://www.example.com/categories/art-supplies): Colours, brushes and sketchbooks.');
     expect(text).toContain('- [Stationery](https://www.example.com/categories/stationery)\n');
-    for (const path of ['/products', '/faq', '/how-to-order', '/contact', '/return-policy', '/privacy-policy', '/sitemap.xml']) {
+    for (const path of ['/products', '/faq', '/how-to-order', '/contact', '/shipping-policy', '/return-policy', '/privacy-policy', '/terms', '/sitemap.xml']) {
       expect(text).toContain(`](https://www.example.com${path})`);
     }
     expect(text).not.toMatch(/\]\(\//);

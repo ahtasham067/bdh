@@ -117,7 +117,7 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
         if (node[1] === MOCK_WHATSAPP.phoneNumberId) {
           return reply(200, {
             id: MOCK_WHATSAPP.phoneNumberId,
-            display_phone_number: '+92 326 7888628',
+            display_phone_number: '+92 324 7888628',
             verified_name: 'Bharawan Di Hatti',
             status: 'CONNECTED',
             quality_rating: 'GREEN',

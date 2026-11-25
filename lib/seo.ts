@@ -198,9 +198,21 @@ export const pageSEO = {
   }),
 
   returnPolicy: (): SEOData => ({
-    title: 'Return Policy',
-    description: `Return items to ${BRAND.name}, Sahiwal within 14 days: unused, in the original packaging, with your order number or receipt. Exchange or refund.`,
+    title: 'Return & Refund Policy',
+    description: `Return items to ${BRAND.name}, Sahiwal within 14 days: unused, in the original packaging, with your order number or receipt. Exchange, or a refund the way you paid within 7 working days.`,
     path: '/return-policy',
+  }),
+
+  shippingPolicy: (): SEOData => ({
+    title: 'Shipping & Delivery Policy',
+    description: `Where ${BRAND.name} delivers in Sahiwal, how fast, the delivery charges, the minimum order, cash on delivery and what to do if an item arrives damaged.`,
+    path: '/shipping-policy',
+  }),
+
+  terms: (): SEOData => ({
+    title: 'Terms & Conditions',
+    description: `The terms of buying from ${BRAND.name}, Sahiwal online: orders, prices in PKR, cash on delivery and online payment, delivery, cancelling, returns and refunds.`,
+    path: '/terms',
   }),
 
   privacyPolicy: (): SEOData => ({
