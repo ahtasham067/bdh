@@ -7,16 +7,17 @@
 // POST /cloudinary/fail ({"destroy": true} makes deletes fail), POST /whatsapp/fail ({"code": 132001,
 // "status": 400, "times": 1} makes the Graph mock refuse the next sends),
 // POST /categories ({"names": [...]} makes them the only live categories),
-// POST /payments/overdue ({"orderId": n} puts an order awaiting its online payment past its deadline)
-// and POST /order-requests/hold ({"actor", "key", "requestHash", "scope", "ageHours"?} claims an
-// Idempotency-Key as if its request were still running, or a claim that many hours old).
+// POST /payments/overdue ({"orderId": n} puts an order awaiting its online payment past its deadline),
+// POST /order-requests/hold ({"actor", "key", "requestHash", "scope", "ageHours"?} claims an
+// Idempotency-Key as if its request were still running, or a claim that many hours old) and
+// GET /accounts/<id> (a customer account as the database and Supabase Auth hold it).
 // The PayFast mock (lib/mock-payfast.ts) has its own test controls on PAYFAST_PORT.
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_HOST, NEXT_PORT, NEXT_URL, PAYFAST_PORT, RESEND_PORT, ROUTES_PORT, supabaseStack } from './config.ts';
 import { startMockPayfast } from './lib/mock-payfast.ts';
 import { writeAssets } from './lib/assets.ts';
-import { psql, resetData, showBrands, showOnlyCategories } from './lib/db.ts';
+import { psql, queryJson, resetData, showBrands, showOnlyCategories } from './lib/db.ts';
 import { startMockCloudinary } from './lib/mock-cloudinary.ts';
 import { startMockResend } from './lib/mock-resend.ts';
 import { startMockRoutes } from './lib/mock-routes.ts';
@@ -91,6 +92,22 @@ const control = createServer((req, res) => {
                  (now() at time zone 'utc') + interval '15 minutes')`,
       );
       res.end(JSON.stringify({ held: key }));
+    } else if (req.method === 'GET' && /^\/accounts\/[1-9][0-9]{0,14}$/.test(req.url ?? '')) {
+      // A customer account (e2e/account-closing.spec.ts): the profile, how many saved addresses it has, and
+      // its Supabase Auth login's address and ban. The id is digits only before it reaches SQL.
+      const id = Number((req.url ?? '').split('/')[2]);
+      const [account] = queryJson(
+        `select u.id, u.name, u.email, u.phone_number as "phoneNumber", u.address, u.auth_email as "authEmail",
+                u.disabled_at as "disabledAt", (select count(*)::int from public.user_addresses a where a.user_id = u.id) as "savedAddresses",
+                au.email as "authUserEmail", coalesce(au.banned_until > now(), false) as banned
+         from public.users u left join auth.users au on au.id = u.auth_user_id where u.id = ${id}`,
+      );
+      if (!account) {
+        res.statusCode = 404;
+        res.end(JSON.stringify({ error: `no account ${id}` }));
+        return;
+      }
+      res.end(JSON.stringify(account));
     } else if (req.method === 'GET' && req.url === '/whatsapp') {
       res.end(JSON.stringify(routes.whatsapp));
     } else if (req.method === 'POST' && req.url === '/whatsapp/fail') {

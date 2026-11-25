@@ -50,6 +50,7 @@ const PAGES = [
   '/faq',
   '/return-policy',
   '/privacy-policy',
+  '/account/delete',
 ];
 
 test.describe('with the device set to dark', () => {

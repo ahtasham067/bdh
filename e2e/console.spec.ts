@@ -48,6 +48,7 @@ test('a visitor sees no console errors, on a phone and a desktop', async ({ page
       '/faq',
       '/return-policy',
       '/privacy-policy',
+      '/account/delete',
       '/payment/success',
       '/payment/failed',
       '/payment/cancelled',

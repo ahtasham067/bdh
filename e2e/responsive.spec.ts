@@ -28,6 +28,7 @@ const PAGES = [
   '/how-to-order',
   '/return-policy',
   '/privacy-policy',
+  '/account/delete',
   '/no-such-page',
 ];
 

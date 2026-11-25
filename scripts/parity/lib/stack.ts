@@ -60,6 +60,8 @@ export function nextEnv(): NodeJS.ProcessEnv {
     APP_ANDROID_MINIMUM_VERSION: '',
     APP_ANDROID_STORE_URL: '',
     APP_UPDATE_MESSAGE: 'Please update the app to place an order.',
+    // Links that open the iOS app (/.well-known/apple-app-site-association): a made-up Team ID.
+    APPLE_TEAM_ID: 'ABCDE12345',
     // Never report the test stack's errors to Sentry.
     SENTRY_DSN: '',
     // WhatsApp order confirmation: the same mock server stands in for Meta's Graph API.
