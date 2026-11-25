@@ -7,20 +7,25 @@ so a website deployment reaches the app at once and needs no new app version. On
 the app itself (its name, icon, colours, shortcuts or Android settings) needs a new build on
 Google Play.
 
+**Since November 2026** the Play app under `pk.bdh.app` is to be the native app instead (the `bdh-app`
+repository; `docs/PRODUCTION_DEPLOYMENT_GUIDE.md` section 40). The TWA was never published; its notes
+below stay for reference. The asset links file serves the native app's App Links.
+
 ## In this repository
 
-| Piece | File |
-|---|---|
-| Names, package, colours, worker and offline addresses | `lib/pwa.ts` |
-| Web app manifest (`/manifest.webmanifest`) | `app/manifest.ts` |
-| Icons (192/512, maskable, shortcut icons) | `public/icons/`, drawn by `node scripts/pwa/icons.ts` |
-| Screenshots for the install dialog and the stores | `public/screenshots/`, taken from the live shop by `node scripts/pwa/screenshots.ts` |
-| Service worker | `public/sw.js`, registered by `components/pwa/service-worker.tsx` (production builds only) |
-| Offline page (`/offline`) | `lib/offline-page.ts`, served by `app/offline/route.ts` |
-| Digital Asset Links | `public/.well-known/assetlinks.json` |
-| Headers for the worker and the asset links | `next.config.mjs` |
-| Privacy policy (Google Play requires one) | `app/privacy-policy/`, `lib/privacy-policy.ts` |
-| Tests | `lib/__tests__/pwa.test.ts`, `e2e/pwa.spec.ts` |
+| Piece                                                 | File                                                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Names, package, colours, worker and offline addresses | `lib/pwa.ts`                                                                               |
+| Web app manifest (`/manifest.webmanifest`)            | `app/manifest.ts`                                                                          |
+| Icons (192/512, maskable, shortcut icons)             | `public/icons/`, drawn by `node scripts/pwa/icons.ts`                                      |
+| Screenshots for the install dialog and the stores     | `public/screenshots/`, taken from the live shop by `node scripts/pwa/screenshots.ts`       |
+| Service worker                                        | `public/sw.js`, registered by `components/pwa/service-worker.tsx` (production builds only) |
+| Offline page (`/offline`)                             | `lib/offline-page.ts`, served by `app/offline/route.ts`                                    |
+| Digital Asset Links                                   | `public/.well-known/assetlinks.json`                                                       |
+| Universal links (the iOS app)                         | `app/.well-known/apple-app-site-association/route.ts`, `lib/server/app-links.ts`           |
+| Headers for the worker and the asset links            | `next.config.mjs`                                                                          |
+| Privacy policy (Google Play requires one)             | `app/privacy-policy/`, `lib/privacy-policy.ts`                                             |
+| Tests                                                 | `lib/__tests__/pwa.test.ts`, `e2e/pwa.spec.ts`                                             |
 
 ### The service worker
 
@@ -57,25 +62,41 @@ The Android project is in a folder next to this repository:
 update to the app can be signed: Google can reset a lost upload key, but only after a support
 request.
 
-### Digital Asset Links (no address bar)
+### Digital Asset Links (App Links)
 
-Android shows the app without Chrome's address bar only when
-`https://www.example.com/.well-known/assetlinks.json` lists the SHA-256 fingerprint of the
-certificate that signed the installed app. Two certificates are involved:
+The file serves the native app (see the top of this page): Android opens the shop's links in the app
+(App Links) only when `https://www.example.com/.well-known/assetlinks.json` lists the SHA-256
+fingerprint of the certificate that signed the installed app. It is `[]` until the app's first
+build. Two certificates are involved:
 
-1. **The upload key** (ours, in the keystore). It signs the `.apk` you install for testing and the
-   `.aab` you upload. It is already in the file.
+1. **The upload key.** EAS makes it at the first Android build and signs the builds you install for
+   testing and the ones you upload: `eas credentials -p android` shows its SHA-256.
 2. **Google Play's app signing key.** Play re-signs the app with its own key before it reaches
-   phones, so **after the first upload** add that key's fingerprint:
+   phones, so **after the first upload** add that key's fingerprint as well:
    - In Play Console, open the app → **Test and release → App integrity → App signing**.
    - Copy the **SHA-256 certificate fingerprint** of the **App signing key certificate**.
-   - Add it as a second entry of `sha256_cert_fingerprints` in
-     `public/.well-known/assetlinks.json`, in the same `AA:BB:…` form, then merge and deploy.
-   - Check it at
-     `https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://www.example.com&relation=delegate_permission/common.handle_all_urls`.
 
-Until that is done, the app installed from Play opens with a small address bar at the top. It
-still works.
+Both go in `public/.well-known/assetlinks.json`, in the `AA:BB:…` form (they are public, so they are
+committed), then merge and deploy:
+
+```json
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "pk.bdh.app",
+      "sha256_cert_fingerprints": ["<upload key SHA-256>", "<app signing key SHA-256>"]
+    }
+  }
+]
+```
+
+Check it at
+`https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://www.example.com&relation=delegate_permission/common.handle_all_urls`.
+`e2e/pwa.spec.ts` checks every entry's shape. Until then, the shop's links open in the browser; the
+app still works. iOS reads its own file, `/.well-known/apple-app-site-association`, built from
+`APPLE_TEAM_ID` (`docs/PRODUCTION_DEPLOYMENT_GUIDE.md` section 40).
 
 ### Building a new version
 

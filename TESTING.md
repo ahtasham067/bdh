@@ -77,6 +77,12 @@ data and mocked services, to anyone on that network, so use it on a trusted netw
 server's `POST /order-requests/hold` claims a key as if its request were still running (or `ageHours` old),
 which `e2e/order-integrity.spec.ts` uses for the 409 and the daily expiry.
 
+**Account closing and app links on the stack** (M0c, M0f): its control server's `GET /accounts/<id>` shows
+a customer account as the database and Supabase Auth hold it (placeholder email, phone, ban, saved
+addresses), which `e2e/account-closing.spec.ts` reads after closing one; that spec always registers new
+accounts, never the seeded ones. The stack sets a made-up `APPLE_TEAM_ID` (`ABCDE12345`), so
+`/.well-known/apple-app-site-association` answers (`e2e/app-links.spec.ts`).
+
 `contrastProblems(page)` in `e2e/support.ts` runs axe-core's color-contrast rule on the page as it
 is and returns one line per failing element; `light-only.spec.ts` and `product-views.spec.ts` expect
 none.
