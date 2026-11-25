@@ -188,6 +188,7 @@ describe('structured data', () => {
         returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
         merchantReturnDays: 14,
         returnMethod: 'https://schema.org/ReturnInStore',
+        refundType: 'https://schema.org/FullRefund',
         merchantReturnLink: 'https://www.example.com/return-policy',
       },
     });

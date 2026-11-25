@@ -100,7 +100,7 @@ describe('delivery reports', () => {
 describe('phone numbers', () => {
   it('turns Pakistani mobiles into WhatsApp ids', () => {
     expect(whatsappNumber('0300 1234567')).toBe('923001234567');
-    expect(whatsappNumber('+92 326 7888628')).toBe('923267888628');
+    expect(whatsappNumber('+92 324 7888628')).toBe('923247888628');
     expect(whatsappNumber('923001234567')).toBe('923001234567');
   });
   it('refuses landlines and anything else', () => {
@@ -200,7 +200,7 @@ describe('webhook events', () => {
 it('replies in plain words', () => {
   expect(replyText('confirm', 9, true)).toBe("Thank you! Your order #9 is confirmed. We'll deliver it as planned.");
   expect(replyText('confirm', 9, false)).toBe('Your order #9 is already confirmed. Thank you!');
-  expect(replyText('cancel', 9, true)).toContain('0326 7888 628');
+  expect(replyText('cancel', 9, true)).toContain('0324 7888 628');
 });
 
 describe('the set-up check', () => {

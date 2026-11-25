@@ -117,7 +117,15 @@ describe('productJson', () => {
   });
 
   test('colors and pack selling only on products that use them', () => {
-    const pencil = { ...product, has_sizes: false, sizes_active: false, colors: [{ name: 'Red', hex: '#D32F2F' }], sell_pack: true, pack_size: 10, pack_price: 180 };
+    const pencil = {
+      ...product,
+      has_sizes: false,
+      sizes_active: false,
+      colors: [{ name: 'Red', hex: '#D32F2F' }],
+      sell_pack: true,
+      pack_size: 10,
+      pack_price: 180,
+    };
     expect(productJson(pencil)).toMatchObject({
       colors: [{ name: 'Red', hex: '#D32F2F' }],
       sellSingle: true,
@@ -134,7 +142,13 @@ describe('productJson', () => {
   });
 
   test('the color disclaimer setting goes with the colors', () => {
-    const chart = { ...product, colors: [{ name: 'Pink', hex: '#F48FB1' }, { name: 'Blue', hex: '#1565C0' }] };
+    const chart = {
+      ...product,
+      colors: [
+        { name: 'Pink', hex: '#F48FB1' },
+        { name: 'Blue', hex: '#1565C0' },
+      ],
+    };
     expect(productJson({ ...chart, color_disclaimer: true })).toMatchObject({ colorDisclaimer: true });
     expect(productJson({ ...chart, color_disclaimer: false })).toMatchObject({ colorDisclaimer: false });
     expect(productJson(chart)).toMatchObject({ colorDisclaimer: false });
@@ -158,9 +172,7 @@ describe('productJson', () => {
     const json = productJson({ ...product, discount_percentage: 20, savings_amount: 50, has_discount: true }, [size]);
     expect(json.discountPercentage).toBe('20.0');
     expect(json.savingsAmount).toBe('50.0');
-    expect(json.sizes).toEqual([
-      expect.objectContaining({ id: 1, price: '200.0', inStock: false, isDefault: true, discountPercentage: 0 }),
-    ]);
+    expect(json.sizes).toEqual([expect.objectContaining({ id: 1, price: '200.0', inStock: false, isDefault: true, discountPercentage: 0 })]);
   });
 
   test('a size of a product that does not track stock is in stock at 0 pieces', () => {
@@ -342,6 +354,26 @@ describe('adminOrderDetailJson', () => {
     expect(json.shippingAddress).toBeNull();
     expect(json.customer).toBeNull();
   });
+
+  test('an account the customer closed says when; an open one has no closedAt', () => {
+    expect(adminOrderDetailJson(order, products).customer).not.toHaveProperty('closedAt');
+    const closed = {
+      ...order,
+      users: { ...order.users!, email: 'disabled-7-0a1b2c3d4e5f@accounts.example.com', phone_number: null, disabled_at: '2026-11-23T10:00:00' },
+    };
+    const json = adminOrderDetailJson(closed, products);
+    expect(json.customer).toEqual({
+      id: 7,
+      name: 'Ali Customer',
+      email: 'disabled-7-0a1b2c3d4e5f@accounts.example.com',
+      phone: null,
+      address: 'Home',
+      customerSince: '2026-01-01T09:00:00Z',
+      closedAt: '2026-11-23T10:00:00Z',
+    });
+    // The order keeps the details given with it.
+    expect(json.shippingAddress).toMatchObject({ name: 'Ali', email: 'ali@example.com', phone: '0300' });
+  });
 });
 
 describe('guest orders and delivery pins (added after the port)', () => {
@@ -377,8 +409,18 @@ describe('guest orders and delivery pins (added after the port)', () => {
 
   test('orderJson adds `guest` only to a guest order, so every other order keeps its shape', () => {
     const base = {
-      id: 1, status: 'pending', payment_method: 'cod', delivery_slot: 'x', subtotal: '10.0', delivery_charges: '89.0', total: '99.0',
-      created_at: '2026-10-07T05:00:00', instructions: null, users: null, order_items: [], shipping_addresses: [],
+      id: 1,
+      status: 'pending',
+      payment_method: 'cod',
+      delivery_slot: 'x',
+      subtotal: '10.0',
+      delivery_charges: '89.0',
+      total: '99.0',
+      created_at: '2026-10-07T05:00:00',
+      instructions: null,
+      users: null,
+      order_items: [],
+      shipping_addresses: [],
     };
     expect(orderJson({ ...base, user_id: 3 })).not.toHaveProperty('guest');
     expect(orderJson({ ...base, user_id: null })).toMatchObject({ guest: true, userId: null });
@@ -387,8 +429,18 @@ describe('guest orders and delivery pins (added after the port)', () => {
 
 describe('order instructions (added after the port)', () => {
   const base = {
-    id: 1, user_id: 3, status: 'pending', payment_method: 'cod', delivery_slot: 'x', subtotal: '10.0', delivery_charges: '89.0', total: '99.0',
-    created_at: '2026-10-11T05:00:00', users: null, order_items: [], shipping_addresses: [],
+    id: 1,
+    user_id: 3,
+    status: 'pending',
+    payment_method: 'cod',
+    delivery_slot: 'x',
+    subtotal: '10.0',
+    delivery_charges: '89.0',
+    total: '99.0',
+    created_at: '2026-10-11T05:00:00',
+    users: null,
+    order_items: [],
+    shipping_addresses: [],
   };
 
   test('orderJson has them only when given, so older orders keep their shape', () => {
@@ -413,15 +465,30 @@ describe('brands (added after the port)', () => {
 
 describe('bill rounding (added after the port)', () => {
   const base = {
-    id: 1, user_id: 3, status: 'pending', payment_method: 'cod', delivery_slot: 'x', subtotal: '256.50', delivery_charges: '89.00', total: '346.00',
-    created_at: '2026-11-15T05:00:00', instructions: null, users: null, shipping_addresses: [],
+    id: 1,
+    user_id: 3,
+    status: 'pending',
+    payment_method: 'cod',
+    delivery_slot: 'x',
+    subtotal: '256.50',
+    delivery_charges: '89.00',
+    total: '346.00',
+    created_at: '2026-11-15T05:00:00',
+    instructions: null,
+    users: null,
+    shipping_addresses: [],
     order_items: [{ id: 1, product_id: 5, name: 'Pen', price: '85.50', image: null, quantity: 3 }],
   };
 
   test('orderJson has the rounding adjustment only when the total was rounded, so older orders keep their shape', () => {
     expect(orderJson({ ...base, subtotal: '256.00', total: '345.00', rounding_adjustment: '0.00' })).not.toHaveProperty('roundingAdjustment');
     expect(orderJson({ ...base, subtotal: '256.00', total: '345.00' })).not.toHaveProperty('roundingAdjustment');
-    expect(orderJson({ ...base, rounding_adjustment: '0.50' })).toMatchObject({ subtotal: '256.5', deliveryCharges: '89.0', roundingAdjustment: 0.5, total: 346 });
+    expect(orderJson({ ...base, rounding_adjustment: '0.50' })).toMatchObject({
+      subtotal: '256.5',
+      deliveryCharges: '89.0',
+      roundingAdjustment: 0.5,
+      total: 346,
+    });
     expect(orderJson({ ...base, rounding_adjustment: '-0.30' })).toMatchObject({ roundingAdjustment: -0.3 });
   });
 
@@ -433,8 +500,34 @@ describe('bill rounding (added after the port)', () => {
       delivery_longitude: null,
       delivery_distance_km: null,
       order_items: [
-        { id: 1, product_id: 5, product_size_id: null, name: 'Eraser (Bulk)', price: '7.60', image: null, quantity: 12, pack_size: null, size_name: null, color: null, original_price: '8.00', sku: null },
-        { id: 2, product_id: 6, product_size_id: null, name: 'Clip', price: '0.10', image: null, quantity: 3, pack_size: null, size_name: null, color: null, original_price: '0.20', sku: null },
+        {
+          id: 1,
+          product_id: 5,
+          product_size_id: null,
+          name: 'Eraser (Bulk)',
+          price: '7.60',
+          image: null,
+          quantity: 12,
+          pack_size: null,
+          size_name: null,
+          color: null,
+          original_price: '8.00',
+          sku: null,
+        },
+        {
+          id: 2,
+          product_id: 6,
+          product_size_id: null,
+          name: 'Clip',
+          price: '0.10',
+          image: null,
+          quantity: 3,
+          pack_size: null,
+          size_name: null,
+          color: null,
+          original_price: '0.20',
+          sku: null,
+        },
       ],
     };
     const json = adminOrderDetailJson({ ...detail, rounding_adjustment: '0.50' }, new Map());

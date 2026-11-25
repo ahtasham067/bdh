@@ -84,7 +84,7 @@ export function StoreInfoCards({ storeHours }: { storeHours?: StoreHours }) {
         {note && <p className="text-[13px] text-ink-muted">{note}</p>}
       </InfoCard>
 
-      <InfoCard icon={<PhoneIcon size={20} />} title="Call or WhatsApp">
+      <InfoCard icon={<PhoneIcon size={20} />} title="Call, WhatsApp or email">
         <a
           href={STORE_CONTACT.phoneHref}
           className="-my-1.5 self-start py-1.5 font-display text-[22px] font-bold text-ink no-underline transition-colors hover:text-brand-strong pastel:text-[26px] pastel:font-black pastel:tracking-[-0.01em] pastel:lg:text-[28px]"
@@ -94,6 +94,9 @@ export function StoreInfoCards({ storeHours }: { storeHours?: StoreHours }) {
         <div className="flex flex-wrap gap-4">
           <a href={STORE_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className={cardLink}>
             Chat on WhatsApp
+          </a>
+          <a href={STORE_CONTACT.emailHref} className={`${cardLink} break-all`}>
+            {STORE_CONTACT.email}
           </a>
         </div>
       </InfoCard>

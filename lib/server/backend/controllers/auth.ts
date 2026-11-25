@@ -1,8 +1,9 @@
+import { ACCOUNT_CLOSED_MESSAGE, WRONG_PASSWORD_MESSAGE } from '@/lib/account-closing';
 import { allowedActions } from '@/lib/admin-permissions';
 import { MIN_PASSWORD_LENGTH, passwordTooShort } from '@/lib/password-policy';
 import 'server-only';
 import { supabaseAdmin, supabaseAuthClient } from '@/lib/server/supabase';
-import { signIn, tokensOf, updateOwnPassword } from '../accounts';
+import { closeCustomerAccount, endSession, signIn, tokensOf, updateOwnPassword } from '../accounts';
 import { bearerToken, requireUserOrAdmin, unauthorized, type CurrentAdmin, type CurrentUser } from '../auth';
 import { createCustomer, customerErrors, findUserBy } from '../customers';
 import { check, db } from '../data';
@@ -64,6 +65,27 @@ export async function me(ctx: ActionContext): Promise<Response> {
   return user ? renderJson({ user: customerJson(user) }) : unauthorized();
 }
 
+// DELETE /account { password } (added after the port, for the mobile app's "Delete my account" and the
+// /account/delete page; milestone M0c): the customer closes their own account. It is disabled, not
+// deleted (accounts.ts closeCustomerAccount): every token and the login stop, the email and phone are
+// freed for a new account, and the name, saved addresses and orders stay. No token, an admin's token or
+// a closed account: 401 Unauthorized. A missing or wrong password: 401 with a message, as change-password.
+export async function closeAccount(ctx: ActionContext): Promise<Response> {
+  const user = await ctx.auth.currentUser();
+  if (!user) return unauthorized();
+  const password = stringParam(ctx.params.password);
+  const verified = user.auth_email && password ? await signIn(user.auth_email, password) : null;
+  if (!verified) return renderJson({ message: WRONG_PASSWORD_MESSAGE }, 401);
+  await closeCustomerAccount(user.id, verified.token);
+  return renderJson({ message: ACCOUNT_CLOSED_MESSAGE });
+}
+
+/** Whether a customer has closed their account (milestone M0c). */
+async function customerClosed(userId: number): Promise<boolean> {
+  const rows = check(await db().from('users').select('disabled_at').eq('id', userId).limit(1)) as { disabled_at: string | null }[];
+  return Boolean(rows[0]?.disabled_at);
+}
+
 // Api::Auth::AuthController#logout (the UI logs out client-side; kept for API parity).
 export async function userLogout(): Promise<Response> {
   return renderJson({ message: 'Logged out successfully' });
@@ -113,6 +135,12 @@ export async function resetPassword(ctx: ActionContext): Promise<Response> {
 
   const { data, error } = await supabaseAuthClient().auth.verifyOtp({ type: 'recovery', token_hash: String(token) });
   if (error || !data.session || !data.user) return renderJson({ message: 'Reset token is invalid or has expired' }, 422);
+  // A link sent before the customer closed the account resets nothing (milestone M0c).
+  const metadata = (data.user.app_metadata ?? {}) as { actor?: string; user_id?: number };
+  if (metadata.actor === 'customer' && typeof metadata.user_id === 'number' && (await customerClosed(metadata.user_id))) {
+    await endSession(data.session.access_token);
+    return renderJson({ message: 'Reset token is invalid or has expired' }, 422);
+  }
 
   await updateOwnPassword(data.session.access_token, password);
   return renderJson({ message: 'Password has been reset successfully' });

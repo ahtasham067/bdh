@@ -1,3 +1,4 @@
+import { ACCOUNT_DELETE_PATH } from '@/lib/account-closing';
 import { isAppVersion } from '@/lib/app-version';
 import { FAQ_PATH } from '@/lib/faq';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
@@ -15,8 +16,8 @@ import { STORE_CONTACT } from '@/lib/store-contact';
 //   Unset (or not a version like 1.2.0): no prompt, and the field is left out.
 // - APP_UPDATE_MESSAGE: optional text for the forced update.
 // - APP_IOS_STORE_URL, APP_ANDROID_STORE_URL: the store page (https), left out until set.
-// `flags.push` stays false until push sending exists (milestone M0d); `pages` gains the account
-// deletion page with milestone M0c.
+// `flags.push` stays false until push sending exists (milestone M0d). `pages.accountDeletion` is the
+// account deletion page (milestone M0c), which the stores link to as well.
 
 export type AppPlatform = 'ios' | 'android';
 
@@ -32,7 +33,7 @@ export interface AppConfig {
   storeUrl?: string;
   flags: { push: boolean; onlinePayments: boolean; courierTracking: boolean };
   contact: { phone: string; whatsapp: string };
-  pages: { faq: string; howToOrder: string; returnPolicy: string; privacyPolicy: string };
+  pages: { faq: string; howToOrder: string; returnPolicy: string; privacyPolicy: string; accountDeletion: string };
 }
 
 type Env = Record<string, string | undefined>;
@@ -93,6 +94,7 @@ export function appConfig(platform: AppPlatform, flags: AppConfigFlags, env: Env
       howToOrder: absoluteUrl(ORDER_TUTORIAL_PATH),
       returnPolicy: absoluteUrl(RETURN_POLICY_PATH),
       privacyPolicy: absoluteUrl(PRIVACY_POLICY_PATH),
+      accountDeletion: absoluteUrl(ACCOUNT_DELETE_PATH),
     },
   };
 }

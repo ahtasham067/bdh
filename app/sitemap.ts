@@ -5,6 +5,8 @@ import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { FAQ_PATH } from '@/lib/faq';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
+import { SHIPPING_POLICY_PATH } from '@/lib/shipping-policy';
+import { TERMS_PATH } from '@/lib/terms';
 import { productPath } from '@/lib/seo';
 import { absoluteUrl } from '@/lib/site';
 
@@ -69,7 +71,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: absoluteUrl(FAQ_PATH), changeFrequency: 'monthly', priority: 0.6 },
     { url: absoluteUrl('/contact'), changeFrequency: 'monthly', priority: 0.5 },
     { url: absoluteUrl('/how-to-order'), changeFrequency: 'monthly', priority: 0.5 },
+    { url: absoluteUrl(SHIPPING_POLICY_PATH), changeFrequency: 'monthly', priority: 0.5 },
     { url: absoluteUrl(RETURN_POLICY_PATH), changeFrequency: 'monthly', priority: 0.5 },
     { url: absoluteUrl(PRIVACY_POLICY_PATH), changeFrequency: 'yearly', priority: 0.3 },
+    { url: absoluteUrl(TERMS_PATH), changeFrequency: 'yearly', priority: 0.3 },
   ];
 }

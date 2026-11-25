@@ -2,7 +2,7 @@ import { BRAND } from '@/lib/brand';
 import { formatCurrency } from '@/lib/currency';
 import { distanceRate } from '@/lib/delivery-rule';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
-import { RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
+import { REFUND_DAYS, RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
 import { siteUrl } from '@/lib/site';
 import { STORE_CONTACT } from '@/lib/store-contact';
 import { DEFAULT_STORE_HOURS, hoursNote, hoursRows, type StoreHours } from '@/lib/store-hours';
@@ -45,7 +45,7 @@ export interface FaqSettings {
 }
 
 /** How customers can pay: cash on delivery, and online too while the shop has PayFast set up. */
-function payment(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
+export function payment(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
   if (settings?.onlinePayments) {
     return {
       answer: 'Yes. Pay cash on delivery, or pay online at checkout with a bank card or bank account, Easypaisa or JazzCash.',
@@ -59,11 +59,11 @@ function payment(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answ
 }
 
 /** Whether urgent delivery is offered, with its charge. */
-const urgentSet = (settings: FaqSettings | null | undefined): settings is FaqSettings & { urgentCharge: number } =>
+export const urgentSet = (settings: FaqSettings | null | undefined): settings is FaqSettings & { urgentCharge: number } =>
   settings?.urgentEnabled === true && typeof settings.urgentCharge === 'number';
 
 /** "How fast": normal delivery within 7 days; urgent delivery in Sahiwal when offered. */
-function deliverySpeed(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
+export function deliverySpeed(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
   const answer = 'Normal delivery arrives within 7 days.';
   if (urgentSet(settings)) {
     return {
@@ -96,7 +96,7 @@ function outletsSentence(): string {
   return `${COUNT_WORDS[outlets.length] ?? outlets.length} outlet${outlets.length === 1 ? '' : 's'} in Sahiwal: ${list}`;
 }
 
-function deliveryCharge(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
+export function deliveryCharge(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
   if (!settings) return { answer: 'The cart and checkout show the delivery charge for your address before you place your order.' };
   const free = positive(settings.freeDeliveryThreshold) ? ` Orders of ${formatCurrency(settings.freeDeliveryThreshold)} or more are delivered free.` : '';
   const urgent = urgentSet(settings) ? ` Urgent delivery in Sahiwal is ${formatCurrency(settings.urgentCharge)}.` : '';
@@ -117,7 +117,7 @@ function deliveryCharge(settings: FaqSettings | null | undefined): Pick<FaqEntry
   return { answer: 'The cart and checkout show the delivery charge for your address before you place your order.' };
 }
 
-function deliveryArea(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
+export function deliveryArea(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
   if (settings?.deliveryPricing === 'distance' && positive(settings.deliveryMaxKm)) {
     return {
       answer: `Within ${settings.deliveryMaxKm} km of our shop in Sahiwal at the listed rate, and farther by arrangement.`,
@@ -130,7 +130,7 @@ function deliveryArea(settings: FaqSettings | null | undefined): Pick<FaqEntry, 
   };
 }
 
-function minimumOrder(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
+export function minimumOrder(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
   if (!settings) return { answer: 'The cart and checkout tell you if your order is below the minimum amount.' };
   if (!positive(settings.minimumOrderAmount)) return { answer: 'No. You can order any amount online.' };
   return {
@@ -244,8 +244,8 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
       id: 'returns',
       question: 'Can I return or exchange an item?',
       answer: `Yes, within ${RETURN_WINDOW_DAYS} days: the item must be unused, in its original packaging, with your order number or receipt.`,
-      more: 'Opened or used consumables, such as ink, glue and refills, can’t be returned. Choose an exchange or a refund.',
-      link: { href: RETURN_POLICY_PATH, label: 'Read the return policy' },
+      more: `Opened or used consumables, such as ink, glue and refills, can’t be returned. Choose an exchange or a refund: we refund the way you paid, within ${REFUND_DAYS} working days.`,
+      link: { href: RETURN_POLICY_PATH, label: 'Read the return and refund policy' },
     },
     {
       id: 'out-of-stock',

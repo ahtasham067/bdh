@@ -18,7 +18,7 @@ const MAX_IMAGES = 150;
 
 // Pages and requests the worker leaves alone (also for the address-bar request of a page: a private
 // page that can't load still gets the offline page, but nothing about it is kept).
-const PRIVATE = /^\/(api|admin|_vercel|cart|checkout|login|register|forgot-password|reset-password|change-password|orders|order-confirmation|wishlist)(\/|$)/;
+const PRIVATE = /^\/(api|admin|_vercel|cart|checkout|login|register|forgot-password|reset-password|change-password|account|orders|order-confirmation|wishlist)(\/|$)/;
 
 // The app's own pictures: icons, favicons, the placeholder and share images.
 const APP_IMAGE = /^\/(icons\/|screenshots\/|favicon|icon|apple-|safari-pinned-tab|placeholder|og-default-image)/;

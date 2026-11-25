@@ -108,7 +108,8 @@ describe('the FAQ', () => {
 
   test('the return answer is the return policy’s, and the contact page picks existing entries', () => {
     expect(answer('returns').answer).toContain('within 14 days');
-    expect(answer('returns').link).toEqual({ href: '/return-policy', label: 'Read the return policy' });
+    expect(answer('returns').more).toContain('we refund the way you paid, within 7 working days.');
+    expect(answer('returns').link).toEqual({ href: '/return-policy', label: 'Read the return and refund policy' });
     const ids = faqEntries().map((entry) => entry.id);
     for (const id of CONTACT_FAQ_IDS) expect(ids).toContain(id);
   });

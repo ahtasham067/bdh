@@ -14,7 +14,7 @@ export default function Page() {
       <JsonLd
         schema={breadcrumbSchema([
           { name: 'Home', path: '/' },
-          { name: 'Return Policy', path: RETURN_POLICY_PATH },
+          { name: 'Return & Refund Policy', path: RETURN_POLICY_PATH },
         ])}
       />
       <ReturnPolicyPage />

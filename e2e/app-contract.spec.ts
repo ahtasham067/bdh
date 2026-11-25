@@ -51,12 +51,18 @@ test.describe('GET /api/app/config', () => {
       message: 'Please update the app to place an order.',
       storeUrl: 'https://apps.apple.com/app/id0000000000',
       flags: { push: false, onlinePayments: true, courierTracking: expect.any(Boolean) },
-      contact: { phone: '0326 7888 628', whatsapp: 'https://wa.me/923267888628' },
+      contact: { phone: '0324 7888 628', whatsapp: 'https://wa.me/923247888628' },
     });
-    for (const [key, path] of Object.entries({ faq: '/faq', howToOrder: '/how-to-order', returnPolicy: '/return-policy', privacyPolicy: '/privacy-policy' })) {
+    const pages = {
+      faq: '/faq',
+      howToOrder: '/how-to-order',
+      returnPolicy: '/return-policy',
+      privacyPolicy: '/privacy-policy',
+      accountDeletion: '/account/delete',
+    };
+    for (const [key, path] of Object.entries(pages)) {
       expect(config.pages[key]).toMatch(new RegExp(`^https?://[^/]+${path}$`));
     }
-    expect(config.pages).not.toHaveProperty('accountDeletion');
   });
 
   test('Android, with nothing set: no prompt and no store page', async ({ request }) => {

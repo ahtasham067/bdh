@@ -17,6 +17,7 @@ const PRIVATE_PATHS = [
   '/forgot-password',
   '/reset-password',
   '/change-password',
+  '/account',
   '/offline',
 ];
 

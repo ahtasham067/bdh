@@ -16,3 +16,12 @@ export function adminAuthEmail(adminId: number): string {
 export function customerFallbackEmail(userId: number): string {
   return `customer-${userId}@${internalEmailDomain()}`;
 }
+
+/**
+ * A closed account's email, in public.users and in Supabase Auth (milestone M0c), so its own email is
+ * free for a new account. `nonce` is random (lib/server/backend/accounts.ts): nobody can register the
+ * placeholder first and so stop an account from closing. close_customer_account checks its shape.
+ */
+export function closedCustomerEmail(userId: number, nonce: string): string {
+  return `disabled-${userId}-${nonce}@${internalEmailDomain()}`;
+}

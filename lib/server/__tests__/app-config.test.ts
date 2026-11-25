@@ -30,12 +30,13 @@ test("each platform reads its own versions and store page; the shop's details an
     message: 'Please update for safer checkout.',
     storeUrl: 'https://apps.apple.com/app/id123',
     flags: { push: false, onlinePayments: false, courierTracking: true },
-    contact: { phone: '0326 7888 628', whatsapp: 'https://wa.me/923267888628' },
+    contact: { phone: '0324 7888 628', whatsapp: 'https://wa.me/923247888628' },
     pages: {
       faq: 'https://shop.example.com/faq',
       howToOrder: 'https://shop.example.com/how-to-order',
       returnPolicy: 'https://shop.example.com/return-policy',
       privacyPolicy: 'https://shop.example.com/privacy-policy',
+      accountDeletion: 'https://shop.example.com/account/delete',
     },
   });
   const android = appConfig('android', { onlinePayments: true, courierTracking: false }, env);
@@ -50,7 +51,7 @@ test('nothing set: no prompt, no store page, no message; push stays off until pu
   expect(Object.keys(config)).toEqual(['message', 'flags', 'contact', 'pages']);
   expect(config.message).toBeNull();
   expect(config.flags.push).toBe(false);
-  expect(config.pages).not.toHaveProperty('accountDeletion');
+  expect(config.pages.accountDeletion).toBe('https://shop.example.com/account/delete');
 });
 
 test('unusable values are left out and named once in the log, never printed', () => {

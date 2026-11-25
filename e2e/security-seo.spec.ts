@@ -116,7 +116,16 @@ test('the contact form refuses oversized fields, and orders refuse tampered pric
 
 test('robots.txt keeps crawlers to the shop, and the sitemap lists only public pages', async ({ request }) => {
   const robots = await (await request.get('/robots.txt')).text();
-  for (const rule of ['Allow: /', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /checkout', 'Disallow: /cart', 'Disallow: /orders', 'Disallow: /offline'])
+  for (const rule of [
+    'Allow: /',
+    'Disallow: /admin',
+    'Disallow: /api/',
+    'Disallow: /checkout',
+    'Disallow: /cart',
+    'Disallow: /orders',
+    'Disallow: /account',
+    'Disallow: /offline',
+  ])
     expect(robots).toContain(rule);
   expect(robots).toContain(`Sitemap: ${SITE}/sitemap.xml`);
 
@@ -127,8 +136,10 @@ test('robots.txt keeps crawlers to the shop, and the sitemap lists only public p
     `${SITE}/faq</loc>`,
     `${SITE}/contact</loc>`,
     `${SITE}/how-to-order</loc>`,
+    `${SITE}/shipping-policy</loc>`,
     `${SITE}/return-policy</loc>`,
     `${SITE}/privacy-policy</loc>`,
+    `${SITE}/terms</loc>`,
     `${SITE}/categories/stationery</loc>`,
     `${SITE}/products/geometry-box</loc>`,
   ]) {
@@ -181,7 +192,15 @@ test('/llms.txt sums up the shop for AI assistants, with links to its key pages'
   const text = await response.text();
   expect(text.startsWith('# Bharawan Di Hatti\n')).toBe(true);
   expect(text).toContain('Sahiwal');
-  for (const link of [`(${SITE}/faq)`, `(${SITE}/products)`, `(${SITE}/contact)`, `(${SITE}/return-policy)`, `(${SITE}/categories/stationery)`])
+  for (const link of [
+    `(${SITE}/faq)`,
+    `(${SITE}/products)`,
+    `(${SITE}/contact)`,
+    `(${SITE}/shipping-policy)`,
+    `(${SITE}/return-policy)`,
+    `(${SITE}/terms)`,
+    `(${SITE}/categories/stationery)`,
+  ])
     expect(text).toContain(link);
 });
 
@@ -267,7 +286,7 @@ test('category pages, redirected old links, and pages kept out of search results
   expect(home).toContainEqual(expect.objectContaining({ '@type': 'WebSite' }));
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`^${SITE}/?$`));
 
-  for (const path of ['/cart', '/checkout', '/login', '/register', '/orders', '/products?search=pen']) {
+  for (const path of ['/cart', '/checkout', '/login', '/register', '/orders', '/account/delete', '/products?search=pen']) {
     expect(await robotsOf(request, path), path).toContain('noindex');
   }
   const admin = await robotsOf(request, '/admin/login');

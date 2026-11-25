@@ -41,6 +41,7 @@ export function storeSchema(hours: StoreHours = DEFAULT_STORE_HOURS): Schema {
     logo: absoluteUrl('/apple-icon.png'),
     description: SITE_CONFIG.description,
     telephone,
+    email: STORE_CONTACT.email,
     // The first outlet's address; every outlet is a department below (lib/store-contact.ts).
     address: postal(STORE_CONTACT.outlets[0].area),
     geo: { '@type': 'GeoCoordinates', latitude: STORE_PIN.lat, longitude: STORE_PIN.lng },
@@ -57,6 +58,7 @@ export function storeSchema(hours: StoreHours = DEFAULT_STORE_HOURS): Schema {
     contactPoint: {
       '@type': 'ContactPoint',
       telephone,
+      email: STORE_CONTACT.email,
       contactType: 'customer service',
       areaServed: 'PK',
       availableLanguage: ['English', 'Urdu'],
@@ -71,6 +73,7 @@ export function storeSchema(hours: StoreHours = DEFAULT_STORE_HOURS): Schema {
       returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
       merchantReturnDays: RETURN_WINDOW_DAYS,
       returnMethod: 'https://schema.org/ReturnInStore',
+      refundType: 'https://schema.org/FullRefund',
       merchantReturnLink: absoluteUrl(RETURN_POLICY_PATH),
     },
   };

@@ -87,6 +87,7 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 | `APP_IOS_STORE_URL` / `APP_ANDROID_STORE_URL`             | server, optional             | the App Store / Google Play page (https)   | App Store Connect, Play Console                                                                                                                                                                              |
 | `SENTRY_DSN`                                              | server, optional             | the DSN                                    | sentry.io → the website's project → Project settings → Client Keys. Unset = no error reports (section 40)                                                                                                    |
 | `IDEMPOTENCY_SECRET`                                      | server, **secret**           | 32 random bytes, base64                    | `openssl rand -base64 32`, made once for production (never the local one). Encrypts a guest's order link kept a day for the app's safe retries. Unset = the `Idempotency-Key` header is ignored (section 40) |
+| `APPLE_TEAM_ID`                                           | server, optional             | the Team ID (`ABCDE12345`)                 | Apple Developer → Membership details. Public (it is in the file). Links open the iOS app through `/.well-known/apple-app-site-association`; unset = that file answers 404 (section 40)                       |
 
 Never set in production: `RATE_LIMIT_IP_SCALE` (tests only), `FRONTEND_URL` (retired). Vercel provides
 `VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` itself. A production server logs the names of missing
@@ -682,3 +683,49 @@ SDK isn't loaded.
   changed.", the database trigger `orders_delivered_final` refuses it to anyone (also the SQL editor), and
   the admin's status select is disabled. To correct one by hand, drop the trigger in a transaction, fix the
   row and recreate it (migration 20261123000001 holds both statements).
+
+**Account closing (milestone M0c):**
+
+- **What it does.** A customer closes their own account with their password: `DELETE /api/account` (the
+  app's "Delete my account") or the page `/account/delete` (email or phone, and the password: the account
+  deletion URL for Google Play's Data safety form). It is **disabled, not deleted** (the owner's decision):
+  `close_customer_account` (migration 20261123000003) sets `users.disabled_at`, gives the account a
+  placeholder email `disabled-<id>-<random>@<AUTH_INTERNAL_EMAIL_DOMAIN>` and clears its phone and
+  `auth_email`, in one statement; the server then ends every session of the account and moves its Supabase
+  Auth login to the same placeholder and bans it (`lib/server/backend/accounts.ts`). Its tokens stop at
+  once, the old email or phone logs in to nothing and gets no reset email, a reset link sent before
+  closing resets nothing, and the same email and phone can register a **new** account, which sees none of
+  the old orders.
+- **What stays:** the name, the saved addresses and every order with the details given with it. Staff
+  see the orders as before; the admin's order page says "Account closed" with the date instead of the
+  placeholder email. There is **no way back** and no retention period.
+- **Limits:** 10 attempts an hour per address, shared with changing and resetting passwords. A wrong
+  password is a 401 with "Password is incorrect".
+- **Closed accounts** (SQL editor, read only): `select id, name, disabled_at from public.users where
+disabled_at is not null order by disabled_at desc;`. If the ban or the Auth email change failed, the
+  log says `[accounts] the login of a closed account could not be freed and banned`; the account is
+  closed anyway (its row refuses every token and login).
+
+**Links that open the app (milestone M0f):**
+
+- **iOS (universal links):** `/.well-known/apple-app-site-association` lists the app's deep links
+  (`lib/server/app-links.ts`: home, `/products` and products, categories, brands, order confirmations,
+  `/reset-password`, cart, wishlist, my orders, contact) for the app `<APPLE_TEAM_ID>.pk.bdh.app`. Set
+  `APPLE_TEAM_ID` (section 3) in Vercel Production, then redeploy: until then it answers 404.
+- **Android (App Links):** `public/.well-known/assetlinks.json` lists the SHA-256 fingerprints of the
+  certificates that sign the app (package `pk.bdh.app`, relation
+  `delegate_permission/common.handle_all_urls`). It is `[]` until they exist. Add, in `AA:BB:…` form, the
+  upload key's (`eas credentials -p android` → the keystore's SHA-256; it signs internal builds) and,
+  after the first upload to Play, the app signing key's (Play Console → the app → Test and release → App
+  integrity → App signing). They are public: commit them, then merge and deploy.
+- **One address:** associate the app with the canonical host only (`NEXT_PUBLIC_SITE_URL`, the one in
+  reset emails). Apple and Google never follow a redirect, so a host that redirects (for example the bare
+  domain to `www`) can't hold the files.
+- **The reset email** already links to `<site>/reset-password?token=…`, which then opens the app. Keep
+  Resend's click tracking off for the sending domain: it would wrap the link in a tracking address, which
+  opens the browser instead.
+- **Check after deploying:** `curl -sI https://<host>/.well-known/apple-app-site-association` (200,
+  `application/json`, no redirect), Apple's CDN copy at
+  `https://app-site-association.cdn-apple.com/a/v1/<host>` (it refreshes within a day or so), and
+  `https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://<host>&relation=delegate_permission/common.handle_all_urls`.
+  On phones: tap a product link and the reset email's link in Mail or Gmail with the app installed.

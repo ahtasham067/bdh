@@ -169,7 +169,7 @@ test('the banner says how returns work and links to the return policy', async ({
   }
   await banner(page).getByRole('link', { name: 'return policy' }).click();
   await expect(page).toHaveURL('/return-policy');
-  await expect(page.getByRole('heading', { level: 1, name: 'Return Policy' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Return & Refund Policy' })).toBeVisible();
   const main = page.locator('main');
   for (const rule of [
     'Return an item within 14 days of delivery, or of buying it in our shop.',
@@ -178,6 +178,10 @@ test('the banner says how returns work and links to the return policy', async ({
     'Opened or used consumables, such as ink, glue, refills, and pens or markers that have been tried.',
     'Choose another item, or get your money back.',
     'Message us on WhatsApp with your order number. Then bring the item to our shop, or we can collect it on our next visit.',
+    // Refunds: the way it was paid, within 7 working days.
+    'Paid cash on delivery or in our shop? We refund you in cash at our shop, or on our next visit.',
+    'We refund the same card, account or wallet through PayFast, our payment provider.',
+    'We make your refund within 7 working days of the item coming back to us, or of a paid order being cancelled before delivery.',
   ]) {
     await expect(main).toContainText(rule);
   }
@@ -185,6 +189,6 @@ test('the banner says how returns work and links to the return policy', async ({
 
   // The footer links to it from every page.
   await page.goto('/contact');
-  await page.getByRole('navigation', { name: 'Help' }).getByRole('link', { name: 'Return policy' }).click();
+  await page.getByRole('navigation', { name: 'Help' }).getByRole('link', { name: 'Return & refund policy' }).click();
   await expect(page).toHaveURL('/return-policy');
 });

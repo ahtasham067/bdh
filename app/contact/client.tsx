@@ -14,7 +14,7 @@ import { StoreShell } from '@/components/ink/store-shell';
 import { FAQ_PATH, faqText, type FaqEntry } from '@/lib/faq';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 import { trackPixel } from '@/lib/client/meta-pixel';
-import { outletAreas, STORE_CONTACT, STORE_PIN } from '@/lib/store-contact';
+import { outletAddress, STORE_CONTACT, STORE_OUTLETS, STORE_PIN } from '@/lib/store-contact';
 import type { StoreHours } from '@/lib/store-hours';
 import { BRAND } from '@/lib/brand';
 
@@ -36,9 +36,7 @@ export default function ContactPage({ faq, storeHours }: { faq: FaqEntry[]; stor
     message: string;
   }>({ type: null, message: '' });
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({
       ...prev,
@@ -169,12 +167,16 @@ export default function ContactPage({ faq, storeHours }: { faq: FaqEntry[]; stor
                 referrerPolicy="no-referrer-when-downgrade"
               />
               <div className="flex flex-col gap-3 border-t border-line p-5 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[15px] leading-[1.5] text-ink-soft">Our outlets: {outletAreas()}, Sahiwal</p>
+                <address className="flex flex-col gap-1 text-[15px] not-italic leading-[1.5] text-ink-soft">
+                  {STORE_OUTLETS.map((outlet) => (
+                    <span key={outlet.name}>{outletAddress(outlet)}</span>
+                  ))}
+                </address>
                 <a
                   href={STORE_CONTACT.mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={inkButton({ tone: 'outline', size: 'md' })}
+                  className={inkButton({ tone: 'outline', size: 'md', className: 'shrink-0' })}
                 >
                   Open in Google Maps
                 </a>

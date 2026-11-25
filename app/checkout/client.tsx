@@ -37,6 +37,8 @@ import { checkoutParams, trackPixel, trackPurchase } from '@/lib/client/meta-pix
 import { validateCustomerContact, validateGuestContact } from '@/lib/guest-checkout';
 import { parseOrderInstructions } from '@/lib/order-instructions';
 import { STORE_CONTACT, STORE_PIN } from '@/lib/store-contact';
+import { RETURN_POLICY_PATH } from '@/lib/return-policy';
+import { TERMS_PATH } from '@/lib/terms';
 import { fetchCartQuote, useCartQuote, type CartQuote } from '@/hooks/use-cart-quote';
 import { useOrdering } from '@/hooks/use-ordering';
 import { useStoreSettings } from '@/hooks/use-store-settings';
@@ -730,6 +732,17 @@ export default function CheckoutPage() {
             >
               {submitting ? 'Placing order...' : payingOnline ? 'Place order and pay' : 'Place order'}
             </button>
+            <p className="-mt-3 text-center text-[14px] leading-[1.5] text-ink-muted">
+              By placing your order you agree to our{' '}
+              <Link href={TERMS_PATH} className={inkLink}>
+                Terms &amp; conditions
+              </Link>{' '}
+              and{' '}
+              <Link href={RETURN_POLICY_PATH} className={inkLink}>
+                Return &amp; refund policy
+              </Link>
+              .
+            </p>
           </form>
 
           <aside className="flex h-fit flex-col gap-5 rounded-card bg-surface shadow-(--shadow-card) p-5 sm:p-6 lg:sticky lg:top-28">

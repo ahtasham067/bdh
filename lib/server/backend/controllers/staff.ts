@@ -2,6 +2,7 @@ import 'server-only';
 import { isAdminRole } from '@/lib/admin-permissions';
 import { adminAuthEmail } from '@/lib/server/auth-emails';
 import { sectionsFor, STAFF_MESSAGES, staffProblems, passwordProblems, type StaffAccount, type StaffFields } from '@/lib/staff-accounts';
+import { BAN } from '../accounts';
 import { ADMIN_COLUMNS, authorize, requireAdmin, type CurrentAdmin } from '../auth';
 import { check, db } from '../data';
 import { RecordNotFound, renderJson, stringParam, type ParamValue } from '../http';
@@ -11,9 +12,6 @@ import type { ActionContext } from '../router';
 // `staff.manage`, which only the super admin has and which can never be given. An account is never
 // left half made: the Auth login is created after the row and both go if either fails. A switched-off
 // account's tokens stop working at once (auth.ts) and its Auth login is banned.
-
-/** Ten years: Supabase Auth's way of banning a login until it is lifted. */
-const BAN = '87600h';
 
 interface AdminRow extends CurrentAdmin {
   created_by: number | null;

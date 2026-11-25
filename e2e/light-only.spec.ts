@@ -48,8 +48,11 @@ const PAGES = [
   '/contact',
   '/how-to-order',
   '/faq',
+  '/shipping-policy',
   '/return-policy',
   '/privacy-policy',
+  '/terms',
+  '/account/delete',
 ];
 
 test.describe('with the device set to dark', () => {
