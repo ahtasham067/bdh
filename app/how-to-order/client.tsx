@@ -25,7 +25,7 @@ const STEPS = [
   },
   {
     title: 'Enter your delivery details',
-    text: 'At checkout, give your name, phone and address, put the pin on your location when the map asks for it, and choose a delivery time.',
+    text: 'At checkout, give your name and phone, then choose delivery (pick your city and enter your address: the delivery charge shows at once) or pickup from our shop.',
     Icon: PinIcon,
   },
   {

@@ -13,7 +13,8 @@ import { DeliverySlotPicker } from '@/components/ink/delivery-slots';
 import { Field, NativeSelect } from '@/components/ink/form';
 import { SearchIcon } from '@/components/ink/icons';
 import { Notice } from '@/components/ink/notice';
-import { LocationPicker } from '@/components/ink/location-picker';
+import { CityPicker } from '@/components/ink/city-picker';
+import { DeliveryTypePicker } from '@/components/ink/delivery-type-picker';
 import { InkOptionsDialog } from '@/components/ink/options-dialog';
 import { OrderInstructionsField } from '@/components/ink/order-instructions-field';
 import { InkPill } from '@/components/ink/pill';
@@ -32,8 +33,8 @@ import { parseOrderInstructions } from '@/lib/order-instructions';
 import { closedMessage } from '@/lib/delivery-slots';
 import { authFetch } from '@/lib/client/auth-session';
 import { type CartItem, type CartLine, isSameLine, lineKey, lineTitle, orderItem } from '@/lib/client/cart';
-import { formatKm, type LatLng } from '@/lib/client/delivery-location';
-import { STORE_PIN } from '@/lib/store-contact';
+import type { DeliveryType } from '@/lib/delivery-type';
+import { findCity } from '@/lib/pakistan-cities';
 import { errorMessage, responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { cartItemFor, listingPrice, listingUnitText, needsChoice, offersOf, variantsOf } from '@/lib/client/purchase';
 
@@ -74,20 +75,21 @@ export default function AdminManualOrderPage() {
   const [error, setError] = useState('');
   const [productsError, setProductsError] = useState('');
   const [success, setSuccess] = useState('');
-  // Delivery priced by distance: the customer's pin, which the admin drops on the map.
-  const [location, setLocation] = useState<LatLng | null>(null);
+  // Delivered by courier (priced by the city and the parcel's weight) or picked up from the shop.
+  const [deliveryType, setDeliveryType] = useState<DeliveryType>('delivery');
+  const pickup = deliveryType === 'pickup';
   const settings = useStoreSettings();
-  // What the server charges for these items now, with each line's stock and problems.
-  const { quote } = useCartQuote(cart, location);
-  const pricing = quote?.deliveryPricing ?? settings?.deliveryPricing;
-  // By distance, the charge needs the customer's pin; outside the delivery area the order goes on and
-  // its charge is set on the order page afterwards.
-  const byDistance = pricing === 'distance';
-  const shop = quote?.storeLocation ?? settings?.storeLocation ?? null;
-  const radiusKm = quote?.deliveryMaxKm ?? settings?.deliveryMaxKm ?? null;
-  const toConfirm = quote?.delivery.status === 'to_confirm';
+  const [formData, setFormData] = useState({ name: '', email: '', phone: '', address: '', city: '' });
+  const city = findCity(formData.city)?.name ?? '';
+  // What the server charges for these items now, with each line's stock and problems, and the delivery.
+  const { quote } = useCartQuote(cart, { deliveryType, city: pickup ? null : city || null });
+  // Staff who may change orders can set the delivery charge themselves (any amount, 0 too).
+  const setsCharges = allows(admin, 'order.update');
+  const [ownCharge, setOwnCharge] = useState(false);
+  const [chargeText, setChargeText] = useState('');
+  const typedCharge = /^\d{1,6}(\.\d{1,2})?$/.test(chargeText.trim()) ? Number(chargeText.trim()) : null;
+  const override = setsCharges && ownCharge ? typedCharge : null;
 
-  const [formData, setFormData] = useState({ name: '', email: '', phone: '', address: '' });
   // The customer's instructions, if they gave any on the phone.
   const [instructions, setInstructions] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cod');
@@ -160,16 +162,20 @@ export default function AdminManualOrderPage() {
       setError('Please add at least one product to the order.');
       return;
     }
-    if (!formData.name || !formData.phone || !formData.address || !deliverySlot) {
-      setError("Please fill in the customer's name, phone number and address, and choose a delivery time slot.");
+    if (!formData.name || !formData.phone || !deliverySlot) {
+      setError("Please fill in the customer's name and phone number, and choose a delivery time slot.");
+      return;
+    }
+    if (!pickup && (!city || !formData.address.trim())) {
+      setError("Please choose the customer's city from the list and enter the delivery address.");
+      return;
+    }
+    if (setsCharges && ownCharge && typedCharge === null) {
+      setError('Enter the delivery charge in rupees, 0 or more, with at most 2 decimals.');
       return;
     }
     if (quote && !quote.ok) {
       setError('Some items in this order need attention: please see the messages in the order summary.');
-      return;
-    }
-    if (byDistance && !location) {
-      setError("Please set the customer's delivery location on the map so the delivery charge can be worked out.");
       return;
     }
     const note = parseOrderInstructions(instructions);
@@ -196,14 +202,15 @@ export default function AdminManualOrderPage() {
             name: formData.name,
             email: formData.email || `${formData.phone}@phoneorder.local`,
             phone: formData.phone,
-            address: formData.address,
+            ...(!pickup && { address: formData.address, city }),
           },
           paymentMethod,
+          deliveryType,
           deliverySlot,
-          ...(byDistance && location ? { deliveryLocation: location } : {}),
           ...(note.instructions ? { instructions: note.instructions } : {}),
           subtotal: totals.subtotal,
-          deliveryCharges: quote?.deliveryCharges,
+          // Staff's own charge, or the one the page showed (the server works it out again).
+          ...(override !== null ? { deliveryChargeOverride: override } : { deliveryCharges: quote?.deliveryCharges }),
           total: totals.total,
         }),
       });
@@ -219,11 +226,12 @@ export default function AdminManualOrderPage() {
       setSuccess(orderId ? (seesOrders ? `Order #${orderId} created. Opening its details...` : `Order #${orderId} created.`) : 'Order created successfully!');
       setCart([]);
       setExtras({});
-      setFormData({ name: '', email: '', phone: '', address: '' });
+      setFormData({ name: '', email: '', phone: '', address: '', city: '' });
       setInstructions('');
       setDeliverySlot('');
       setSlotTouched(false);
-      setLocation(null);
+      setOwnCharge(false);
+      setChargeText('');
       if (seesOrders) setTimeout(() => router.push(orderId ? `/admin/orders/${orderId}` : '/admin/orders'), 2000);
       else setSubmitting(false);
     } catch (err) {
@@ -241,7 +249,7 @@ export default function AdminManualOrderPage() {
     const valid = discount && !problem ? discount : null;
     return { line, unit, discount: valid, problem, after: priceAfterExtraDiscount(unit, valid) };
   });
-  const deliveryCharges = quote?.deliveryCharges;
+  const deliveryCharges = override !== null ? override : pickup ? 0 : quote?.deliveryCharges;
   // The bill (lib/bill.ts), exactly as the server will charge it: each line after its extra discount,
   // to the paisa; only the total is rounded to a whole rupee, the difference its own line.
   const totals = billFor(
@@ -289,52 +297,73 @@ export default function AdminManualOrderPage() {
                   <Input id="email" name="email" type="email" value={formData.email} onChange={handleInputChange} placeholder="customer@email.com" />
                 </Field>
               </div>
-              <Field label="Delivery address *" htmlFor="address">
-                <Input id="address" name="address" value={formData.address} onChange={handleInputChange} placeholder="Enter delivery address" required />
-              </Field>
               <OrderInstructionsField value={instructions} onChange={setInstructions} placeholder="Any special instructions from the customer?" />
             </CardContent>
           </Card>
 
-          {byDistance && (
-            <Card>
-              <CardHeader>
-                <CardTitle>
-                  Delivery location{' '}
-                  <span className="text-sale" aria-hidden="true">
-                    *
-                  </span>
-                </CardTitle>
-                <p className="text-[15px] text-ink-soft">
-                  Delivery is priced by distance from the shop inside the shaded area: drop the pin where the order goes. Outside it, set the charge on the
-                  order page once you have agreed it.
-                </p>
-              </CardHeader>
-              <CardContent>
-                <LocationPicker
-                  value={location}
-                  onChange={setLocation}
-                  start={shop ?? STORE_PIN}
-                  shop={shop}
-                  area={shop && radiusKm ? { center: shop, radiusKm } : null}
-                  mapLabel="Map: the customer's delivery location"
-                >
-                  {quote && location && quote.delivery.status === 'priced' && quote.delivery.distanceKm !== null && (
-                    <p className="font-bold">
-                      {formatKm(quote.delivery.distanceKm)} km {quote.delivery.distanceSource === 'straight' ? 'from the shop' : 'by road from the shop'} ·
-                      Delivery {quote.deliveryCharges === 0 ? 'free' : formatCurrency(quote.deliveryCharges ?? 0)}
-                    </p>
+          <Card>
+            <CardHeader>
+              <CardTitle>Delivery or pickup</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-5">
+              <DeliveryTypePicker
+                name="manual-delivery-type"
+                value={deliveryType}
+                onChange={setDeliveryType}
+                deliveryCharge={override ?? quote?.deliveryCharges}
+                storeHours={settings?.storeHours}
+              >
+                <div className="flex flex-col gap-5 border-t border-line pt-4">
+                  <Field label="City *" htmlFor="city">
+                    <CityPicker
+                      id="city"
+                      value={formData.city}
+                      onChange={(chosen) => setFormData((previous) => ({ ...previous, city: chosen }))}
+                      placeholder="Choose the customer's city"
+                    />
+                  </Field>
+                  <Field label="Delivery address *" htmlFor="address">
+                    <Input
+                      id="address"
+                      name="address"
+                      value={formData.address}
+                      onChange={handleInputChange}
+                      placeholder="House #, street, area and a nearby landmark"
+                    />
+                  </Field>
+                </div>
+              </DeliveryTypePicker>
+              {setsCharges && (
+                <div className="flex flex-col gap-3">
+                  <label className="flex cursor-pointer items-center gap-2.5 text-[15px] text-ink">
+                    <input
+                      id="own-charge"
+                      type="checkbox"
+                      checked={ownCharge}
+                      onChange={(event) => setOwnCharge(event.target.checked)}
+                      className="size-5 shrink-0 accent-brand"
+                    />
+                    Set the delivery charge myself
+                  </label>
+                  {ownCharge && (
+                    <Field
+                      label="Delivery charge (₨)"
+                      htmlFor="delivery-charge-override"
+                      hint={`Any amount, 0 for free delivery. Calculated: ${quote?.deliveryCharges != null ? formatCurrency(quote.deliveryCharges) : 'choose the city first'}.`}
+                    >
+                      <Input
+                        id="delivery-charge-override"
+                        inputMode="decimal"
+                        value={chargeText}
+                        onChange={(event) => setChargeText(event.target.value)}
+                        className="max-w-[200px]"
+                      />
+                    </Field>
                   )}
-                  {quote && location && toConfirm && (
-                    <p role="status" className="rounded-[14px] bg-tint-amber px-3 py-2 font-bold text-ink">
-                      Outside the delivery area: the order is saved with its delivery charge to be confirmed. Set it on the order page.
-                    </p>
-                  )}
-                  {quote && location && !toConfirm && quote.delivery.message && <p className="font-bold text-sale">{quote.delivery.message}</p>}
-                </LocationPicker>
-              </CardContent>
-            </Card>
-          )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader>
@@ -533,13 +562,11 @@ export default function AdminManualOrderPage() {
                   <dd className="font-bold">
                     {deliveryCharges === undefined
                       ? '…'
-                      : toConfirm
-                        ? 'To be confirmed'
-                        : deliveryCharges === null
-                          ? 'Set the location'
-                          : deliveryCharges === 0
-                            ? 'Free'
-                            : formatCurrency(deliveryCharges)}
+                      : deliveryCharges === null
+                        ? 'Choose the city'
+                        : deliveryCharges === 0
+                          ? 'Free'
+                          : formatCurrency(deliveryCharges)}
                   </dd>
                 </div>
                 <RoundingRow amount={totals.roundingAdjustment} />
@@ -547,7 +574,7 @@ export default function AdminManualOrderPage() {
                   <dt className="font-bold">Total</dt>
                   <dd className="font-display text-[22px] font-bold">
                     {formatCurrency(totals.total ?? subtotal)}
-                    {toConfirm && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
+                    {deliveryCharges === null && <span className="ml-1 font-sans text-[15px] font-normal text-ink-muted">+ delivery</span>}
                   </dd>
                 </div>
               </dl>

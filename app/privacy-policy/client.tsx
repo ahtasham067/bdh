@@ -55,10 +55,9 @@ export default function PrivacyPolicyPage() {
               only in a scrambled form that nobody, including us, can read.
             </li>
             <li>
-              <span className={strong}>When you place an order</span>, with an account or as a guest: your name, phone number, delivery address and, if you give
-              it, your email address; the products you order, normal or urgent delivery, the delivery time you choose for urgent delivery and any note you add
-              for us. When the delivery charge depends on where you are, also the delivery pin you place on the map, the area you pick in the place search,
-              whether it is within the city, and the road distance to it.
+              <span className={strong}>When you place an order</span>, with an account or as a guest: your name, phone number and, if you give it, your email
+              address; whether we deliver it or you pick it up from our shop; for a delivery, your city and address; the products you order and any note you add
+              for us. The delivery charge is worked out from your city and the weight of your order.
             </li>
             <li>
               <span className={strong}>When you pay online:</span> the way you chose (card or bank account, Easypaisa or JazzCash), whether and when the payment
@@ -66,12 +65,8 @@ export default function PrivacyPolicyPage() {
               not ours.
             </li>
             <li>
-              <span className={strong}>Saved addresses</span>, only if you tick “Save this address to my account” at checkout: the name you give it, the
-              address, the area and the pin, kept with your account until you remove them (at most five).
-            </li>
-            <li>
-              <span className={strong}>Your location</span>, only if you tap “Use my current location” to place the delivery pin. Your phone or browser asks
-              your permission first. We don’t follow your location at any other time, and you can always place the pin on the map yourself.
+              <span className={strong}>Saved addresses</span>, only if you tick “Save this address to my account” at checkout: the name you give it, the address
+              and its city, kept with your account until you remove them (at most five). We never ask for your location.
             </li>
             <li>
               <span className={strong}>When you use the contact form:</span> your name, email address, subject and message.
@@ -108,9 +103,9 @@ export default function PrivacyPolicyPage() {
 
         <Section title="Kept only on your device">
           <p>
-            Your cart, wishlist, login session, your details from your last guest order (so you don’t type them again), your last delivery pin, and your choices
-            of light or dark look and of card or list view are kept in your browser or the app on your phone. They don’t reach us until you place an order.
-            Logging out ends your session, “Clear saved details” at checkout forgets your guest details, and clearing the site’s data removes all of them.
+            Your cart, wishlist, login session, your details from your last guest order (so you don’t type them again, your city included), and your choices of
+            light or dark look and of card or list view are kept in your browser or the app on your phone. They don’t reach us until you place an order. Logging
+            out ends your session, “Clear saved details” at checkout forgets your guest details, and clearing the site’s data removes all of them.
           </p>
         </Section>
 
@@ -127,7 +122,7 @@ export default function PrivacyPolicyPage() {
         <Section title="Who else sees them">
           <List>
             <li>
-              <span className={strong}>Our delivery rider:</span> your name, phone number, address, delivery pin, order and note, sent on WhatsApp, so they can
+              <span className={strong}>Our delivery rider:</span> your name, phone number, address and city, order and note, sent on WhatsApp, so they can
               deliver.
             </li>
             <li>
@@ -137,13 +132,12 @@ export default function PrivacyPolicyPage() {
             </li>
             <li>
               <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in Mumbai), Vercel (website
-              hosting), Resend (password reset emails, and contact form messages to us), Google Maps Platform (the maps you see load from Google, which receives
-              your IP address and browser details as with any Google map; the words you type in the place search and the place you pick, to suggest places and
-              find them on the map; and the coordinates of the shop and your delivery pin, to work out the road distance), Meta (as above) and, when we confirm
-              orders on WhatsApp, Meta’s WhatsApp (your phone number, name, order number and total, so we can send you the confirmation message, and your
-              Confirm or Cancel reply). When you pay online, PayFast (our payment provider) receives the order number, the amount, and your email address and
-              phone number, and you enter your card, bank or wallet details on PayFast’s own page: we never see or keep them; PayFast tells us only whether the
-              payment went through, its reference and the way you paid. Cloudinary stores our product photos and receives none of your details.
+              hosting), Resend (password reset emails, and contact form messages to us), Google (the map of our shop on the contact page loads from Google,
+              which receives your IP address and browser details as with any Google map), Meta (as above) and, when we confirm orders on WhatsApp, Meta’s
+              WhatsApp (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm or Cancel reply). When
+              you pay online, PayFast (our payment provider) receives the order number, the amount, and your email address and phone number, and you enter your
+              card, bank or wallet details on PayFast’s own page: we never see or keep them; PayFast tells us only whether the payment went through, its
+              reference and the way you paid. Cloudinary stores our product photos and receives none of your details.
             </li>
             <li>Anyone the law requires us to give them to.</li>
           </List>
@@ -177,7 +171,6 @@ export default function PrivacyPolicyPage() {
             </li>
             <li>Ask us what we hold about you, or to correct it.</li>
             <li>Change your password from your account, or reset it from the login page.</li>
-            <li>Say no to location access: you can place the delivery pin yourself.</li>
             <li>Block or limit Meta’s cookies in your browser settings, and your ad choices in your Facebook settings.</li>
           </List>
         </Section>

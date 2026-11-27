@@ -17,7 +17,7 @@ export function TrustRow() {
     {
       icon: TruckIcon,
       title: 'Home delivery',
-      text: settings?.urgentEnabled ? 'Urgent in Sahiwal, at your time' : 'Within 7 days',
+      text: 'All over Pakistan, within 7 days',
     },
     freeFrom > 0
       ? { icon: TagIcon, title: 'Free delivery', text: `On orders of ${formatCurrency(freeFrom)} or more` }

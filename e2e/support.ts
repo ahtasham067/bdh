@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
-import path from 'node:path';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 // Talks to the control server of scripts/parity/serve.ts and holds the seeded accounts
@@ -19,6 +17,12 @@ export const ACCOUNTS = {
 export async function resetData(): Promise<void> {
   const response = await fetch(`${CONTROL_URL}/reset`, { method: 'POST' });
   expect(response.ok, `reset failed: ${await response.text()}`).toBe(true);
+}
+
+/** Saves an address for customer `userId` as addresses were saved before cities: "Old home", without a city. */
+export async function addressWithoutCity(userId: number): Promise<void> {
+  const response = await fetch(`${CONTROL_URL}/addresses/without-city`, { method: 'POST', body: JSON.stringify({ userId }) });
+  expect(response.ok, `adding the address failed: ${await response.text()}`).toBe(true);
 }
 
 /** Makes `names` the shop's only live categories, in that order, until the next resetData(). */
@@ -109,23 +113,6 @@ export async function overflowing(page: Page): Promise<string[]> {
   });
 }
 
-const FAKE_GOOGLE_MAPS = readFileSync(path.join(__dirname, 'fake-google-maps.js'), 'utf8');
-
-/**
- * Answers the Google Maps JavaScript API with a stand-in (e2e/fake-google-maps.js), so map tests run
- * offline: zoom buttons, taps, a draggable pin and the delivery area behave as on Google's map. With
- * `authFailure`, the stand-in then reports the key refused (gm_authFailure), as Google does.
- */
-export async function stubGoogleMaps(page: Page, { authFailure = false }: { authFailure?: boolean } = {}): Promise<void> {
-  if (authFailure) await page.addInitScript(() => Object.assign(window, { __fakeGoogleMapsAuthFailure: true }));
-  await page.route('https://maps.googleapis.com/maps/api/js**', (route) => route.fulfill({ contentType: 'text/javascript', body: FAKE_GOOGLE_MAPS }));
-}
-
-/** The Google Maps script can't be reached (offline, blocked by an extension or a network). */
-export async function blockGoogleMaps(page: Page): Promise<void> {
-  await page.route('https://maps.googleapis.com/**', (route) => route.abort('blockedbyclient'));
-}
-
 /**
  * Picks a category in a searchable category picker (components/admin/category-picker.tsx): opens it,
  * types the name and clicks the match. The product form's closes; the export's stays open, so Esc.
@@ -143,38 +130,96 @@ export async function adminToken(request: APIRequestContext): Promise<string> {
   return ((await response.json()) as { token: string }).token;
 }
 
-// The test stack's road distances (scripts/parity/lib/mock-routes.ts, standing in for Google Routes)
-// are the straight line × 1.3.
-/** The shop's map pin (lib/store-contact.ts) as the server stores it (6 decimals). */
-export const SHOP = { lat: 30.651159, lng: 73.1114 } as const;
-/** 3.0 km north of the shop in a straight line: 3.9 km by road, ₨98 at ₨25/km. */
-export const NEAR = { lat: 30.67814, lng: 73.1114 } as const;
-/** 8.8 km in a straight line but 11.4 km by road: outside a 9 km area by road only. */
-export const ROAD_FAR = { lat: 30.73, lng: 73.1114 } as const;
-/** 13.3 km in a straight line: outside a 9 km area without asking for a road distance. */
-export const FAR = { lat: 30.771159, lng: 73.1114 } as const;
-/** The mock routes answer 500 for this pin. */
-export const ROUTE_FAILS = { lat: 30.7, lng: 73.1114 } as const;
-/** The mock routes find no route to this pin. */
-export const NO_ROAD = { lat: 30.69, lng: 73.1114 } as const;
-export const DISTANCE_RULE = { deliveryRatePerKm: 25, deliveryMinCharge: 70, deliveryMaxKm: 9 } as const;
-
-/** PUT /api/settings as an admin (any subset of the delivery settings). */
+/** PUT /api/settings as an admin (the free-delivery amount and the minimum order). */
 export async function putSettings(request: APIRequestContext, settings: Record<string, unknown>): Promise<void> {
   const response = await request.put('/api/settings', { headers: { Authorization: `Bearer ${await adminToken(request)}` }, data: settings });
   expect(response.ok(), await response.text()).toBe(true);
 }
 
-export async function priceByDistance(request: APIRequestContext, storeLocation: { lat: number; lng: number } = SHOP): Promise<void> {
-  await putSettings(request, { deliveryPricing: 'distance', storeLocation, ...DISTANCE_RULE });
+/** The courier's rate card (lib/courier-rate-card.ts), as GET /api/admin/delivery-charges answers it. */
+export type RateCard = Record<'express' | 'economy' | 'overland', Record<string, unknown> & { slabs: { upToGrams: number; local: number; other: number }[] }>;
+
+/** The contract's rate card (Appendix B), as the seed data has it (20261125000002). */
+export const CONTRACT_RATES: RateCard = {
+  express: {
+    zoned: true,
+    slabs: [
+      { upToGrams: 250, local: 100, other: 150 },
+      { upToGrams: 500, local: 100, other: 160 },
+      { upToGrams: 1000, local: 120, other: 180 },
+    ],
+    extraStepGrams: 1000,
+    extraLocal: 60,
+    extraOther: 100,
+    fuelPercent: 15,
+    gstPercent: 16,
+  },
+  economy: {
+    zoned: false,
+    slabs: [{ upToGrams: 5000, local: 400, other: 400 }],
+    extraStepGrams: 1000,
+    extraLocal: 80,
+    extraOther: 80,
+    fuelPercent: 15,
+    gstPercent: 16,
+  },
+  overland: {
+    zoned: false,
+    slabs: [{ upToGrams: 10000, local: 500, other: 500 }],
+    extraStepGrams: 1000,
+    extraLocal: 50,
+    extraOther: 50,
+    fuelPercent: 15,
+    gstPercent: 16,
+  },
+};
+
+/** PUT /api/admin/delivery-charges as an admin: the rate card, origin city, default weight and free-delivery amount. */
+export async function putDeliveryCharges(
+  request: APIRequestContext,
+  {
+    rateCard = CONTRACT_RATES,
+    originCity = 'Sahiwal',
+    defaultWeightGrams = 500,
+    freeDeliveryThreshold = 4000,
+  }: Partial<{
+    rateCard: RateCard;
+    originCity: string;
+    defaultWeightGrams: number;
+    freeDeliveryThreshold: number;
+  }> = {},
+): Promise<void> {
+  const response = await request.put('/api/admin/delivery-charges', {
+    headers: { Authorization: `Bearer ${await adminToken(request)}` },
+    data: { rateCard, originCity, defaultWeightGrams, freeDeliveryThreshold },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
 }
 
-/** Urgent delivery offered, at ₨250 (it is off in the seed data). */
-export const URGENT = { urgentEnabled: true, urgentCharge: 250 } as const;
+/**
+ * Every delivery costs `charge`, whatever its weight and city (the control server writes a one-slab rate
+ * card, no fuel, no GST), until the next resetData(). For the tests written around a fixed charge (₨89
+ * before courier delivery). Free delivery from ₨4,000 stays as seeded.
+ */
+export async function flatRateCard(charge = 89): Promise<void> {
+  const response = await fetch(`${CONTROL_URL}/delivery/flat`, { method: 'POST', body: JSON.stringify({ charge }) });
+  expect(response.ok, `the flat rate card failed: ${await response.text()}`).toBe(true);
+}
 
-/** At checkout: urgent delivery, which shows the delivery time slots. */
-export async function chooseUrgent(page: Page): Promise<void> {
-  await page.getByRole('radio', { name: /Urgent delivery/ }).check();
+/** A shipping address for an order sent to /api/orders: a delivery to Sahiwal (or `city`). */
+export const deliveryTo = (address: Record<string, unknown>, city = 'Sahiwal') => ({ ...address, city });
+
+/**
+ * Picks a city in the City field (components/ink/city-picker.tsx): opens it, types the name and clicks
+ * the match. `picker`: the field's id (#city at checkout and on the manual order page).
+ */
+export async function chooseCity(page: Page, name: string, picker = '#city'): Promise<void> {
+  await page.locator(picker).click();
+  await page.getByRole('combobox', { name: 'Search cities' }).fill(name);
+  await page
+    .getByRole('option', { name: new RegExp(`^${name}\\b`) })
+    .first()
+    .click();
 }
 
 /** PUT /api/admin/schedule as an admin: delivery times, the order cutoff, days off (any part). */

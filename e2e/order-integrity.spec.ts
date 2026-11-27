@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { guestActor, requestHash } from '../lib/idempotency';
-import { ACCOUNTS, adminToken, loginAdmin, loginCustomer, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCity, loginAdmin, loginCustomer, resetData } from './support';
 
 // Order integrity for the mobile app (milestone M0b): an Idempotency-Key makes a retried tap one order
 // (lib/server/idempotency.ts), a customer's order needs a valid Pakistani mobile but no email, and a
@@ -26,7 +26,7 @@ async function customerToken(request: APIRequestContext): Promise<string> {
   return ((await response.json()) as { token: string }).token;
 }
 
-const ADDRESS = { name: 'Ali Customer', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Sahiwal' };
+const ADDRESS = { name: 'Ali Customer', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Sahiwal', city: 'Sahiwal' };
 
 function customerOrder(overrides: Record<string, unknown> = {}) {
   return { items: [{ id: GEOMETRY_BOX, quantity: 1 }], shippingAddress: ADDRESS, paymentMethod: 'cod', deliveryOption: 'normal', ...overrides };
@@ -36,7 +36,7 @@ function guestOrder(phone: string, overrides: Record<string, unknown> = {}) {
   return {
     guest: true,
     items: [{ id: GEOMETRY_BOX, quantity: 1 }],
-    shippingAddress: { name: 'Retry Guest', phone, address: 'House 1, Street 2, Model Town' },
+    shippingAddress: { name: 'Retry Guest', phone, address: 'House 1, Street 2, Model Town', city: 'Sahiwal' },
     paymentMethod: 'cod',
     deliveryOption: 'normal',
     ...overrides,
@@ -212,7 +212,7 @@ test.describe('Idempotency-Key', () => {
 test.describe('Phone required, email optional (customers)', () => {
   test('a customer order without a valid Pakistani mobile is refused with its message', async ({ request }) => {
     const token = await customerToken(request);
-    const withoutPhone = { name: ADDRESS.name, email: ADDRESS.email, address: ADDRESS.address };
+    const withoutPhone = { name: ADDRESS.name, email: ADDRESS.email, address: ADDRESS.address, city: ADDRESS.city };
     for (const shippingAddress of [withoutPhone, { ...ADDRESS, phone: '' }, { ...ADDRESS, phone: '12345' }, { ...ADDRESS, phone: '042 1234567' }]) {
       const response = await place(request, customerOrder({ shippingAddress }), bearer(token));
       expect(response.status(), JSON.stringify(shippingAddress)).toBe(422);
@@ -224,6 +224,7 @@ test.describe('Phone required, email optional (customers)', () => {
     expect(((await none.json()) as { errors: string[] }).errors).toEqual([
       'Please enter your full name.',
       PHONE_MESSAGE,
+      'Please choose your city from the list.',
       'Please enter your full address: house number, street, area and a nearby landmark.',
     ]);
   });
@@ -232,7 +233,7 @@ test.describe('Phone required, email optional (customers)', () => {
     const token = await customerToken(request);
     const response = await place(
       request,
-      customerOrder({ shippingAddress: { name: ADDRESS.name, phone: '+92 300 1234567', address: ADDRESS.address } }),
+      customerOrder({ shippingAddress: { name: ADDRESS.name, phone: '+92 300 1234567', address: ADDRESS.address, city: ADDRESS.city } }),
       bearer(token),
     );
     expect(response.status()).toBe(201);
@@ -254,6 +255,7 @@ test.describe('Phone required, email optional (customers)', () => {
     await expect(page).toHaveURL('/checkout');
 
     await page.getByLabel('Phone number *').fill('0300 1234567');
+    await chooseCity(page, 'Sahiwal');
     await page.getByRole('button', { name: 'Place order' }).click();
     await expect(page).toHaveURL(/\/order-confirmation\/\d+$/);
     const orderId = page.url().split('/').pop();

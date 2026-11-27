@@ -23,6 +23,7 @@ import { allows, useAdminIdentity } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
+import { WeightInput } from '@/components/ink/weight-input';
 import { useBrands } from '@/hooks/use-brands';
 import { authFetch } from '@/lib/client/auth-session';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
@@ -252,6 +253,13 @@ function StockAndSelling({
         <Field label={`Cost per piece (${symbol})`} htmlFor={fieldId('cost')} hint="What you pay (e.g. 4.66), for the revenue report">
           <PriceInput id={fieldId('cost')} value={value.cost} onChange={(cost) => onChange({ cost })} placeholder="0" />
         </Field>
+        <Field
+          label="Weight per piece"
+          htmlFor={fieldId('weight')}
+          hint="For delivery charges (the courier prices by weight). Empty: the default weight in Delivery charges is used."
+        >
+          <WeightInput id={fieldId('weight')} value={value.weight} onChange={(weight) => onChange({ weight })} />
+        </Field>
       </div>
       <SellingPanel label="Sell single pieces" checked={value.sellSingle} onCheckedChange={(sellSingle) => onChange({ sellSingle })}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -348,6 +356,18 @@ function StockAndSelling({
             }
           />
         </div>
+        {bulk ? (
+          <p className={hint}>Bulk orders weigh their pieces at the weight per piece.</p>
+        ) : (
+          <Field
+            label="Weight of one pack"
+            htmlFor={fieldId('pack-weight')}
+            hint="Optional: the boxed pack's weight. Empty: its pieces at the weight per piece."
+            className="sm:max-w-[320px]"
+          >
+            <WeightInput id={fieldId('pack-weight')} value={value.packWeight} onChange={(packWeight) => onChange({ packWeight })} />
+          </Field>
+        )}
         {!bulk && packPieces >= 2 && packEach > 0 && <p className={hint}>{formatCurrency(packEach / packPieces)} per piece in a pack.</p>}
         {bulk && packPieces >= 2 && packEach > 0 && (
           <p className={hint}>

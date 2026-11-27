@@ -551,6 +551,17 @@ Delivery slots at checkout and in the admin's manual order, like the size option
 phones, where the times would wrap), radius 8, 1.5px `line-strong`, `surface`, padding 12/16; slot
 17/700, detail 14px `ink-muted`, day 13/700 `tint-blue-ink`. Pressed: the `brand` fill.
 
+Delivery or pickup at checkout and on the manual order page (`components/ink/delivery-type-picker.tsx`):
+two radio cards, one per row, radius 16, 2px `line` on `surface`, padding 16; the chosen one `brand`
+border on `tint-green`. A 20px radio (`accent-brand`), the icon (truck, store) `brand-strong`, the title
+and its price 16/700 `ink`, the note 15px `ink-soft`. The pickup card opens a `surface` panel (radius
+12, padding 12): Outlet 1's name, its address, "Open in Google Maps" (`brand-strong`,
+underlined, new tab), the week's opening hours and the pickup note.
+
+The City field (`components/ink/city-picker.tsx`) is a combobox like the admin's category picker
+(Popover + Command): a field-height trigger with the chosen "City, Province" (placeholder `ink-muted`)
+and a chevron, a "Search cities..." box, each city with its province, the chosen one ticked.
+
 ### Summary panel (derived)
 
 Cart, checkout, order confirmation and manual order totals: a `surface` card, radius 12, padding
@@ -750,7 +761,7 @@ in landscape.
 | Admin order page                                                                                                                             | `app/admin/orders/[id]/page.tsx` (labels in `lib/client/orders.ts`)                                                                                                                                                                                                                                         |
 | Cart storage helpers used by the product card, picker and cart page                                                                          | `lib/client/cart.ts`                                                                                                                                                                                                                                                                                        |
 | Card or list view: the cookie, the shared hook, the toggle                                                                                   | `lib/product-view.ts`, `hooks/use-product-view.ts`, `components/ink/view-toggle.tsx`                                                                                                                                                                                                                        |
-| Brand colours outside CSS: theme colour and tile colour, manifest, icons, OG image, map pin, xlsx header, contact email                      | `app/layout.tsx`, `public/site.webmanifest`, `public/icon.svg` and the favicons, `public/og-default-image.jpg`, `components/ink/location-map.tsx`, `lib/server/backend/controllers/imports.ts`, `app/api/contact/route.ts` (the password reset email keeps the Rails HTML the parity golden master records) |
+| Brand colours outside CSS: theme colour and tile colour, manifest, icons, OG image, xlsx header, contact email                      | `app/layout.tsx`, `public/site.webmanifest`, `public/icon.svg` and the favicons, `public/og-default-image.jpg`, `lib/server/backend/controllers/imports.ts`, `app/api/contact/route.ts` (the password reset email keeps the Rails HTML the parity golden master records) |
 
 ---
 

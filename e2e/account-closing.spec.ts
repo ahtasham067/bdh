@@ -72,13 +72,13 @@ test('DELETE /api/account: tokens, login and reset links stop, the email and pho
   const id = session.user.id;
 
   // A saved address and an order, placed with the account.
-  const saved = await request.post('/api/addresses', { headers: bearer(session.token), data: { label: 'Home', address: ADDRESS } });
+  const saved = await request.post('/api/addresses', { headers: bearer(session.token), data: { label: 'Home', address: ADDRESS, city: 'Sahiwal' } });
   expect(saved.status(), await saved.text()).toBe(201);
   const placed = await request.post('/api/orders', {
     headers: bearer(session.token),
     data: {
       items: [{ id: GEOMETRY_BOX, quantity: 1 }],
-      shippingAddress: { name: 'Closing Customer', email, phone, address: ADDRESS },
+      shippingAddress: { name: 'Closing Customer', email, phone, address: ADDRESS, city: 'Sahiwal' },
       paymentMethod: 'cod',
       deliveryOption: 'normal',
     },

@@ -1,10 +1,10 @@
-import { deliveryArea, deliveryCharge, deliverySpeed, type FaqSettings, minimumOrder, payment, urgentSet } from '@/lib/faq';
+import { deliveryArea, deliveryCharge, deliverySpeed, type FaqSettings, minimumOrder, payment } from '@/lib/faq';
 import { REFUND_DAYS, RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
 import { STORE_CONTACT } from '@/lib/store-contact';
 
 // The shipping and delivery policy (/shipping-policy): where, how fast and at what charge the shop
 // delivers. Built from the same live settings and the same sentences as the FAQ (lib/faq.ts), so it
-// follows what the admin sets (delivery rule, urgent delivery, minimum order, order cutoff) and never
+// follows what the admin sets (free delivery, minimum order) and never
 // says anything the FAQ doesn't.
 
 export const SHIPPING_POLICY_PATH = '/shipping-policy';
@@ -18,10 +18,8 @@ export interface ShippingPolicySection {
 }
 
 export interface ShippingPolicyFacts {
-  /** The admin's delivery rule and minimum order (GET /settings); null when they couldn't be loaded. */
+  /** The admin's free-delivery amount and minimum order (GET /settings); null when they couldn't be loaded. */
   settings?: FaqSettings | null;
-  /** Minutes before a delivery time starts when it stops taking orders (GET /ordering). */
-  leadMinutes?: number | null;
 }
 
 /** "No. You can order any amount online." → "You can order any amount online.": an FAQ answer as a statement. */
@@ -34,24 +32,14 @@ export function statement(text: string): string {
 const paragraphs = ({ answer, more }: { answer: string; more?: string }) => (more ? [statement(answer), more] : [statement(answer)]);
 
 /** The policy's sections, in order. */
-export function shippingPolicySections({ settings, leadMinutes }: ShippingPolicyFacts = {}): ShippingPolicySection[] {
-  const cutoff =
-    urgentSet(settings) && typeof leadMinutes === 'number' && leadMinutes > 0
-      ? [`Each urgent delivery time stops taking orders ${leadMinutes} minutes before it starts.`]
-      : [];
-
+export function shippingPolicySections({ settings }: ShippingPolicyFacts = {}): ShippingPolicySection[] {
   return [
-    { id: 'area', title: 'Where we deliver', text: paragraphs(deliveryArea(settings)) },
-    { id: 'speed', title: 'How fast', text: [...paragraphs(deliverySpeed(settings)), ...cutoff] },
+    { id: 'area', title: 'Where we deliver', text: paragraphs(deliveryArea()) },
+    { id: 'speed', title: 'How fast', text: paragraphs(deliverySpeed()) },
     {
       id: 'charges',
       title: 'Delivery charges',
-      text: [
-        ...paragraphs(deliveryCharge(settings)),
-        ...(settings?.deliveryPricing === 'distance'
-          ? ['When the shop has to work out your delivery charge, your order shows it as “To be confirmed”, and we tell you the charge before we deliver.']
-          : []),
-      ],
+      text: paragraphs(deliveryCharge(settings)),
     },
     { id: 'minimum', title: 'Minimum order', text: paragraphs(minimumOrder(settings)) },
     {

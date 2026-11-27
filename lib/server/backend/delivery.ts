@@ -1,137 +1,200 @@
 import 'server-only';
 import { formatCurrency } from '@/lib/currency';
-import { distanceCharge } from '@/lib/delivery-pricing';
-import { toPaisa } from '@/lib/money';
-import type { DeliveryOption } from '@/lib/delivery-options';
-import type { RoadDistance } from '@/lib/server/road-distance';
-import type { ParamValue } from './http';
+import { courierService, type CourierServiceCode, type CourierZone, type RateCard } from '@/lib/courier-rate-card';
+import type { DeliveryType } from '@/lib/delivery-type';
+import { toMoney, toPaisa } from '@/lib/money';
+import { CITY_MESSAGES, findCity } from '@/lib/pakistan-cities';
+import { quoteCourier, type CourierQuote, type ServiceCharge } from '@/lib/server/courier-tariff';
 
-// What delivery costs (added after the port), in one of two modes the admin chooses:
-// * fixed ('flat'): the admin's fixed charge (DELIVERY_STANDARD_CHARGE until one is saved);
-// * by distance: inside a service radius around the shop (a straight line, the circle on the map),
-//   a base charge plus a rate per km of the road distance from the shop to the customer's pin, never
-//   below the optional minimum. When the road distance can't be worked out, the straight line is
-//   used (and recorded). A pin outside the radius, or no pin because the map couldn't load, still
-//   orders: its charge is "to be confirmed" and the shop sets it on the order (cash on delivery only).
-// Any way an order of the free-delivery amount or more is delivered free. On top of the mode, the
-// customer picks normal delivery (that charge) or urgent delivery (its own charge, inside the area,
-// never free; lib/delivery-options.ts). Only the server prices.
-
-export interface LatLng {
-  lat: number;
-  lng: number;
-}
-
-export type DeliveryPricing = 'flat' | 'distance';
+// What delivery costs (docs/DELIVERY_AND_GUEST_CHECKOUT.md). An order is delivered by courier or picked
+// up from the shop (Outlet 1, free). A delivery is priced from the courier's rate card by the parcel's
+// weight and the customer's city: every service is priced and the cheapest charged
+// (lib/server/courier-tariff.ts holds the formula). The weight is the cart's: each line's catalog weight
+// (lib/server/backend/pricing.ts), or the admin's default weight per piece for a product without one.
+// An order of the free-delivery amount or more is delivered free (the shop pays the courier). Only the
+// server prices; customers see the charge, never the service or its time.
 
 export interface DeliverySettings {
-  /** The fixed charge in effect: the admin's, or DELIVERY_STANDARD_CHARGE. */
-  deliveryCharge: number;
+  rateCard: RateCard;
+  /** The shop's own city: its customers get the courier's "local" prices. */
+  originCity: string;
+  /** Grams counted per piece of a product without a weight. */
+  defaultWeightGrams: number;
+  /** Items subtotal from which delivery is free; 0: never. */
   freeDeliveryThreshold: number;
-  deliveryPricing: DeliveryPricing;
-  /** The shop (dispatch) location distances are measured from, and the centre of the delivery area. */
-  storeLocation: LatLng | null;
-  /** By distance: charged on every delivery (null: none). */
-  deliveryBaseCharge: number | null;
-  deliveryRatePerKm: number | null;
-  /** By distance: the least a delivery costs (null or 0: no minimum). */
-  deliveryMinCharge: number | null;
-  /** By distance: the service radius, in km in a straight line from the shop. */
-  deliveryMaxKm: number | null;
-  /** On the same settings row: the least an online order's items must come to (0 = none; lib/minimum-order.ts). */
+  /** Items subtotal an online order needs (lib/minimum-order.ts); 0: none. */
   minimumOrderAmount: number;
-  /** Urgent delivery: offered or not, and its charge. */
-  urgentEnabled: boolean;
-  urgentCharge: number | null;
 }
 
-/** The settings an admin can change, as store_settings holds them (fixed charge null: the env's). */
-export interface EditableDeliverySettings {
-  freeDeliveryThreshold: number;
-  deliveryPricing: DeliveryPricing;
-  storeLocation: LatLng | null;
-  fixedDeliveryCharge: number | null;
-  deliveryBaseCharge: number | null;
-  deliveryRatePerKm: number | null;
-  deliveryMinCharge: number | null;
-  deliveryMaxKm: number | null;
-  minimumOrderAmount: number;
-  urgentEnabled: boolean;
-  urgentCharge: number | null;
-}
-
-export type DeliveryProblem = 'not_configured' | 'urgent_off' | 'urgent_outside';
-
-export interface DeliveryQuote {
-  pricing: DeliveryPricing;
-  /**
-   * priced: `charge` is set; needs_location: no pin yet; to_confirm: outside the delivery area (or no
-   * pin, the map having failed): the shop sets the charge on the order; unavailable: delivery by
-   * distance isn't set up, or urgent delivery isn't offered here (`problem` says which).
-   */
-  status: 'priced' | 'needs_location' | 'to_confirm' | 'unavailable';
-  /** The option priced: null for a request that names none (older pages; the mode's charge). */
-  option?: DeliveryOption | null;
-  charge: number | null;
-  /** The km priced (road, else straight line), or how far outside the area the pin is. */
-  distanceKm: number | null;
-  /** How `distanceKm` was measured. */
-  distanceSource?: 'road' | 'straight' | null;
-  maxKm: number | null;
-  location: LatLng | null;
-  problem?: DeliveryProblem;
-}
-
-export type RoadDistanceFn = (from: LatLng, to: LatLng) => Promise<RoadDistance>;
-
-export const DELIVERY_LIMITS = { maxCharge: 100_000, minKm: 0.5, maxKm: 100, maxThreshold: 10_000_000 } as const;
+export const DELIVERY_LIMITS = { maxCharge: 100_000, maxThreshold: 10_000_000 } as const;
 
 export const DELIVERY_MESSAGES = {
-  needsLocation: 'Please set your delivery location on the map so we can work out the delivery charge.',
-  invalidLocation: 'The delivery location is not valid. Please set it again on the map.',
-  toConfirm: 'Delivery charges will be discussed. The shopkeeper will tell you.',
+  needsCity: 'Please choose your city from the list, so we can work out the delivery charge.',
+  unknownCity: CITY_MESSAGES.required,
+  invalidType: 'Please choose delivery or pickup from the shop.',
+  urgentGone: "Urgent delivery isn't offered any more. Please choose delivery or pickup from the shop.",
+  invalidOption: 'Please choose delivery or pickup from the shop.',
   threshold: 'Enter the free-delivery amount as a number of 0 or more (0 turns free delivery off).',
-  pricing: 'Choose how delivery is charged: a fixed charge, or by distance from the shop.',
-  fixedCharge: 'Enter the fixed delivery charge as a whole number of rupees, 0 or more.',
-  storeLocation: "Set the shop's location on the map (latitude between -90 and 90, longitude between -180 and 180).",
-  baseCharge: 'Enter the base charge as a whole number of rupees, 0 or more.',
-  rate: 'Enter the rate per km as a whole number of rupees, 0 or more.',
-  minCharge: 'Enter the minimum delivery charge as a whole number of rupees, 0 or more (0 means no minimum).',
-  maxKm: 'Enter the delivery radius in km, from 0.5 to 100.',
   minimumOrder: 'Enter the minimum order amount as a whole number of rupees, 0 or more (0 means no minimum).',
-  distanceNeeds: "To charge by distance, set the shop's location, the delivery radius and the rate per km.",
-  notConfigured: "Delivery by distance isn't available right now. Please call or WhatsApp us to place your order.",
-  urgentOff: "Urgent delivery isn't offered right now. Please choose normal delivery.",
-  urgentOutside: 'Urgent delivery is only available inside our delivery area. Please choose normal delivery.',
-  invalidOption: 'Choose normal or urgent delivery.',
-  urgentCharge: 'Enter the urgent delivery charge as a whole number of rupees, 0 or more.',
-  urgentNeedsCharge: 'To offer urgent delivery, enter its charge.',
 } as const;
 
-/** "9", "12.4": kilometres as people read them. */
-export const formatKm = (km: number) => String(Number(km.toFixed(1)));
-
-export function unavailableMessage(problem: DeliveryProblem | undefined): string {
-  if (problem === 'urgent_off') return DELIVERY_MESSAGES.urgentOff;
-  if (problem === 'urgent_outside') return DELIVERY_MESSAGES.urgentOutside;
-  return DELIVERY_MESSAGES.notConfigured;
+export function changedChargeMessage(charge: number, city: string | null): string {
+  return `The delivery charge${city ? ` to ${city}` : ''} is now ${formatCurrency(charge)}. Please check your order and place it again.`;
 }
 
-export function changedChargeMessage(charge: number): string {
-  return `The delivery charge for your location is now ${formatCurrency(charge)}. Please check your order and place it again.`;
+/** What the weight of a cart line needs: one unit's catalog weight (null: unknown), how many, and pieces per unit. */
+export interface WeighedLine {
+  weightGrams: number | null;
+  quantity: number;
+  packSize: number | null;
 }
 
-const EARTH_RADIUS_KM = 6371.0088;
-const radians = (degrees: number) => (degrees * Math.PI) / 180;
-const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
-
-/** Straight-line (great-circle) distance in km, to 2 decimals. A road is never shorter. */
-export function distanceKm(from: LatLng, to: LatLng): number {
-  const dLat = radians(to.lat - from.lat);
-  const dLng = radians(to.lng - from.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(from.lat)) * Math.cos(radians(to.lat)) * Math.sin(dLng / 2) ** 2;
-  return round(2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h))), 2);
+/** The parcel's weight: each line's units at their weight, a unit of unknown weight at the default per piece. */
+export function cartWeight(lines: readonly WeighedLine[], defaultWeightGrams: number): { grams: number; defaultedLines: number } {
+  let grams = 0;
+  let defaultedLines = 0;
+  for (const line of lines) {
+    const quantity = Number.isInteger(line.quantity) && line.quantity > 0 ? line.quantity : 0;
+    if (quantity === 0) continue;
+    if (line.weightGrams === null) defaultedLines += 1;
+    const unit = line.weightGrams ?? defaultWeightGrams * (line.packSize ?? 1);
+    grams += unit * quantity;
+  }
+  return { grams, defaultedLines };
 }
+
+/** What an order keeps of its delivery quote (orders.delivery_quote), so later rate changes never alter it. */
+export interface DeliverySnapshot {
+  version: 1;
+  city: string;
+  originCity: string;
+  zone: CourierZone;
+  weightGrams: number;
+  defaultWeightGrams: number;
+  /** Cart lines whose product had no weight (counted at the default). */
+  defaultedLines: number;
+  freeDeliveryThreshold: number;
+  /** Delivered free (the items reached the free-delivery amount): the shop pays the chosen service's total. */
+  free: boolean;
+  chosen: CourierServiceCode;
+  services: ServiceCharge[];
+  rateCard: RateCard;
+}
+
+export type DeliveryStatus = 'priced' | 'pickup' | 'needs_city' | 'unknown_city';
+
+export interface DeliveryQuote {
+  type: DeliveryType;
+  status: DeliveryStatus;
+  /** What the customer pays for delivery, rupees to the paisa; null while the city is missing or unknown. */
+  charge: number | null;
+  /** The city as the list names it (a delivery's). */
+  city: string | null;
+  weightGrams: number;
+  defaultedLines: number;
+  courier: CourierQuote | null;
+  free: boolean;
+  snapshot: DeliverySnapshot | null;
+}
+
+/**
+ * The delivery charge of a cart or an order: 0 for a pickup; for a delivery, the cheapest service's total
+ * for the cart's weight and the city (0 from the free-delivery amount), or no charge yet without a
+ * listed city.
+ */
+export function quoteDelivery({
+  type,
+  city,
+  subtotal,
+  lines,
+  settings,
+}: {
+  type: DeliveryType;
+  city: unknown;
+  subtotal: number;
+  lines: readonly WeighedLine[];
+  settings: DeliverySettings;
+}): DeliveryQuote {
+  const weight = cartWeight(lines, settings.defaultWeightGrams);
+  const base = { type, weightGrams: weight.grams, defaultedLines: weight.defaultedLines, courier: null, free: false, snapshot: null };
+  if (type === 'pickup') return { ...base, status: 'pickup', charge: 0, city: null };
+  const threshold = settings.freeDeliveryThreshold;
+  const free = threshold > 0 && toPaisa(subtotal) >= toPaisa(threshold);
+  const blank = city === undefined || city === null || (typeof city === 'string' && city.trim() === '');
+  const listed = findCity(city);
+  // Without a listed city there is no charge yet, unless the items already reach the free-delivery
+  // amount (free wherever it goes); an order still needs its city.
+  if (!listed) return { ...base, status: blank ? 'needs_city' : 'unknown_city', charge: free ? 0 : null, city: null, free };
+  const courier = quoteCourier(settings.rateCard, { weightGrams: Math.max(1, weight.grams), city: listed.name, originCity: settings.originCity });
+  const snapshot: DeliverySnapshot = {
+    version: 1,
+    city: listed.name,
+    originCity: settings.originCity,
+    zone: courier.zone,
+    weightGrams: courier.weightGrams,
+    defaultWeightGrams: settings.defaultWeightGrams,
+    defaultedLines: weight.defaultedLines,
+    freeDeliveryThreshold: threshold,
+    free,
+    chosen: courier.chosen.code,
+    services: courier.services,
+    rateCard: settings.rateCard,
+  };
+  return {
+    ...base,
+    weightGrams: courier.weightGrams,
+    status: 'priced',
+    charge: free ? 0 : courier.chosen.total,
+    city: listed.name,
+    courier,
+    free,
+    snapshot,
+  };
+}
+
+/** A quote's message for a customer while the delivery has no listed city, else null. */
+export function quoteMessage(quote: DeliveryQuote): string | null {
+  if (quote.status === 'needs_city') return DELIVERY_MESSAGES.needsCity;
+  if (quote.status === 'unknown_city') return DELIVERY_MESSAGES.unknownCity;
+  return null;
+}
+
+/** An amount as create_order takes it: rupees to the paisa, as text ("7.60"). */
+const money = (value: number) => toMoney(value).toFixed(2);
+
+/**
+ * The order's delivery columns for create_order: the type, the weight, the charge as calculated and where
+ * the charge comes from, and for a delivery the service and the quote's snapshot. `setBy`: the staff
+ * member who set the charge themselves on a phone order.
+ */
+export function deliveryColumns(
+  quote: DeliveryQuote,
+  { source = 'calculated', setBy = null }: { source?: 'calculated' | 'manual'; setBy?: number | null } = {},
+): Record<string, unknown> {
+  return {
+    delivery_type: quote.type,
+    delivery_weight_grams: String(Math.max(1, quote.weightGrams)),
+    delivery_charge_calculated: money(quote.charge ?? 0),
+    delivery_charge_source: source,
+    ...(quote.courier && { delivery_service: quote.courier.chosen.code }),
+    ...(quote.snapshot && { delivery_quote: quote.snapshot }),
+    ...(setBy !== null && { delivery_charge_set_by: String(setBy) }),
+  };
+}
+
+/** The service a stored snapshot chose, with its name and time (admin only). */
+export function snapshotService(snapshot: DeliverySnapshot | null | undefined) {
+  return snapshot ? courierService(snapshot.chosen) : null;
+}
+
+/** The settings GET /settings and the quote show (no rates: the shop's prices, not the courier's). */
+export function publicSettings(settings: DeliverySettings): Pick<DeliverySettings, 'freeDeliveryThreshold' | 'minimumOrderAmount'> {
+  return { freeDeliveryThreshold: settings.freeDeliveryThreshold, minimumOrderAmount: settings.minimumOrderAmount };
+}
+
+/** The PUT /settings field that sets delivery (the Delivery right); the minimum order is a store setting. */
+export const DELIVERY_FIELDS = ['freeDeliveryThreshold'];
+const FIELDS = [...DELIVERY_FIELDS, 'minimumOrderAmount'];
 
 const numberOf = (value: unknown): number => {
   if (typeof value === 'number') return value;
@@ -139,230 +202,36 @@ const numberOf = (value: unknown): number => {
   return Number.NaN;
 };
 
-const isHash = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof File);
+const round2 = (value: number) => Math.round(value * 100) / 100;
 
-/** A point given as { lat, lng } (numbers or numeric strings), to 6 decimals; null when out of range. */
-export function toLatLng(value: unknown): LatLng | null {
-  if (!isHash(value)) return null;
-  const lat = numberOf(value.lat);
-  const lng = numberOf(value.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-  return { lat: round(lat, 6), lng: round(lng, 6) };
-}
-
-/** The delivery pin of a request: absent (no pin yet), a valid point, or invalid. */
-export function parseLocation(value: ParamValue | undefined): { location: LatLng | null; invalid: boolean } {
-  if (value === undefined || value === null || value === '') return { location: null, invalid: false };
-  const location = toLatLng(value);
-  return { location, invalid: location === null };
-}
-
-/** Whether distance pricing has everything it needs (the base and the minimum may be left out). */
-export function distanceReady(settings: DeliverySettings): boolean {
-  return Boolean(settings.storeLocation) && settings.deliveryRatePerKm !== null && settings.deliveryMaxKm !== null;
-}
-
-export interface QuoteOptions {
-  /** The page says its map couldn't load: no pin is coming, so the shop confirms the charge. */
-  noPin?: boolean;
-  /** For the log when the road distance fails. */
-  log?: (message: string) => void;
-}
-
-/**
- * What delivery costs for this subtotal and pin, in the mode the admin chose. A fixed charge ignores
- * the pin; by distance, the pin must be inside the area to be priced.
- */
-export async function quoteDelivery(
-  subtotal: number,
-  location: LatLng | null,
-  settings: DeliverySettings,
-  roadDistance: RoadDistanceFn,
-  option: DeliveryOption | null = null,
-  options: QuoteOptions = {},
-): Promise<DeliveryQuote> {
-  const quote = await modeQuote(subtotal, location, settings, roadDistance, option, options);
-  // A request without an option (an older page) gets the quote it always got.
-  if (option === null) return quote;
-  if (option !== 'urgent') return { ...quote, option };
-  // Urgent: offered, inside the area, at its own charge (never free).
-  if (!settings.urgentEnabled || settings.urgentCharge === null) {
-    return { ...quote, option, status: 'unavailable', charge: null, problem: 'urgent_off' };
-  }
-  if (quote.status === 'to_confirm') return { ...quote, option, status: 'unavailable', charge: null, problem: 'urgent_outside' };
-  if (quote.status !== 'priced') return { ...quote, option };
-  return { ...quote, option, charge: settings.urgentCharge };
-}
-
-/** What delivery costs in the admin's mode: the normal (or an older page's) delivery. */
-async function modeQuote(
-  subtotal: number,
-  location: LatLng | null,
-  settings: DeliverySettings,
-  roadDistance: RoadDistanceFn,
-  option: DeliveryOption | null,
-  { noPin = false, log = (message) => console.warn(message) }: QuoteOptions,
-): Promise<DeliveryQuote> {
-  // Compared in paisa, never as floating-point rupees (the subtotal may have paisa).
-  const free = settings.freeDeliveryThreshold > 0 && toPaisa(subtotal) >= toPaisa(settings.freeDeliveryThreshold);
-  if (settings.deliveryPricing !== 'distance') {
-    // Fixed: no pin needed (urgent delivery, offered across the area, keeps the pin it was given).
-    return { pricing: 'flat', status: 'priced', charge: free ? 0 : settings.deliveryCharge, distanceKm: null, maxKm: null, location: option ? location : null };
-  }
-  const maxKm = settings.deliveryMaxKm;
-  if (!distanceReady(settings) || maxKm === null) {
-    return { pricing: 'distance', status: 'unavailable', charge: null, distanceKm: null, maxKm, location, problem: 'not_configured' };
-  }
-  if (!location) {
-    return { pricing: 'distance', status: noPin ? 'to_confirm' : 'needs_location', charge: null, distanceKm: null, maxKm, location: null };
-  }
-
-  const shop = settings.storeLocation as LatLng;
-  // The area is the circle on the map: a straight line from the shop.
-  const straight = distanceKm(shop, location);
-  if (straight > maxKm) {
-    return { pricing: 'distance', status: 'to_confirm', charge: null, distanceKm: straight, distanceSource: 'straight', maxKm, location };
-  }
-  const road = await roadDistance(shop, location);
-  const byRoad = road.ok && Number.isFinite(road.km) && road.km >= 0;
-  if (!byRoad) log(`[delivery] road distance unavailable (${road.ok ? 'invalid' : road.reason}); priced by the straight line, ${straight} km`);
-  const km = byRoad ? road.km : straight;
-  const charge = distanceCharge(km, {
-    baseCharge: settings.deliveryBaseCharge,
-    ratePerKm: settings.deliveryRatePerKm as number,
-    minCharge: settings.deliveryMinCharge,
-  });
-  return { pricing: 'distance', status: 'priced', charge: free ? 0 : charge, distanceKm: km, distanceSource: byRoad ? 'road' : 'straight', maxKm, location };
-}
-
-/** The settings as GET /settings and the quote show them (the fixed charge as it applies). */
-export function publicSettings(settings: DeliverySettings): DeliverySettings {
-  const {
-    deliveryCharge,
-    freeDeliveryThreshold,
-    deliveryPricing,
-    storeLocation,
-    deliveryBaseCharge,
-    deliveryRatePerKm,
-    deliveryMinCharge,
-    deliveryMaxKm,
-    minimumOrderAmount,
-    urgentEnabled,
-    urgentCharge,
-  } = settings;
-  return {
-    deliveryCharge,
-    freeDeliveryThreshold,
-    deliveryPricing,
-    storeLocation,
-    deliveryBaseCharge,
-    deliveryRatePerKm,
-    deliveryMinCharge,
-    deliveryMaxKm,
-    minimumOrderAmount,
-    urgentEnabled,
-    urgentCharge,
-  };
-}
-
-/** The PUT /settings fields that set delivery (the Delivery section); the minimum order is a store setting. */
-export const DELIVERY_FIELDS = [
-  'freeDeliveryThreshold',
-  'deliveryPricing',
-  'storeLocation',
-  'fixedDeliveryCharge',
-  'deliveryBaseCharge',
-  'deliveryRatePerKm',
-  'deliveryMinCharge',
-  'deliveryMaxKm',
-  'urgentEnabled',
-  'urgentCharge',
-];
-const FIELDS = [...DELIVERY_FIELDS, 'minimumOrderAmount'];
-
-/** Whole rupees from 0 to the cap, or NaN. */
-const rupees = (value: unknown) => {
+/** The free-delivery amount from a request (0 to the cap, to the paisa), or NaN. */
+export function parseThreshold(value: unknown): number {
   const amount = numberOf(value);
-  return Number.isInteger(amount) && amount >= 0 && amount <= DELIVERY_LIMITS.maxCharge ? amount : Number.NaN;
-};
+  return Number.isFinite(amount) && amount >= 0 && amount <= DELIVERY_LIMITS.maxThreshold ? round2(amount) : Number.NaN;
+}
 
 /**
- * PUT /settings: any of the fields, checked and merged into the current values. Without any of them it
- * is the free-delivery message, as before the other settings existed. Distance pricing works without
- * the server's road-distance key too (the straight line is used then).
+ * PUT /settings: the free-delivery amount and the minimum order, checked and merged into the current
+ * values. Without either it is the free-delivery message, as before the other settings existed. The
+ * courier's rates, the origin city and the default weight are saved by PUT /delivery-charges.
  */
 export function parseDeliverySettingsUpdate(
   params: Record<string, unknown>,
-  current: EditableDeliverySettings,
-): { next: EditableDeliverySettings; errors: string[] } {
-  const next: EditableDeliverySettings = { ...current };
+  current: Pick<DeliverySettings, 'freeDeliveryThreshold' | 'minimumOrderAmount'>,
+): { next: Pick<DeliverySettings, 'freeDeliveryThreshold' | 'minimumOrderAmount'>; errors: string[] } {
+  const next = { ...current };
   const errors: string[] = [];
   const given = (key: string) => key in params;
 
   if (given('freeDeliveryThreshold') || !FIELDS.some(given)) {
-    const value = numberOf(params.freeDeliveryThreshold);
-    if (!Number.isFinite(value) || value < 0 || value > DELIVERY_LIMITS.maxThreshold) errors.push(DELIVERY_MESSAGES.threshold);
-    else next.freeDeliveryThreshold = round(value, 2);
+    const threshold = parseThreshold(params.freeDeliveryThreshold);
+    if (Number.isNaN(threshold)) errors.push(DELIVERY_MESSAGES.threshold);
+    else next.freeDeliveryThreshold = threshold;
   }
-
-  if (given('deliveryPricing')) {
-    if (params.deliveryPricing === 'flat' || params.deliveryPricing === 'distance') next.deliveryPricing = params.deliveryPricing;
-    else errors.push(DELIVERY_MESSAGES.pricing);
-  }
-
-  // Amounts that may be left empty (none): the base charge, the minimum, urgent delivery's charge.
-  for (const [key, message] of [
-    ['deliveryBaseCharge', DELIVERY_MESSAGES.baseCharge],
-    ['deliveryMinCharge', DELIVERY_MESSAGES.minCharge],
-    ['urgentCharge', DELIVERY_MESSAGES.urgentCharge],
-  ] as const) {
-    if (!given(key)) continue;
-    if (params[key] === null || params[key] === '') {
-      next[key] = null;
-      continue;
-    }
-    const amount = rupees(params[key]);
-    if (Number.isNaN(amount)) errors.push(message);
-    else next[key] = amount;
-  }
-
-  if (given('urgentEnabled')) next.urgentEnabled = params.urgentEnabled === true || params.urgentEnabled === 'true';
-
-  for (const [key, message] of [
-    ['fixedDeliveryCharge', DELIVERY_MESSAGES.fixedCharge],
-    ['deliveryRatePerKm', DELIVERY_MESSAGES.rate],
-  ] as const) {
-    if (!given(key)) continue;
-    const amount = rupees(params[key]);
-    if (Number.isNaN(amount)) errors.push(message);
-    else next[key] = amount;
-  }
-
-  if (given('storeLocation')) {
-    if (params.storeLocation === null) next.storeLocation = null;
-    else {
-      const location = toLatLng(params.storeLocation);
-      if (location) next.storeLocation = location;
-      else errors.push(DELIVERY_MESSAGES.storeLocation);
-    }
-  }
-
-  if (given('deliveryMaxKm')) {
-    const km = numberOf(params.deliveryMaxKm);
-    if (!Number.isFinite(km) || km < DELIVERY_LIMITS.minKm || km > DELIVERY_LIMITS.maxKm) errors.push(DELIVERY_MESSAGES.maxKm);
-    else next.deliveryMaxKm = round(km, 2);
-  }
-
   if (given('minimumOrderAmount')) {
     const amount = numberOf(params.minimumOrderAmount);
     if (!Number.isInteger(amount) || amount < 0 || amount > DELIVERY_LIMITS.maxThreshold) errors.push(DELIVERY_MESSAGES.minimumOrder);
     else next.minimumOrderAmount = amount;
-  }
-
-  if (errors.length === 0 && next.urgentEnabled && next.urgentCharge === null) errors.push(DELIVERY_MESSAGES.urgentNeedsCharge);
-  if (errors.length === 0 && next.deliveryPricing === 'distance' && DELIVERY_FIELDS.some(given)) {
-    if (!next.storeLocation || next.deliveryRatePerKm === null || next.deliveryMaxKm === null) errors.push(DELIVERY_MESSAGES.distanceNeeds);
   }
   return { next, errors };
 }

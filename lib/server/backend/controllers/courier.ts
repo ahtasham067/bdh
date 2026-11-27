@@ -18,7 +18,7 @@ interface OrderForCourier extends CourierOrder {
   id: number;
   instructions: string | null;
   users: { name: string | null; email: string | null; phone_number: string | null; address: string | null; disabled_at?: string | null } | null;
-  shipping_addresses: { id: number; name: string; email: string | null; phone: string; address: string; city: string | null }[];
+  shipping_addresses: { id: number; name: string; email: string | null; phone: string; address: string | null; city: string | null }[];
 }
 
 interface ShipmentRow {
@@ -47,7 +47,7 @@ interface ShipmentRow {
 }
 
 const ORDER_COLUMNS =
-  'id, status, payment_status, delivery_charge_pending, total, instructions, users(name, email, phone_number, address, disabled_at), shipping_addresses(id, name, email, phone, address, city)';
+  'id, status, payment_status, delivery_charge_pending, delivery_type, total, instructions, users(name, email, phone_number, address, disabled_at), shipping_addresses(id, name, email, phone, address, city)';
 
 const utcNow = () => new Date().toISOString().replace('Z', '');
 

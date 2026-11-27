@@ -102,7 +102,7 @@ test('the contact form refuses oversized fields, and orders refuse tampered pric
     headers: { Authorization: `Bearer ${token}` },
     data: {
       items: [{ id: 1, quantity: 1, price: 1 }],
-      shippingAddress: { name: 'Ali', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: '1 Test Street' },
+      shippingAddress: { name: 'Ali', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: '1 Test Street', city: 'Sahiwal' },
       paymentMethod: 'cod',
       deliverySlot: 'tomorrow-3:00-PM',
       subtotal: 1,

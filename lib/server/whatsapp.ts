@@ -139,6 +139,8 @@ export interface ConfirmationOrder {
   deliveryCharges: number;
   total: number;
   to: string;
+  /** Collected from the shop (added with courier delivery): the charge variable says so instead of "Free". */
+  pickup?: boolean;
 }
 
 /** The template's body variables and quick replies (docs/WHATSAPP.md has the exact template). */
@@ -170,7 +172,7 @@ export function confirmationMessage(config: Pick<WhatsAppConfig, 'appSecret' | '
           parameters: [
             { type: 'text', text: order.name.slice(0, 60) || 'there' },
             { type: 'text', text: `#${order.id}` },
-            { type: 'text', text: order.deliveryCharges > 0 ? formatCurrency(order.deliveryCharges) : 'Free' },
+            { type: 'text', text: order.pickup ? 'Pickup from our shop' : order.deliveryCharges > 0 ? formatCurrency(order.deliveryCharges) : 'Free' },
             { type: 'text', text: formatCurrency(order.total) },
           ],
         },
@@ -258,6 +260,7 @@ interface OrderRow {
   whatsapp_attempts: number | null;
   delivery_charges: string | number;
   delivery_charge_pending: boolean | null;
+  delivery_type?: string | null;
   users: { name: string | null; phone_number: string | null } | null;
   shipping_addresses: { id: number; name: string | null; phone: string | null }[];
 }
@@ -266,7 +269,7 @@ async function loadOrder(orderId: number): Promise<OrderRow | null> {
   const { data, error } = await supabaseAdmin()
     .from('orders')
     .select(
-      'id, status, total, delivery_charges, delivery_charge_pending, whatsapp_status, whatsapp_attempts, users(name, phone_number), shipping_addresses(id, name, phone)',
+      'id, status, total, delivery_charges, delivery_charge_pending, delivery_type, whatsapp_status, whatsapp_attempts, users(name, phone_number), shipping_addresses(id, name, phone)',
     )
     .eq('id', orderId)
     .limit(1);
@@ -339,6 +342,7 @@ export async function sendOrderConfirmation(orderId: number | string, { resend =
       id,
       name: contact.name,
       deliveryCharges: Number(order.delivery_charges),
+      pickup: order.delivery_type === 'pickup',
       total: Number(order.total),
       to: contact.to,
     });

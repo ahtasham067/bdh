@@ -37,7 +37,6 @@ can run next to another project's local Supabase.
 | `RESEND_API_KEY` | for the contact form and password-reset emails. Without `EMAIL_FROM`, Resend's test sender only delivers to the account owner's address |
 | `EMAIL_FROM` | optional locally; in production a sender on a domain verified in Resend |
 | `CONTACT_EMAIL_TO` | where contact-form messages go |
-| `DELIVERY_STANDARD_CHARGE` | `89` |
 
 The local Supabase keys are the CLI's defaults and don't change between restarts.
 

@@ -9,15 +9,7 @@ afterEach(() => {
   process.env = { ...saved };
 });
 
-const settings = {
-  deliveryPricing: 'distance' as const,
-  deliveryCharge: 89,
-  freeDeliveryThreshold: 0,
-  deliveryRatePerKm: 25,
-  deliveryMinCharge: 70,
-  deliveryMaxKm: 12,
-  minimumOrderAmount: 500,
-};
+const settings = { freeDeliveryThreshold: 0, minimumOrderAmount: 500 };
 
 const categories = [
   { name: 'Art Supplies', description: 'Colours, brushes and sketchbooks.\nFor school and hobby.' },
@@ -44,8 +36,8 @@ describe('/llms.txt', () => {
     expect(text).toContain(`- Phone and WhatsApp: ${STORE_CONTACT.phoneDisplay}`);
     expect(text).toContain('- Email: hamzashahzad123439@gmail.com');
     expect(text).toContain('Saturday to Thursday 8:00 AM – 9:00 PM');
-    expect(text).toContain('₨25 per km (minimum ₨70) within 12 km of our shop');
-    expect(text).toContain('Within 12 km of our shop in Sahiwal');
+    expect(text).toContain('It depends on your city and your order’s weight');
+    expect(text).toContain('Anywhere in Pakistan, by courier, cash on delivery.');
     expect(text).toContain('- Minimum order: Yes: online orders need at least ₨500 of products, before delivery.');
     expect(text).toContain('cash on delivery');
     expect(text).toContain('within 14 days');
@@ -73,12 +65,11 @@ describe('/llms.txt delivery and brands', () => {
     process.env.NEXT_PUBLIC_SITE_URL = 'https://www.example.com';
   });
 
-  test('delivery in Sahiwal: normal within 7 days, urgent at its charge, never across Pakistan', () => {
-    const urgent = { ...settings, urgentEnabled: true, urgentCharge: 300 };
-    const text = llmsTxt({ settings: urgent, categories });
-    expect(text).toContain('home delivery in Sahiwal, cash on delivery.');
-    expect(text).toContain('- Delivery: Normal delivery arrives within 7 days.');
-    expect(text).not.toMatch(/across Pakistan|same day|same-day/i);
+  test('delivery all over Pakistan by courier within 7 days, or pickup in Sahiwal; no service or same-day promise', () => {
+    const text = llmsTxt({ settings, categories });
+    expect(text).toContain('delivery all over Pakistan by courier, or pickup in Sahiwal; cash on delivery.');
+    expect(text).toContain('- Delivery: Delivery arrives within 7 days.');
+    expect(text).not.toMatch(/same day|same-day|urgent|Express|Overland/i);
   });
 
   test('the brands with products on sale are linked', () => {

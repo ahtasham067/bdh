@@ -50,10 +50,3 @@ test("a rule's own 429 message replaces the general one", async () => {
   expect((await response.json()).message).toMatch(/^Too many orders from this phone number or network/);
   expect((await tooManyRequests(RATE_RULES.orderIp).json()).message).toBe('Too many attempts. Please wait a few minutes and try again.');
 });
-
-
-test('delivery quotes at a pin (each may cost a road-distance lookup) are counted per address', async () => {
-  expect(RATE_RULES.quoteLocationIp).toMatchObject({ limit: 120, windowSeconds: 3600, perIp: true });
-  expect(effectiveLimit(RATE_RULES.quoteLocationIp, { RATE_LIMIT_IP_SCALE: '100' })).toBe(12_000);
-  expect((await tooManyRequests(RATE_RULES.quoteLocationIp).json()).message).toBe('Too many delivery price checks. Please wait a few minutes and try again.');
-});

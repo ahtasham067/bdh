@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AdminMessage, AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
+import { AdminMessage, AdminShell, AdminTitle, allows, useAdminAllowed, useAdminIdentity } from '@/components/ink/admin';
+import { CityPicker } from '@/components/ink/city-picker';
 import { CourierCard } from '@/components/admin/courier-card';
 import { Copy, MessageSquareText } from 'lucide-react';
 import { inkButton, inkLink } from '@/components/ink/button';
@@ -24,7 +25,9 @@ import { bill, formatAdjustment, ROUNDING_LABEL } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
 import { toPaisa } from '@/lib/money';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
-import { deliveryOptionLabel, type DeliveryOption } from '@/lib/delivery-options';
+import { deliveryOptionLabel, PICKUP_OUTLET, pickupAddress, type DeliveryOption, type DeliveryType } from '@/lib/delivery-type';
+import { courierService, type CourierServiceCode } from '@/lib/courier-rate-card';
+import { formatWeight } from '@/lib/weight';
 import { STORE_PIN } from '@/lib/store-contact';
 import { cn } from '@/lib/utils';
 
@@ -61,6 +64,20 @@ interface OrderItem {
   product: { exists: boolean; archived: boolean; slug: string | null };
 }
 
+/** orders.delivery_quote: what the delivery charge was worked out from (lib/server/backend/delivery.ts). */
+interface DeliveryQuoteSnapshot {
+  city: string;
+  originCity: string;
+  zone: 'local' | 'other';
+  weightGrams: number;
+  defaultWeightGrams: number;
+  defaultedLines: number;
+  freeDeliveryThreshold: number;
+  free: boolean;
+  chosen: CourierServiceCode;
+  services: { code: CourierServiceCode; name: string; transit: string; base: number; fuel: number; gst: number; total: number }[];
+}
+
 interface OrderDetail {
   id: number;
   status: string;
@@ -86,7 +103,8 @@ interface OrderDetail {
     /** When the customer closed the account: its email is a placeholder and its phone gone. */
     closedAt?: string;
   } | null;
-  shippingAddress: { name: string; email: string | null; phone: string; address: string; city: string | null; zipCode: string | null } | null;
+  /** A pickup order's address has the customer's details only (no street address). */
+  shippingAddress: { name: string; email: string | null; phone: string; address: string | null; city: string | null; zipCode: string | null } | null;
   /** Placed without an account: the shipping address holds the guest's details. */
   guest?: boolean;
   /** The pin delivery was priced by (pricing by distance), and its distance from the shop. */
@@ -98,6 +116,16 @@ interface OrderDetail {
   deliveryOption?: DeliveryOption | null;
   deliveryZone?: 'within' | 'outside' | null;
   deliveryPlace?: string | null;
+  /** Delivery or pickup (null: placed before courier delivery, a delivery). */
+  deliveryType?: DeliveryType | null;
+  /** The courier service the charge came from (the cheapest), the parcel's weight and the quote kept with the order. */
+  deliveryService?: CourierServiceCode | null;
+  deliveryWeightGrams?: number | null;
+  deliveryQuote?: DeliveryQuoteSnapshot | null;
+  /** The charge as calculated from the rates, and whether staff set the one charged ('manual'), who. */
+  deliveryChargeCalculated?: number | null;
+  deliveryChargeSource?: 'calculated' | 'manual' | null;
+  deliveryChargeSetBy?: { name: string } | null;
   /** The customer's WhatsApp confirmation (newer checkout orders, when WhatsApp is set up). */
   whatsapp?: WhatsAppState | null;
   /** Whether the site can send WhatsApp confirmations ("Resend confirmation"). */
@@ -293,44 +321,46 @@ const heading = 'font-display text-[17px] font-semibold leading-tight';
 /** Rupees with at most 2 decimals, 0 or more (the backend's rule). */
 const CHARGE_PATTERN = /^\d{1,6}(\.\d{1,2})?$/;
 
+/** Why staff can't change this order's delivery here, or null (the backend refuses the same). */
+function deliveryLocked(order: OrderDetail): string | null {
+  if (order.payment) return 'An order paid online keeps its amounts.';
+  if (['delivered', 'cancelled'].includes(normalizeOrderStatus(order.status))) return 'Delivered and cancelled orders keep their delivery.';
+  return null;
+}
+
+type SavedCharge = Pick<OrderDetail, 'deliveryCharges' | 'roundingAdjustment' | 'total' | 'deliveryChargeSource'>;
+
 /**
- * The delivery charge of an order placed outside the delivery area, set by staff once agreed with the
- * customer (POST /api/admin/orders/:id/delivery-charge), or corrected later; the backend works the bill
- * out again (only the total rounded). Not for orders paid online, delivered or cancelled.
+ * The order's delivery charge: staff keep the one calculated from the courier's rates, set their own (any
+ * amount, 0 for free delivery), or go back to the calculated one (POST /api/admin/orders/:id/delivery-charge;
+ * staff with the Orders section). The backend works the bill out again (only the total rounded). Not for
+ * orders paid online, delivered, cancelled or booked with the courier.
  */
-function DeliveryChargeEditor({
-  order,
-  onSaved,
-}: {
-  order: OrderDetail;
-  onSaved: (saved: Pick<OrderDetail, 'deliveryCharges' | 'roundingAdjustment' | 'total'>) => void;
-}) {
+function DeliveryChargeEditor({ order, onSaved }: { order: OrderDetail; onSaved: (saved: SavedCharge) => void }) {
   const pending = order.deliveryChargePending === true;
   const [open, setOpen] = useState(pending);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState('');
-  if (order.payment || ['delivered', 'cancelled'].includes(order.status)) return null;
+  if (deliveryLocked(order)) return null;
   const valid = CHARGE_PATTERN.test(amount.trim());
   const preview = valid ? bill(order.subtotal, amount.trim()) : null;
+  const calculated = order.deliveryChargeCalculated ?? null;
+  const manual = order.deliveryChargeSource === 'manual';
 
-  const save = async () => {
+  const send = async (body: Record<string, unknown>) => {
     setError('');
     setSaved('');
-    if (!valid) {
-      setError('Enter the delivery charge in rupees, 0 or more, with at most 2 decimals.');
-      return;
-    }
     setSaving(true);
     try {
       const response = await authFetch('admin', `/api/admin/orders/${order.id}/delivery-charge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deliveryCharges: amount.trim() }),
+        body: JSON.stringify(body),
       });
       if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, { action: 'set the delivery charge' }));
-      const data = (await response.json()) as { deliveryCharges: number; roundingAdjustment: number; total: number };
+      const data = (await response.json()) as SavedCharge;
       onSaved(data);
       setSaved(`Saved. The total is now ${formatCurrency(data.total)}.`);
       setAmount('');
@@ -342,6 +372,14 @@ function DeliveryChargeEditor({
     }
   };
 
+  const save = () => {
+    if (!valid) {
+      setError('Enter the delivery charge in rupees, 0 or more, with at most 2 decimals.');
+      return;
+    }
+    void send({ deliveryCharges: amount.trim() });
+  };
+
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-4">
       {pending && (
@@ -349,17 +387,24 @@ function DeliveryChargeEditor({
           The customer is outside the delivery area. Agree the charge with them, then enter it here: the total is worked out again.
         </Notice>
       )}
+      {calculated !== null && (
+        <p className="text-[14px] text-ink-soft" data-testid="delivery-charge-source">
+          {manual
+            ? `Set by ${order.deliveryChargeSetBy?.name ?? 'staff'}${order.deliveryChargeSetAt ? ` on ${formatOrderTime(order.deliveryChargeSetAt)}` : ''}. Calculated: ${formatCurrency(calculated)}.`
+            : `Calculated from the courier's rates: ${formatCurrency(calculated)}.`}
+        </p>
+      )}
       {saved && <Notice tone="success">{saved}</Notice>}
+      {error && <p className="text-[14px] font-bold text-sale">{error}</p>}
       {open ? (
         <div className="flex flex-col gap-3">
           <Field
             label="Delivery charge (₨)"
             htmlFor="set-delivery-charge"
-            hint={preview?.total != null ? `New total: ${formatCurrency(preview.total)}` : undefined}
+            hint={preview?.total != null ? `New total: ${formatCurrency(preview.total)}` : 'Any amount, 0 for free delivery.'}
           >
             <Input id="set-delivery-charge" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className="max-w-[200px]" />
           </Field>
-          {error && <p className="text-[14px] font-bold text-sale">{error}</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={save} disabled={saving} className={inkButton({ tone: 'solid', size: 'card' })}>
               {saving ? 'Saving...' : 'Set delivery charge'}
@@ -372,10 +417,134 @@ function DeliveryChargeEditor({
           </div>
         </div>
       ) : (
-        <button type="button" onClick={() => setOpen(true)} className={cn(inkLink, 'self-start text-[14px]')}>
-          Correct the delivery charge
-        </button>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <button type="button" onClick={() => setOpen(true)} className={cn(inkLink, 'self-start text-[14px]')}>
+            {calculated !== null ? 'Set the charge myself' : 'Correct the delivery charge'}
+          </button>
+          {manual && calculated !== null && (
+            <button type="button" onClick={() => void send({ useCalculated: true })} disabled={saving} className={cn(inkLink, 'self-start text-[14px]')}>
+              Use the calculated charge ({formatCurrency(calculated)})
+            </button>
+          )}
+        </div>
       )}
+    </div>
+  );
+}
+
+/** What the delivery charge came from: the courier service chosen, the weight, the city and each service's price (admin only). */
+function DeliveryBreakdown({ order }: { order: OrderDetail }) {
+  const quote = order.deliveryQuote;
+  if (!quote) {
+    return order.deliveryWeightGrams ? <Detail label="Parcel weight">{formatWeight(order.deliveryWeightGrams)}</Detail> : null;
+  }
+  const chosen = quote.services.find((service) => service.code === quote.chosen);
+  const service = courierService(quote.chosen);
+  const others = quote.services.filter((entry) => entry.code !== quote.chosen);
+  return (
+    <>
+      <Detail label="Courier service">
+        <span data-testid="delivery-service">{service?.name ?? quote.chosen}</span>
+        {service ? ` (${service.transit})` : ''}
+      </Detail>
+      <Detail label="Parcel weight">
+        {formatWeight(quote.weightGrams)}
+        {quote.defaultedLines > 0 &&
+          ` (${quote.defaultedLines} ${quote.defaultedLines === 1 ? 'item' : 'items'} without a weight counted at ${formatWeight(quote.defaultWeightGrams)} a piece)`}
+      </Detail>
+      <Detail label="Priced to">
+        {quote.city} ({quote.zone === 'local' ? `within ${quote.originCity}` : 'another city'})
+      </Detail>
+      {chosen && (
+        <Detail label="Courier charge">
+          {formatCurrency(chosen.base)} + fuel {formatCurrency(chosen.fuel)} + GST {formatCurrency(chosen.gst)} = {formatCurrency(chosen.total)}
+          {quote.free && ` · delivered free (items reached ${formatCurrency(quote.freeDeliveryThreshold)}): the shop pays it`}
+        </Detail>
+      )}
+      {others.length > 0 && <Detail label="Other services">{others.map((entry) => `${entry.name} ${formatCurrency(entry.total)}`).join(' · ')}</Detail>}
+    </>
+  );
+}
+
+/**
+ * Staff change an order to a pickup from the shop or a delivery to a city and address (PUT
+ * /api/admin/orders/:id/delivery; staff with the Orders section). The charge is calculated again.
+ */
+function DeliveryTypeEditor({ order, onSaved }: { order: OrderDetail; onSaved: () => void }) {
+  const current: DeliveryType = order.deliveryType ?? 'delivery';
+  const [open, setOpen] = useState(false);
+  const [type, setType] = useState<DeliveryType>(current === 'pickup' ? 'delivery' : 'pickup');
+  const [city, setCity] = useState(order.shippingAddress?.city ?? '');
+  const [address, setAddress] = useState(order.shippingAddress?.address ?? '');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  if (deliveryLocked(order)) return null;
+
+  const save = async () => {
+    setError('');
+    setSaving(true);
+    try {
+      const response = await authFetch('admin', `/api/admin/orders/${order.id}/delivery`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(type === 'delivery' ? { deliveryType: type, city, address } : { deliveryType: type }),
+      });
+      if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, { action: 'change the delivery' }));
+      setOpen(false);
+      onSaved();
+    } catch (failure) {
+      setError(thrownErrorMessage(failure, { action: 'change the delivery' }));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <div className="flex flex-col gap-1 border-t border-line pt-4">
+        <button type="button" onClick={() => setOpen(true)} className={cn(inkLink, 'self-start text-[14px]')}>
+          Change delivery or pickup
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3 border-t border-line pt-4">
+      <div role="radiogroup" aria-label="Delivery or pickup" className="flex flex-wrap gap-4 text-[15px]">
+        {(['delivery', 'pickup'] as const).map((entry) => (
+          <label key={entry} className="flex cursor-pointer items-center gap-2">
+            <input
+              type="radio"
+              name="order-delivery-type"
+              value={entry}
+              checked={type === entry}
+              onChange={() => setType(entry)}
+              className="size-5 accent-brand"
+            />
+            {entry === 'delivery' ? 'Delivery by courier' : `Pickup from ${PICKUP_OUTLET.name}`}
+          </label>
+        ))}
+      </div>
+      {type === 'delivery' && (
+        <>
+          <Field label="City" htmlFor="order-delivery-city">
+            <CityPicker id="order-delivery-city" value={city} onChange={setCity} />
+          </Field>
+          <Field label="Address" htmlFor="order-delivery-address">
+            <Input id="order-delivery-address" value={address} onChange={(event) => setAddress(event.target.value)} />
+          </Field>
+        </>
+      )}
+      <p className="text-[14px] text-ink-muted">The delivery charge is calculated again from today&apos;s rates and the total worked out again.</p>
+      {error && <p className="text-[14px] font-bold text-sale">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => void save()} disabled={saving} className={inkButton({ tone: 'solid', size: 'card' })}>
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={inkButton({ tone: 'control', size: 'card' })}>
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }
@@ -557,7 +726,10 @@ export default function AdminOrderPage() {
 
   const address = order?.shippingAddress;
   const pin = order?.deliveryLocation ? { lat: order.deliveryLocation.latitude, lng: order.deliveryLocation.longitude } : null;
-  const shop = settings?.storeLocation ?? STORE_PIN;
+  const shop = STORE_PIN;
+  const pickup = order?.deliveryType === 'pickup';
+  // Changing an order's delivery: staff who may change orders.
+  const changesOrders = allows(useAdminIdentity(), 'order.update');
 
   return (
     <AdminShell requires="order.show">
@@ -659,11 +831,13 @@ export default function AdminOrderPage() {
                   <SummaryRow
                     label="Delivery"
                     value={
-                      order.deliveryChargePending
-                        ? 'To be confirmed'
-                        : `${order.deliveryCharges > 0 ? formatCurrency(order.deliveryCharges) : 'Free'}${
-                            order.deliveryLocation?.distanceKm != null ? ` (${formatKm(order.deliveryLocation.distanceKm)} km)` : ''
-                          }`
+                      pickup && order.deliveryCharges === 0
+                        ? 'Pickup (free)'
+                        : order.deliveryChargePending
+                          ? 'To be confirmed'
+                          : `${order.deliveryCharges > 0 ? formatCurrency(order.deliveryCharges) : 'Free'}${
+                              order.deliveryLocation?.distanceKm != null ? ` (${formatKm(order.deliveryLocation.distanceKm)} km)` : ''
+                            }`
                     }
                   />
                   {toPaisa(order.roundingAdjustment ?? 0) !== 0 && (
@@ -674,14 +848,16 @@ export default function AdminOrderPage() {
                 {order.discount !== null && order.discount > 0 && (
                   <p className="text-[13px] text-ink-muted">The subtotal already has the discount taken off.</p>
                 )}
-                <DeliveryChargeEditor
-                  order={order}
-                  onSaved={(saved) => {
-                    setOrder((current) => (current ? { ...current, ...saved, deliveryChargePending: false } : current));
-                    // A charge set for the first time sends the WhatsApp confirmation just after the answer: read it again.
-                    if (order.deliveryChargePending && order.whatsappEnabled) setTimeout(() => setAttempt((count) => count + 1), 3000);
-                  }}
-                />
+                {changesOrders && (
+                  <DeliveryChargeEditor
+                    order={order}
+                    onSaved={(saved) => {
+                      setOrder((current) => (current ? { ...current, ...saved, deliveryChargePending: false } : current));
+                      // Read the order again: who set the charge, and a WhatsApp confirmation sent just after a first charge.
+                      setTimeout(() => setAttempt((count) => count + 1), order.deliveryChargePending && order.whatsappEnabled ? 3000 : 0);
+                    }}
+                  />
+                )}
                 <dl className="grid grid-cols-1 gap-3 border-t border-line pt-4 min-[480px]:grid-cols-2 lg:grid-cols-1">
                   <Detail label="Payment">
                     <span className="flex flex-wrap items-center gap-2">
@@ -697,6 +873,9 @@ export default function AdminOrderPage() {
                     enabled={order.whatsappEnabled === true}
                     onChange={(whatsapp) => setOrder((current) => (current ? { ...current, whatsapp } : current))}
                   />
+                  <Detail label="Delivery or pickup">
+                    <span data-testid="delivery-type">{pickup ? `Pickup from ${PICKUP_OUTLET.name}` : 'Delivery'}</span>
+                  </Detail>
                   {order.deliveryOption && (
                     <Detail label="Delivery">
                       {deliveryOptionLabel(order.deliveryOption)}
@@ -816,8 +995,13 @@ export default function AdminOrderPage() {
 
               <section aria-labelledby="delivery-heading" className={card}>
                 <h2 id="delivery-heading" className={heading}>
-                  Delivery address
+                  {pickup ? 'Pickup' : 'Delivery address'}
                 </h2>
+                {pickup && (
+                  <p className="text-[15px] text-ink-soft">
+                    Collected from {PICKUP_OUTLET.name}: {pickupAddress()}. Call the customer when it is ready.
+                  </p>
+                )}
                 {address ? (
                   <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-1">
                     <Detail label="Name">{address.name}</Detail>
@@ -835,11 +1019,13 @@ export default function AdminOrderPage() {
                         'Not given'
                       )}
                     </Detail>
-                    <Detail label="Address">
-                      {address.address}
-                      {address.city ? `, ${address.city}` : ''}
-                      {address.zipCode ? ` ${address.zipCode}` : ''}
-                    </Detail>
+                    {!pickup && (
+                      <Detail label="Address">
+                        {address.address ?? 'Not given'}
+                        {address.city ? `, ${address.city}` : ''}
+                        {address.zipCode ? ` ${address.zipCode}` : ''}
+                      </Detail>
+                    )}
                     {order.deliveryPlace && <Detail label="Place picked">{order.deliveryPlace}</Detail>}
                     {pin && (
                       <Detail label="Pin on the map">
@@ -862,12 +1048,28 @@ export default function AdminOrderPage() {
                 ) : (
                   <p className="text-ink-muted">No delivery address was saved with this order.</p>
                 )}
-                <RiderShare
-                  message={riderMessage({ ...order, deliverySlot: formatDeliverySlot(order.deliverySlot), shippingAddress: address ?? null }, shop)}
-                />
+                {!pickup && (
+                  <dl className="grid grid-cols-1 gap-3 border-t border-line pt-4 min-[480px]:grid-cols-2 lg:grid-cols-1">
+                    <DeliveryBreakdown order={order} />
+                  </dl>
+                )}
+                {changesOrders && (
+                  <DeliveryTypeEditor key={`${order.deliveryType}-${order.updatedAt}`} order={order} onSaved={() => setAttempt((count) => count + 1)} />
+                )}
+                {!pickup && (
+                  <RiderShare
+                    message={riderMessage({ ...order, deliverySlot: formatDeliverySlot(order.deliverySlot), shippingAddress: address ?? null }, shop)}
+                  />
+                )}
               </section>
 
-              <CourierCard orderId={order.id} />
+              {!pickup && (
+                <CourierCard
+                  orderId={order.id}
+                  weightGrams={order.deliveryQuote?.weightGrams ?? order.deliveryWeightGrams ?? null}
+                  city={address?.city ?? order.deliveryQuote?.city ?? null}
+                />
+              )}
             </div>
           </div>
         </>

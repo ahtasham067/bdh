@@ -15,29 +15,33 @@ import {
   ORDER_SELECT,
   orderJson,
   type OrderDetailRow,
+  type Decimal,
   type OrderedProductRow,
   type OrderRow,
 } from '../serializers';
 import { bill, billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
-import { MAX_PLACE_LENGTH, NORMAL_DELIVERY_SLOT, parseDeliveryOption, type DeliveryOption } from '@/lib/delivery-options';
+import { NORMAL_DELIVERY_SLOT, parseDeliveryOption, parseDeliveryType, PICKUP_SLOT, type DeliveryType } from '@/lib/delivery-type';
 import { validateCustomerContact, validateGuestContact } from '@/lib/guest-checkout';
+import { findCity } from '@/lib/pakistan-cities';
 import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
-import { toMoney } from '@/lib/money';
+import { toMoney, toPaisa } from '@/lib/money';
 import { parseOrderInstructions } from '@/lib/order-instructions';
 import { DELIVERED_FINAL_MESSAGE, isDeliveredStatus } from '@/lib/order-status';
 import { guestActor, userActor } from '@/lib/idempotency';
 import { claimedIdempotencyKey, sealGuestToken } from '@/lib/server/idempotency';
-import { roadDistanceKm } from '@/lib/server/road-distance';
 import {
+  cartWeight,
   changedChargeMessage,
   DELIVERY_LIMITS,
   DELIVERY_MESSAGES,
-  parseLocation,
+  deliveryColumns,
   quoteDelivery,
-  unavailableMessage,
+  quoteMessage,
   type DeliveryQuote,
   type DeliverySettings,
+  type DeliverySnapshot,
+  type WeighedLine,
 } from '../delivery';
 import { createGuestToken, GUEST_TOKEN_PATTERN, guestTokenMatches } from '../guest-token';
 import { quoteItems, type QuoteItemInput, type QuotedLine } from '../pricing';
@@ -266,33 +270,40 @@ function refusedOrder(refusal: OrderRefusal): Response {
 }
 
 /**
- * Delivery for an order (added after the port), priced like the cart quote. A fixed charge is the
- * admin's, whatever the request holds. By distance the order needs a pin inside the delivery area and
- * a road distance worked out here; a charge sent by the browser only detects a change, like item prices.
+ * How an order reaches the customer (added for courier delivery): `deliveryType` 'delivery' or 'pickup'.
+ * An older page's `deliveryOption: 'normal'` is a delivery; urgent delivery is gone. `legacy`: the request
+ * names neither (an older page, or the golden master's), so its `deliverySlot` is kept and checked as before.
  */
-async function orderDelivery(
-  params: Params,
-  subtotal: number,
-  settings: DeliverySettings,
-  option: DeliveryOption | null = null,
-  { onlinePayment = false }: { onlinePayment?: boolean } = {},
-): Promise<{ quote: DeliveryQuote } | { problem: string }> {
-  const { location, invalid } = parseLocation(params.deliveryLocation);
-  if (settings.deliveryPricing !== 'flat' && invalid) return { problem: DELIVERY_MESSAGES.invalidLocation };
-  // The checkout says so when its map couldn't load: the order goes on the typed address alone.
-  const quote = await quoteDelivery(subtotal, location, settings, roadDistanceKm, option, { noPin: params.noDeliveryPin === true });
-  if (quote.pricing === 'flat' && quote.status === 'priced') return { quote };
-  if (quote.status === 'needs_location') return { problem: DELIVERY_MESSAGES.needsLocation };
-  // Outside the delivery area: the shop sets the charge on the order, so the amount to pay isn't known
-  // yet and only cash on delivery will do.
-  if (quote.status === 'to_confirm') return onlinePayment ? { problem: TO_CONFIRM_ONLINE } : { quote };
-  if (quote.status === 'unavailable' || quote.charge === null) return { problem: unavailableMessage(quote.problem) };
-  const seen = present(params.deliveryCharges) ? Math.round(Number(castDecimal(params.deliveryCharges)) * 100) / 100 : null;
-  if (seen !== null && seen !== quote.charge) return { problem: changedChargeMessage(quote.charge ?? 0) };
-  return { quote };
+export function deliveryKind(params: Params): { type: DeliveryType; legacy: boolean } | { problem: string } {
+  const type = parseDeliveryType(params.deliveryType);
+  if (type === 'invalid') return { problem: DELIVERY_MESSAGES.invalidType };
+  if (type) return { type, legacy: false };
+  const option = parseDeliveryOption(params.deliveryOption);
+  if (option === 'invalid') return { problem: DELIVERY_MESSAGES.invalidOption };
+  if (option === 'urgent') return { problem: DELIVERY_MESSAGES.urgentGone };
+  return { type: 'delivery', legacy: option === null };
 }
 
-const TO_CONFIRM_ONLINE = "Online payment isn't available while the delivery charge is to be confirmed. Please choose cash on delivery.";
+/**
+ * Delivery for an order, priced like the cart quote (lib/server/backend/delivery.ts): nothing for a pickup;
+ * for a delivery the courier's cheapest service for the cart's weight and the city, free from the
+ * free-delivery amount. A charge sent by the page only detects a change, like item prices: a different
+ * one is refused with the new amount (`checkSeen` false for staff's phone orders).
+ */
+function orderDelivery(
+  params: Params,
+  input: { type: DeliveryType; city: unknown; subtotal: number; lines: readonly WeighedLine[]; settings: DeliverySettings },
+  { checkSeen = true }: { checkSeen?: boolean } = {},
+): { quote: DeliveryQuote } | { problem: string } {
+  const quote = quoteDelivery(input);
+  const message = quoteMessage(quote);
+  if (message) return { problem: message };
+  if (checkSeen && present(params.deliveryCharges) && quote.charge !== null) {
+    const seen = toPaisa(castDecimal(params.deliveryCharges));
+    if (seen !== toPaisa(quote.charge)) return { problem: changedChargeMessage(quote.charge, quote.city) };
+  }
+  return { quote };
+}
 
 /**
  * An online order (a customer's or a guest's) whose items come to less than the admin's minimum
@@ -302,30 +313,12 @@ function belowMinimum(subtotal: number, settings: DeliverySettings): string | nu
   return minimumOrderShortfall(subtotal, settings.minimumOrderAmount) > 0 ? minimumOrderMessage(settings.minimumOrderAmount, subtotal) : null;
 }
 
-/**
- * The order's delivery details for create_order: the pin (and, by distance, the km and how they were
- * measured), whether the shop still sets the charge, and, when the checkout named them (added after
- * the port), the option and the place picked. An older page's order with a fixed charge has none.
- */
-function deliveryColumns(quote: DeliveryQuote, place: string | null = null): Record<string, string | boolean> {
-  const columns: Record<string, string | boolean> = {};
-  if (quote.status === 'to_confirm') columns.delivery_charge_pending = true;
-  if (quote.location) {
-    columns.delivery_latitude = quote.location.lat.toFixed(6);
-    columns.delivery_longitude = quote.location.lng.toFixed(6);
-  }
-  if (quote.pricing === 'distance' && quote.distanceKm !== null) columns.delivery_distance_km = quote.distanceKm.toFixed(2);
-  if (quote.pricing === 'distance' && quote.distanceSource) columns.delivery_distance_source = quote.distanceSource;
-  if (quote.option) columns.delivery_option = quote.option;
-  if (place) columns.delivery_place = place;
-  return columns;
-}
-
-/** The place the customer picked in the checkout's search ("Farid Town, Sahiwal…"), if any. */
-function deliveryPlace(value: ParamValue | undefined): string | null {
-  if (typeof value !== 'string') return null;
-  const place = value.trim().slice(0, MAX_PLACE_LENGTH).trim();
-  return place || null;
+/** A delivery charge typed by staff: rupees, 0 or more, at most 2 decimals; null when not given, NaN when wrong. */
+function typedCharge(value: ParamValue | undefined): number | null {
+  if (value === undefined || value === null || value === '') return null;
+  const raw = typeof value === 'number' ? String(value) : stringParam(value)?.trim();
+  const charge = raw !== undefined && /^\d{1,6}(\.\d{1,2})?$/.test(raw) ? Number(raw) : Number.NaN;
+  return Number.isFinite(charge) && charge <= DELIVERY_LIMITS.maxCharge ? charge : Number.NaN;
 }
 
 /** create_order's items, from the quoted lines. */
@@ -453,22 +446,25 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const { params } = ctx;
   const shipping = params.shippingAddress;
   const isAddress = shipping !== null && typeof shipping === 'object' && !Array.isArray(shipping) && !(shipping instanceof File);
-  const { contact, errors } = validateGuestContact(isAddress ? shipping : null);
-  // Normal delivery has no delivery time; urgent delivery (and an older page) needs one.
-  const option = parseDeliveryOption(params.deliveryOption);
-  if (option === 'invalid') errors.push(DELIVERY_MESSAGES.invalidOption);
-  const slot = option === 'normal' ? NORMAL_DELIVERY_SLOT : typeof params.deliverySlot === 'string' ? params.deliverySlot.trim() : '';
-  if (option !== 'invalid' && (!slot || slot.length > 100)) errors.push(GUEST_MESSAGES.slot);
+  // Delivery (by courier: a listed city and the address) or pickup from the shop (neither).
+  const kind = deliveryKind(params);
+  const pickup = 'type' in kind && kind.type === 'pickup';
+  const { contact, errors } = validateGuestContact(isAddress ? shipping : null, { pickup });
+  if ('problem' in kind) errors.push(kind.problem);
+  // A delivery or a pickup has no delivery time; an older page's request still sends one.
+  const legacy = 'legacy' in kind && kind.legacy;
+  const slot = legacy ? (typeof params.deliverySlot === 'string' ? params.deliverySlot.trim() : '') : pickup ? PICKUP_SLOT : NORMAL_DELIVERY_SLOT;
+  if (!('problem' in kind) && (!slot || slot.length > 100)) errors.push(GUEST_MESSAGES.slot);
   const payment = await onlinePaymentColumns(params.paymentMethod);
   if (!payment) errors.push(onlinePaymentsEnabled() ? PAYMENT_MESSAGE : GUEST_MESSAGES.payment);
   const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
   if (instructionsError) errors.push(instructionsError);
-  if (errors.length > 0 || !contact || option === 'invalid') return invalidOrder(errors);
+  if (errors.length > 0 || !contact || 'problem' in kind) return invalidOrder(errors);
   // The delivery schedule (added after the port): no orders on a day off, whatever an older page sends,
-  // and a delivery time still on offer.
+  // and an older page's delivery time still on offer.
   const schedule = await loadSchedule();
   const moment = storeNow();
-  const refusal = closedToday(schedule, moment) ?? (option === 'normal' ? null : unavailableSlot(slot, schedule, moment));
+  const refusal = closedToday(schedule, moment) ?? (legacy ? unavailableSlot(slot, schedule, moment) : null);
   if (refusal) return refusedOrder(refusal);
 
   if (asksExtraDiscount(params.items)) return invalidOrder([STAFF_ONLY_DISCOUNT]);
@@ -479,7 +475,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const settings = await deliverySettings();
   const short = belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = await orderDelivery(params, quote.subtotal, settings, option, { onlinePayment: Boolean(payment && 'payment_status' in payment) });
+  const delivery = orderDelivery(params, { type: kind.type, city: contact.city, subtotal: quote.subtotal, lines: quote.lines, settings });
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   // The bill (lib/bill.ts): exact to the paisa, only the total rounded to a whole rupee.
   const totals = orderBill(quote.lines, [], delivery.quote.charge ?? 0);
@@ -500,13 +496,13 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
       p_order: {
         ...order,
         rounding_adjustment: money(totals.roundingAdjustment ?? 0),
-        ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)),
+        ...deliveryColumns(delivery.quote),
         guest_token_hash: hash,
         instructions,
         ...payment,
       },
       p_items: orderItems(quote.lines),
-      p_address: { name: contact.name, email: contact.email, phone: contact.phone, address: contact.address, city: null, zip_code: null },
+      p_address: { name: contact.name, email: contact.email, phone: contact.phone, address: contact.address, city: contact.city, zip_code: null },
     },
     { actor: guestActor(contact.phone), guestToken: token },
   );
@@ -532,23 +528,29 @@ export async function guestShow(ctx: ActionContext): Promise<Response> {
 }
 
 /** A customer's details from the order's shipping address (lib/guest-checkout.ts), cast as Rails casts params. */
-function customerContact(value: ParamValue | undefined) {
+function customerContact(value: ParamValue | undefined, pickup: boolean) {
   const shipping: Params = truthy(value) ? hashParam(value, 'shippingAddress') : {};
-  return validateCustomerContact({
-    name: castString(shipping.name),
-    phone: castString(shipping.phone),
-    email: castString(shipping.email),
-    address: castString(shipping.address),
-  });
+  return validateCustomerContact(
+    {
+      name: castString(shipping.name),
+      phone: castString(shipping.phone),
+      email: castString(shipping.email),
+      address: castString(shipping.address),
+      city: castString(shipping.city),
+    },
+    { pickup },
+  );
 }
 
-/** The optional city and zip code of a shipping address. */
-function cityAndZip(shipping: Params): { city: string | null; zip_code: string | null } {
-  return {
-    city: present(shipping.city) ? castString(shipping.city) : null,
-    zip_code: present(shipping.zipCode) ? castString(shipping.zipCode) : null,
-  };
+/** The optional zip code of a shipping address. */
+function zipCode(shipping: Params): string | null {
+  return present(shipping.zipCode) ? castString(shipping.zipCode) : null;
 }
+
+const MANUAL_MESSAGES = {
+  city: "Please choose the customer's city from the list.",
+  address: "Please enter the customer's delivery address.",
+} as const;
 
 // POST /orders: checkout by a customer, or a manual (phone) order by an admin with `adminCreated`.
 export async function create(ctx: ActionContext): Promise<Response> {
@@ -573,23 +575,39 @@ export async function create(ctx: ActionContext): Promise<Response> {
     user = await ctx.auth.currentUser();
     if (!user) return renderJson({ error: 'Unauthorized' }, 401);
   }
-  // A customer's order needs a name, a Pakistani mobile (stored as 03XXXXXXXXX) and an address; the email
-  // is optional (the mobile app's contract, M0b). Staff's phone orders keep Rails' rule further down.
-  const customer = manual ? null : customerContact(params.shippingAddress);
+  // Delivery by courier, or pickup from the shop (added with courier delivery); an older request is a delivery.
+  const kind = deliveryKind(params);
+  if ('problem' in kind) return invalidOrder([kind.problem]);
+  const pickup = kind.type === 'pickup';
+  // A customer's order needs a name and a Pakistani mobile (stored as 03XXXXXXXXX), and for a delivery a
+  // listed city and an address; the email is optional (the mobile app's contract, M0b). Staff's phone
+  // orders keep Rails' rule further down, with the city a delivery is priced by.
+  const customer = manual ? null : customerContact(params.shippingAddress, pickup);
   if (customer && !customer.contact) return invalidOrder(customer.errors);
-  // Normal or urgent delivery (added after the port); a request naming neither is priced as before.
-  const option = parseDeliveryOption(params.deliveryOption);
-  if (option === 'invalid') return invalidOrder([DELIVERY_MESSAGES.invalidOption]);
-  // A customer's order follows the delivery schedule (added after the port): none on a day off, and a
-  // delivery time still on offer. Staff entering a phone order may take one any day, at any time.
+  const manualShipping = manual ? hashParam(params.shippingAddress, 'shippingAddress') : null;
+  const manualCity = manualShipping && !pickup ? (findCity(castString(manualShipping.city))?.name ?? null) : null;
+  if (manualShipping && !pickup) {
+    if (!manualCity) return invalidOrder([MANUAL_MESSAGES.city]);
+    if (!kind.legacy && !present(manualShipping.address)) return invalidOrder([MANUAL_MESSAGES.address]);
+  }
+  // Staff may set the delivery charge themselves on a phone order (only those who may change orders).
+  const override = manual ? typedCharge(params.deliveryChargeOverride) : null;
+  if (override !== null) {
+    authorize(admin, 'order.update');
+    if (Number.isNaN(override)) return invalidOrder([DELIVERY_CHARGE_MESSAGES.amount]);
+  }
+  // A customer's order follows the delivery schedule (added after the port): none on a day off, and an
+  // older page's delivery time still on offer. Staff entering a phone order may take one any day, at any time.
   const schedule = manual ? null : await loadSchedule();
   const moment = storeNow();
   const closed = schedule ? closedToday(schedule, moment) : null;
   if (closed) return refusedOrder(closed);
-  // A delivery time no longer on offer is refused before pricing (no road distance asked for); a missing
-  // one still gets Rails' "can't be blank" below. Normal delivery has none.
-  const requestedSlot = option === 'normal' ? NORMAL_DELIVERY_SLOT : castString(params.deliverySlot)?.trim();
-  const unavailable = schedule && requestedSlot && option !== 'normal' ? unavailableSlot(requestedSlot, schedule, moment) : null;
+  // The delivery time: staff's choice on a phone order, an older page's as sent; a checkout delivery or
+  // pickup has none. A time no longer on offer is refused before pricing; a missing one still gets Rails'
+  // "can't be blank" below.
+  const deliverySlot = manual || kind.legacy ? castString(params.deliverySlot) : pickup ? PICKUP_SLOT : NORMAL_DELIVERY_SLOT;
+  const requestedSlot = !manual && kind.legacy ? deliverySlot?.trim() : null;
+  const unavailable = schedule && requestedSlot ? unavailableSlot(requestedSlot, schedule, moment) : null;
   if (unavailable) return refusedOrder(unavailable);
   // The customer's instructions (added after the port): optional plain text, checked before pricing.
   const { instructions, error: instructionsError } = parseOrderInstructions(params.instructions);
@@ -620,43 +638,48 @@ export async function create(ctx: ActionContext): Promise<Response> {
   // The minimum order is for online orders; staff entering a phone order may go below it.
   const short = manual ? null : belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = await orderDelivery(params, itemsTotal, settings, option, { onlinePayment: Boolean(payment && 'payment_status' in payment) });
+  const city = manual ? manualCity : (customer?.contact?.city ?? null);
+  // A customer's page must have shown this charge; staff's page can't know how their extra discounts
+  // meet the free-delivery amount, and the order page shows them the charge the server set.
+  const delivery = orderDelivery(params, { type: kind.type, city, subtotal: itemsTotal, lines: quote.lines, settings }, { checkSeen: !manual });
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   // The bill (lib/bill.ts), as the cart, checkout and manual order page show it: exact to the paisa,
   // only the total rounded to a whole rupee, the difference stored as the rounding adjustment.
-  const totals = orderBill(quote.lines, extras.discounts, delivery.quote.charge ?? 0);
+  const totals = orderBill(quote.lines, extras.discounts, override ?? delivery.quote.charge ?? 0);
   const order: OrderAttributes = {
     // Staff take phone orders already agreed with the customer: Approved (added after the port).
     status: manual ? 'approved' : 'pending',
     payment_method: castString(params.paymentMethod),
-    delivery_slot: option === 'normal' ? NORMAL_DELIVERY_SLOT : castString(params.deliverySlot),
+    delivery_slot: deliverySlot ?? null,
     ...billColumns(totals),
   };
   const raw = { subtotal: order.subtotal, delivery_charges: order.delivery_charges, total: order.total };
 
-  // A customer's order keeps the address checked above (M0b). A staff's phone order follows Rails:
-  // has_one :shipping_address is saved after the order without failing it, so an address without all
-  // of name, email, phone and address is simply not stored.
+  // A customer's order keeps the address checked above (M0b): for a pickup the name, phone and email
+  // only. A staff's phone order follows Rails for an older request (has_one :shipping_address saved after
+  // the order without failing it, so an address without all of name, email, phone and address is simply
+  // not stored); one naming delivery or pickup keeps the customer's details either way.
   let address: Record<string, string | null> | null = null;
   if (customer?.contact) {
-    address = { ...customer.contact, ...cityAndZip(hashParam(params.shippingAddress, 'shippingAddress')) };
-  } else if (manual && truthy(params.shippingAddress)) {
-    const shipping = hashParam(params.shippingAddress, 'shippingAddress');
+    address = { ...customer.contact, zip_code: zipCode(hashParam(params.shippingAddress, 'shippingAddress')) };
+  } else if (manualShipping) {
     const candidate = {
-      name: castString(shipping.name),
-      email: castString(shipping.email),
-      phone: castString(shipping.phone),
-      address: castString(shipping.address),
-      ...cityAndZip(shipping),
+      name: castString(manualShipping.name),
+      email: castString(manualShipping.email),
+      phone: castString(manualShipping.phone),
+      address: pickup ? null : castString(manualShipping.address),
+      city: manualCity,
+      zip_code: zipCode(manualShipping),
     };
     const addressErrors = new Errors();
-    for (const key of ['name', 'email', 'phone', 'address'] as const) addressErrors.presence(key, candidate[key]);
+    const required = kind.legacy ? (['name', 'email', 'phone', 'address'] as const) : (['name', 'email', 'phone'] as const);
+    for (const key of required) addressErrors.presence(key, candidate[key]);
     if (addressErrors.empty) address = candidate;
   }
 
   const errors = orderErrors(order, raw);
   if (!errors.empty) return renderJson({ errors: errors.fullMessages() }, 422);
-  if (manual) user = await customerForManualOrder(hashParam(params.shippingAddress, 'shippingAddress'));
+  if (manual) user = await customerForManualOrder(manualShipping!);
 
   const result = await placeOrder(
     ctx,
@@ -665,7 +688,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
       p_order: {
         ...order,
         rounding_adjustment: money(totals.roundingAdjustment ?? 0),
-        ...deliveryColumns(delivery.quote, deliveryPlace(params.deliveryPlace)),
+        ...deliveryColumns(delivery.quote, override !== null ? { source: 'manual', setBy: admin?.id ?? null } : {}),
         instructions,
         ...payment,
       },
@@ -690,27 +713,51 @@ export const DELIVERY_CHARGE_MESSAGES = {
   amount: 'Enter the delivery charge in rupees, 0 or more, with at most 2 decimals.',
   paidOnline: 'An order paid online keeps its amounts.',
   closed: 'This order is delivered or cancelled, so its delivery charge stays as it is.',
+  booked: 'This order is booked with the courier. Cancel the booking first, then change its delivery.',
+  noCalculated: 'This order has no calculated delivery charge to go back to. Enter the charge instead.',
+  type: 'Choose delivery or pickup from the shop.',
 } as const;
 
-// POST /orders/:id/delivery-charge { deliveryCharges } (added with delivery by distance): staff set the
-// delivery charge of an order placed outside the delivery area (or correct one set before). The bill
-// is worked out again (lib/bill.ts: exact to the paisa, only the total rounded) and the order no
-// longer waits for its charge. Not for orders paid online (their amounts are PayFast's), delivered or
-// cancelled ones.
+/** Why an order's delivery can't change now (paid online, closed, booked with the courier), or null. */
+async function deliveryLocked(order: { id: number; status: string; payment_status?: string | null }): Promise<string | null> {
+  if (order.payment_status) return DELIVERY_CHARGE_MESSAGES.paidOnline;
+  if (['delivered', 'cancelled'].includes(order.status)) return DELIVERY_CHARGE_MESSAGES.closed;
+  const booked = check(await db().from('shipments').select('id').eq('order_id', order.id).in('status', ['booking', 'booked']).limit(1)) as { id: number }[];
+  return booked.length > 0 ? DELIVERY_CHARGE_MESSAGES.booked : null;
+}
+
+const refused = (message: string) => renderJson({ message, errors: [message] }, 422);
+
+/** A timestamp as the database keeps it (UTC, without a zone). */
+const utcNow = () => new Date().toISOString().replace('Z', '');
+
+// POST /orders/:id/delivery-charge { deliveryCharges } or { useCalculated: true } (added with delivery by
+// distance; courier delivery): staff set an order's delivery charge themselves (any amount, 0 too: a
+// 'manual' charge, who and when recorded), or go back to the one calculated from the courier's rates. The
+// bill is worked out again (lib/bill.ts: exact to the paisa, only the total rounded) and the order no
+// longer waits for its charge. Not for orders paid online (their amounts are PayFast's), delivered,
+// cancelled or booked with the courier (the courier collects the booked amount).
 export async function setDeliveryCharge(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
   const admin = await ctx.auth.currentAdmin();
   authorize(admin, 'order.update');
   const order = await findOrder(ctx.params.id);
-  if (order.payment_status) return renderJson({ message: DELIVERY_CHARGE_MESSAGES.paidOnline, errors: [DELIVERY_CHARGE_MESSAGES.paidOnline] }, 422);
-  if (['delivered', 'cancelled'].includes(order.status)) {
-    return renderJson({ message: DELIVERY_CHARGE_MESSAGES.closed, errors: [DELIVERY_CHARGE_MESSAGES.closed] }, 422);
-  }
-  const raw = typeof ctx.params.deliveryCharges === 'number' ? String(ctx.params.deliveryCharges) : stringParam(ctx.params.deliveryCharges)?.trim();
-  const charge = raw !== undefined && /^\d{1,6}(\.\d{1,2})?$/.test(raw) ? Number(raw) : Number.NaN;
-  if (!Number.isFinite(charge) || charge > DELIVERY_LIMITS.maxCharge) {
-    return renderJson({ message: DELIVERY_CHARGE_MESSAGES.amount, errors: [DELIVERY_CHARGE_MESSAGES.amount] }, 422);
+  const locked = await deliveryLocked(order);
+  if (locked) return refused(locked);
+  const calculated = ctx.params.useCalculated === true;
+  let charge: number;
+  if (calculated) {
+    const found = check(await db().from('orders').select('delivery_charge_calculated').eq('id', order.id).limit(1)) as {
+      delivery_charge_calculated: Decimal;
+    }[];
+    const amount = found[0]?.delivery_charge_calculated;
+    if (amount === null || amount === undefined) return refused(DELIVERY_CHARGE_MESSAGES.noCalculated);
+    charge = toMoney(amount);
+  } else {
+    const typed = typedCharge(ctx.params.deliveryCharges);
+    if (typed === null || Number.isNaN(typed)) return refused(DELIVERY_CHARGE_MESSAGES.amount);
+    charge = typed;
   }
   const totals = bill(order.subtotal ?? 0, charge);
   const saved = await db()
@@ -720,19 +767,165 @@ export async function setDeliveryCharge(ctx: ActionContext): Promise<Response> {
       rounding_adjustment: money(totals.roundingAdjustment ?? 0),
       total: money(totals.total ?? 0),
       delivery_charge_pending: false,
-      delivery_charge_set_at: new Date().toISOString().replace('Z', ''),
+      delivery_charge_source: calculated ? 'calculated' : 'manual',
+      delivery_charge_set_at: utcNow(),
       delivery_charge_set_by: admin?.id ?? null,
-      updated_at: new Date().toISOString().replace('Z', ''),
+      updated_at: utcNow(),
     })
     .eq('id', order.id);
   // Delivered meanwhile: the database refuses the change (orders_delivered_final), as the check above does.
-  if (isDeliveredFinalError(saved.error)) return renderJson({ message: DELIVERY_CHARGE_MESSAGES.closed, errors: [DELIVERY_CHARGE_MESSAGES.closed] }, 422);
+  if (isDeliveredFinalError(saved.error)) return refused(DELIVERY_CHARGE_MESSAGES.closed);
   check(saved);
   return renderJson({
     deliveryCharges: totals.deliveryCharges,
     roundingAdjustment: totals.roundingAdjustment,
     total: totals.total,
     deliveryChargePending: false,
+    deliveryChargeSource: calculated ? 'calculated' : 'manual',
+  });
+}
+
+interface DeliveryOrderRow {
+  id: number;
+  user_id: number | null;
+  status: string;
+  payment_status: string | null;
+  subtotal: Decimal;
+  delivery_slot: string | null;
+  delivery_weight_grams: number | null;
+  delivery_quote: DeliverySnapshot | null;
+  users: { name: string | null; email: string | null; phone_number: string | null } | null;
+  shipping_addresses: Array<{ id: number; name: string; email: string | null; phone: string; address: string | null; city: string | null }>;
+  order_items: Array<{ product_id: number | null; product_size_id: number | null; quantity: number; pack_size: number | null; name: string }>;
+}
+
+/**
+ * The parcel's weight of an order placed before weights were kept: its items at today's catalog weights
+ * (a piece's, a pack's own or its pieces'), the default weight for an item without one.
+ */
+async function orderItemLines(items: DeliveryOrderRow['order_items']): Promise<WeighedLine[]> {
+  const productIds = [...new Set(items.map((item) => item.product_id).filter((id): id is number => id !== null))];
+  const sizeIds = [...new Set(items.map((item) => item.product_size_id).filter((id): id is number => id !== null))];
+  type Weights = { id: number; weight_grams: number | null; pack_weight_grams: number | null; pack_mode: string | null };
+  const products = new Map<number, Weights>();
+  const sizes = new Map<number, Weights>();
+  if (productIds.length > 0) {
+    for (const row of check(await db().from('products').select('id, weight_grams, pack_weight_grams, pack_mode').in('id', productIds)) as Weights[])
+      products.set(row.id, row);
+  }
+  if (sizeIds.length > 0) {
+    for (const row of check(await db().from('product_sizes').select('id, weight_grams, pack_weight_grams, pack_mode').in('id', sizeIds)) as Weights[])
+      sizes.set(row.id, row);
+  }
+  return items.map((item) => {
+    const variant =
+      (item.product_size_id !== null ? sizes.get(item.product_size_id) : undefined) ?? (item.product_id !== null ? products.get(item.product_id) : undefined);
+    const piece = variant?.weight_grams ?? null;
+    const weightGrams = item.pack_size ? (variant?.pack_weight_grams ?? (piece !== null ? piece * item.pack_size : null)) : piece;
+    return { weightGrams, quantity: item.quantity, packSize: item.pack_size };
+  });
+}
+
+// PUT /orders/:id/delivery { deliveryType, city?, address? } (added with courier delivery): staff change an
+// order to a pickup from the shop or to a delivery (to the city and address given, or those it has). The
+// charge is calculated again from today's rates for the order's weight and city (free from the
+// free-delivery amount; nothing for a pickup), the bill worked out again, and any charge staff had set is
+// replaced. Same limits as setting the charge.
+export async function updateDelivery(ctx: ActionContext): Promise<Response> {
+  const denied = await requireAdmin(ctx.auth);
+  if (denied) return denied;
+  const admin = await ctx.auth.currentAdmin();
+  authorize(admin, 'order.update');
+  const found = check(
+    await db()
+      .from('orders')
+      .select(
+        'id, user_id, status, payment_status, subtotal, delivery_slot, delivery_weight_grams, delivery_quote, users(name, email, phone_number), ' +
+          'shipping_addresses(id, name, email, phone, address, city), order_items(product_id, product_size_id, quantity, pack_size, name)',
+      )
+      .eq('id', rubyToI(ctx.params.id))
+      .limit(1),
+  ) as unknown as DeliveryOrderRow[];
+  const order = found[0];
+  if (!order) throw new RecordNotFound(`order ${String(ctx.params.id)}`);
+  const locked = await deliveryLocked(order);
+  if (locked) return refused(locked);
+  const type = parseDeliveryType(ctx.params.deliveryType);
+  if (type === null || type === 'invalid') return refused(DELIVERY_CHARGE_MESSAGES.type);
+
+  const shipping = [...order.shipping_addresses].sort((a, b) => a.id - b.id)[0];
+  const city = type === 'delivery' ? (findCity(stringParam(ctx.params.city) ?? shipping?.city ?? '')?.name ?? null) : null;
+  const address = type === 'delivery' ? stringParam(ctx.params.address)?.trim() || shipping?.address?.trim() || null : null;
+  const problems: string[] = [];
+  if (type === 'delivery' && !city) problems.push(MANUAL_MESSAGES.city);
+  if (type === 'delivery' && !address) problems.push(MANUAL_MESSAGES.address);
+  if (address && address.length > 500) problems.push('The address can be at most 500 characters.');
+  if (problems.length > 0) return renderJson({ message: problems.join(' '), errors: problems }, 422);
+
+  // The weight the order was placed with, else its items at today's weights.
+  const lines: WeighedLine[] = order.delivery_weight_grams
+    ? [{ weightGrams: order.delivery_weight_grams, quantity: 1, packSize: null }]
+    : await orderItemLines(order.order_items);
+  const settings = await deliverySettings();
+  const subtotal = toMoney(order.subtotal ?? 0);
+  const quote = quoteDelivery({ type, city, subtotal, lines, settings });
+  if (quote.snapshot && order.delivery_weight_grams) {
+    quote.snapshot.defaultedLines = order.delivery_quote?.defaultedLines ?? cartWeight(lines, settings.defaultWeightGrams).defaultedLines;
+  }
+  const charge = quote.charge ?? 0;
+  const totals = bill(subtotal, charge);
+  // The fixed delivery times of a checkout order follow the type; staff's own time on a phone order stays.
+  const fixedSlot = order.delivery_slot === NORMAL_DELIVERY_SLOT || order.delivery_slot === PICKUP_SLOT;
+  const saved = await db()
+    .from('orders')
+    .update({
+      delivery_type: type,
+      delivery_service: quote.courier?.chosen.code ?? null,
+      delivery_quote: quote.snapshot,
+      delivery_weight_grams: Math.max(1, quote.weightGrams),
+      delivery_charge_calculated: money(charge),
+      delivery_charge_source: 'calculated',
+      delivery_charges: money(totals.deliveryCharges ?? 0),
+      rounding_adjustment: money(totals.roundingAdjustment ?? 0),
+      total: money(totals.total ?? 0),
+      delivery_charge_pending: false,
+      delivery_charge_set_at: utcNow(),
+      delivery_charge_set_by: admin?.id ?? null,
+      ...(fixedSlot && { delivery_slot: type === 'pickup' ? PICKUP_SLOT : NORMAL_DELIVERY_SLOT }),
+      updated_at: utcNow(),
+    })
+    .eq('id', order.id);
+  if (isDeliveredFinalError(saved.error)) return refused(DELIVERY_CHARGE_MESSAGES.closed);
+  check(saved);
+
+  // A delivery's address and city: on the order's shipping address, or a new one with the customer's details.
+  if (type === 'delivery') {
+    if (shipping) {
+      check(await db().from('shipping_addresses').update({ address, city, updated_at: utcNow() }).eq('id', shipping.id));
+    } else {
+      check(
+        await db()
+          .from('shipping_addresses')
+          .insert({
+            order_id: order.id,
+            name: order.users?.name ?? 'Customer',
+            email: order.users?.email ?? null,
+            phone: order.users?.phone_number ?? '',
+            address,
+            city,
+            created_at: utcNow(),
+            updated_at: utcNow(),
+          }),
+      );
+    }
+  }
+  return renderJson({
+    deliveryType: type,
+    deliveryCharges: totals.deliveryCharges,
+    roundingAdjustment: totals.roundingAdjustment,
+    total: totals.total,
+    deliveryChargeCalculated: charge,
+    deliveryChargeSource: 'calculated',
   });
 }
 
@@ -795,6 +988,11 @@ export async function update(ctx: ActionContext): Promise<Response> {
         422,
       );
     }
+  }
+  // A delivery charge written here is staff's own (added with courier delivery): who and when.
+  if ('delivery_charges' in changes) {
+    const admin = await ctx.auth.currentAdmin();
+    Object.assign(changes, { delivery_charge_source: 'manual', delivery_charge_set_at: utcNow(), delivery_charge_set_by: admin?.id ?? null });
   }
   if (Object.keys(changes).length > 0) {
     const saved = await db().from('orders').update(changes).eq('id', order.id);

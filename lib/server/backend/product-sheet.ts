@@ -1,4 +1,5 @@
 import 'server-only';
+import { WEIGHT_LIMITS } from '@/lib/weight';
 import { parsePercent, percentOffPrice } from '@/lib/discount';
 import { COST_DECIMALS } from '@/lib/decimal-places';
 import { normalizeLineBreaks } from '@/lib/description';
@@ -57,6 +58,10 @@ export const COLUMNS = [
   { key: 'pack_price', header: 'Pack Price', width: 11 },
   { key: 'pack_discount', header: 'Pack Discounted Price', width: 21 },
   { key: 'pack_discount_pct', header: 'Pack Discount %', width: 15 },
+  // Weights in whole grams for delivery charges (added with courier delivery); optional on import (older
+  // files lack them), an empty cell keeps the stored weight.
+  { key: 'weight', header: 'Weight (g)', width: 11 },
+  { key: 'pack_weight', header: 'Pack Weight (g)', width: 15 },
 ] as const;
 
 export type ColumnKey = (typeof COLUMNS)[number]['key'];
@@ -69,19 +74,20 @@ export const INSTRUCTIONS = [
   '',
   'One row per product, or one row per size for a product with sizes. Keep the Product ID and Size ID columns as they are: they tell the import which product and size a row updates, so nothing is created twice.',
   'Change any other value: stock, prices, discounts, pieces per pack, names, category, colors, status. Then import the file on the Import / Export page.',
-  'A row without Product ID updates the product with the same name (capital letters and extra spaces don\'t matter), or adds a new product when no product has that name. If two products share the name, put the Product ID of the one to update in the row.',
+  "A row without Product ID updates the product with the same name (capital letters and extra spaces don't matter), or adds a new product when no product has that name. If two products share the name, put the Product ID of the one to update in the row.",
   'To add a size to a product, add a row with its Product ID (or name) and a new Size Name, and leave Size ID empty.',
   'An empty cell keeps the current value of a product or size, except the discounted prices: empty means no discount. To clear a description, colors or a SKU, use the product form.',
   'Stock is the number of pieces. A pack uses "Pieces Per Pack" pieces of it. Stock may be left empty when Track Stock is No (a new product then starts at 0).',
   'Cost Per Piece can have up to 2 decimal places, e.g. 4.66.',
   'Yes / No columns: Featured, Rate Changes Frequently, Track Stock, Size Active, Default Size, Single Piece, Pack.',
-  'Brand: the name of a brand from Catalog → Brands (capital letters don\'t matter). An empty cell keeps the product\'s brand; to remove a brand, use the product form.',
+  "Brand: the name of a brand from Catalog → Brands (capital letters don't matter). An empty cell keeps the product's brand; to remove a brand, use the product form.",
   'Rate Changes Frequently: Yes puts the product in the Frequently Changing Rates List (downloaded on the Import / Export page), to update its prices quickly. It never changes a price by itself.',
   'A discounted price must be lower than its price; leave it empty (or 0) for no discount.',
   'Pack Or Bulk: Pack sells a box of "Pieces Per Pack" pieces at "Pack Price". Bulk sells single pieces at "Pack Price" each, from a minimum of "Pieces Per Pack" pieces (customers may order any number above it). An empty cell keeps how the product sells now.',
   'Single Discount % and Pack Discount %: a discount as a percentage off (e.g. 10 or 12.5). The discounted price is then worked out from it, to the paisa (e.g. 7.60), and follows the price when it changes. Leave it empty to use the discounted price column instead (or no discount).',
+  'Weight (g) and Pack Weight (g): whole grams (1 kg = 1000 g), used for delivery charges. Weight is one piece (single pieces and bulk); Pack Weight one boxed pack (empty: its pieces at the Weight). An empty cell keeps the stored weight. A product without a weight is counted at the default weight (Store → Delivery charges).',
   'Colors: a name and a hex code each, separated by semicolons, e.g. "Red #D32F2F; Blue #1565C0".',
-  'Pictures: the Picture column shows each product\'s picture (for viewing only) and Image URL holds its link. A product has one picture.',
+  "Pictures: the Picture column shows each product's picture (for viewing only) and Image URL holds its link. A product has one picture.",
   'To replace a picture, put the link to the new one in Image URL (a JPG, PNG, GIF or WebP picture on the web, starting with https://) and set Image Changed to Yes. With Image Changed No or empty, the picture stays as it is, whatever Image URL says. A new product row takes the picture in Image URL when Image Changed is Yes.',
   'An empty Image URL never removes a picture: to remove one, use the product form.',
   'Descriptions: start a line with "•" or "-" to show it as a bullet point on the website (Alt+Enter starts a new line inside a cell).',
@@ -180,6 +186,8 @@ function selling(row: ProductRow | SizeRow): SheetRow {
     pack_price: amount(row.pack_price),
     pack_discount: row.pack_has_discount ? amount(row.pack_discounted_price) : null,
     pack_discount_pct: row.pack_discount_percent != null ? Number(row.pack_discount_percent) : null,
+    weight: row.weight_grams ?? null,
+    pack_weight: row.pack_weight_grams ?? null,
   };
 }
 
@@ -228,6 +236,9 @@ export interface ProductAttrs {
   pack_discount_percent?: number | null;
   /** Only when the file gives it (the Pack Or Bulk column). */
   pack_mode?: 'pack' | 'bulk';
+  /** Only when the file gives them (the weight columns, a cell with a value): grams. */
+  weight_grams?: number;
+  pack_weight_grams?: number;
 }
 
 export interface SizeAttrs {
@@ -249,6 +260,9 @@ export interface SizeAttrs {
   pack_discount_percent?: number | null;
   /** Only when the file gives it (the Pack Or Bulk column). */
   pack_mode?: 'pack' | 'bulk';
+  /** Only when the file gives them (the weight columns, a cell with a value): grams. */
+  weight_grams?: number;
+  pack_weight_grams?: number;
 }
 
 export interface ProductChange {
@@ -303,7 +317,11 @@ export function text(cell: unknown): string {
   if (cell instanceof Date) return cell.toISOString();
   if (typeof cell === 'object') {
     const value = cell as { richText?: { text: string }[]; text?: unknown; result?: unknown };
-    if (Array.isArray(value.richText)) return value.richText.map((part) => part.text).join('').trim();
+    if (Array.isArray(value.richText))
+      return value.richText
+        .map((part) => part.text)
+        .join('')
+        .trim();
     if (value.result !== undefined) return text(value.result);
     if (value.text !== undefined) return text(value.text);
   }
@@ -341,7 +359,16 @@ interface ParsedRow {
     image: string | null;
   };
   /** The size, its empty cells filled from the stored size it matches. */
-  size: { id: number | null; name: string; code: string; sku: string | null; active: boolean; isDefault: boolean; match: SizeRow | undefined; cost: number | null } | null;
+  size: {
+    id: number | null;
+    name: string;
+    code: string;
+    sku: string | null;
+    active: boolean;
+    isDefault: boolean;
+    match: SizeRow | undefined;
+    cost: number | null;
+  } | null;
   /** Stock and selling, empty cells filled from the stored variant (except the discounts). */
   selling: Pick<
     SizeAttrs,
@@ -356,6 +383,8 @@ interface ParsedRow {
     | 'discount_percent'
     | 'pack_discount_percent'
     | 'pack_mode'
+    | 'weight_grams'
+    | 'pack_weight_grams'
   >;
 }
 
@@ -409,20 +438,40 @@ export function planImport(rows: { number: number; values: SheetRow }[], context
     // Rows of one product must agree on the product's own columns (a size has its own cost); empty
     // cells don't count.
     const sized = group.filter((row) => row.size !== null);
-    const shared = ['name', 'category_id', 'brand_id', 'description', 'status', 'featured', 'rate_changes_frequently', 'track_stock_quantity', 'image'] as const;
+    const shared = [
+      'name',
+      'category_id',
+      'brand_id',
+      'description',
+      'status',
+      'featured',
+      'rate_changes_frequently',
+      'track_stock_quantity',
+      'image',
+    ] as const;
     for (const field of sized.length > 0 ? shared : [...shared, 'purchasing_price' as const]) {
       const cells = group.map((row) => (field === 'name' ? normalizedName(row.product.name) : row.product[field])).filter((value) => value !== null);
       const values = new Set(cells.map((value) => JSON.stringify(value)));
-      if (values.size > 1) errors.push({ row: first.number, message: `${label}: rows ${rowsText(group)} have different ${FIELD_LABELS[field]}. Use the same value on every row of the product.` });
+      if (values.size > 1)
+        errors.push({
+          row: first.number,
+          message: `${label}: rows ${rowsText(group)} have different ${FIELD_LABELS[field]}. Use the same value on every row of the product.`,
+        });
     }
     if (new Set(group.filter((row) => row.product.colors !== null).map((row) => JSON.stringify(row.product.colors))).size > 1) {
       errors.push({ row: first.number, message: `${label}: rows ${rowsText(group)} have different Colors. Use the same colors on every row of the product.` });
     }
     if (sized.length > 0 && sized.length < group.length) {
-      errors.push({ row: first.number, message: `${label}: rows ${rowsText(group)} mix a row without a size and rows with sizes. A product with sizes needs one row per size.` });
+      errors.push({
+        row: first.number,
+        message: `${label}: rows ${rowsText(group)} mix a row without a size and rows with sizes. A product with sizes needs one row per size.`,
+      });
     }
     if (sized.length === 0 && group.length > 1) {
-      errors.push({ row: group[1].number, message: `${label} is listed more than once (rows ${rowsText(group)}). Give each size a Size Name, or keep one row.` });
+      errors.push({
+        row: group[1].number,
+        message: `${label} is listed more than once (rows ${rowsText(group)}). Give each size a Size Name, or keep one row.`,
+      });
     }
 
     const stored = first.productId !== null ? context.products.get(first.productId) : undefined;
@@ -438,15 +487,18 @@ export function planImport(rows: { number: number; values: SheetRow }[], context
     for (const row of sized) {
       const size = row.size!;
       const match = size.match;
-      if (size.id !== null && !match) errors.push({ row: row.number, message: `Size ID ${size.id} isn't a size of ${label}. Leave Size ID empty to add a new size.` });
+      if (size.id !== null && !match)
+        errors.push({ row: row.number, message: `Size ID ${size.id} isn't a size of ${label}. Leave Size ID empty to add a new size.` });
       const key = match ? `id:${match.id}` : `name:${size.name.toLowerCase()}`;
       if (seenSizes.has(key)) errors.push({ row: row.number, message: `${label}: the size “${match?.size_name ?? size.name}” is listed more than once.` });
       seenSizes.add(key);
       if (size.sku) {
         const lower = size.sku.toLowerCase();
         const owner = context.skus.get(lower);
-        if (owner !== undefined && owner !== first.productId) errors.push({ row: row.number, message: `The SKU “${size.sku}” is already used by product ${owner}.` });
-        if (fileSkus.has(lower) && fileSkus.get(lower) !== row.number) errors.push({ row: row.number, message: `The SKU “${size.sku}” is used on more than one row.` });
+        if (owner !== undefined && owner !== first.productId)
+          errors.push({ row: row.number, message: `The SKU “${size.sku}” is already used by product ${owner}.` });
+        if (fileSkus.has(lower) && fileSkus.get(lower) !== row.number)
+          errors.push({ row: row.number, message: `The SKU “${size.sku}” is used on more than one row.` });
         fileSkus.set(lower, row.number);
       }
       if (size.isDefault) defaults += 1;
@@ -482,10 +534,17 @@ export function planImport(rows: { number: number; values: SheetRow }[], context
       track_stock_quantity: column('track_stock_quantity') ?? stored?.track_stock_quantity ?? true,
       colors: column('colors') ?? stored?.colors ?? [],
       // Sizes have their own cost; a stored product with sizes keeps its own as the fallback.
-      purchasing_price: (sized.length === 0 ? column('purchasing_price') : stored ? null : main.attrs.purchasing_price) ?? amount(stored?.purchasing_price) ?? 0,
+      purchasing_price:
+        (sized.length === 0 ? column('purchasing_price') : stored ? null : main.attrs.purchasing_price) ?? amount(stored?.purchasing_price) ?? 0,
       // A stored product with sizes keeps its own price columns: its sizes price it.
       selling_price: own ? own.selling_price : stored ? amount(stored.selling_price) : (main.attrs.selling_price ?? main.attrs.pack_price),
-      discounted_price: own ? own.discounted_price : stored ? realDiscount(stored.discounted_price, stored.selling_price) : main.attrs.sell_single ? main.attrs.discounted_price : null,
+      discounted_price: own
+        ? own.discounted_price
+        : stored
+          ? realDiscount(stored.discounted_price, stored.selling_price)
+          : main.attrs.sell_single
+            ? main.attrs.discounted_price
+            : null,
       stock: own ? own.stock : (stored?.stock ?? 0),
       sell_single: own ? own.sell_single : true,
       sell_pack: own ? own.sell_pack : false,
@@ -496,6 +555,8 @@ export function planImport(rows: { number: number; values: SheetRow }[], context
       ...(own && 'discount_percent' in own && { discount_percent: own.discount_percent }),
       ...(own && 'pack_discount_percent' in own && { pack_discount_percent: own.pack_discount_percent }),
       ...(own?.pack_mode && { pack_mode: own.pack_mode }),
+      ...(own?.weight_grams !== undefined && { weight_grams: own.weight_grams }),
+      ...(own?.pack_weight_grams !== undefined && { pack_weight_grams: own.pack_weight_grams }),
     };
     if (!attrs.selling_price) attrs.selling_price = amount(stored?.selling_price) ?? attrs.pack_price;
     const brandId = column('brand_id');
@@ -539,12 +600,7 @@ const FIELD_LABELS = {
   image: 'Image URL (with Image Changed Yes)',
 } as const;
 
-function parseRow(
-  row: { number: number; values: SheetRow },
-  context: ImportContext,
-  byName: Map<string, number[]>,
-  problems: string[],
-): ParsedRow | null {
+function parseRow(row: { number: number; values: SheetRow }, context: ImportContext, byName: Map<string, number[]>, problems: string[]): ParsedRow | null {
   const value = (key: ColumnKey) => (row.values[key] === null || row.values[key] === undefined ? '' : String(row.values[key]).trim());
   /** Yes / No; null when the cell is empty. */
   const flag = (key: ColumnKey, label: string) => {
@@ -599,7 +655,10 @@ function parseRow(
   const categoryName = value('category');
   const category = context.categories.find((candidate) => candidate.name.toLowerCase() === categoryName.toLowerCase());
   if (!categoryName) problems.push('Category is empty.');
-  else if (!category) problems.push(`The category “${categoryName}” doesn't exist. Create it first, or use one of: ${context.categories.map((candidate) => candidate.name).join(', ')}.`);
+  else if (!category)
+    problems.push(
+      `The category “${categoryName}” doesn't exist. Create it first, or use one of: ${context.categories.map((candidate) => candidate.name).join(', ')}.`,
+    );
   const brandName = value('brand');
   const brand = brandName ? (context.brands ?? []).find((candidate) => candidate.name.toLowerCase() === brandName.toLowerCase()) : undefined;
   if (brandName && !brand) {
@@ -641,6 +700,18 @@ function parseRow(
   if (modeCell && modeCell !== 'pack' && modeCell !== 'bulk') problems.push(`Pack Or Bulk must be Pack or Bulk (it is “${value('pack_mode')}”).`);
   const packMode: 'pack' | 'bulk' | null = modeCell === 'bulk' ? 'bulk' : modeCell === 'pack' ? 'pack' : null;
 
+  // Weights in grams (added with courier delivery): an empty cell keeps the stored weight.
+  const grams = (key: 'weight' | 'pack_weight', label: string) => {
+    const found = number(key, label, { whole: true, min: 1 });
+    if (found !== null && found > WEIGHT_LIMITS.maxGrams) {
+      problems.push(`${label} must be from 1 to ${WEIGHT_LIMITS.maxGrams} grams (100 kg).`);
+      return null;
+    }
+    return found;
+  };
+  const weight = grams('weight', 'Weight (g)');
+  const packWeight = grams('pack_weight', 'Pack Weight (g)');
+
   const selling = {
     sell_single: kept(flag('single', 'Single Piece'), variant ? variant.sell_single !== false : undefined, true)!,
     selling_price: kept(number('single_price', 'Single Price', { min: 0 }), amount(variant?.selling_price), null),
@@ -654,6 +725,8 @@ function parseRow(
     ...('single_discount_pct' in row.values && { discount_percent: parsePercent(value('single_discount_pct')) }),
     ...('pack_discount_pct' in row.values && { pack_discount_percent: parsePercent(value('pack_discount_pct')) }),
     ...(packMode && { pack_mode: packMode }),
+    ...(weight !== null && { weight_grams: weight }),
+    ...(packWeight !== null && { pack_weight_grams: packWeight }),
   };
   for (const problem of sellingErrors(selling)) problems.push(problem.charAt(0).toUpperCase() + problem.slice(1) + '.');
 
@@ -731,7 +804,10 @@ function parseImageLink(cell: string, problems: string[]): string | null {
 function parseColors(cell: string, problems: string[]): { name: string; hex: string }[] {
   if (!cell) return [];
   const colors: { name: string; hex: string }[] = [];
-  for (const part of cell.split(';').map((piece) => piece.trim()).filter(Boolean)) {
+  for (const part of cell
+    .split(';')
+    .map((piece) => piece.trim())
+    .filter(Boolean)) {
     const match = /^(.*\S)\s+(#[0-9a-fA-F]{6})$/.exec(part);
     if (!match) {
       problems.push(`Colors: “${part}” needs a name and a hex code, like “Red #D32F2F”.`);
@@ -754,39 +830,63 @@ const same = (a: unknown, b: unknown) => {
 const sameColors = (a: unknown, b: unknown) => {
   const list = (value: unknown) => (Array.isArray(value) ? (value as { name?: unknown; hex?: unknown }[]) : []);
   const [left, right] = [list(a), list(b)];
-  return left.length === right.length && left.every((color, i) => color.name === right[i].name && String(color.hex).toUpperCase() === String(right[i].hex).toUpperCase());
+  return (
+    left.length === right.length &&
+    left.every((color, i) => color.name === right[i].name && String(color.hex).toUpperCase() === String(right[i].hex).toUpperCase())
+  );
 };
 
 /** Whether applying the change would leave the product (and its sizes) as they are. */
 function sameProduct(stored: ProductRow, storedSizes: SizeRow[], change: ProductChange): boolean {
   const attrs = change.attrs;
   const productSame =
-    same(stored.name, attrs.name) && same(stored.category_id, attrs.category_id) &&
+    same(stored.name, attrs.name) &&
+    same(stored.category_id, attrs.category_id) &&
     (attrs.discount_percent === undefined || same(stored.discount_percent, attrs.discount_percent)) &&
     (attrs.pack_mode === undefined || same(stored.pack_mode ?? 'pack', attrs.pack_mode)) &&
     (attrs.pack_discount_percent === undefined || same(stored.pack_discount_percent, attrs.pack_discount_percent)) &&
     (attrs.brand_id === undefined || same(stored.brand_id, attrs.brand_id)) &&
+    (attrs.weight_grams === undefined || same(stored.weight_grams ?? null, attrs.weight_grams)) &&
+    (attrs.pack_weight_grams === undefined || same(stored.pack_weight_grams ?? null, attrs.pack_weight_grams)) &&
     same(normalizeLineBreaks(stored.description ?? ''), attrs.description === null ? '' : normalizeLineBreaks(attrs.description)) &&
-    same(stored.status, attrs.status) && same(stored.featured, attrs.featured) &&
-    same(stored.rate_changes_frequently === true, attrs.rate_changes_frequently) && same(stored.track_stock_quantity, attrs.track_stock_quantity) &&
-    sameColors(stored.colors, attrs.colors) && same(stored.purchasing_price, attrs.purchasing_price) && same(stored.stock, attrs.stock) &&
-    same(stored.selling_price, attrs.selling_price) && same(realDiscount(stored.discounted_price, stored.selling_price), attrs.discounted_price) &&
-    same(stored.sell_single, attrs.sell_single) && same(stored.sell_pack, attrs.sell_pack) && same(stored.pack_size, attrs.pack_size) &&
-    same(stored.pack_price, attrs.pack_price) && same(realDiscount(stored.pack_discounted_price, stored.pack_price), attrs.pack_discounted_price);
+    same(stored.status, attrs.status) &&
+    same(stored.featured, attrs.featured) &&
+    same(stored.rate_changes_frequently === true, attrs.rate_changes_frequently) &&
+    same(stored.track_stock_quantity, attrs.track_stock_quantity) &&
+    sameColors(stored.colors, attrs.colors) &&
+    same(stored.purchasing_price, attrs.purchasing_price) &&
+    same(stored.stock, attrs.stock) &&
+    same(stored.selling_price, attrs.selling_price) &&
+    same(realDiscount(stored.discounted_price, stored.selling_price), attrs.discounted_price) &&
+    same(stored.sell_single, attrs.sell_single) &&
+    same(stored.sell_pack, attrs.sell_pack) &&
+    same(stored.pack_size, attrs.pack_size) &&
+    same(stored.pack_price, attrs.pack_price) &&
+    same(realDiscount(stored.pack_discounted_price, stored.pack_price), attrs.pack_discounted_price);
   if (!productSame) return false;
   return change.sizes.every((size) => {
     const current = storedSizes.find((candidate) => candidate.id === size.id);
     if (!current) return false;
     const next = size.attrs;
     return (
-      same(current.size_name, next.size_name) && same(current.size_code, next.size_code) && same(current.sku, next.sku) &&
+      same(current.size_name, next.size_name) &&
+      same(current.size_code, next.size_code) &&
+      same(current.sku, next.sku) &&
       (next.discount_percent === undefined || same(current.discount_percent ?? null, next.discount_percent)) &&
       (next.pack_mode === undefined || same(current.pack_mode ?? 'pack', next.pack_mode)) &&
       (next.pack_discount_percent === undefined || same(current.pack_discount_percent ?? null, next.pack_discount_percent)) &&
-      same(current.status, next.status) && same(current.stock, next.stock) && same(current.selling_price, next.selling_price) &&
-      same(realDiscount(current.discounted_price, current.selling_price), next.discounted_price) && same(current.purchasing_price, next.purchasing_price) &&
-      same(current.sell_single, next.sell_single) && same(current.sell_pack, next.sell_pack) && same(current.pack_size, next.pack_size) &&
-      same(current.pack_price, next.pack_price) && same(realDiscount(current.pack_discounted_price, current.pack_price), next.pack_discounted_price) &&
+      (next.weight_grams === undefined || same(current.weight_grams ?? null, next.weight_grams)) &&
+      (next.pack_weight_grams === undefined || same(current.pack_weight_grams ?? null, next.pack_weight_grams)) &&
+      same(current.status, next.status) &&
+      same(current.stock, next.stock) &&
+      same(current.selling_price, next.selling_price) &&
+      same(realDiscount(current.discounted_price, current.selling_price), next.discounted_price) &&
+      same(current.purchasing_price, next.purchasing_price) &&
+      same(current.sell_single, next.sell_single) &&
+      same(current.sell_pack, next.sell_pack) &&
+      same(current.pack_size, next.pack_size) &&
+      same(current.pack_price, next.pack_price) &&
+      same(realDiscount(current.pack_discounted_price, current.pack_price), next.pack_discounted_price) &&
       (!size.is_default || stored.default_size_id === current.id)
     );
   });

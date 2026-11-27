@@ -6,6 +6,7 @@
 import { formatCurrency } from '@/lib/currency';
 import { COST_DECIMALS, tooManyCostDecimals } from '@/lib/decimal-places';
 import { parsePercent, percentOffPrice, percentProblem } from '@/lib/discount';
+import { draftGrams, draftGramsParam, EMPTY_WEIGHT, weightInputFrom, type WeightDraft } from '@/lib/weight';
 
 type Decimal = number | string | null | undefined;
 
@@ -25,6 +26,9 @@ export interface SellingDraft {
   packDiscount: string;
   packDiscountMode: DiscountMode;
   packDiscountPercent: string;
+  /** Weights for delivery (added with courier delivery): one piece's, and one pack's (empty: its pieces'). */
+  weight: WeightDraft;
+  packWeight: WeightDraft;
 }
 
 export type PackMode = 'pack' | 'bulk';
@@ -84,6 +88,8 @@ export const EMPTY_SELLING: SellingDraft = {
   packDiscount: '',
   packDiscountMode: 'price',
   packDiscountPercent: '',
+  weight: EMPTY_WEIGHT,
+  packWeight: EMPTY_WEIGHT,
 };
 
 let keys = 0;
@@ -135,6 +141,9 @@ interface SellingJson {
   /** Sent to admins only, and only when the discount is a percentage. */
   discountPercent?: number;
   packDiscountPercent?: number;
+  /** Sent to editors only, and only when set (grams). */
+  weightGrams?: number;
+  packWeightGrams?: number;
 }
 
 /** Selling as the API sends it; a discount is loaded only when it really is one. */
@@ -152,6 +161,8 @@ function sellingFrom(json: SellingJson): SellingDraft {
     packDiscount: json.packHasDiscount ? text(json.packPrice) : '',
     packDiscountMode: json.packDiscountPercent ? 'percent' : 'price',
     packDiscountPercent: json.packDiscountPercent ? String(json.packDiscountPercent) : '',
+    weight: weightInputFrom(json.weightGrams),
+    packWeight: weightInputFrom(json.packWeightGrams),
   };
 }
 
@@ -185,20 +196,18 @@ export interface ProductFormJson extends SellingJson {
 
 /** The form for a product as `GET /api/products/:id?include_sizes=all` sends it. */
 export function formFromProduct(product: ProductFormJson, categoryId: string): ProductFormState {
-  const sizes = (product.sizes ?? []).map(
-    (size): SizeDraft => ({
-      ...sellingFrom(size),
-      key: nextKey(),
-      id: size.id,
-      name: size.sizeName ?? '',
-      code: size.sizeCode && size.sizeCode !== size.sizeName ? size.sizeCode : '',
-      sku: size.sku ?? '',
-      active: size.status !== 'inactive',
-      isDefault: Boolean(size.isDefault),
-      stock: String(size.stock ?? 0),
-      cost: costText(size.purchasingPrice),
-    }),
-  );
+  const sizes = (product.sizes ?? []).map((size): SizeDraft => ({
+    ...sellingFrom(size),
+    key: nextKey(),
+    id: size.id,
+    name: size.sizeName ?? '',
+    code: size.sizeCode && size.sizeCode !== size.sizeName ? size.sizeCode : '',
+    sku: size.sku ?? '',
+    active: size.status !== 'inactive',
+    isDefault: Boolean(size.isDefault),
+    stock: String(size.stock ?? 0),
+    cost: costText(size.purchasingPrice),
+  }));
   if (sizes.length > 0 && !sizes.some((size) => size.isDefault)) sizes[0].isDefault = true;
   return {
     name: product.name ?? '',
@@ -228,6 +237,10 @@ const amount = (value: string) => Number(value.replace(/,/g, '').trim());
 export function sellingProblems(selling: SellingDraft): string[] {
   const problems: string[] = [];
   if (!selling.sellSingle && !selling.sellPack) problems.push('choose at least one way to sell it: single pieces or packs');
+  if (Number.isNaN(draftGrams(selling.weight))) problems.push('enter the weight per piece from 1 g to 100 kg (whole grams, or kg with up to 3 decimals)');
+  if (selling.sellPack && Number.isNaN(draftGrams(selling.packWeight))) {
+    problems.push('enter the pack weight from 1 g to 100 kg (whole grams, or kg with up to 3 decimals)');
+  }
   if (selling.sellSingle) {
     if (isBlank(selling.price)) problems.push('enter the single piece price');
     else if (!(amount(selling.price) > 0)) problems.push('the single piece price must be more than 0');
@@ -289,11 +302,11 @@ export function sizeLabel(size: SizeDraft, index: number): string {
  */
 export function stockAndPricesSummary(draft: SellingDraft & { stock: string }, trackStock: boolean): string {
   const money = (value: string) => (Number.isFinite(amount(value)) ? formatCurrency(amount(value)) : value.trim());
-  const priced = (price: string, discount: string) =>
-    !isBlank(discount) && amount(discount) > 0 ? `${money(discount)} (was ${money(price)})` : money(price);
+  const priced = (price: string, discount: string) => (!isBlank(discount) && amount(discount) > 0 ? `${money(discount)} (was ${money(price)})` : money(price));
   const parts: string[] = [];
   if (trackStock && !isBlank(draft.stock)) parts.push(`${draft.stock.trim()} ${amount(draft.stock) === 1 ? 'piece' : 'pieces'}`);
-  if (draft.sellSingle && !isBlank(draft.price)) parts.push(`single ${priced(draft.price, effectiveDiscount(draft.price, draft.discount, draft.discountMode, draft.discountPercent))}`);
+  if (draft.sellSingle && !isBlank(draft.price))
+    parts.push(`single ${priced(draft.price, effectiveDiscount(draft.price, draft.discount, draft.discountMode, draft.discountPercent))}`);
   if (draft.sellPack && !isBlank(draft.packSize) && !isBlank(draft.packPrice)) {
     const packPriced = priced(draft.packPrice, effectiveDiscount(draft.packPrice, draft.packDiscount, draft.packDiscountMode, draft.packDiscountPercent));
     parts.push(draft.packMode === 'bulk' ? `bulk ${draft.packSize.trim()}+ ${packPriced} each` : `pack of ${draft.packSize.trim()} ${packPriced}`);
@@ -373,6 +386,8 @@ export function sizesPayload(sizes: SizeDraft[]) {
     pack_price: number(size.packPrice),
     pack_discounted_price: size.packDiscountMode === 'percent' ? '' : number(size.packDiscount),
     pack_discount_percent: size.packDiscountMode === 'percent' ? number(size.packDiscountPercent) : '',
+    weight_grams: draftGramsParam(size.weight),
+    pack_weight_grams: draftGramsParam(size.packWeight),
   }));
 }
 
@@ -422,6 +437,8 @@ export function productFormFields(form: ProductFormState): [string, string][] {
     ['product[pack_price]', number(selling.packPrice)],
     ['product[pack_discounted_price]', selling.packDiscountMode === 'percent' ? '' : number(selling.packDiscount)],
     ['product[pack_discount_percent]', selling.packDiscountMode === 'percent' ? number(selling.packDiscountPercent) : ''],
+    ['product[weight_grams]', draftGramsParam(selling.weight)],
+    ['product[pack_weight_grams]', draftGramsParam(selling.packWeight)],
     // No sizes (any it had are removed).
     ['product[sizes]', '[]'],
   );

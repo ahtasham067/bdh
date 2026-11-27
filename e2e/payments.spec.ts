@@ -1,13 +1,17 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
-import { ACCOUNTS, adminToken, fitsWidth, loginAdmin, loginCustomer, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCity, fitsWidth, flatRateCard, loginAdmin, loginCustomer, resetData } from './support';
 
 // Online payment through PayFast's hosted page (docs/PAYMENTS.md), against the test stack's PayFast
 // sandbox mock (scripts/parity/lib/mock-payfast.ts): each way to pay, declines, cancels, retries, the
 // deadline, and the security rules (an order is paid only once PayFast's status API confirms the full
 // amount; forged, tampered and replayed notices change nothing; nobody pays or reads another's order).
 test.describe.configure({ mode: 'serial' });
-test.beforeAll(resetData);
+// Delivery at a flat ₨89 (as before courier delivery): the bills below are built on it.
+test.beforeAll(async () => {
+  await resetData();
+  await flatRateCard(89);
+});
 test.afterAll(resetData);
 
 const PAYFAST = process.env.E2E_PAYFAST_URL ?? 'http://127.0.0.1:4014';
@@ -40,6 +44,7 @@ async function guestCheckout(page: Page, method: string) {
   phone += 1;
   await page.getByLabel('Phone number *').fill(`0${phone}`);
   await page.getByLabel('Address *').fill('House 4, Street 9, Farid Town near the park');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('radio', { name: method }).check();
   await expect(page.getByText('After you place the order you go to PayFast to pay ₨189.')).toBeVisible();
   await page.getByRole('button', { name: 'Place order and pay' }).click();
@@ -63,7 +68,13 @@ async function apiOrder(request: APIRequestContext, token: string, method = 'pay
     headers: { Authorization: `Bearer ${token}` },
     data: {
       items: [{ id: 3, quantity: 1 }],
-      shippingAddress: { name: 'Ali Customer', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Model Town' },
+      shippingAddress: {
+        name: 'Ali Customer',
+        email: ACCOUNTS.ali.email,
+        phone: ACCOUNTS.ali.phone,
+        address: 'House 1, Street 2, Model Town',
+        city: 'Sahiwal',
+      },
       paymentMethod: method,
       deliveryOption: 'normal',
     },
@@ -112,6 +123,7 @@ test('a logged-in customer pays, and paying the same order again is refused', as
   await page.goto('/products/geometry-box');
   await page.locator('main').getByRole('button', { name: 'Add to Cart' }).first().click();
   await page.goto('/checkout');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('radio', { name: 'Bank card or bank account' }).check();
   await page.getByRole('button', { name: 'Place order and pay' }).click();
   await expect(page.getByRole('heading', { name: 'PayFast sandbox (mock)' })).toBeVisible();
@@ -247,7 +259,7 @@ test('security: nobody starts, reads or cancels another customer’s payment', a
     headers: { Authorization: `Bearer ${ali}` },
     data: {
       items: [{ id: 3, quantity: 1 }],
-      shippingAddress: { name: 'Ali', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Model Town' },
+      shippingAddress: { name: 'Ali', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Model Town', city: 'Sahiwal' },
       paymentMethod: 'cod',
       deliveryOption: 'normal',
     },

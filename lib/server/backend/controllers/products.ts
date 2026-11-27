@@ -42,7 +42,13 @@ async function productsJson(ctx: ActionContext, rows: ProductRow[], sizes: 'acti
     : undefined;
   // Costs are for admins only (those who may edit products).
   const withCost = await productEditor(ctx);
-  return rows.map((row) => productJson(row, byProduct ? (byProduct.get(row.id) ?? []) : undefined, withCost));
+  // The admin list asks whether each product's weight is missing (added for delivery by weight).
+  const flagWeight = withCost && ctx.params.include_weight === 'true';
+  return rows.map((row) => {
+    const json = productJson(row, byProduct ? (byProduct.get(row.id) ?? []) : undefined, withCost);
+    if (flagWeight && row.weight_missing === true) json.weightMissing = true;
+    return json;
+  });
 }
 
 /**
@@ -131,6 +137,8 @@ export async function index(ctx: ActionContext): Promise<Response> {
   // The admin products list (added after the port): low stock counted per size.
   const editor = await productEditor(ctx);
   if (editor && params.stockFilter === 'low_variants') filters.push((query) => query.eq('low_stock', true));
+  // Products a way of selling of which has no weight (added for delivery by weight): the admin list's warning.
+  if (editor && params.weightMissing === 'true') filters.push((query) => query.eq('weight_missing', true));
   if (!editor) filters.push((query) => query.neq('status', 'draft'));
   else if (params.status === 'published' || params.status === 'draft') filters.push((query) => query.eq('status', params.status));
   // The admin products page sorts (added after the port); the storefront keeps the newest first unless

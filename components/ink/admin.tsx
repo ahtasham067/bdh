@@ -18,6 +18,7 @@ import {
   Settings,
   Store,
   Tags,
+  Truck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -108,8 +109,15 @@ const NAV: { label: string; items: NavItem[] }[] = [
         href: '/admin/settings',
         label: 'Settings',
         icon: Settings,
-        requires: ['delivery.update', 'settings.update'],
+        requires: ['settings.update'],
         matches: (path) => path === '/admin/settings',
+      },
+      {
+        href: '/admin/delivery-charges',
+        label: 'Delivery charges (Leopards)',
+        icon: Truck,
+        requires: ['delivery.update'],
+        matches: (path) => path === '/admin/delivery-charges',
       },
       {
         href: '/admin/delivery-times',

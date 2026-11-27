@@ -195,7 +195,7 @@ Development. Previews must never hold production keys.
 | `EMAIL_FROM` | `Bharawan Di Hatti <no-reply@<FILL: shop domain>>` | no |
 | `CONTACT_EMAIL_TO` | the shop's inbox for the contact form | no |
 
-Optional ones (delivery by distance, place search, WhatsApp, Meta Pixel…) are described in
+Optional ones (WhatsApp, Meta Pixel, PayFast…) are described in
 `.env.example`; add them the same way when you use those features. Never put a secret in a variable
 whose name starts with `NEXT_PUBLIC_`, because those reach every visitor's browser.
 

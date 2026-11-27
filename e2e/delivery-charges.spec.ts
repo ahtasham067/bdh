@@ -1,522 +1,318 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import {
   ACCOUNTS,
+  addressWithoutCity,
   adminToken,
-  FAR,
+  chooseCity,
+  CONTRACT_RATES,
   fitsWidth,
   loginAdmin,
-  NEAR,
-  NO_ROAD,
-  priceByDistance,
-  putSettings,
+  loginCustomer,
+  putDeliveryCharges,
   resetData,
-  ROAD_FAR,
-  ROUTE_FAILS,
-  SHOP,
-  blockGoogleMaps,
-  stubGoogleMaps,
 } from './support';
 
-// Delivery charges, in the mode the admin chooses: a fixed charge, or by distance inside a radius around
-// the shop (base + rate per km, never below the minimum) to the customer's pin on the map (Google Maps).
-// Only the server prices; outside the radius the shop confirms the charge, and a road distance that
-// fails is priced by the straight line. The map is a stand-in for Google's (e2e/fake-google-maps.js),
-// road distances come from the mock Google Routes (straight line × 1.3); the browser's GPS answers NEAR.
+// Delivery charges from the courier's rate card (Leopards COD tariff, Appendix B; Store → Delivery charges),
+// by the order's weight and the customer's city, the cheapest service charged; or pickup from Outlet 1,
+// free. Only the server prices; customers never see which service carries their parcel. The seed data's
+// products have no weight, so the default weight (500 g a piece) applies until one is set.
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(resetData);
-test.use({ geolocation: { latitude: NEAR.lat, longitude: NEAR.lng, accuracy: 20 }, permissions: ['geolocation'] });
-test.beforeEach(({ page }) => stubGoogleMaps(page));
+test.afterAll(resetData);
 
-async function checkoutAsGuest(page: Page): Promise<void> {
+const GEOMETRY_BOX = 3; // ₨100 (150 before its discount), stock tracked.
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+async function addGeometryBox(page: Page): Promise<void> {
   await page.goto('/products/geometry-box');
   await page.locator('main').getByRole('button', { name: 'Add to Cart' }).first().click();
-  await page.goto('/checkout');
-  await page.getByLabel('Full name *').fill('Delivery Guest');
-  await page.getByLabel('Phone number *').fill('0300 7778888');
-  await page.getByLabel('Address *').fill('House 12, Street 3, Jahaz Ground');
 }
 
-const deliveryCard = (page: Page) => page.locator('form').filter({ hasText: 'Delivery location' });
-const placeOrder = (page: Page) => page.getByRole('button', { name: 'Place order' });
-const map = (page: Page, name: string) => page.getByRole('application', { name });
-const SAVED = (page: Page) => page.locator('main').getByRole('status').filter({ hasText: 'Saved' });
+async function guestDetails(page: Page): Promise<void> {
+  await page.goto('/checkout');
+  await page.getByLabel('Full name *').fill('Courier Guest');
+  await page.getByLabel('Phone number *').fill('0300 7778888');
+}
 
-function guestOrder(request: APIRequestContext, overrides: Record<string, unknown> = {}) {
+const summary = (page: Page) => page.locator('aside');
+const placeOrder = (page: Page) => page.getByRole('button', { name: 'Place order' });
+
+/** A product's weight per piece, as the product form saves it (whole grams). */
+async function setWeight(request: APIRequestContext, productId: number, grams: number | ''): Promise<void> {
+  const response = await request.put(`/api/products/${productId}`, {
+    headers: bearer(await adminToken(request)),
+    multipart: { 'product[weight_grams]': String(grams) },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+function guestOrder(request: APIRequestContext, data: Record<string, unknown>) {
   return request.post('/api/orders', {
     data: {
       guest: true,
-      items: [{ id: 3, quantity: 1 }],
-      shippingAddress: { name: 'Api Guest', phone: '0311 4445555', address: 'House 1, Street 2, Model Town' },
+      items: [{ id: GEOMETRY_BOX, quantity: 1 }],
+      shippingAddress: { name: 'Api Guest', phone: '0311 4445555', address: 'House 1, Street 2, Model Town', city: 'Sahiwal' },
       paymentMethod: 'cod',
-      deliverySlot: 'tomorrow-3:00-PM',
-      ...overrides,
+      deliveryType: 'delivery',
+      ...data,
     },
   });
 }
 
-/** A guest order as its own link shows it (the charge the server stored). */
-async function placedCharge(request: APIRequestContext, placed: Awaited<ReturnType<typeof guestOrder>>): Promise<string> {
-  expect(placed.status(), await placed.text()).toBe(201);
-  const { orderId, guestToken } = await placed.json();
-  return (await (await request.post(`/api/orders/${orderId}/guest`, { data: { token: guestToken } })).json()).deliveryCharges;
-}
+test('the admin edits a rate and a product weight, and the checkout charge follows', async ({ page, browser }) => {
+  await addGeometryBox(page);
+  await guestDetails(page);
+  // No city yet: no charge, the total says "+ delivery".
+  await expect(summary(page)).toContainText('Choose your city');
+  await expect(summary(page)).toContainText('+ delivery');
+  // Sahiwal, the default 500 g: Express up to 500 g within the city, 100 + 15% fuel + 16% GST.
+  await chooseCity(page, 'Sahiwal');
+  await expect(summary(page)).toContainText('₨133.40');
+  // Lahore: the other cities' price, 160.
+  await chooseCity(page, 'Lahore');
+  await expect(summary(page)).toContainText('₨213.44');
+  await chooseCity(page, 'Sahiwal');
 
-test.describe('fixed delivery charges', () => {
-  test('the admin sets the fixed charge: only its field shows, bad amounts are refused, it persists', async ({ page, request }) => {
-    await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-    await page.goto('/admin/settings');
-    await expect(page.getByLabel(/^Fixed delivery charges/)).toBeChecked();
-    const fixed = page.getByLabel('Fixed delivery charge (₨)');
-    await expect(fixed).toHaveValue('89');
-    await expect(page.getByLabel('Rate per km (₨)')).toHaveCount(0);
-    await expect(map(page, "Map: the shop's location")).toHaveCount(0);
+  // The admin gives the product its weight (1 kg) in the product form.
+  const admin = await (await browser.newContext()).newPage();
+  await loginAdmin(admin, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await admin.goto(`/admin/products/${GEOMETRY_BOX}`);
+  await admin.locator('#product-weight').fill('1');
+  await admin.locator('#product-weight-unit').selectOption('kg');
+  await admin.getByRole('button', { name: 'Save changes' }).click();
+  await expect(admin).toHaveURL('/admin/products');
+  await page.reload();
+  await chooseCity(page, 'Sahiwal');
+  // Up to 1 kg: 120 → ₨160.08.
+  await expect(summary(page)).toContainText('₨160.08');
 
-    for (const bad of ['-5', '12.5', 'abc', '']) {
-      await fixed.fill(bad);
-      await page.getByRole('button', { name: 'Save settings' }).click();
-      await expect(page.locator('main').getByRole('alert')).toHaveText('Enter the fixed delivery charge as a whole number of rupees, 0 or more.');
-    }
-    await fixed.fill('120');
-    await page.getByRole('button', { name: 'Save settings' }).click();
-    await expect(SAVED(page)).toHaveText('Saved. Delivery is a fixed ₨120. Delivery is free on orders of ₨4,000 or more.');
-    await page.reload();
-    await expect(page.getByLabel('Fixed delivery charge (₨)')).toHaveValue('120');
-
-    // The server checks it too.
-    const refused = await request.put('/api/settings', {
-      headers: { Authorization: `Bearer ${await adminToken(request)}` },
-      data: { fixedDeliveryCharge: -1 },
-    });
-    expect(refused.status()).toBe(422);
-    expect((await refused.json()).errors).toEqual(['Enter the fixed delivery charge as a whole number of rupees, 0 or more.']);
-  });
-
-  test('checkout shows the fixed charge without a map; the server charges it whatever the browser sends', async ({ page, request }) => {
-    await checkoutAsGuest(page);
-    await expect(page.getByText('Delivery location')).toHaveCount(0);
-    await expect(page.locator('aside')).toContainText('₨120');
-    await expect(page.locator('aside')).toContainText('₨220');
-    await placeOrder(page).click();
-    await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
-    await expect(page.locator('main')).toContainText('₨120');
-
-    // A pin and a charge from the browser change nothing.
-    expect(await placedCharge(request, await guestOrder(request, { deliveryLocation: FAR, deliveryCharges: 0 }))).toBe('120.0');
-
-    // A new amount applies to new orders; placed orders keep theirs.
-    const before = await guestOrder(request);
-    const { orderId, guestToken } = await before.json();
-    await putSettings(request, { fixedDeliveryCharge: 150 });
-    expect(await placedCharge(request, await guestOrder(request))).toBe('150.0');
-    expect((await (await request.post(`/api/orders/${orderId}/guest`, { data: { token: guestToken } })).json()).deliveryCharges).toBe('120.0');
-  });
+  // The admin changes that slab's price within the city to 130.
+  await admin.goto('/admin/delivery-charges');
+  await expect(admin.locator('#express-slab-2-local')).toHaveValue('120');
+  await admin.locator('#express-slab-2-local').fill('130');
+  await admin.getByRole('button', { name: 'Save delivery charges' }).click();
+  await expect(admin.getByText(/^Saved\./)).toBeVisible();
+  await page.reload();
+  await chooseCity(page, 'Sahiwal');
+  // 130 + 19.50 fuel + 23.92 GST.
+  await expect(summary(page)).toContainText('₨173.42');
+  await admin.context().close();
+  await putDeliveryCharges(page.request);
 });
 
-test.describe('distance-based delivery charges', () => {
-  test('the admin switches to distance: its settings show, the fixed field hides, the shop is set on the map', async ({ page, request }) => {
-    await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-    await page.goto('/admin/settings');
-    await page.getByLabel(/^Distance-based delivery charges/).click();
-    await expect(page.getByLabel('Fixed delivery charge (₨)')).toHaveCount(0);
-    await expect(page.getByLabel('Rate per km (₨)')).toHaveValue('25');
-    await expect(page.getByLabel('Minimum charge (₨)')).toHaveValue('70');
-    await expect(page.getByLabel('Delivery radius (km)')).toHaveValue('9');
-    await expect(page.getByLabel('Base charge (₨)')).toHaveValue('');
-    await expect(page.getByText('For example, 3.2 km by road → ₨80.')).toBeVisible();
+test('the example on the admin page names the service an order would take', async ({ page }) => {
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto('/admin/delivery-charges');
+  await page.locator('#example-weight').fill('3');
+  await page.locator('#example-weight-unit').selectOption('kg');
+  await chooseCity(page, 'Sahiwal', '#example-city');
+  await page.getByRole('button', { name: 'Work it out' }).click();
+  const example = page.getByTestId('delivery-example');
+  await expect(example).toContainText('3 kg to Sahiwal (within Sahiwal): Express / Overnight, ₨320.16');
+  await expect(example).toContainText('₨533.60');
+  await expect(example).toContainText('₨667');
+  expect(await fitsWidth(page)).toBe(true);
+});
 
-    // The map: it renders, zooms, and a tap moves the shop's pin.
-    const shopMap = map(page, "Map: the shop's location");
-    await expect(shopMap).toHaveAttribute('data-map-ready', 'true');
-    // It opens on the delivery area (the circle), then zooms in and out a step at a time.
-    const zoom = Number(await shopMap.getAttribute('data-zoom'));
-    await shopMap.getByRole('button', { name: 'Zoom in' }).click();
-    await expect(shopMap).toHaveAttribute('data-zoom', String(zoom + 1));
-    await shopMap.getByRole('button', { name: 'Zoom out' }).click();
-    await expect(shopMap).toHaveAttribute('data-zoom', String(zoom));
-    const box = (await shopMap.boundingBox())!;
-    await page.mouse.click(box.x + box.width / 2 + 60, box.y + box.height / 2);
-    const coordinates = page.getByLabel('Coordinates (latitude, longitude) or a Google Maps link');
-    await expect(coordinates).not.toHaveValue(`${SHOP.lat.toFixed(6)}, ${SHOP.lng.toFixed(6)}`);
-    // Typed coordinates (or a Google Maps link) put it back exactly.
-    await coordinates.fill(`https://www.google.com/maps/@${SHOP.lat},${SHOP.lng},17z`);
-    await expect(shopMap.locator('[data-pin-label="Shop location"]')).toHaveAttribute('data-position', `${SHOP.lat.toFixed(6)},${SHOP.lng.toFixed(6)}`);
+test('city and address are required, on the page and by the server', async ({ page, request }) => {
+  await addGeometryBox(page);
+  await guestDetails(page);
+  // The browser itself asks for the address (a required field); with one, the page asks for the city.
+  await page.getByLabel('Address *').fill('House 1, Street 2, Model Town');
+  await placeOrder(page).click();
+  await expect(page.locator('main').getByRole('alert')).toContainText('Please choose your city from the list.');
+  await expect(page.locator('#city')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page).toHaveURL(/\/checkout$/);
+  await chooseCity(page, 'Sahiwal');
+  await expect(page.locator('#city')).not.toHaveAttribute('aria-invalid', 'true');
+  await page.getByLabel('Address *').fill('Short');
+  await placeOrder(page).click();
+  await expect(page.locator('main')).toContainText('Please enter your full address');
+  await expect(page).toHaveURL(/\/checkout$/);
 
-    await page.getByRole('button', { name: 'Save settings' }).click();
-    await expect(SAVED(page)).toHaveText(
-      'Saved. Delivery by distance: ₨25 per km (minimum ₨70) within 9 km of our shop; farther, the shop confirms the charge. Delivery is free on orders of ₨4,000 or more.',
-    );
-    // The delivery settings (the response also carries the store hours and later settings).
-    expect(await (await request.get('/api/settings')).json()).toMatchObject({
-      deliveryCharge: 150,
-      freeDeliveryThreshold: 4000,
-      deliveryPricing: 'distance',
-      storeLocation: SHOP,
-      deliveryBaseCharge: null,
-      deliveryRatePerKm: 25,
-      deliveryMinCharge: 70,
-      deliveryMaxKm: 9,
-      minimumOrderAmount: 0,
-    });
+  for (const shippingAddress of [
+    { name: 'Api Guest', phone: '0311 4445555', address: 'House 1, Street 2, Model Town' },
+    { name: 'Api Guest', phone: '0311 4445555', address: 'House 1, Street 2, Model Town', city: 'Atlantis' },
+    { name: 'Api Guest', phone: '0311 4445555', city: 'Sahiwal' },
+  ]) {
+    const refused = await guestOrder(request, { shippingAddress });
+    expect(refused.status(), JSON.stringify(shippingAddress)).toBe(422);
+  }
+  const noCity = await guestOrder(request, { shippingAddress: { name: 'Api Guest', phone: '0311 4445555', address: 'House 1, Street 2, Model Town' } });
+  expect((await noCity.json()).errors).toEqual(['Please choose your city from the list.']);
+  // Urgent delivery is gone; an older page's normal delivery is a delivery.
+  expect((await (await guestOrder(request, { deliveryType: undefined, deliveryOption: 'urgent' })).json()).errors).toEqual([
+    "Urgent delivery isn't offered any more. Please choose delivery or pickup from the shop.",
+  ]);
+});
 
-    // Admins only; distance needs a shop location, and sane numbers.
-    expect((await request.put('/api/settings', { data: { deliveryPricing: 'distance' } })).status()).toBe(401);
-    const token = await adminToken(request);
-    const refused = await request.put('/api/settings', { headers: { Authorization: `Bearer ${token}` }, data: { storeLocation: null, deliveryMaxKm: 0 } });
-    expect((await refused.json()).errors).toEqual(['Enter the delivery radius in km, from 0.5 to 100.']);
-    const noShop = await request.put('/api/settings', { headers: { Authorization: `Bearer ${token}` }, data: { storeLocation: null } });
-    expect((await noShop.json()).errors).toEqual(["To charge by distance, set the shop's location, the delivery radius and the rate per km."]);
+let threeKilos = { orderId: '', guestToken: '' };
+
+test('a 3 kg order within Sahiwal goes by the cheapest service, Express; only the admin sees which', async ({ page, request }) => {
+  await setWeight(request, GEOMETRY_BOX, 1000);
+  const items = [{ id: GEOMETRY_BOX, quantity: 3 }];
+  const quote = await (await request.post('/api/cart/quote', { data: { items, deliveryType: 'delivery', city: 'Sahiwal' } })).json();
+  // Express 120 + 2 × 60 = 240, fuel 36, GST 44.16; Economy would be 533.60, Overland 667.
+  expect(quote).toMatchObject({
+    subtotal: 300,
+    deliveryCharges: 320.16,
+    roundingAdjustment: -0.16,
+    total: 620,
+    delivery: { status: 'priced', city: 'Sahiwal' },
+  });
+  expect(JSON.stringify(quote)).not.toMatch(/express|economy|overland|weight|working days/i);
+
+  // A changed charge sent by an older page is refused with the new amount.
+  const stale = await guestOrder(request, { items, deliveryCharges: 89 });
+  expect((await stale.json()).errors).toEqual(['The delivery charge to Sahiwal is now ₨320.16. Please check your order and place it again.']);
+
+  const placed = await guestOrder(request, { items, deliveryCharges: 320.16 });
+  expect(placed.status(), await placed.text()).toBe(201);
+  threeKilos = await placed.json();
+  const own = await (await request.post(`/api/orders/${threeKilos.orderId}/guest`, { data: { token: threeKilos.guestToken } })).json();
+  expect(own).toMatchObject({
+    deliveryCharges: '320.16',
+    total: 620,
+    roundingAdjustment: -0.16,
+    deliveryType: 'delivery',
+    shippingAddress: { city: 'Sahiwal' },
+  });
+  expect(JSON.stringify(own)).not.toMatch(/express|overland|economy/i);
+
+  const details = await (await request.get(`/api/admin/orders/${threeKilos.orderId}`, { headers: bearer(await adminToken(request)) })).json();
+  expect(details).toMatchObject({
+    deliveryType: 'delivery',
+    deliveryService: 'express',
+    deliveryWeightGrams: 3000,
+    deliveryChargeCalculated: 320.16,
+    deliveryChargeSource: 'calculated',
+    deliveryQuote: { city: 'Sahiwal', zone: 'local', chosen: 'express', weightGrams: 3000, rateCard: CONTRACT_RATES },
   });
 
-  test('checkout prices the pin by road before ordering; the order and the rider message keep it', async ({ page, context }) => {
-    await page.goto('/products/geometry-box');
-    await page.locator('main').getByRole('button', { name: 'Add to Cart' }).first().click();
-    await page.goto('/cart');
-    await expect(page.locator('main')).toContainText(
-      'Delivery: worked out at checkout from your location, ₨25 per km (minimum ₨70) within 9 km of our shop; farther, the shop confirms the charge',
-    );
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto(`/admin/orders/${threeKilos.orderId}`);
+  await expect(page.getByTestId('delivery-service')).toHaveText('Express / Overnight');
+  await expect(page.locator('main')).toContainText('₨240 + fuel ₨36 + GST ₨44.16 = ₨320.16');
+  await expect(page.locator('main')).toContainText('Economy / Detain ₨533.60 · Overland / Logistic ₨667');
+});
 
-    // (Checkout adds one more: two in the cart.)
-    await checkoutAsGuest(page);
-    // No charge until there is a location.
-    await expect(page.locator('aside')).toContainText('Set your location');
-    await expect(placeOrder(page)).toBeDisabled();
-
-    await deliveryCard(page).getByRole('button', { name: 'Use my current location' }).click();
-    await expect(page.getByText('Location found (accurate to about 20 m).')).toBeVisible();
-    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
-    await expect(page.locator('aside')).toContainText('₨97.50 (3.9 km)');
-    // ₨200 + ₨97.50: only the total is rounded, the rounding its own line.
-    await expect(page.locator('aside')).toContainText('Rounding adjustment+₨0.50');
-    await expect(page.locator('aside')).toContainText('₨298');
-    await placeOrder(page).click();
-    await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
-    const orderId = new URL(page.url()).pathname.split('/').pop()!;
-    await expect(page.locator('main')).toContainText('₨97.50');
-
-    await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-    await page.goto(`/admin/orders/${orderId}`);
-    const main = page.locator('main');
-    await expect(main).toContainText('₨97.50 (3.9 km)');
-    await expect(main).toContainText('3.9 km by road from the shop');
-    const mapLink = `https://www.google.com/maps/search/?api=1&query=${NEAR.lat},${NEAR.lng}`;
-    await expect(main.getByRole('link', { name: 'Open in Google Maps' })).toHaveAttribute('href', mapLink);
-    await expect(main.getByRole('link', { name: 'Directions from the shop' })).toHaveAttribute('href', /travelmode=two-wheeler/);
-
-    // The rider's WhatsApp message: who, where (the same map link), when, what, what to collect.
-    const share = main.getByRole('link', { name: 'Share on WhatsApp' });
-    const href = (await share.getAttribute('href'))!;
-    expect(href.startsWith('https://wa.me/?text=')).toBe(true);
-    const message = decodeURIComponent(href.slice('https://wa.me/?text='.length));
-    expect(message).toContain(`*Delivery: order #${orderId}*`);
-    expect(message).toContain('Customer: Delivery Guest');
-    expect(message).toContain('Phone: 03007778888');
-    expect(message).toContain('Address: House 12, Street 3, Jahaz Ground');
-    expect(message).toContain(`Location: ${mapLink}`);
-    expect(message).toContain('Distance: 3.9 km by road');
-    expect(message).toContain('- 2 × Geometry Box');
-    expect(message).toContain('Collect: ₨298 (cash on delivery)');
-
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await main.getByRole('button', { name: 'Copy message' }).click();
-    await expect(main.getByText('Copied. Paste it into the chat with the rider.')).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(message);
+test('staff set the charge themselves (0 too), go back to the calculated one, and switch delivery and pickup', async ({ page, request }) => {
+  const headers = bearer(await adminToken(request));
+  const charge = (data: Record<string, unknown>) => request.post(`/api/admin/orders/${threeKilos.orderId}/delivery-charge`, { headers, data });
+  const free = await charge({ deliveryCharges: '0' });
+  expect(await free.json()).toMatchObject({ deliveryCharges: 0, total: 300, deliveryChargeSource: 'manual' });
+  const details = await (await request.get(`/api/admin/orders/${threeKilos.orderId}`, { headers })).json();
+  expect(details).toMatchObject({
+    deliveryCharges: 0,
+    deliveryChargeSource: 'manual',
+    deliveryChargeCalculated: 320.16,
+    deliveryChargeSetBy: { name: expect.any(String) },
   });
+  expect(await (await charge({ useCalculated: true })).json()).toMatchObject({ deliveryCharges: 320.16, total: 620, deliveryChargeSource: 'calculated' });
 
-  test('the customer can tap, zoom, drag, expand and collapse the map, or paste a link; a reload keeps the pin', async ({ page }) => {
-    await checkoutAsGuest(page);
-    const customerMap = map(page, 'Map: your delivery location');
-    await expect(customerMap).toHaveAttribute('data-map-ready', 'true');
+  const change = (data: Record<string, unknown>) => request.put(`/api/admin/orders/${threeKilos.orderId}/delivery`, { headers, data });
+  expect(await (await change({ deliveryType: 'pickup' })).json()).toMatchObject({ deliveryType: 'pickup', deliveryCharges: 0, total: 300 });
+  // To Lahore: Express 180 + 2 × 100 = 380 → ₨506.92.
+  const lahore = await change({ deliveryType: 'delivery', city: 'Lahore', address: 'Flat 5, Gulberg' });
+  expect(await lahore.json()).toMatchObject({ deliveryType: 'delivery', deliveryCharges: 506.92, total: 807, roundingAdjustment: 0.08 });
+  expect((await change({ deliveryType: 'delivery', city: 'Atlantis' })).status()).toBe(422);
 
-    // Tapping the middle of the map (it opens on the shop) sets the pin: the minimum charge.
-    await customerMap.click();
-    await expect(page.getByText('Pin set on the map.')).toBeVisible();
-    await expect(deliveryCard(page)).toContainText(/0 km by road from our shop · Delivery ₨70/);
-    // It shows the delivery area (the circle); zooming goes a step at a time.
-    const zoom = Number(await customerMap.getAttribute('data-zoom'));
-    await customerMap.getByRole('button', { name: 'Zoom in' }).click();
-    await expect(customerMap).toHaveAttribute('data-zoom', String(zoom + 1));
+  // The customer's own page shows the final charge.
+  const own = await (await request.post(`/api/orders/${threeKilos.orderId}/guest`, { data: { token: threeKilos.guestToken } })).json();
+  expect(own).toMatchObject({ deliveryCharges: '506.92', total: 807, shippingAddress: { address: 'Flat 5, Gulberg', city: 'Lahore' } });
 
-    // Full screen: bigger, every gesture to the map, and still interactive.
-    const inlineHeight = (await customerMap.boundingBox())!.height;
-    await page.getByRole('button', { name: 'Expand map' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Map: your delivery location' });
-    await expect(dialog).toBeVisible();
-    await expect(customerMap).toHaveAttribute('data-expanded', 'true');
-    const big = (await customerMap.boundingBox())!;
-    expect(big.height).toBeGreaterThan(inlineHeight + 100);
-    // Inline, one finger scrolls the page; full screen, every gesture moves the map.
-    await expect(customerMap).toHaveAttribute('data-gesture-handling', 'greedy');
-    const pin = customerMap.locator('[data-pin-label="Delivery pin"]');
-    const before = await pin.getAttribute('data-position');
-    const at = (await pin.boundingBox())!;
-    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(at.x + at.width / 2, at.y - 150, { steps: 5 });
-    await page.mouse.up();
-    await expect(pin).not.toHaveAttribute('data-position', before!);
-    await expect(dialog).toContainText(/km by road from our shop · Delivery ₨\d+/);
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-    await expect(customerMap).not.toHaveAttribute('data-expanded', 'true');
-    expect((await customerMap.boundingBox())!.height).toBeLessThan(inlineHeight + 1);
-    await expect(customerMap).toHaveAttribute('data-gesture-handling', 'cooperative');
-    // Back to normal size and still working.
-    await customerMap.click({ position: { x: 40, y: 40 } });
-    await expect(page.getByText('Pin set on the map.')).toBeVisible();
+  // On the order page: set it by hand, and go back.
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto(`/admin/orders/${threeKilos.orderId}`);
+  await page.getByRole('button', { name: 'Set the charge myself' }).click();
+  await page.locator('#set-delivery-charge').fill('250');
+  await page.getByRole('button', { name: 'Set delivery charge' }).click();
+  await expect(page.getByTestId('delivery-charge-source')).toContainText('Set by');
+  await expect(page.getByTestId('delivery-charge-source')).toContainText('Calculated: ₨506.92');
+  await page.getByRole('button', { name: /Use the calculated charge/ }).click();
+  await expect(page.getByTestId('delivery-charge-source')).toContainText("Calculated from the courier's rates: ₨506.92");
 
-    // Typed or pasted: coordinates and Google Maps links; short links and words are explained.
-    const typed = page.getByLabel('Or enter coordinates or paste a Google Maps link');
-    await typed.fill('https://maps.app.goo.gl/AbC123');
-    await page.getByRole('button', { name: 'Use this location' }).click();
-    await expect(deliveryCard(page)).toContainText("Short links (maps.app.goo.gl) can't be read here.");
-    await typed.fill('Jahaz Ground');
-    await page.getByRole('button', { name: 'Use this location' }).click();
-    await expect(deliveryCard(page)).toContainText('Enter the location as "latitude, longitude"');
-    await typed.fill(`https://www.google.com/maps/@${NEAR.lat},${NEAR.lng},17z`);
-    await page.getByRole('button', { name: 'Use this location' }).click();
-    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
+  // Staff who may only see orders change nothing; customers and strangers neither.
+  const login = await request.post('/api/admin/login', { data: { username: ACCOUNTS.stockManager.username, password: ACCOUNTS.stockManager.password } });
+  const stock = bearer(((await login.json()) as { token: string }).token);
+  expect((await request.post(`/api/admin/orders/${threeKilos.orderId}/delivery-charge`, { headers: stock, data: { deliveryCharges: '1' } })).status()).toBe(
+    403,
+  );
+  expect((await request.put(`/api/admin/orders/${threeKilos.orderId}/delivery`, { headers: stock, data: { deliveryType: 'pickup' } })).status()).toBe(403);
+  expect((await request.put(`/api/admin/orders/${threeKilos.orderId}/delivery`, { data: { deliveryType: 'pickup' } })).status()).toBe(401);
+});
 
-    // A reload keeps the cart and the pin (remembered on this device), priced again by the server.
-    await page.reload();
-    await expect(page.getByText('Using your last delivery location on this device.', { exact: false })).toBeVisible();
-    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
-  });
+test('pickup from the shop: no city or address, no charge, Outlet 1 shown', async ({ page }) => {
+  await addGeometryBox(page);
+  await guestDetails(page);
+  await page.getByRole('radio', { name: /Pickup from shop/ }).check();
+  await expect(page.getByTestId('pickup-details')).toContainText('Urdu Bazar');
+  await expect(page.locator('#city')).toHaveCount(0);
+  await expect(summary(page)).toContainText('Pickup from shop');
+  await expect(summary(page)).not.toContainText('+ delivery');
+  await expect(page.getByText('Cash at pickup')).toBeVisible();
+  await placeOrder(page).click();
+  await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
+  await expect(page.locator('main')).toContainText('Pickup from shop');
+  await expect(page.locator('main')).toContainText('Free (pickup)');
+  await expect(page.getByTestId('pickup-details')).toContainText('Bharawan Di Hatti, Urdu Bazar, Sahiwal');
+});
 
-  test('blocked location permission and a rough GPS fix leave the customer to place the pin', async ({ page, context }) => {
-    await page.addInitScript(() => {
-      navigator.geolocation.getCurrentPosition = (_success, failure) =>
-        failure?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError);
-    });
-    await checkoutAsGuest(page);
-    await deliveryCard(page).getByRole('button', { name: 'Use my current location' }).click();
-    await expect(page.getByText('Location permission is off.', { exact: false })).toBeVisible();
-    await expect(page.locator('aside')).toContainText('Set your location');
+test('a saved address without a city asks for one, and keeps it after the order', async ({ page }) => {
+  await addressWithoutCity(1);
+  await addGeometryBox(page);
+  await loginCustomer(page, ACCOUNTS.ali.email, ACCOUNTS.ali.password, '/checkout');
+  const saved = page.getByRole('list', { name: 'Saved addresses' });
+  await expect(saved).toContainText('No city saved: choose it below');
+  await saved.getByRole('button', { name: /^Old home/ }).click();
+  await expect(page.getByLabel('Address *')).toHaveValue('House 2, Street 5, Farid Town');
+  await expect(page.locator('main')).toContainText('This saved address has no city yet');
+  await chooseCity(page, 'Okara');
+  await placeOrder(page).click();
+  await expect(page).toHaveURL(/\/order-confirmation\/\d+$/);
+  const addresses = await (await page.request.get('/api/addresses', { headers: bearer(await customerToken(page)) })).json();
+  expect(addresses).toEqual([expect.objectContaining({ label: 'Old home', city: 'Okara' })]);
+});
 
-    const rough = await context.newPage();
-    await stubGoogleMaps(rough);
-    await context.setGeolocation({ latitude: NEAR.lat, longitude: NEAR.lng, accuracy: 3000 });
-    await rough.goto('/checkout');
-    await deliveryCard(rough).getByRole('button', { name: 'Use my current location' }).click();
-    await expect(rough.getByText("Your device gave only a rough location (about 3 km), so we didn't use it.", { exact: false })).toBeVisible();
-    await expect(rough.locator('aside')).toContainText('Set your location');
-    await expect(placeOrder(rough)).toBeDisabled();
-  });
+async function customerToken(page: Page): Promise<string> {
+  const response = await page.request.post('/api/auth/user-login', { data: { emailOrPhone: ACCOUNTS.ali.email, password: ACCOUNTS.ali.password } });
+  return ((await response.json()) as { token: string }).token;
+}
 
-  test('outside the area the shop confirms the charge; a road distance that fails is priced by the straight line', async ({ page, request }) => {
-    await checkoutAsGuest(page);
-    const typed = page.getByLabel('Or enter coordinates or paste a Google Maps link');
-    const use = async (point: { lat: number; lng: number }) => {
-      await typed.fill(`${point.lat}, ${point.lng}`);
-      await page.getByRole('button', { name: 'Use this location' }).click();
-    };
-    // Beyond the circle: the order goes on, cash on delivery, with the charge to be confirmed.
-    await use(FAR);
-    await expect(deliveryCard(page)).toContainText('Delivery charges will be discussed. The shopkeeper will tell you.');
-    await expect(page.locator('aside')).toContainText('To be confirmed');
-    await expect(page.locator('aside')).toContainText('+ delivery');
-    await expect(placeOrder(page)).toBeEnabled();
-    // Inside the circle in a straight line, longer by road: priced by road.
-    await use(ROAD_FAR);
-    await expect(deliveryCard(page)).toContainText('11.4 km by road from our shop · Delivery ₨285');
-    // No road found, or the road service failing: the straight line, said so.
-    for (const point of [NO_ROAD, ROUTE_FAILS]) {
-      await use(point);
-      await expect(deliveryCard(page)).toContainText(/\d+(\.\d)? km from our shop · Delivery ₨\d+/);
-      await expect(placeOrder(page)).toBeEnabled();
-    }
+test('the product list warns about products without a weight', async ({ page, request }) => {
+  await setWeight(request, GEOMETRY_BOX, 400);
+  await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
+  await page.goto('/admin/products');
+  await expect(page.locator('main')).toContainText(/\d+ products have no weight/);
+  await page.getByRole('button', { name: 'Show them' }).click();
+  await expect(page.locator('main').getByText('No weight').first()).toBeVisible();
+  // Geometry Box has its weight: not listed.
+  await expect(page.locator('main').getByRole('link', { name: 'Geometry Box', exact: true })).toHaveCount(0);
+  await setWeight(request, GEOMETRY_BOX, '');
+  await page.reload();
+  await page.getByRole('button', { name: 'Show them' }).click();
+  await expect(page.locator('main').getByRole('link', { name: 'Geometry Box', exact: true }).first()).toBeVisible();
+});
 
-    // The server: a pin it can price, a charge to confirm outside, or a refusal that says why.
-    const errors = async (overrides: Record<string, unknown>) => {
-      const response = await guestOrder(request, overrides);
-      expect(response.status()).toBe(422);
-      return (await response.json()).errors;
-    };
-    expect(await errors({})).toEqual(['Please set your delivery location on the map so we can work out the delivery charge.']);
-    expect(await errors({ deliveryLocation: { lat: 'north', lng: 200 } })).toEqual(['The delivery location is not valid. Please set it again on the map.']);
-    expect(await errors({ deliveryLocation: NEAR, deliveryCharges: 70 })).toEqual([
-      'The delivery charge for your location is now ₨97.50. Please check your order and place it again.',
-    ]);
-    // Without a charge from the browser, the server's is used.
-    expect(await placedCharge(request, await guestOrder(request, { deliveryLocation: NEAR }))).toBe('97.5');
-    // (Each its own phone number: guests may place 5 orders a day per number.)
-    const from = (phone: string) => ({ shippingAddress: { name: 'Api Guest', phone, address: 'House 1, Street 2, Model Town' } });
-    expect(await placedCharge(request, await guestOrder(request, { deliveryLocation: ROAD_FAR, ...from('0311 4445556') }))).toBe('285.0');
-    // Outside the circle, or without a map: placed, the charge left to the shop.
-    for (const [index, where] of [{ deliveryLocation: FAR }, { noDeliveryPin: true }].entries()) {
-      const placed = await guestOrder(request, { ...where, ...from(`0311 444556${index}`) });
-      expect(placed.status(), await placed.text()).toBe(201);
-      const { orderId, guestToken } = await placed.json();
-      const order = await (await request.post(`/api/orders/${orderId}/guest`, { data: { token: guestToken } })).json();
-      expect(order).toMatchObject({ deliveryCharges: '0.0', total: 100, deliveryChargePending: true });
-    }
+test('only admins with the Delivery right change the rates, and every value is checked', async ({ request }) => {
+  const admin = bearer(await adminToken(request));
+  const current = await (await request.get('/api/admin/delivery-charges', { headers: admin })).json();
+  expect(current).toMatchObject({ rateCard: CONTRACT_RATES, originCity: 'Sahiwal', defaultWeightGrams: 500 });
+  expect((await request.get('/api/admin/delivery-charges')).status()).toBe(401);
+  const login = await request.post('/api/admin/login', { data: { username: ACCOUNTS.stockManager.username, password: ACCOUNTS.stockManager.password } });
+  const stock = bearer(((await login.json()) as { token: string }).token);
+  expect((await request.put('/api/admin/delivery-charges', { headers: stock, data: current })).status()).toBe(403);
 
-    // The quote: priced at the pin, free from the threshold (never combined with the fixed charge).
-    const quote = async (deliveryLocation: { lat: number; lng: number } = NEAR) =>
-      (await request.post('/api/cart/quote', { data: { items: [{ id: 3, quantity: 1 }], deliveryLocation } })).json();
-    expect(await quote()).toMatchObject({
-      deliveryCharges: 97.5,
-      roundingAdjustment: 0.5,
-      total: 198,
-      delivery: { status: 'priced', distanceKm: 3.9, distanceSource: 'road', maxKm: 9 },
-    });
-    expect(await quote(ROUTE_FAILS)).toMatchObject({ delivery: { status: 'priced', distanceSource: 'straight' } });
-    expect(await quote(FAR)).toMatchObject({
-      deliveryCharges: 0,
-      total: 100,
-      delivery: { status: 'to_confirm', message: 'Delivery charges will be discussed. The shopkeeper will tell you.' },
-    });
-    await putSettings(request, { freeDeliveryThreshold: 100 });
-    expect(await quote()).toMatchObject({ deliveryCharges: 0, total: 100, delivery: { status: 'priced', distanceKm: 3.9 } });
-    await putSettings(request, { freeDeliveryThreshold: 4000 });
-  });
-
-  test("the map can't load (blocked, or the key refused): checkout says so, and the order goes through for the shop to price", async ({ page, request }) => {
-    await blockGoogleMaps(page);
-    await checkoutAsGuest(page);
-    await page.getByLabel('Phone number *').fill('0300 7778801');
-    await expect(deliveryCard(page).getByRole('status').filter({ hasText: "The map couldn't load." })).toBeVisible();
-    await expect(page.locator('aside')).toContainText('To be confirmed');
-    await expect(placeOrder(page)).toBeEnabled();
-    await placeOrder(page).click();
-    await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
-    await expect(page.locator('main')).toContainText('Delivery charges will be discussed. The shopkeeper will tell you.');
-    const orderId = new URL(page.url()).pathname.split('/').pop()!;
-    const details = await (await request.get(`/api/admin/orders/${orderId}`, { headers: { Authorization: `Bearer ${await adminToken(request)}` } })).json();
-    expect(details).toMatchObject({ deliveryChargePending: true, deliveryCharges: 0 });
-
-    // A key Google refuses after loading takes the map away too; the GPS button still prices.
-    const refused = await page.context().newPage();
-    await stubGoogleMaps(refused, { authFailure: true });
-    await checkoutAsGuest(refused);
-    await expect(deliveryCard(refused).getByRole('status').filter({ hasText: "The map couldn't load." })).toBeVisible();
-    // Nothing to expand or drag without the map.
-    await expect(deliveryCard(refused).getByRole('button', { name: 'Expand map' })).toHaveCount(0);
-    await expect(deliveryCard(refused).getByText('Drag the pin')).toHaveCount(0);
-    await deliveryCard(refused).getByRole('button', { name: 'Use my current location' }).click();
-    await expect(refused.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
-    // Typed coordinates work too, and the note doesn't send the customer to a map that isn't there.
-    await deliveryCard(refused).getByLabel('Or enter coordinates or paste a Google Maps link').fill(`${NEAR.lat}, ${NEAR.lng}`);
-    await deliveryCard(refused).getByRole('button', { name: 'Use this location' }).click();
-    await expect(deliveryCard(refused).getByText('Location set from what you entered.', { exact: true })).toBeVisible();
-    await refused.close();
-  });
-
-  test('a key Google refuses after the map has loaded leaves the settings page up: the shop is typed and saved', async ({ page, request }) => {
-    const refused = await page.context().newPage();
-    await stubGoogleMaps(refused, { authFailure: true });
-    await loginAdmin(refused, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-    await refused.goto('/admin/settings');
-    await expect(refused.getByRole('status').filter({ hasText: "The map couldn't load." })).toBeVisible();
-    // The pin moves while the map's markers are already refused: nothing touches them.
-    const coordinates = refused.getByLabel('Coordinates (latitude, longitude) or a Google Maps link');
-    await coordinates.fill(`${NEAR.lat}, ${NEAR.lng}`);
-    await coordinates.fill(`${SHOP.lat}, ${SHOP.lng}`);
-    await expect(refused.getByText('Something went wrong')).toHaveCount(0);
-    await refused.getByRole('button', { name: 'Save settings' }).click();
-    await expect(refused.getByText(/^Saved\. Delivery by distance/)).toBeVisible();
-    expect((await (await request.get('/api/settings')).json()).storeLocation).toEqual(SHOP);
-    await refused.close();
-  });
-
-  test("the admin drags the delivery area's edge on the map, and the radius field follows", async ({ page }) => {
-    await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-    await page.goto('/admin/settings');
-    const shopMap = map(page, "Map: the shop's location");
-    await expect(shopMap).toHaveAttribute('data-map-ready', 'true');
-    const radius = page.getByLabel('Delivery radius (km)');
-    await expect(radius).toHaveValue('9');
-    await shopMap.scrollIntoViewIfNeeded();
-    const edge = (await shopMap.locator('[data-circle-handle]').boundingBox())!;
-    const centre = (await shopMap.boundingBox())!;
-    // Halfway to the centre: about half the radius.
-    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
-    await page.mouse.down();
-    await page.mouse.move((edge.x + edge.width / 2 + centre.x + centre.width / 2) / 2, edge.y + edge.height / 2, { steps: 5 });
-    await page.mouse.up();
-    await expect.poll(async () => Number(await radius.inputValue())).toBeLessThan(5.5);
-    expect(Number(await radius.inputValue())).toBeGreaterThan(3.5);
-    // Typing the radius moves the circle back; nothing is saved until "Save settings".
-    await radius.fill('9');
-    expect((await (await page.request.get('/api/settings')).json()).deliveryMaxKm).toBe(9);
-  });
-
-  test('moving the shop pin (the admin at the shop, by GPS) gives the same customer pin a new distance', async ({ page }) => {
-    await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-    await page.goto('/admin/settings');
-    await page.getByRole('button', { name: 'Use my current location' }).click();
-    await expect(page.getByLabel('Coordinates (latitude, longitude) or a Google Maps link')).toHaveValue(`${NEAR.lat.toFixed(6)}, ${NEAR.lng.toFixed(6)}`);
-    await page.getByRole('button', { name: 'Save settings' }).click();
-    await expect(SAVED(page)).toBeVisible();
-
-    await checkoutAsGuest(page);
-    await deliveryCard(page).getByRole('button', { name: 'Use my current location' }).click();
-    await expect(page.getByText('0 km by road from our shop · Delivery ₨70')).toBeVisible();
-  });
-
-  test('an admin phone order takes a pin too', async ({ page, request }) => {
-    await priceByDistance(request);
-    await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-    await page.goto('/admin/orders/new');
-    await page.locator('#name').fill('Walk-in Distance');
-    await page.locator('#phone').fill('03449991111');
-    await page.locator('#address').fill('9 Counter Street, Sahiwal');
-    await page.getByPlaceholder('Search products...').fill('Geometry');
-    await page.getByRole('button', { name: 'Add Geometry Box' }).click();
-    await page
-      .getByRole('button', { name: /Today|Tomorrow/ })
-      .first()
-      .click();
-    await page.getByRole('button', { name: 'Use my current location' }).click();
-    await expect(page.getByText('3.9 km by road from the shop · Delivery ₨97.50')).toBeVisible();
-    const created = page.waitForResponse((r) => r.url().endsWith('/api/orders') && r.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Create order' }).click();
-    const { orderId } = await (await created).json();
-
-    const details = await request.get(`/api/admin/orders/${orderId}`, { headers: { Authorization: `Bearer ${await adminToken(request)}` } });
-    expect(await details.json()).toMatchObject({
-      deliveryCharges: 97.5,
-      roundingAdjustment: 0.5,
-      total: 198,
-      deliveryLocation: { latitude: NEAR.lat, longitude: NEAR.lng, distanceKm: 3.9 },
-    });
-  });
-
-  test('on a phone: the settings and checkout fit the screen, and the map expands to fill it', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-    await page.goto('/admin/settings');
-    await expect(map(page, "Map: the shop's location")).toHaveAttribute('data-map-ready', 'true');
-    expect(await fitsWidth(page)).toBe(true);
-    await page.getByRole('button', { name: 'Expand map' }).click();
-    const expanded = (await map(page, "Map: the shop's location").boundingBox())!;
-    expect(expanded.width).toBeGreaterThan(340);
-    expect(expanded.height).toBeGreaterThan(500);
-    await page.getByRole('button', { name: 'Exit full map' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    await checkoutAsGuest(page);
-    await deliveryCard(page).getByRole('button', { name: 'Use my current location' }).click();
-    await expect(page.getByText('3.9 km by road from our shop · Delivery ₨97.50')).toBeVisible();
-    expect(await fitsWidth(page)).toBe(true);
-  });
-
-  test('back to the fixed charge: no map, the fixed amount, the distance settings kept', async ({ page, request }) => {
-    await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-    await page.goto('/admin/settings');
-    await page.getByLabel(/^Fixed delivery charges/).click();
-    await expect(page.getByLabel('Fixed delivery charge (₨)')).toHaveValue('150');
-    await page.getByRole('button', { name: 'Save settings' }).click();
-    await expect(SAVED(page)).toHaveText('Saved. Delivery is a fixed ₨150. Delivery is free on orders of ₨4,000 or more.');
-    expect(await (await request.get('/api/settings')).json()).toMatchObject({
-      deliveryPricing: 'flat',
-      storeLocation: SHOP,
-      deliveryRatePerKm: 25,
-      deliveryMaxKm: 9,
-    });
-
-    await checkoutAsGuest(page);
-    await expect(page.getByText('Delivery location')).toHaveCount(0);
-    await expect(page.locator('aside')).toContainText('₨150');
-    await expect(placeOrder(page)).toBeEnabled();
-  });
+  const bad = structuredClone(CONTRACT_RATES);
+  bad.express.slabs[0].local = -5;
+  bad.express.slabs[2].upToGrams = 400;
+  const refused = await request.put('/api/admin/delivery-charges', { headers: admin, data: { ...current, rateCard: bad, originCity: 'Atlantis' } });
+  expect(refused.status()).toBe(422);
+  expect((await refused.json()).problems.map((problem: { path: string }) => problem.path)).toEqual([
+    'express.slabs.0.local',
+    'express.slabs.2.upToGrams',
+    'originCity',
+  ]);
+  // The customers' settings never carry the rates.
+  expect(JSON.stringify(await (await request.get('/api/settings')).json())).not.toMatch(/rateCard|express|upToGrams/);
 });

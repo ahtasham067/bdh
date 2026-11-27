@@ -8,6 +8,7 @@ import type { Params, ParamValue } from './http';
 import { castBoolean, castDecimal, castInteger, castString, Errors, MESSAGES, numericValue } from './model';
 import { parsePercent, percentProblem } from '@/lib/discount';
 import { discountedFor, discountOrNull } from './size-config';
+import { WEIGHT_LIMITS } from '@/lib/weight';
 
 // The Product model as the Rails app defined it: attribute casting, validations in declaration
 // order, and the slug callback. Plus the options added after the port (colors, single piece / pack
@@ -54,13 +55,40 @@ export interface ProductAttributes {
   pack_discount_percent: number | null;
   /** How packs sell (added after the port): 'pack', a box of pack_size; 'bulk', pieces at pack_price each from pack_size up. */
   pack_mode: string | null;
+  /** Grams per piece and per pack (added for delivery by weight); null: unknown. NaN while an invalid one is validated. */
+  weight_grams: number | null;
+  pack_weight_grams: number | null;
 }
 
 export const PRODUCT_ATTRIBUTES: ReadonlyArray<keyof ProductAttributes> = [
-  'category_id', 'name', 'description', 'stock', 'featured', 'selling_price', 'purchasing_price', 'discounted_price',
-  'base_price', 'track_stock_quantity', 'has_sizes', 'default_size_id', 'slug',
-  'colors', 'sell_single', 'sell_pack', 'pack_size', 'pack_price', 'pack_discounted_price', 'status', 'color_disclaimer',
-  'rate_changes_frequently', 'brand_id', 'discount_percent', 'pack_discount_percent', 'pack_mode',
+  'category_id',
+  'name',
+  'description',
+  'stock',
+  'featured',
+  'selling_price',
+  'purchasing_price',
+  'discounted_price',
+  'base_price',
+  'track_stock_quantity',
+  'has_sizes',
+  'default_size_id',
+  'slug',
+  'colors',
+  'sell_single',
+  'sell_pack',
+  'pack_size',
+  'pack_price',
+  'pack_discounted_price',
+  'status',
+  'color_disclaimer',
+  'rate_changes_frequently',
+  'brand_id',
+  'discount_percent',
+  'pack_discount_percent',
+  'pack_mode',
+  'weight_grams',
+  'pack_weight_grams',
 ];
 
 /** Column defaults of a new product (schema.rb). */
@@ -91,6 +119,8 @@ export const NEW_PRODUCT: ProductAttributes = {
   discount_percent: null,
   pack_discount_percent: null,
   pack_mode: 'pack',
+  weight_grams: null,
+  pack_weight_grams: null,
 };
 
 /**
@@ -98,10 +128,34 @@ export const NEW_PRODUCT: ProductAttributes = {
  * can't nest them; the sizes are not product columns (see size-config.ts).
  */
 export const PRODUCT_PARAMS = [
-  'name', 'selling_price', 'discounted_price', 'purchasing_price', 'description', 'stock', 'featured', 'category_id',
-  'track_stock_quantity', 'image_file', 'has_sizes', 'base_price',
-  'colors', 'sell_single', 'sell_pack', 'pack_size', 'pack_price', 'pack_discounted_price', 'status', 'sizes', 'color_disclaimer',
-  'rate_changes_frequently', 'brand_id', 'discount_percent', 'pack_discount_percent', 'pack_mode',
+  'name',
+  'selling_price',
+  'discounted_price',
+  'purchasing_price',
+  'description',
+  'stock',
+  'featured',
+  'category_id',
+  'track_stock_quantity',
+  'image_file',
+  'has_sizes',
+  'base_price',
+  'colors',
+  'sell_single',
+  'sell_pack',
+  'pack_size',
+  'pack_price',
+  'pack_discounted_price',
+  'status',
+  'sizes',
+  'color_disclaimer',
+  'rate_changes_frequently',
+  'brand_id',
+  'discount_percent',
+  'pack_discount_percent',
+  'pack_mode',
+  'weight_grams',
+  'pack_weight_grams',
 ] as const;
 
 type Assignable = Exclude<(typeof PRODUCT_PARAMS)[number], 'image_file' | 'sizes'>;
@@ -131,7 +185,20 @@ const CASTS: Record<Assignable, (value: ParamValue | undefined) => unknown> = {
   discount_percent: (value) => parsePercent(value),
   pack_discount_percent: (value) => parsePercent(value),
   pack_mode: castString,
+  weight_grams: castWeight,
+  pack_weight_grams: castWeight,
 };
+
+/** Grams as the form sends them (whole grams, 1 to 100 000): null when blank, NaN when not a weight. */
+export function castWeight(value: ParamValue | undefined): number | null {
+  const typed = typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
+  if (typed === '') return null;
+  if (!/^\d+$/.test(typed)) return Number.NaN;
+  const grams = Number(typed);
+  return grams >= WEIGHT_LIMITS.minGrams && grams <= WEIGHT_LIMITS.maxGrams ? grams : Number.NaN;
+}
+
+const WEIGHT_ERROR = 'must be a whole number of grams from 1 to 100000';
 
 export const PRODUCT_STATUSES = ['published', 'draft'] as const;
 
@@ -174,7 +241,8 @@ export function assignProduct(current: ProductAttributes, permitted: Params): Pr
     raw[key] = permitted[key];
   }
   // A discounted price of 0 is no discount (it used to sell the product for 0).
-  if ('discounted_price' in raw) attributes.discounted_price = discountOrNull(attributes.discounted_price === null ? null : String(attributes.discounted_price));
+  if ('discounted_price' in raw)
+    attributes.discounted_price = discountOrNull(attributes.discounted_price === null ? null : String(attributes.discounted_price));
   if ('pack_discounted_price' in raw) {
     attributes.pack_discounted_price = discountOrNull(attributes.pack_discounted_price === null ? null : String(attributes.pack_discounted_price));
   }
@@ -182,11 +250,19 @@ export function assignProduct(current: ProductAttributes, permitted: Params): Pr
   const percentOf = (value: number | null) => (value !== null && Number.isFinite(value) ? value : null);
   // The worked-out price replaces what was sent for it (the form sends it empty), for the checks too.
   if (percentOf(attributes.discount_percent) !== null) {
-    attributes.discounted_price = discountedFor(attributes.selling_price, attributes.discounted_price === null ? null : String(attributes.discounted_price), attributes.discount_percent);
+    attributes.discounted_price = discountedFor(
+      attributes.selling_price,
+      attributes.discounted_price === null ? null : String(attributes.discounted_price),
+      attributes.discount_percent,
+    );
     if ('discounted_price' in raw) raw.discounted_price = attributes.discounted_price;
   }
   if (percentOf(attributes.pack_discount_percent) !== null) {
-    attributes.pack_discounted_price = discountedFor(attributes.pack_price, attributes.pack_discounted_price === null ? null : String(attributes.pack_discounted_price), attributes.pack_discount_percent);
+    attributes.pack_discounted_price = discountedFor(
+      attributes.pack_price,
+      attributes.pack_discounted_price === null ? null : String(attributes.pack_discounted_price),
+      attributes.pack_discount_percent,
+    );
     if ('pack_discounted_price' in raw) raw.pack_discounted_price = attributes.pack_discounted_price;
   }
   // A product sold only in packs, sent without a single piece price, is listed at its pack price
@@ -219,9 +295,8 @@ export async function productErrors(draft: ProductDraft, id: number | null, imag
   const errors = new Errors();
 
   // belongs_to :category (a live one: an archived category takes no products)
-  const category = attributes.category_id === null
-    ? []
-    : check(await db().from('categories').select('id').eq('id', attributes.category_id).is('deleted_at', null).limit(1));
+  const category =
+    attributes.category_id === null ? [] : check(await db().from('categories').select('id').eq('id', attributes.category_id).is('deleted_at', null).limit(1));
   if (!category || category.length === 0) errors.add('category', MESSAGES.required);
   // The brand is optional; one that is given must exist.
   if (attributes.brand_id !== null) {
@@ -277,6 +352,9 @@ export function productOptionErrors(draft: ProductDraft, errors = new Errors()):
   }
 
   if (!PRODUCT_STATUSES.includes(draft.attributes.status as (typeof PRODUCT_STATUSES)[number])) errors.add('status', MESSAGES.inclusion);
+  // Weights (added for delivery by weight): optional, whole grams.
+  if (Number.isNaN(draft.attributes.weight_grams)) errors.add('weight_grams', WEIGHT_ERROR);
+  if (Number.isNaN(draft.attributes.pack_weight_grams)) errors.add('pack_weight_grams', WEIGHT_ERROR);
   if (sell_single !== true && sell_pack !== true) errors.add('base', 'Choose at least one way to sell this product: single pieces or packs');
   // A percentage off (added after the port): above 0, below 100, enough to lower the price.
   const { discount_percent, pack_discount_percent } = draft.attributes;
@@ -337,8 +415,14 @@ export function changedAttributes(current: ProductAttributes, next: ProductAttri
     const before = current[key];
     const after = next[key];
     const decimal =
-      key === 'selling_price' || key === 'purchasing_price' || key === 'discounted_price' || key === 'base_price' || key === 'pack_price' ||
-      key === 'pack_discounted_price' || key === 'discount_percent' || key === 'pack_discount_percent';
+      key === 'selling_price' ||
+      key === 'purchasing_price' ||
+      key === 'discounted_price' ||
+      key === 'base_price' ||
+      key === 'pack_price' ||
+      key === 'pack_discounted_price' ||
+      key === 'discount_percent' ||
+      key === 'pack_discount_percent';
     const same = decimal
       ? decimalValue(before as string | number | null) === decimalValue(after as string | number | null)
       : key === 'colors'
@@ -350,7 +434,9 @@ export function changedAttributes(current: ProductAttributes, next: ProductAttri
 }
 
 /** The current attributes of a stored product row. */
-export function productAttributes(row: ProductAttributes): ProductAttributes {
+export function productAttributes(
+  row: Omit<ProductAttributes, 'weight_grams' | 'pack_weight_grams'> & Partial<Pick<ProductAttributes, 'weight_grams' | 'pack_weight_grams'>>,
+): ProductAttributes {
   const attributes = Object.fromEntries(PRODUCT_ATTRIBUTES.map((key) => [key, row[key] ?? null])) as unknown as ProductAttributes;
   // numeric columns may come back as text: the percentages are numbers here.
   for (const key of ['discount_percent', 'pack_discount_percent'] as const) {

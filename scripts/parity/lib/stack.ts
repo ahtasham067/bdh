@@ -43,15 +43,6 @@ export function nextEnv(): NodeJS.ProcessEnv {
     // Every test request comes from one address: per-address rate limits x100 (per-account limits,
     // which the security tests exercise, are not scaled). Never set in production.
     RATE_LIMIT_IP_SCALE: '100',
-    DELIVERY_STANDARD_CHARGE: '89',
-    // Google Routes (road distances) and Places (the checkout's place search): the same mock server
-    // answers both, with the server key. The browser key only lets the map try to load: the e2e tests
-    // answer maps.googleapis.com with a stand-in script (e2e/support.ts stubGoogleMaps).
-    GOOGLE_MAPS_SERVER_API_KEY: 'maps-server-parity-mock',
-    GOOGLE_ROUTES_API_BASE: ROUTES_URL,
-    GOOGLE_PLACES_API_BASE: ROUTES_URL,
-    NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: 'maps-browser-parity-mock',
-    NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: 'parity-map-id',
     // The mobile app's update prompts (GET /api/app/config): iOS set, Android unset, whatever the shell holds.
     APP_IOS_LATEST_VERSION: '1.3.0',
     APP_IOS_MINIMUM_VERSION: '1.0.0',

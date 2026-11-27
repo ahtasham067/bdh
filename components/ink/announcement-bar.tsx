@@ -14,8 +14,8 @@ export function AnnouncementBar() {
   const item = 'flex items-center gap-[7px] whitespace-nowrap';
   const icon = 'text-on-deep-icon';
   const freeFrom = settings?.freeDeliveryThreshold ?? 0;
-  // What delivery the shop offers now (Settings): urgent delivery in Sahiwal, or home delivery.
-  const delivery = settings?.urgentEnabled ? 'Urgent delivery in Sahiwal' : 'Home delivery';
+  // What delivery the shop offers: by courier anywhere in Pakistan (or pickup from the shop).
+  const delivery = 'Delivery all over Pakistan';
   // The bar's full height to tap (tablets show these links too).
   const link = 'flex h-9 items-center text-on-deep no-underline transition-colors hover:text-white hover:underline';
   return (

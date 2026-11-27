@@ -2,6 +2,7 @@ import 'server-only';
 import { itemsSubtotal } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
 import { toMoney } from '@/lib/money';
+import { gramsOrNull } from '@/lib/weight';
 import { check, db } from './data';
 import { titleDetails } from './item-title';
 import type { ProductRow, SizeRow } from './serializers';
@@ -48,6 +49,12 @@ export interface QuotedLine {
   /** Messages for the customer; a line with any can't be ordered. */
   problems: string[];
   priceChanged: boolean;
+  /**
+   * One unit's weight in grams from the catalog (added for delivery by weight): a piece's for single
+   * pieces and bulk, a pack's own (else its pieces') for a pack; null when the product has none. Kept on
+   * the server: the cart quote's JSON leaves it out.
+   */
+  weightGrams: number | null;
 }
 
 /** A price to the paisa (the catalog's numeric(10,2) as a number). */
@@ -91,6 +98,7 @@ export async function quoteItems(items: QuoteItemInput[]): Promise<{ lines: Quot
       available: null,
       problems,
       priceChanged: false,
+      weightGrams: null,
     };
 
     if (!product || product.status === 'draft') {
@@ -132,7 +140,8 @@ export async function quoteItems(items: QuoteItemInput[]): Promise<{ lines: Quot
       if (!item.color) {
         if (colors.length === 1) line.color = colors[0].name;
         else problems.push(`Please select a color of ${quoted(name)} before adding it to your cart.`);
-      } else if (!colors.some((color) => color.name === item.color)) problems.push(`The color ${quoted(item.color)} of ${quoted(name)} is no longer available.`);
+      } else if (!colors.some((color) => color.name === item.color))
+        problems.push(`The color ${quoted(item.color)} of ${quoted(name)} is no longer available.`);
       else line.color = item.color;
     }
 
@@ -145,6 +154,10 @@ export async function quoteItems(items: QuoteItemInput[]): Promise<{ lines: Quot
     line.unitPrice = money(pack || bulk ? (variant.pack_effective_price ?? variant.pack_price) : variant.effective_price);
     line.originalPrice = money(pack || bulk ? variant.pack_price : variant.selling_price);
     line.pieces = quantity * (line.packSize ?? 1);
+    const pieceWeight = gramsOrNull(variant.weight_grams);
+    line.weightGrams = pack
+      ? (gramsOrNull(variant.pack_weight_grams) ?? (pieceWeight !== null && line.packSize ? pieceWeight * line.packSize : null))
+      : pieceWeight;
     line.title = `${name}${titleDetails({ ...line, bulk })}`;
     if (item.price !== null && problems.length === 0 && money(item.price) !== line.unitPrice) {
       line.priceChanged = true;

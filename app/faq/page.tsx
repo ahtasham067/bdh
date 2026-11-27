@@ -3,7 +3,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { FAQ_PATH, faqEntries } from '@/lib/faq';
 import { generateMetadata, pageSEO } from '@/lib/seo';
 import { breadcrumbSchema, faqSchema } from '@/lib/seo-schema';
-import { liveCategories, orderCutoffMinutes, storeSettings } from '@/lib/server/storefront';
+import { liveCategories, storeSettings } from '@/lib/server/storefront';
 import FaqPage from './client';
 
 // Rendered per request: the answers quote the delivery rule, minimum order and order cutoff the admin
@@ -14,9 +14,9 @@ export const metadata: Metadata = generateMetadata(pageSEO.faq());
 
 // The questions and answers in the HTML and as FAQPage structured data, word for word the same.
 export default async function Page() {
-  const [settings, leadMinutes, categories] = await Promise.all([storeSettings(), orderCutoffMinutes(), liveCategories()]);
+  const [settings, categories] = await Promise.all([storeSettings(), liveCategories()]);
   const names = categories?.map((category) => category.name);
-  const entries = faqEntries({ settings, leadMinutes, categories: names });
+  const entries = faqEntries({ settings, categories: names });
   return (
     <>
       <JsonLd

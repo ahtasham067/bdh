@@ -12,11 +12,11 @@ test("a guest's details are kept on this device, read back and forgotten", () =>
     removeItem: (key: string) => store.delete(key),
   };
   expect(readGuestDetails()).toBeNull();
-  const details = { name: 'Walk In', phone: '0300 1234567', email: '', address: 'House 4, Street 9, Farid Town' };
+  const details = { name: 'Walk In', phone: '0300 1234567', email: '', address: 'House 4, Street 9, Farid Town', city: 'Sahiwal' };
   saveGuestDetails(details);
   expect(readGuestDetails()).toEqual(details);
   store.set(GUEST_DETAILS_KEY, '{"name": 5, "phone": "0300"}');
-  expect(readGuestDetails()).toEqual({ name: '', phone: '0300', email: '', address: '' });
+  expect(readGuestDetails()).toEqual({ name: '', phone: '0300', email: '', address: '', city: '' });
   store.set(GUEST_DETAILS_KEY, '{not json');
   expect(readGuestDetails()).toBeNull();
   forgetGuestDetails();
@@ -29,6 +29,6 @@ test('blocked storage is no error', () => {
   };
   (globalThis as { localStorage?: unknown }).localStorage = { getItem: throwing, setItem: throwing, removeItem: throwing };
   expect(readGuestDetails()).toBeNull();
-  expect(() => saveGuestDetails({ name: 'a', phone: 'b', email: '', address: 'c' })).not.toThrow();
+  expect(() => saveGuestDetails({ name: 'a', phone: 'b', email: '', address: 'c', city: '' })).not.toThrow();
   expect(() => forgetGuestDetails()).not.toThrow();
 });

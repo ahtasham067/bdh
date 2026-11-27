@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import { passThrough } from '@/lib/server/backend';
 
-// The delivery charge and free-delivery threshold; the admin changes the threshold.
+// The free-delivery amount, the minimum order, the opening hours and where pickup orders are collected;
+// the admin changes the free-delivery amount and the minimum order.
 export async function GET(request: NextRequest) {
   return passThrough(request, '/settings');
 }

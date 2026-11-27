@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { ACCOUNTS, adminToken, FAR, loginAdmin, ordering, priceByDistance, putSettings, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCity, loginAdmin, ordering, resetData } from './support';
 
 // WhatsApp order confirmation: after a checkout order the shop sends a WhatsApp template message with
 // Confirm and Cancel buttons (Meta's Graph API, mocked by the test stack); the customer's tap comes back
@@ -87,6 +87,7 @@ test('a guest orders; the shop asks them on WhatsApp to confirm', async ({ page,
   await page.getByLabel('Full name *').fill('WhatsApp Guest');
   await page.getByLabel('Phone number *').fill(GUEST_PHONE);
   await page.getByLabel('Address *').fill('House 3, Street 4, Farid Town, Sahiwal');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
   orderId = new URL(page.url()).pathname.split('/').pop()!;
@@ -149,7 +150,7 @@ test('Cancel keeps the order pending and marks it for a call', async ({ request 
     headers,
     data: {
       items: [{ id: 3, product_id: 3, quantity: 1 }],
-      shippingAddress: { name: 'Sara Customer', email: ACCOUNTS.sara.email, phone: ACCOUNTS.sara.phone, address: 'Flat 5, Gulberg, Lahore' },
+      shippingAddress: { name: 'Sara Customer', email: ACCOUNTS.sara.email, phone: ACCOUNTS.sara.phone, address: 'Flat 5, Gulberg, Lahore', city: 'Lahore' },
       paymentMethod: 'cod',
       deliverySlot: options[0].id,
     },
@@ -171,7 +172,7 @@ test("staff's phone orders get no WhatsApp message", async ({ request }) => {
     data: {
       adminCreated: true,
       items: [{ id: 3, product_id: 3, quantity: 1 }],
-      shippingAddress: { name: 'Phone Order', email: 'phone.wa@example.com', phone: '03451239876', address: 'Shop 4, Urdu Bazaar, Sahiwal' },
+      shippingAddress: { name: 'Phone Order', email: 'phone.wa@example.com', phone: '03451239876', address: 'Shop 4, Urdu Bazaar, Sahiwal', city: 'Sahiwal' },
       paymentMethod: 'cod',
       deliverySlot: options[0].id,
     },
@@ -194,7 +195,7 @@ async function saraOrder(request: APIRequestContext): Promise<string> {
     headers,
     data: {
       items: [{ id: 3, product_id: 3, quantity: 1 }],
-      shippingAddress: { name: 'Sara Customer', email: ACCOUNTS.sara.email, phone: ACCOUNTS.sara.phone, address: 'Flat 5, Gulberg, Lahore' },
+      shippingAddress: { name: 'Sara Customer', email: ACCOUNTS.sara.email, phone: ACCOUNTS.sara.phone, address: 'Flat 5, Gulberg, Lahore', city: 'Lahore' },
       paymentMethod: 'cod',
       deliverySlot: options[0].id,
     },
@@ -296,33 +297,24 @@ test('a confirmation is resent only for a pending order the customer has not ans
   expect((await request.post('/api/admin/orders/999999/whatsapp', { headers: admin })).status()).toBe(404);
 });
 
-test('an order outside the delivery area is confirmed on WhatsApp once the shop has set its charge', async ({ request }) => {
-  await priceByDistance(request);
+test('a pickup order is confirmed on WhatsApp as collected from the shop', async ({ request }) => {
   const placed = await request.post('/api/orders', {
     data: {
       guest: true,
       items: [{ id: 3, quantity: 1 }],
-      shippingAddress: { name: 'Far Guest', phone: '0300 4567811', address: 'House 1, Gulberg, Lahore' },
+      shippingAddress: { name: 'Pickup Guest', phone: '0300 4567811' },
       paymentMethod: 'cod',
-      deliveryOption: 'normal',
-      deliveryLocation: FAR,
+      deliveryType: 'pickup',
     },
   });
   expect(placed.status(), await placed.text()).toBe(201);
   const { orderId } = await placed.json();
-  // Nothing goes out while the charge is to be confirmed.
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  const sentFor = async () =>
-    (await sentMessages()).filter((sent) => sent.type === 'template' && sent.body.template?.components[0].parameters[1].text === `#${orderId}`);
-  expect(await sentFor()).toHaveLength(0);
-  expect((await orderDetails(request, orderId)).whatsapp).toBeNull();
-
-  const headers = { Authorization: `Bearer ${await adminToken(request)}` };
-  const set = await request.post(`/api/admin/orders/${orderId}/delivery-charge`, { headers, data: { deliveryCharges: '250' } });
-  expect(set.status(), await set.text()).toBe(200);
   const message = await confirmationFor(String(orderId));
-  expect(message.body.template?.components[0].parameters.map((parameter) => parameter.text)).toEqual(['Far Guest', `#${orderId}`, '₨250', '₨350']);
-  await putSettings(request, { deliveryPricing: 'flat' });
+  expect(message.body.template?.components[0].parameters.slice(0, 3).map((parameter) => parameter.text)).toEqual([
+    'Pickup Guest',
+    `#${orderId}`,
+    'Pickup from our shop',
+  ]);
 });
 
 test('admin Settings checks the WhatsApp set-up: the number and the approved template', async ({ page, request }) => {

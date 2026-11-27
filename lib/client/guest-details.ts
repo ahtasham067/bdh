@@ -6,6 +6,8 @@ export interface GuestDetails {
   phone: string;
   email: string;
   address: string;
+  /** The delivery city last chosen (lib/pakistan-cities.ts); '' for none. */
+  city: string;
 }
 
 export const GUEST_DETAILS_KEY = 'guestCheckout';
@@ -16,7 +18,13 @@ export function readGuestDetails(): GuestDetails | null {
   try {
     const parsed = JSON.parse(localStorage.getItem(GUEST_DETAILS_KEY) ?? 'null') as Record<string, unknown> | null;
     if (!parsed || typeof parsed !== 'object') return null;
-    return { name: asText(parsed.name), phone: asText(parsed.phone), email: asText(parsed.email), address: asText(parsed.address) };
+    return {
+      name: asText(parsed.name),
+      phone: asText(parsed.phone),
+      email: asText(parsed.email),
+      address: asText(parsed.address),
+      city: asText(parsed.city),
+    };
   } catch {
     return null;
   }

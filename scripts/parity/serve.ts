@@ -67,6 +67,46 @@ const control = createServer((req, res) => {
         `update public.orders set payment_expires_at = (now() at time zone 'utc') - interval '1 minute' where id = ${orderId} and payment_status = 'pending_payment'`,
       );
       res.end(JSON.stringify({ overdue: orderId }));
+    } else if (req.method === 'POST' && req.url === '/delivery/flat') {
+      // Every delivery costs one amount, whatever its weight and city (one slab up to 1000 kg, no fuel, no
+      // GST; the slower services a little dearer), for the tests written around a fixed charge.
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { charge?: unknown };
+      const charge = Number(body.charge);
+      if (!Number.isFinite(charge) || charge < 0 || charge > 99_000 || Number(charge.toFixed(2)) !== charge) {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ error: 'charge: rupees, 0 or more, at most 2 decimals' }));
+        return;
+      }
+      const flat = (local: number) => ({
+        zoned: false,
+        slabs: [{ upToGrams: 1_000_000, local, other: local }],
+        extraStepGrams: 1000,
+        extraLocal: 0,
+        extraOther: 0,
+        fuelPercent: 0,
+        gstPercent: 0,
+      });
+      const card = JSON.stringify({ express: flat(charge), economy: flat(charge + 1), overland: flat(charge + 2) });
+      psql(supabaseStack().DB_URL, `update public.store_settings set courier_rate_card = '${card}'::jsonb where id = 1`);
+      res.end(JSON.stringify({ charge }));
+    } else if (req.method === 'POST' && req.url === '/addresses/without-city') {
+      // A customer's saved address from before cities (no city), for the checkout test that asks for it.
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { userId?: unknown };
+      const userId = Number(body.userId);
+      if (!Number.isInteger(userId) || userId <= 0) {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ error: 'userId: a customer id' }));
+        return;
+      }
+      psql(
+        supabaseStack().DB_URL,
+        `insert into public.user_addresses (user_id, label, address) values (${userId}, 'Old home', 'House 2, Street 5, Farid Town')`,
+      );
+      res.end(JSON.stringify({ added: userId }));
     } else if (req.method === 'POST' && req.url === '/order-requests/hold') {
       // An Idempotency-Key claimed and still being worked on (lib/server/idempotency.ts), or one `ageHours`
       // old, for the tests of 409 idempotency_in_progress and the daily expiry. Every value is checked

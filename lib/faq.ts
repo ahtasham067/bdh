@@ -1,6 +1,6 @@
 import { BRAND } from '@/lib/brand';
 import { formatCurrency } from '@/lib/currency';
-import { distanceRate } from '@/lib/delivery-rule';
+import { PICKUP_OUTLET } from '@/lib/delivery-type';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
 import { REFUND_DAYS, RETURN_POLICY_PATH, RETURN_WINDOW_DAYS } from '@/lib/return-policy';
 import { siteUrl } from '@/lib/site';
@@ -10,7 +10,7 @@ import { DEFAULT_STORE_HOURS, hoursNote, hoursRows, type StoreHours } from '@/li
 // The /faq page: questions people ask about buying stationery in Sahiwal, each answered directly in
 // its first line or two (what search engines and AI assistants quote), then any detail. Only facts
 // the site really has: the store's contact details and hours (lib/store-contact.ts), the return policy
-// the owner confirmed, and the delivery rule, minimum order and order cutoff the admin sets (read per
+// the owner confirmed, and the free-delivery amount and minimum order the admin sets (read per
 // request, so the answers change with the settings). The page's FAQPage JSON-LD uses the same text.
 
 export const FAQ_PATH = '/faq';
@@ -25,21 +25,13 @@ export interface FaqEntry {
   link?: { href: string; label: string; external?: boolean };
 }
 
-/** The admin's delivery rule and minimum order (GET /settings); null when they couldn't be loaded. */
+/** What the admin sets that the answers quote (GET /settings); null when they couldn't be loaded. */
 export interface FaqSettings {
-  deliveryPricing: 'flat' | 'distance';
-  deliveryCharge: number;
+  /** Items subtotal from which delivery is free (0: never). */
   freeDeliveryThreshold: number;
-  deliveryBaseCharge?: number | null;
-  deliveryRatePerKm: number | null;
-  deliveryMinCharge: number | null;
-  deliveryMaxKm: number | null;
   minimumOrderAmount: number;
   /** The opening hours the admin set (Store → Store hours); the defaults when not given. */
   storeHours?: StoreHours;
-  /** Urgent delivery in the city, at a chosen time, and its charge. */
-  urgentEnabled?: boolean;
-  urgentCharge?: number | null;
   /** Online payment at checkout (PayFast: card or bank account, Easypaisa, JazzCash) is set up. */
   onlinePayments?: boolean;
 }
@@ -58,26 +50,16 @@ export function payment(settings: FaqSettings | null | undefined): Pick<FaqEntry
   };
 }
 
-/** Whether urgent delivery is offered, with its charge. */
-export const urgentSet = (settings: FaqSettings | null | undefined): settings is FaqSettings & { urgentCharge: number } =>
-  settings?.urgentEnabled === true && typeof settings.urgentCharge === 'number';
-
-/** "How fast": normal delivery within 7 days; urgent delivery in Sahiwal when offered. */
-export function deliverySpeed(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
-  const answer = 'Normal delivery arrives within 7 days.';
-  if (urgentSet(settings)) {
-    return {
-      answer,
-      more: `Need it sooner in Sahiwal? Choose urgent delivery (${formatCurrency(settings.urgentCharge)}) and a delivery time at checkout, today or on the next open day.`,
-    };
-  }
-  return { answer, more: 'You can also pick up your order from one of our outlets.' };
+/** "How fast": delivery within 7 days (the shop's promise, whichever courier service carries it); pickup. */
+export function deliverySpeed(): Pick<FaqEntry, 'answer' | 'more'> {
+  return {
+    answer: 'Delivery arrives within 7 days.',
+    more: `Or pick up your order from ${PICKUP_OUTLET.name} in ${PICKUP_OUTLET.area}, Sahiwal, free: we call you when it is ready.`,
+  };
 }
 
 export interface FaqFacts {
   settings?: FaqSettings | null;
-  /** Minutes before a delivery time starts when it stops taking orders (GET /ordering). */
-  leadMinutes?: number | null;
   /** The live category names. */
   categories?: string[] | null;
 }
@@ -97,36 +79,17 @@ function outletsSentence(): string {
 }
 
 export function deliveryCharge(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
-  if (!settings) return { answer: 'The cart and checkout show the delivery charge for your address before you place your order.' };
-  const free = positive(settings.freeDeliveryThreshold) ? ` Orders of ${formatCurrency(settings.freeDeliveryThreshold)} or more are delivered free.` : '';
-  const urgent = urgentSet(settings) ? ` Urgent delivery in Sahiwal is ${formatCurrency(settings.urgentCharge)}.` : '';
-  if (settings.deliveryPricing === 'distance' && distanceRate(settings)) {
-    const area = positive(settings.deliveryMaxKm) ? ` within ${settings.deliveryMaxKm} km of our shop` : '';
-    return {
-      answer: `It depends on the distance from our shop: ${distanceRate(settings)}${area}.`,
-      more: `The checkout works it out from your map pin before you order; farther away, the shop tells you the charge.${free}${urgent}`,
-    };
-  }
-  if (settings.deliveryPricing === 'flat' && settings.deliveryCharge >= 0) {
-    return {
-      answer:
-        settings.deliveryCharge === 0 ? 'Delivery is free.' : `A fixed ${formatCurrency(settings.deliveryCharge)} per order, anywhere we deliver in Sahiwal.`,
-      ...((free || urgent) && { more: `${free}${urgent}`.trim() }),
-    };
-  }
-  return { answer: 'The cart and checkout show the delivery charge for your address before you place your order.' };
+  const free = positive(settings?.freeDeliveryThreshold) ? `Orders of ${formatCurrency(settings!.freeDeliveryThreshold)} or more are delivered free. ` : '';
+  return {
+    answer: 'It depends on your city and your order’s weight: the checkout shows the delivery charge before you place your order.',
+    more: `${free}Pickup from our shop is free.`,
+  };
 }
 
-export function deliveryArea(settings: FaqSettings | null | undefined): Pick<FaqEntry, 'answer' | 'more'> {
-  if (settings?.deliveryPricing === 'distance' && positive(settings.deliveryMaxKm)) {
-    return {
-      answer: `Within ${settings.deliveryMaxKm} km of our shop in Sahiwal at the listed rate, and farther by arrangement.`,
-      more: 'At checkout, pin your location on the map: inside the area the site shows your delivery charge; outside it you can still order and the shop tells you the charge.',
-    };
-  }
+export function deliveryArea(): Pick<FaqEntry, 'answer' | 'more'> {
   return {
-    answer: 'Homes, schools and offices in Sahiwal.',
-    more: 'Enter your address at checkout; the cart shows the delivery charge before you order.',
+    answer: 'Anywhere in Pakistan, by courier, cash on delivery.',
+    more: `Choose your city and enter your address at checkout; the delivery charge shows before you order. In Sahiwal you can also pick up from ${PICKUP_OUTLET.name}, ${PICKUP_OUTLET.area}.`,
   };
 }
 
@@ -145,10 +108,9 @@ function categoryList(categories: string[] | null | undefined): string | undefin
 }
 
 /** The FAQ: 15 questions, answers first. */
-export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {}): FaqEntry[] {
+export function faqEntries({ settings, categories }: FaqFacts = {}): FaqEntry[] {
   const hours = settings?.storeHours ?? DEFAULT_STORE_HOURS;
   const note = hoursNote(hours);
-  const cutoff = positive(leadMinutes) ? `Each delivery time stops taking orders ${leadMinutes} minutes before it starts. ` : '';
   const categoriesLine = categoryList(categories);
 
   return [
@@ -177,12 +139,12 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
     {
       id: 'delivery-speed',
       question: 'How fast do you deliver stationery to homes in Sahiwal?',
-      ...deliverySpeed(settings),
+      ...deliverySpeed(),
     },
     {
       id: 'delivery-area',
       question: 'Where do you deliver? Do you deliver outside Sahiwal?',
-      ...deliveryArea(settings),
+      ...deliveryArea(),
     },
     {
       id: 'delivery-charge',
@@ -215,17 +177,8 @@ export function faqEntries({ settings, leadMinutes, categories }: FaqFacts = {})
     {
       id: 'delivery-time',
       question: 'Can I choose a delivery time?',
-      ...(urgentSet(settings)
-        ? {
-            answer: 'Yes, with urgent delivery in Sahiwal: at checkout you choose one of the delivery times we offer, today or on the next open day.',
-            more: `${cutoff}On the shop’s days off, the website shows a notice and takes no orders.`,
-          }
-        : {
-            answer: settings
-              ? 'Not online: normal delivery arrives within 7 days.'
-              : 'The checkout shows the delivery options we offer, with their delivery times.',
-            more: 'On the shop’s days off, the website shows a notice and takes no orders.',
-          }),
+      answer: 'Not online: delivery arrives within 7 days. For a pickup, we call you when your order is ready to collect.',
+      more: 'On the shop’s days off, the website shows a notice and takes no orders.',
     },
     {
       id: 'products',

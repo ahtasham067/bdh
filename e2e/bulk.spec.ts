@@ -36,7 +36,10 @@ test('the admin sells Eraser in bulk: 12 or more at 15 each', async ({ page, req
 test('customers choose bulk from 12 pieces up; the cart keeps a bulk line at 12 or more', async ({ page }) => {
   await page.goto('/products/eraser');
   const main = page.locator('main');
-  await main.getByRole('group', { name: 'Buy as' }).getByRole('button', { name: /^Bulk \(12\+\)/ }).click();
+  await main
+    .getByRole('group', { name: 'Buy as' })
+    .getByRole('button', { name: /^Bulk \(12\+\)/ })
+    .click();
   await expect(main).toContainText('Bulk price per piece, for 12 pieces or more');
   await expect(main.getByRole('button', { name: 'One less' })).toBeDisabled();
   await expect(main).toContainText('12 pieces · ₨180');
@@ -62,7 +65,7 @@ test('the server refuses fewer than 12, takes 12 or more from stock, and the adm
   const { options } = await ordering(request);
   const order = (quantity: number) => ({
     items: [{ id: ERASER, product_id: ERASER, purchase: 'bulk', quantity, price: 15 }],
-    shippingAddress: { name: 'Ali Customer', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Sahiwal' },
+    shippingAddress: { name: 'Ali Customer', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Sahiwal', city: 'Sahiwal' },
     paymentMethod: 'cod',
     deliverySlot: options[0].id,
   });

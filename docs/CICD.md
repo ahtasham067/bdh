@@ -151,7 +151,7 @@ ticked. Previews get none of them, so pull-request code never holds production k
 | `RESEND_API_KEY`                                                                                                                                                                                                                    | **secret**         | Resend → API Keys (the app's own key: password reset and contact form)         |
 | `EMAIL_FROM`                                                                                                                                                                                                                        | server-only        | e.g. `Bharawan Di Hatti <no-reply@<FILL: domain>>` on a Resend-verified domain |
 | `CONTACT_EMAIL_TO`                                                                                                                                                                                                                  | server-only        | the shop's inbox for the contact form                                          |
-| Optional: `DELIVERY_STANDARD_CHARGE`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`, `GOOGLE_MAPS_SERVER_API_KEY`, `WHATSAPP_*`, `NEXT_PUBLIC_META_PIXEL_ID`, `META_CAPI_TOKEN`, `AUTH_INTERNAL_EMAIL_DOMAIN` | see `.env.example` | see `.env.example`                                                             |
+| Optional: `WHATSAPP_*`, `NEXT_PUBLIC_META_PIXEL_ID`, `META_CAPI_TOKEN`, `AUTH_INTERNAL_EMAIL_DOMAIN` | see `.env.example` | see `.env.example`                                                             |
 
 Never put a secret in a `NEXT_PUBLIC_` variable, because those are sent to every browser. The
 Supabase secret key stays server-only.

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ACCOUNTS, adminToken, chooseCategory, loginAdmin, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCategory, chooseCity, loginAdmin, resetData } from './support';
 
 // Smoke tests (@smoke): the paths the shop can't live without, run first in CI (docs/CI.md) so a broken
 // one fails in minutes: browsing (home, category, brand, product), the cart, checkout with cash on
@@ -38,6 +38,7 @@ test('add to cart and check out with cash on delivery @smoke', async ({ page }) 
   await page.getByLabel('Full name *').fill('Smoke Guest');
   await page.getByLabel('Phone number *').fill('03009990001');
   await page.getByLabel('Address *').fill('House 4, Street 9, Farid Town near the park');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place order', exact: true }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
   await expect(page.locator('main')).toContainText('Order confirmed!');
@@ -50,6 +51,7 @@ test('check out with PayFast (sandbox) @smoke', async ({ page }) => {
   await page.getByLabel('Full name *').fill('Smoke Payer');
   await page.getByLabel('Phone number *').fill('03009990002');
   await page.getByLabel('Address *').fill('House 4, Street 9, Farid Town near the park');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('radio', { name: 'Easypaisa' }).check();
   await page.getByRole('button', { name: 'Place order and pay' }).click();
   await page.getByRole('button', { name: 'Pay' }).click();

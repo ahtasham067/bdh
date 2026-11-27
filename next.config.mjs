@@ -4,11 +4,8 @@
 // anywhere else, and the site from being framed. Vercel Analytics and Speed Insights load from
 // /_vercel on the same origin. Images may come from any https host (Cloudinary, product photos).
 // `next dev` also needs eval and a websocket for fast refresh; production builds get neither.
-// The delivery-location maps are Google Maps (lib/client/google-maps.ts; docs/GOOGLE_MAPS.md): its
-// hosts, blob: workers and Google's fonts and styles, from Google's CSP guide (allowlist form:
-// https://developers.google.com/maps/documentation/javascript/content-security-policy), in every page's
-// policy since pages change without reloading. The guide also lists 'unsafe-eval'; production leaves
-// it out (docs/SECURITY_AUDIT.md S4) unless the live map is shown to need it.
+// No page loads the Google Maps JavaScript API any more (delivery is priced by city and weight): the
+// contact page's map is Google's keyless embed, a frame from www.google.com.
 // The Meta Pixel (components/analytics/meta-pixel.tsx) loads its script from connect.facebook.net and
 // sends events to www.facebook.com (an image, or a beacon / fetch).
 const development = process.env.NODE_ENV !== 'production';
@@ -29,18 +26,16 @@ function paymentFormOrigin() {
   }
 }
 const paymentOrigin = paymentFormOrigin();
-// Google Maps' scripts (Google's CSP guide, allowlist form).
-const GOOGLE_MAPS_SCRIPTS = 'https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com';
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://connect.facebook.net ${GOOGLE_MAPS_SCRIPTS} blob:${development ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' https://connect.facebook.net blob:${development ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://fonts.gstatic.com",
-  `connect-src 'self' https://www.facebook.com https://connect.facebook.net https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob:${development ? ' ws: wss:' : ''}`,
+  `connect-src 'self' https://www.facebook.com https://connect.facebook.net data: blob:${development ? ' ws: wss:' : ''}`,
   "worker-src 'self' blob:",
-  // The store's map on the contact page, Google Maps' own frames, and the ordering tutorial's YouTube
-  // player (privacy-enhanced domain).
+  // The store's map on the contact page (Google's embed) and the ordering tutorial's YouTube player
+  // (privacy-enhanced domain).
   'frame-src https://www.google.com https://*.google.com https://www.youtube-nocookie.com',
   "frame-ancestors 'none'",
   "base-uri 'self'",
@@ -59,14 +54,14 @@ const serviceWorkerPolicy = [
   "object-src 'none'",
 ].join('; ');
 
-// geolocation=(self): the delivery pin at checkout and in the admin ("Use my current location"); no other site.
+// No page asks for the device's location (checkout takes a city and an address).
 const securityHeaders = [
   { key: 'Content-Security-Policy', value: contentSecurityPolicy },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), payment=(), usb=()' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
 ];
 
 /** @type {import('next').NextConfig} */

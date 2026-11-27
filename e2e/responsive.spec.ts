@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { chooseUrgent, fitsWidth, overflowing, putSettings, resetData, URGENT } from './support';
+import { fitsWidth, overflowing, resetData } from './support';
 
 // The storefront from a 320px phone to a 1920px screen, and on phones held sideways (DESIGN.md §9):
 // nothing scrolls sideways or sticks out, the header stays one row above the search, touch targets
@@ -222,7 +222,7 @@ test('the product list keeps its count beside the search and view toggle, from 6
   }
 });
 
-test('products are 2 across on phones, 3 on tablets, 4 on wide screens; delivery slots stack only when narrow', async ({ browser }) => {
+test('products are 2 across on phones, 3 on tablets, 4 on wide screens; delivery or pickup fits a phone', async ({ browser }) => {
   for (const [width, columns] of [
     [390, 2],
     [768, 3],
@@ -238,24 +238,13 @@ test('products are 2 across on phones, 3 on tablets, 4 on wide screens; delivery
     await page.context().close();
   }
 
-  for (const [width, across] of [
-    [320, 1],
-    [390, 2],
-  ] as const) {
+  for (const width of [320, 390]) {
     const page = await devicePage(browser, { width, height: 844 });
-    await putSettings(page.request, URGENT);
     await page.goto('/checkout');
-    await chooseUrgent(page);
-    const slots = page.locator('button[aria-pressed]').filter({ hasText: /Delivery/ });
-    await expect(slots.first()).toBeVisible();
-    // Late in the day there may be a single slot left to show.
-    if ((await slots.count()) >= 2) {
-      const first = (await slots.nth(0).boundingBox())!;
-      const second = (await slots.nth(1).boundingBox())!;
-      expect(Math.abs(first.y - second.y) < 2 ? 2 : 1, `${width}px`).toBe(across);
-    }
-    // Urgent delivery off again, as in the seed data.
-    await putSettings(page.request, { urgentEnabled: false });
+    await expect(page.getByRole('radio', { name: /Pickup from shop/ })).toBeVisible();
+    await expect(page.locator('#city')).toBeVisible();
+    expect(await overflowing(page), `${width}px`).toEqual([]);
+    expect(await fitsWidth(page), `${width}px`).toBe(true);
     await page.context().close();
   }
 });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ACCOUNTS, chooseCategory, loginAdmin, loginCustomer, resetData } from './support';
+import { ACCOUNTS, chooseCategory, chooseCity, loginAdmin, loginCustomer, resetData } from './support';
 
 // Sizes priced in their own row (DESIGN.md §7 "Product form"): each size is its name and price in
 // step 2, its stock, discounts and packs in step 3. An Urdu register in 50, 100, 150 and 200 pages,
@@ -101,6 +101,7 @@ test('the product page shows each size at its price, and the chosen one goes thr
   await expect(page.locator('aside')).toContainText(PRODUCT);
   await expect(page.locator('aside')).toContainText('₨300');
   await page.getByLabel('Address *').fill('7 Register Road, Sahiwal');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place Order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+/);
   await expect(page.locator('main')).toContainText(PRODUCT);

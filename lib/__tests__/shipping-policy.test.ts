@@ -10,17 +10,8 @@ afterEach(() => {
   process.env = { ...saved };
 });
 
-const distance: FaqSettings = {
-  deliveryPricing: 'distance',
-  deliveryCharge: 89,
-  freeDeliveryThreshold: 0,
-  deliveryRatePerKm: 25,
-  deliveryMinCharge: 70,
-  deliveryMaxKm: 12,
-  minimumOrderAmount: 500,
-};
-const flat: FaqSettings = { ...distance, deliveryPricing: 'flat', deliveryCharge: 150, freeDeliveryThreshold: 3000, minimumOrderAmount: 0 };
-const urgent: FaqSettings = { ...flat, urgentEnabled: true, urgentCharge: 300 };
+const distance: FaqSettings = { freeDeliveryThreshold: 0, minimumOrderAmount: 500 };
+const flat: FaqSettings = { freeDeliveryThreshold: 3000, minimumOrderAmount: 0 };
 
 const section = (id: string, facts: Parameters<typeof shippingPolicySections>[0] = {}) => shippingPolicySections(facts).find((entry) => entry.id === id)!;
 const text = (id: string, facts: Parameters<typeof shippingPolicySections>[0] = {}) => section(id, facts).text.join(' ');
@@ -29,7 +20,7 @@ const faq = (id: string, settings: FaqSettings | null) => statement(faqText(faqE
 
 describe('the shipping policy', () => {
   test('says what the FAQ says about the area, speed, charges and minimum order', () => {
-    for (const settings of [distance, flat, urgent, null]) {
+    for (const settings of [distance, flat, null]) {
       expect(text('area', { settings })).toBe(faq('delivery-area', settings));
       expect(text('speed', { settings })).toBe(faq('delivery-speed', settings));
       expect(text('charges', { settings })).toContain(faq('delivery-charge', settings));
@@ -57,11 +48,12 @@ describe('the shipping policy', () => {
     }
   });
 
-  test('a charge to confirm only by distance, the cutoff only with urgent delivery', () => {
-    expect(text('charges', { settings: distance })).toContain('“To be confirmed”');
-    expect(text('charges', { settings: flat })).not.toContain('To be confirmed');
-    expect(text('speed', { settings: urgent, leadMinutes: 60 })).toContain('Each urgent delivery time stops taking orders 60 minutes before it starts.');
-    expect(text('speed', { settings: flat, leadMinutes: 60 })).not.toContain('60 minutes');
+  test('courier delivery by city and weight, pickup free; no charge to confirm, no delivery times', () => {
+    expect(text('area', { settings: flat })).toContain('Anywhere in Pakistan, by courier');
+    expect(text('charges', { settings: flat })).toContain('your city and your order’s weight');
+    expect(text('charges', { settings: flat })).toContain('Pickup from our shop is free.');
+    expect(text('charges', { settings: distance })).not.toContain('To be confirmed');
+    expect(text('speed', { settings: flat })).not.toMatch(/urgent|minutes/i);
   });
 
   test('online payment lines only while PayFast is set up', () => {
