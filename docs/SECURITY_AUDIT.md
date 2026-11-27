@@ -8,13 +8,13 @@ Production-readiness audit of the Bharawan Di Hatti store: the Next.js 16 app wi
 
 ## Summary
 
-| Severity | Found | Fixed | Remaining |
-|---|---|---|---|
-| Critical | 0 (1 from a dependency, counted under S2) | – | 0 |
-| High | 3 | 3 | 0 |
-| Medium | 3 | 3 | 0 |
-| Low | 6 | 5 | 1 accepted (S12) |
-| Configuration | 1 | done in the deployment | see the launch checklist |
+| Severity      | Found                                     | Fixed                  | Remaining                |
+| ------------- | ----------------------------------------- | ---------------------- | ------------------------ |
+| Critical      | 0 (1 from a dependency, counted under S2) | –                      | 0                        |
+| High          | 3                                         | 3                      | 0                        |
+| Medium        | 3                                         | 3                      | 0                        |
+| Low           | 6                                         | 5                      | 1 accepted (S12)         |
+| Configuration | 1                                         | done in the deployment | see the launch checklist |
 
 ## What was verified sound (no change needed)
 
@@ -200,7 +200,7 @@ Production-readiness audit of the Bharawan Di Hatti store: the Next.js 16 app wi
 
 - **History:** `gitleaks git --log-opts=--all` over all 67 commits: no leaks. Manual checks for
   Supabase keys, Resend keys, Cloudinary secrets, JWTs, Postgres URLs with passwords, private keys and
-  `master.key`: none committed (a `postgres://…@localhost` placeholder and Rails code *referring* to
+  `master.key`: none committed (a `postgres://…@localhost` placeholder and Rails code _referring_ to
   `secret_key_base` only).
 - **Tracked files:** no `.env*` other than `.env.example` (placeholders only), no keys or certificates.
   The parity recordings named `*Credentials.json` hold only error messages.
@@ -216,12 +216,12 @@ A delta audit of what changed since 2026-09-29: distance delivery and openroutes
 featured products, the Steel & Slate redesign, and the new minimum order amount. Every check above was
 run again on the local and test stacks (nothing was tried against production).
 
-| Severity | Found | Fixed | Remaining |
-|---|---|---|---|
-| Critical / High | 0 | – | 0 |
-| Medium | 1 (S14) | 1 | 0 (residual noted) |
-| Low | 2 (S15, S16) | 2 | 0 |
-| Info | 1 (S17) | 1 | 0 |
+| Severity        | Found        | Fixed | Remaining          |
+| --------------- | ------------ | ----- | ------------------ |
+| Critical / High | 0            | –     | 0                  |
+| Medium          | 1 (S14)      | 1     | 0 (residual noted) |
+| Low             | 2 (S15, S16) | 2     | 0                  |
+| Info            | 1 (S17)      | 1     | 0                  |
 
 ### S14 — Medium — Logout didn't end the session (fixed)
 
@@ -304,12 +304,12 @@ Approved orders and manual-order extra discounts, city zones with normal and urg
 Google Places search, saved addresses, and WhatsApp order confirmation. Checked on the local and test
 stacks only (nothing was tried against production).
 
-| Severity | Found | Fixed | Remaining |
-|---|---|---|---|
-| Critical / High | 0 | – | 0 |
-| Medium | 0 | – | 0 |
-| Low | 0 | – | 0 |
-| Info | 1 (S18) | 1 | 0 |
+| Severity        | Found   | Fixed | Remaining |
+| --------------- | ------- | ----- | --------- |
+| Critical / High | 0       | –     | 0         |
+| Medium          | 0       | –     | 0         |
+| Low             | 0       | –     | 0         |
+| Info            | 1 (S18) | 1     | 0         |
 
 ### What was checked
 
@@ -357,7 +357,7 @@ Not a new audit: the security-relevant facts of the courier-rates change, for th
 - **New endpoints.** `GET/PUT /api/admin/delivery-charges` and `POST …/preview` need `delivery.update`
   (stock managers and staff without the Delivery section 403, visitors 401); `save_delivery_charges`
   checks the admin's right again in SQL (`admin_can_manage_delivery`, 42501). `PUT
-  /api/admin/orders/:id/delivery` and the charge override need `order.update`; a manual order's own
+/api/admin/orders/:id/delivery` and the charge override need `order.update`; a manual order's own
   charge too (403 otherwise). `PATCH /api/addresses/:id` changes only the customer's own address (404
   otherwise). `GET /api/cities` is public, static data.
 - **Prices.** The rate card is validated twice (field messages in `lib/courier-rate-card.ts`, the

@@ -30,11 +30,11 @@ editable: each service's weight slabs (an "up to" weight and a price within the 
 for every other city, or one price for a service priced the same everywhere), the step above the last
 slab and its price, the fuel surcharge and GST. Seeded with the contract:
 
-| Service (admin only)                           | Up to                                 | Within the origin city / other cities | Each further kg | Fuel | GST |
-| ---------------------------------------------- | ------------------------------------- | ------------------------------------- | --------------- | ---- | --- |
-| Express / Overnight (24 hours to 3 working days) | 250 g / 500 g / 1 kg                 | 100/150, 100/160, 120/180             | 60 / 100        | 15%  | 16% |
-| Economy / Detain (3 to 4 working days)         | 5 kg                                  | 400 (all over Pakistan)               | 80              | 15%  | 16% |
-| Overland / Logistic (5 to 6 working days)      | 10 kg                                 | 500 (all over Pakistan)               | 50              | 15%  | 16% |
+| Service (admin only)                             | Up to                | Within the origin city / other cities | Each further kg | Fuel | GST |
+| ------------------------------------------------ | -------------------- | ------------------------------------- | --------------- | ---- | --- |
+| Express / Overnight (24 hours to 3 working days) | 250 g / 500 g / 1 kg | 100/150, 100/160, 120/180             | 60 / 100        | 15%  | 16% |
+| Economy / Detain (3 to 4 working days)           | 5 kg                 | 400 (all over Pakistan)               | 80              | 15%  | 16% |
+| Overland / Logistic (5 to 6 working days)        | 10 kg                | 500 (all over Pakistan)               | 50              | 15%  | 16% |
 
 Also on that page: the **origin city** (Sahiwal: its customers get the local prices; every other city
 the other prices), the **default weight** (500 g a piece, for a product without a weight) and the
@@ -83,7 +83,7 @@ used: later rate changes never alter an order), `delivery_charge_calculated` and
 On the admin's order page (`order.update`):
 
 - **Set the charge myself**: any amount, 0 for free delivery (`POST /orders/:id/delivery-charge
-  {deliveryCharges}`); the order records who and when (`delivery_charge_set_by` / `_at`) and keeps the
+{deliveryCharges}`); the order records who and when (`delivery_charge_set_by` / `_at`) and keeps the
   calculated amount. **Use the calculated charge** goes back (`{useCalculated: true}`).
 - **Change delivery or pickup**: to a pickup (no charge), or to a delivery to a city and address
   (`PUT /orders/:id/delivery`): the charge is calculated again with today's rates for the order's weight.
