@@ -101,7 +101,7 @@ export class MockCourier implements CourierProvider {
   async findByReference(reference: string): Promise<ExistingBooking[]> {
     return mockBookingsFor(reference).map((trackingNumber) => {
       const shipment = shipments.get(trackingNumber)!;
-      return { trackingNumber, status: shipment.cancelled ? 'Cancelled' : STEPS[shipment.steps] };
+      return { trackingNumber, status: shipment.cancelled ? 'Cancelled' : STEPS[shipment.steps], bookedAt: new Date(shipment.bookedAt).toISOString() };
     });
   }
 

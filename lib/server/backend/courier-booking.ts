@@ -67,6 +67,8 @@ export interface BookingOrder extends CourierOrder {
   delivery_type: string | null;
   delivery_service: string | null;
   delivery_weight_grams: number | null;
+  /** When the order was placed (UTC): a courier booking made before it can't be this order's. */
+  created_at?: string | null;
   users: { name: string | null; email: string | null; phone_number: string | null; address: string | null; disabled_at?: string | null } | null;
   shipping_addresses: { id: number; name: string; email: string | null; phone: string; address: string | null; city: string | null }[];
 }
@@ -180,7 +182,7 @@ export function matchCourierCity(name: string | null | undefined, cities: Courie
 }
 
 export type BookingPlan =
-  | { ok: true; draft: ShipmentDraft; request: BookingRequest }
+  | { ok: true; draft: ShipmentDraft; request: BookingRequest; placedAt: Date | null }
   | { ok: false; kind: 'not_bookable' | 'needs_attention'; code: 'not_bookable' | 'invalid_city' | 'needs_attention'; problem: string; draft: ShipmentDraft };
 
 /**
@@ -257,9 +259,11 @@ export function planBooking(
   if (!consignee.name || !consignee.phone || !(address?.address ?? order.users?.address)?.trim()) return fail('needs_attention', BOOKING_MESSAGES.noConsignee);
 
   const reference = orderReference(order.id);
+  const placed = order.created_at ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(order.created_at) ? order.created_at : `${order.created_at}Z`) : null;
   return {
     ok: true,
     draft,
+    placedAt: placed && !Number.isNaN(placed.getTime()) ? placed : null,
     request: {
       reference,
       consignee,
@@ -285,11 +289,23 @@ const kindOf = (error: unknown): CourierErrorKind => (error instanceof CourierEr
 const asCourierError = (error: unknown) => (error instanceof CourierError ? error : new CourierError('unavailable', BOOKING_MESSAGES.unexpected));
 const httpsOnly = (url: string | null) => (url && /^https:\/\/[^\s]{1,990}$/.test(url) ? url : null);
 
-/** A booking the courier already holds for the order, not one this shop knows is cancelled. */
-async function existingBooking(provider: CourierProvider, orderId: number, history: ShipmentRecord[]) {
+/**
+ * Could the courier's booking be this order's? Not one made before the order was placed (an order id used
+ * again after a database restore, a test stack reset). A date alone counts for the whole of that day.
+ */
+function bookedSincePlaced(bookedAt: string | null | undefined, placedAt: Date | null): boolean {
+  if (!bookedAt || !placedAt) return true;
+  const time = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(bookedAt) ? `${bookedAt}T23:59:59+05:00` : bookedAt);
+  return Number.isNaN(time) || time >= placedAt.getTime() - 1000;
+}
+
+/** A booking the courier already holds for the order: not one this shop knows is cancelled, nor one older than the order. */
+async function existingBooking(provider: CourierProvider, plan: Extract<BookingPlan, { ok: true }>, history: ShipmentRecord[]) {
   const cancelled = new Set(history.filter((row) => row.status === 'cancelled' && row.trackingNumber).map((row) => row.trackingNumber));
-  const held = await provider.findByReference(orderReference(orderId));
-  return held.find((entry) => !cancelled.has(entry.trackingNumber) && !/cancel/i.test(entry.status)) ?? null;
+  const held = await provider.findByReference(plan.request.reference);
+  return (
+    held.find((entry) => !cancelled.has(entry.trackingNumber) && !/cancel/i.test(entry.status) && bookedSincePlaced(entry.bookedAt, plan.placedAt)) ?? null
+  );
 }
 
 /**
@@ -329,7 +345,7 @@ export async function runBooking(
 
   try {
     if (history.length > 0) {
-      const held = await existingBooking(provider, orderId, history);
+      const held = await existingBooking(provider, plan, history);
       if (held) return await booked(held.trackingNumber, null, held.status || 'Booked', 'adopted');
     }
     try {
@@ -338,7 +354,7 @@ export async function runBooking(
     } catch (error) {
       // The courier says it has this order already: take that booking.
       if (kindOf(error) !== 'duplicate') throw error;
-      const held = await existingBooking(provider, orderId, history);
+      const held = await existingBooking(provider, plan, history);
       if (!held) throw error;
       return await booked(held.trackingNumber, null, held.status || 'Booked', 'adopted');
     }

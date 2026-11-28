@@ -174,11 +174,11 @@ describe('finding a booking by its reference (getShipmentDetailsByOrderID)', () 
       status: 1,
       error: '',
       data: [
-        { track_number: 'LE1', booked_packet_order_id: 'BDH-1024', booked_packet_status: 'Pickup Request not Send' },
+        { track_number: 'LE1', booked_packet_order_id: 'BDH-1024', booked_packet_status: 'Pickup Request not Send', booking_date: '2026/11/28' },
         { track_number: 'LE2', booked_packet_order_id: 'BDH-10245', booked_packet_status: 'Delivered' },
       ],
     });
-    await expect(provider.findByReference('BDH-1024')).resolves.toEqual([{ trackingNumber: 'LE1', status: 'Pickup Request not Send' }]);
+    await expect(provider.findByReference('BDH-1024')).resolves.toEqual([{ trackingNumber: 'LE1', status: 'Pickup Request not Send', bookedAt: '2026-11-28' }]);
     expect(calls[0].body.shipment_order_id).toEqual(['BDH-1024']);
   });
 

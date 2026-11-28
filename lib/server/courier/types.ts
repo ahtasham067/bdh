@@ -50,6 +50,8 @@ export interface ExistingBooking {
   trackingNumber: string;
   /** The courier's status for it, as it words it (may be empty). */
   status: string;
+  /** When it was booked: an ISO time, or a date (YYYY-MM-DD, Pakistan) when the courier gives only that. */
+  bookedAt?: string | null;
 }
 
 export interface TrackingEvent {

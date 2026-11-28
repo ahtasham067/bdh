@@ -22,7 +22,7 @@ const utc = (date: Date) => date.toISOString().replace('Z', '');
 const fromUtc = (value: string | null) => (value ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`) : null);
 
 export const BOOKING_ORDER_COLUMNS =
-  'id, status, payment_status, delivery_charge_pending, delivery_type, delivery_service, delivery_weight_grams, total, instructions, users(name, email, phone_number, address, disabled_at), shipping_addresses(id, name, email, phone, address, city)';
+  'id, status, payment_status, delivery_charge_pending, delivery_type, delivery_service, delivery_weight_grams, total, instructions, created_at, users(name, email, phone_number, address, disabled_at), shipping_addresses(id, name, email, phone, address, city)';
 
 export async function loadBookingOrder(id: number): Promise<BookingOrder | null> {
   const rows = check(await db().from('orders').select(BOOKING_ORDER_COLUMNS).eq('id', id).limit(1)) as unknown as BookingOrder[];

@@ -127,6 +127,7 @@ function order(overrides: Partial<BookingOrder> = {}): BookingOrder {
     delivery_weight_grams: 1500,
     total: '2150.00',
     instructions: null,
+    created_at: '2000-01-01 00:00:00',
     users: { name: 'Ali', email: 'ali@example.com', phone_number: '03001234567', address: null },
     shipping_addresses: [{ id: 1, name: 'Sara Customer', email: 'sara@example.com', phone: '03001234567', address: 'Flat 5, Gulberg', city: 'Lahore' }],
     ...overrides,
@@ -376,6 +377,24 @@ describe('no double booking', () => {
     if (!duplicate.ok) throw new Error(duplicate.problem);
     await expect(runBooking(restored.deps, duplicate)).resolves.toMatchObject({ outcome: 'adopted', trackingNumber: held });
     expect(mockBookingsFor(`BDH-${placed.id}`)).toEqual([held]);
+  });
+
+  test('a booking made before the order was placed (an order id used again) is never adopted', async () => {
+    const placed = order();
+    const first = setup({ orders: [placed] });
+    const plan = planBooking(placed, await context());
+    if (!plan.ok) throw new Error(plan.problem);
+    await runBooking(first.deps, plan);
+    const old = first.store.rows[0].trackingNumber;
+    // The same id, placed later (a restored database): its earlier try failed, so the courier is asked first.
+    const reused = { ...placed, created_at: new Date(Date.now() + 60_000).toISOString() };
+    const later = setup({ orders: [reused] });
+    const again = planBooking(reused, await context());
+    if (!again.ok) throw new Error(again.problem);
+    await later.store.insertFailed(again.draft, 'earlier try', null);
+    const result = await runBooking(later.deps, again, later.store.rows[0]);
+    expect(result).toMatchObject({ outcome: 'booked' });
+    expect(result.outcome === 'booked' && result.trackingNumber).not.toBe(old);
   });
 
   test("a booking cancelled here is not adopted again: staff's new booking books anew", async () => {

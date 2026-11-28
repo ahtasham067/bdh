@@ -230,7 +230,8 @@ export class LeopardsProvider implements CourierProvider {
     return rows.flatMap((row): ExistingBooking[] => {
       if (!isObject(row) || text(row.booked_packet_order_id) !== reference) return [];
       const trackingNumber = text(row.track_number);
-      return trackingNumber ? [{ trackingNumber, status: text(row.booked_packet_status) }] : [];
+      const day = /^(\d{4})[/-](\d{2})[/-](\d{2})/.exec(text(row.booking_date));
+      return trackingNumber ? [{ trackingNumber, status: text(row.booked_packet_status), bookedAt: day ? `${day[1]}-${day[2]}-${day[3]}` : null }] : [];
     });
   }
 
