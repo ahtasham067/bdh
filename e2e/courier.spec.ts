@@ -56,7 +56,7 @@ test('staff book an order with the courier from its page, then refresh it, print
   // ₨150 for the first kg, ₨80 for the second, plus 1% of the cash collected.
   await expect(card).toContainText(`The courier charges about ₨${230 + Math.round(booked.total * 0.01)}`);
   await card.getByLabel('Instructions for the courier').fill('Call before delivery');
-  await card.getByRole('button', { name: 'Book with Leopards Courier (test)' }).click();
+  await card.getByRole('button', { name: 'Book now' }).click();
 
   await expect(card).toContainText(/CN MK\d{10}/);
   await expect(card).toContainText('To Lahore · 1.5 kg · 2 parcels');
