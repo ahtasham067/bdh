@@ -1068,6 +1068,7 @@ export default function AdminOrderPage() {
                   orderId={order.id}
                   weightGrams={order.deliveryQuote?.weightGrams ?? order.deliveryWeightGrams ?? null}
                   city={address?.city ?? order.deliveryQuote?.city ?? null}
+                  service={order.deliveryService ?? null}
                 />
               )}
             </div>

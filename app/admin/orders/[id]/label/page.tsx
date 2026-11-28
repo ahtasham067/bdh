@@ -153,7 +153,7 @@ export default function OrderLabelPage() {
               {to?.address ?? data.order.customer?.address ?? ''}
               {to?.city ? `, ${to.city}` : ''}
             </Row>
-            <Row label="Courier city">{shipment.city.name}</Row>
+            <Row label="Courier city">{shipment.city?.name}</Row>
           </dl>
 
           <dl className="grid grid-cols-3 gap-3 border-t border-line pt-3">
