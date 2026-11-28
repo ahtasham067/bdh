@@ -1,3 +1,5 @@
+import { courierService, type CourierServiceCode } from '@/lib/courier-rate-card';
+
 // When an order can be booked with the courier, and the cash the rider collects (docs/COURIER.md).
 // Pure, so the rules are tested on their own (lib/server/backend/__tests__/courier-rules.test.ts).
 
@@ -22,7 +24,10 @@ export const COURIER_MESSAGES = {
   weight: 'Enter the weight in kg, from 0.01 to 100.',
   pieces: 'Enter the number of parcels, from 1 to 100.',
   instructions: 'Keep the instructions to 250 characters.',
+  service: 'Choose Express, Economy or Overland.',
   notBooked: 'Only a booked shipment can be cancelled or refreshed.',
+  nothingToRetry: 'There is no failed booking to try again. Book the order instead.',
+  noTariff: "The courier gives no charge estimate here. The order's delivery charge comes from the rate card.",
 } as const;
 
 /** Why the order can't be booked now, or null. */
@@ -44,6 +49,8 @@ export interface BookingFields {
   weightGrams: number;
   pieces: number;
   instructions: string | null;
+  /** The service to book (absent: the one the order was charged for). */
+  service?: CourierServiceCode;
 }
 
 /** A booking form's fields (weight in kg), checked; the problems in words. */
@@ -58,5 +65,10 @@ export function parseBookingFields(params: Record<string, unknown>): { fields: B
   if (!Number.isInteger(pieces) || pieces < 1 || pieces > 100) problems.push(COURIER_MESSAGES.pieces);
   const instructions = typeof params.instructions === 'string' ? params.instructions.trim() : '';
   if (instructions.length > 250) problems.push(COURIER_MESSAGES.instructions);
-  return problems.length > 0 ? { fields: null, problems } : { fields: { cityId, weightGrams, pieces, instructions: instructions || null }, problems };
+  const rawService = typeof params.service === 'string' ? params.service.trim() : '';
+  const service = rawService ? courierService(rawService)?.code : undefined;
+  if (rawService && !service) problems.push(COURIER_MESSAGES.service);
+  return problems.length > 0
+    ? { fields: null, problems }
+    : { fields: { cityId, weightGrams, pieces, instructions: instructions || null, ...(service && { service }) }, problems };
 }

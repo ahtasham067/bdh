@@ -1,5 +1,6 @@
 import 'server-only';
 import type { RateCard } from '@/lib/courier-rate-card';
+import { shipmentTypesFrom, type CourierBookingSettings } from '@/lib/courier-settings';
 import { check, db } from './data';
 import type { DeliverySettings } from './delivery';
 
@@ -65,6 +66,30 @@ export async function saveDeliveryCharges(
       p_origin_city: settings.originCity,
       p_default_weight_grams: settings.defaultWeightGrams,
       p_free_delivery_threshold: settings.freeDeliveryThreshold,
+    }),
+  );
+}
+
+/**
+ * Automatic courier booking (20261128000001): the switch, Leopards' shipment type names and the origin city
+ * (where parcels leave from), as the booking reads them (lib/server/backend/courier-booking.ts).
+ */
+export async function courierBookingSettings(): Promise<CourierBookingSettings & { originCity: string }> {
+  const rows = check(
+    await db().from('store_settings').select('courier_auto_book, courier_shipment_types, courier_origin_city').eq('id', 1).limit(1),
+  ) as unknown as { courier_auto_book: boolean; courier_shipment_types: unknown; courier_origin_city: string }[];
+  const row = rows[0];
+  if (!row) throw new Error('store_settings has no row 1: run the migrations (they create it) or supabase/seed.sql');
+  return { autoBook: row.courier_auto_book === true, shipmentTypes: shipmentTypesFrom(row.courier_shipment_types), originCity: row.courier_origin_city };
+}
+
+/** Saves the switch and the names together, through save_courier_booking_settings (which checks the admin's right again). */
+export async function saveCourierBookingSettings(adminId: number, settings: CourierBookingSettings): Promise<void> {
+  check(
+    await db().rpc('save_courier_booking_settings', {
+      p_admin_id: adminId,
+      p_auto_book: settings.autoBook,
+      p_shipment_types: settings.shipmentTypes,
     }),
   );
 }

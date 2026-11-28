@@ -5,6 +5,7 @@ import { normalizePakistaniMobile } from '@/lib/phone';
 import { browserContext, conversionsApiEnabled, sendPurchaseEvent } from '@/lib/server/meta-capi';
 import { hitRate, isRateBlocked, limitRequest, RATE_RULES, tooManyRequests } from '@/lib/server/rate-limit';
 import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
+import { autoBookOrder } from '@/lib/server/backend/courier-store';
 import { isOnlineMethod } from '@/lib/payments';
 import { IDEMPOTENCY_HEADER } from '@/lib/idempotency';
 import { orderActor, startIdempotent, type IdempotencyClaim } from '@/lib/server/idempotency';
@@ -145,6 +146,9 @@ export async function POST(request: NextRequest) {
     if (!online && whatsappEnabled() && body?.adminCreated !== true && data?.orderId) {
       after(() => sendOrderConfirmation(String(data.orderId)));
     }
+    // Booked with the courier after answering, when automatic booking is on (docs/COURIER.md): every
+    // delivery order, staff's too; one paid online once it is paid. It never throws, so the order stands.
+    if (!online && data?.orderId) after(() => autoBookOrder(String(data.orderId)));
     return NextResponse.json(data, { status: 201 });
   } catch (error) {
     // The order may or may not have been placed: retries wait a minute (lib/server/idempotency.ts).

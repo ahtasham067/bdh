@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { backendFetch } from '@/lib/server/backend';
-import { MAX_PAYMENT_BODY, purchaseWhenPaid } from '@/lib/server/payments/http';
+import { MAX_PAYMENT_BODY, whenPaid } from '@/lib/server/payments/http';
 import { limitRequest, RATE_RULES } from '@/lib/server/rate-limit';
 
 // PayFast's notice (CHECKOUT_URL, docs/PAYMENTS.md): its fields arrive in the address, a form or JSON.
@@ -41,7 +41,7 @@ async function handle(request: NextRequest): Promise<Response> {
   });
   const data: unknown = await response.json().catch(() => null);
   // The server's own Purchase (no browser here: no cookies or address to match on).
-  if (response.ok) purchaseWhenPaid(data, { ip: null, userAgent: null, fbp: null, fbc: null, sourceUrl: null });
+  if (response.ok) whenPaid(data, { ip: null, userAgent: null, fbp: null, fbc: null, sourceUrl: null });
   return new Response(response.ok ? 'OK' : 'Refused', { status: response.status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 }
 

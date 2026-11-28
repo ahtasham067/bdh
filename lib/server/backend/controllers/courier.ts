@@ -1,25 +1,25 @@
 import 'server-only';
+import { parseCourierBookingSettings } from '@/lib/courier-settings';
 import { cronBackendAuthorized } from '@/lib/server/cron-auth';
-import { courierProvider, CourierError, type CourierProvider, type Tracking } from '@/lib/server/courier';
+import { courierProvider, CourierError, type Tracking } from '@/lib/server/courier';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
 import { authorize, requireAdmin } from '../auth';
-import { bookingProblem, codAmountFor, COURIER_MESSAGES, parseBookingFields, type CourierOrder } from '../courier-rules';
+import { BOOKING_MESSAGES, MAX_AUTO_ATTEMPTS, planBooking, retryAutoBookings, retryBooking, runBooking, STALE_BOOKING_MS } from '../courier-booking';
+import { bookingProblem, codAmountFor, COURIER_MESSAGES, parseBookingFields } from '../courier-rules';
+import { bookingDeps, courierCityList, loadBookingOrder, shipmentStore } from '../courier-store';
 import { check, db } from '../data';
 import { RecordNotFound, renderJson } from '../http';
 import type { ActionContext } from '../router';
+import { courierBookingSettings, saveCourierBookingSettings } from '../settings';
 
 // Courier booking from the admin's order page (docs/COURIER.md; added later). Staff with the Orders
-// section book an order, see and refresh its tracking, cancel it before pickup, and ask the tariff;
-// Vercel Cron refreshes every booked parcel daily. The cash to collect is the order's own total (0 once
-// paid online), never what a request says. A booking claims its order first (one active shipment per
-// order, enforced by the database), then calls the courier.
-
-interface OrderForCourier extends CourierOrder {
-  id: number;
-  instructions: string | null;
-  users: { name: string | null; email: string | null; phone_number: string | null; address: string | null; disabled_at?: string | null } | null;
-  shipping_addresses: { id: number; name: string; email: string | null; phone: string; address: string | null; city: string | null }[];
-}
+// section book an order ("Book now"), try a failed booking again ("Retry"), see and refresh its tracking,
+// cancel it before pickup, and ask the tariff when the courier offers one; the automatic booking (Store →
+// Delivery charges, delivery.update) books delivery orders as they are placed. Vercel Cron refreshes
+// booked parcels and retries automatic bookings daily. The cash to collect is the order's own total (0
+// once paid online), never what a request says. Every booking goes through courier-booking.ts, which
+// claims the order first (one active shipment per order, enforced by the database) and asks the courier
+// for a booking under the order's reference before booking an order tried before.
 
 interface ShipmentRow {
   id: number;
@@ -31,8 +31,8 @@ interface ShipmentRow {
   cod_amount: string | number;
   weight_grams: number;
   pieces: number;
-  destination_city_id: string;
-  destination_city_name: string;
+  destination_city_id: string | null;
+  destination_city_name: string | null;
   special_instructions: string | null;
   courier_status: string | null;
   courier_status_at: string | null;
@@ -44,14 +44,14 @@ interface ShipmentRow {
   booked_at: string | null;
   cancelled_at: string | null;
   created_at: string;
+  auto: boolean;
+  attempts: number;
+  retry_at: string | null;
+  service: string | null;
+  shipment_type: string | null;
 }
 
-const ORDER_COLUMNS =
-  'id, status, payment_status, delivery_charge_pending, delivery_type, total, instructions, users(name, email, phone_number, address, disabled_at), shipping_addresses(id, name, email, phone, address, city)';
-
 const utcNow = () => new Date().toISOString().replace('Z', '');
-
-const STALE_BOOKING = "The last booking didn't finish. Check the courier's portal for this order before booking it again.";
 const iso = (value: string | null) => (value ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`).toISOString() : null);
 
 export function shipmentJson(row: ShipmentRow) {
@@ -64,7 +64,8 @@ export function shipmentJson(row: ShipmentRow) {
     codAmount: Number(row.cod_amount),
     weightKg: row.weight_grams / 1000,
     pieces: row.pieces,
-    city: { id: row.destination_city_id, name: row.destination_city_name },
+    // Null only for a booking that needs attention before a courier city was found.
+    city: row.destination_city_id ? { id: row.destination_city_id, name: row.destination_city_name ?? '' } : null,
     instructions: row.special_instructions,
     courierStatus: row.courier_status,
     courierStatusAt: iso(row.courier_status_at),
@@ -74,38 +75,36 @@ export function shipmentJson(row: ShipmentRow) {
     lastSyncedAt: iso(row.last_synced_at),
     bookedAt: iso(row.booked_at),
     cancelledAt: iso(row.cancelled_at),
+    // Added with automatic booking (20261128000001).
+    auto: row.auto,
+    attempts: row.attempts,
+    retryAt: iso(row.retry_at),
+    // A failed booking nobody will try again by itself: staff Book now or Retry.
+    needsAttention: row.status === 'failed' && !row.retry_at,
+    service: row.service,
+    shipmentType: row.shipment_type,
   };
 }
 
 const invalid = (problems: string[], code?: string) => renderJson({ message: problems.join(' '), errors: problems, ...(code && { code }) }, 422);
 
-async function staff(ctx: ActionContext, action: 'order.show' | 'order.update'): Promise<Response | null> {
+async function staff(ctx: ActionContext, action: 'order.show' | 'order.update' | 'delivery.update'): Promise<Response | { adminId: number | null }> {
   const denied = await requireAdmin(ctx.auth);
   if (denied) return denied;
-  authorize(await ctx.auth.currentAdmin(), action);
-  return null;
+  const admin = await ctx.auth.currentAdmin();
+  authorize(admin, action);
+  return { adminId: admin?.id ?? null };
 }
 
-async function findOrder(rawId: unknown): Promise<OrderForCourier> {
-  const rows = check(await db().from('orders').select(ORDER_COLUMNS).eq('id', rubyToI(rawId)).limit(1)) as unknown as OrderForCourier[];
-  if (!rows[0]) throw new RecordNotFound(`order ${String(rawId)}`);
-  return rows[0];
+async function findOrder(rawId: unknown) {
+  const order = await loadBookingOrder(rubyToI(rawId));
+  if (!order) throw new RecordNotFound(`order ${String(rawId)}`);
+  return order;
 }
 
-/**
- * A booking still "booking" after 5 minutes never finished (the server stopped mid-call): it is marked
- * failed so the order isn't stuck, with a warning to check the courier's portal before booking again.
- */
-async function releaseStaleBooking(orderId: number): Promise<void> {
-  check(
-    await db()
-      .from('shipments')
-      .update({ status: 'failed', error: STALE_BOOKING, updated_at: utcNow() })
-      .eq('order_id', orderId)
-      .eq('status', 'booking')
-      .lt('created_at', new Date(Date.now() - 5 * 60_000).toISOString().replace('Z', '')),
-  );
-}
+/** A booking still "booking" after 5 minutes never finished: failed, to be retried (the courier asked first). */
+const releaseStale = (orderId: number) =>
+  shipmentStore.releaseStale(new Date(Date.now() - STALE_BOOKING_MS), BOOKING_MESSAGES.stale, MAX_AUTO_ATTEMPTS, orderId);
 
 /** The order's active shipment (booking or booked), else its latest. */
 async function latestShipment(orderId: number): Promise<ShipmentRow | null> {
@@ -118,14 +117,20 @@ function courierFailure(error: unknown): Response {
   throw error;
 }
 
+async function shipmentAnswer(orderId: number, status = 200): Promise<Response> {
+  const shipment = await latestShipment(orderId);
+  return renderJson({ shipment: shipment ? shipmentJson(shipment) : null }, status);
+}
+
 // GET /orders/:id/shipment: whether booking is set up, the courier, the order's shipment, the cash to
-// collect and why it can't be booked now (if so).
+// collect, why it can't be booked now (if so), whether automatic booking is on and whether the courier
+// gives a charge estimate.
 export async function show(ctx: ActionContext): Promise<Response> {
-  const denied = await staff(ctx, 'order.show');
-  if (denied) return denied;
+  const allowed = await staff(ctx, 'order.show');
+  if (allowed instanceof Response) return allowed;
   const order = await findOrder(ctx.params.id);
   const provider = courierProvider();
-  await releaseStaleBooking(order.id);
+  await releaseStale(order.id);
   const shipment = await latestShipment(order.id);
   return renderJson({
     enabled: provider !== null,
@@ -133,46 +138,30 @@ export async function show(ctx: ActionContext): Promise<Response> {
     codAmount: codAmountFor(order),
     problem: provider ? bookingProblem(order) : COURIER_MESSAGES.off,
     shipment: shipment ? shipmentJson(shipment) : null,
+    autoBook: provider ? (await courierBookingSettings()).autoBook : false,
+    tariff: typeof provider?.tariff === 'function',
   });
-}
-
-/** The courier's cities, cached for a week (the list rarely changes). */
-async function cityList(provider: CourierProvider) {
-  const cached = check(await db().from('courier_cities').select('city_id, name, updated_at').eq('provider', provider.name).order('name')) as {
-    city_id: string;
-    name: string;
-    updated_at: string;
-  }[];
-  const fresh = cached.length > 0 && Date.now() - new Date(`${cached[0].updated_at}Z`).getTime() < 7 * 24 * 3600 * 1000;
-  if (fresh) return cached.map((row) => ({ id: row.city_id, name: row.name }));
-  const cities = await provider.cities();
-  if (cities.length > 0) {
-    check(
-      await db()
-        .from('courier_cities')
-        .upsert(cities.map((city) => ({ provider: provider.name, city_id: city.id, name: city.name, updated_at: utcNow() }))),
-    );
-  }
-  return [...cities].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // GET /courier/cities
 export async function cities(ctx: ActionContext): Promise<Response> {
-  const denied = await staff(ctx, 'order.update');
-  if (denied) return denied;
+  const allowed = await staff(ctx, 'order.update');
+  if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
   if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
   try {
-    return renderJson({ cities: await cityList(provider) });
+    const list = await courierCityList(provider);
+    // Only the cities the courier delivers to.
+    return renderJson({ cities: list.filter((city) => city.allowAsDestination !== false).map((city) => ({ id: city.id, name: city.name })) });
   } catch (error) {
     return courierFailure(error);
   }
 }
 
-// POST /orders/:id/shipment { cityId, weightKg, pieces, instructions }
+// POST /orders/:id/shipment { cityId, weightKg, pieces, instructions, service? }: staff's "Book now".
 export async function book(ctx: ActionContext): Promise<Response> {
-  const denied = await staff(ctx, 'order.update');
-  if (denied) return denied;
+  const allowed = await staff(ctx, 'order.update');
+  if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
   if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
   const order = await findOrder(ctx.params.id);
@@ -180,89 +169,56 @@ export async function book(ctx: ActionContext): Promise<Response> {
   if (problem) return invalid([problem], 'not_bookable');
   const { fields, problems } = parseBookingFields(ctx.params as Record<string, unknown>);
   if (!fields) return invalid(problems);
+  await releaseStale(order.id);
 
-  let cityName: string;
+  const deps = bookingDeps(provider);
   try {
-    const city = (await cityList(provider)).find((entry) => entry.id === fields.cityId);
-    if (!city) return invalid([COURIER_MESSAGES.city], 'invalid_city');
-    cityName = city.name;
+    const plan = planBooking(
+      order,
+      { settings: await deps.settings(), cities: await deps.cities(provider), provider: provider.name, auto: false, adminId: allowed.adminId },
+      {
+        cityId: fields.cityId,
+        weightGrams: fields.weightGrams,
+        pieces: fields.pieces,
+        instructions: fields.instructions,
+        ...(fields.service && { service: fields.service }),
+      },
+    );
+    if (!plan.ok) return invalid([plan.problem], plan.code);
+    const result = await runBooking(deps, plan);
+    if (result.outcome === 'busy') return invalid([COURIER_MESSAGES.active], 'already_booked');
+    console.info(
+      `[courier] order ${order.id} ${result.outcome === 'failed' ? `booking failed (${result.error.kind})` : `${result.outcome} with ${provider.name}`}`,
+    );
+    if (result.outcome === 'failed') return courierFailure(result.error);
   } catch (error) {
     return courierFailure(error);
   }
-  const address = [...order.shipping_addresses].sort((a, b) => a.id - b.id)[0];
-  const consignee = {
-    name: address?.name ?? order.users?.name ?? 'Customer',
-    phone: address?.phone ?? order.users?.phone_number ?? '',
-    address: [address?.address ?? order.users?.address ?? '', address?.city].filter(Boolean).join(', '),
-    // A closed account's email is a placeholder (milestone M0c), never sent to the courier.
-    email: address?.email ?? (order.users?.disabled_at ? null : order.users?.email) ?? null,
-  };
-  const codAmount = codAmountFor(order);
-  const admin = await ctx.auth.currentAdmin();
-  await releaseStaleBooking(order.id);
+  return shipmentAnswer(order.id, 201);
+}
 
-  // Claim the order first: a second booking at the same time fails here, before the courier is asked.
-  const claimed = await db()
-    .from('shipments')
-    .insert({
-      order_id: order.id,
-      provider: provider.name,
-      status: 'booking',
-      cod_amount: codAmount.toFixed(2),
-      weight_grams: fields.weightGrams,
-      pieces: fields.pieces,
-      destination_city_id: fields.cityId,
-      destination_city_name: cityName,
-      special_instructions: fields.instructions,
-      booked_by: admin?.id ?? null,
-    })
-    .select('id')
-    .single();
-  if (claimed.error) {
-    if (claimed.error.code === '23505') return invalid([COURIER_MESSAGES.active], 'already_booked');
-    throw new Error(`${claimed.error.code} ${claimed.error.message}`);
-  }
-  const shipmentId = (claimed.data as { id: number }).id;
+// POST /orders/:id/shipment/retry: staff's "Retry" on a failed booking (automatic or not, whatever the
+// switch): the order's values planned again with the earlier try's city, weight, parcels and instructions.
+export async function retry(ctx: ActionContext): Promise<Response> {
+  const allowed = await staff(ctx, 'order.update');
+  if (allowed instanceof Response) return allowed;
+  const provider = courierProvider();
+  if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
+  const order = await findOrder(ctx.params.id);
+  const problem = bookingProblem(order);
+  if (problem) return invalid([problem], 'not_bookable');
   try {
-    const booking = await provider.book({
-      reference: `BDH-${order.id}`,
-      consignee,
-      cityId: fields.cityId,
-      weightGrams: fields.weightGrams,
-      pieces: fields.pieces,
-      codAmount,
-      instructions: fields.instructions,
-    });
-    check(
-      await db()
-        .from('shipments')
-        .update({
-          status: 'booked',
-          tracking_number: booking.trackingNumber,
-          // Only a web address is kept: the label page links to it.
-          slip_url: booking.slipUrl && /^https:\/\/[^\s]{1,990}$/.test(booking.slipUrl) ? booking.slipUrl : null,
-          courier_status: 'Booked',
-          courier_status_at: utcNow(),
-          tracking_events: [{ status: 'Booked', at: new Date().toISOString() }],
-          booked_at: utcNow(),
-          updated_at: utcNow(),
-        })
-        .eq('id', shipmentId),
-    );
-    console.info(`[courier] order ${order.id} booked with ${provider.name}: ${booking.trackingNumber}`);
+    const result = await retryBooking(bookingDeps(provider), order.id, { byCron: false, adminId: allowed.adminId });
+    console.info(`[courier] order ${order.id} retried: ${result.outcome}`);
+    if (result.outcome === 'busy') return invalid([COURIER_MESSAGES.active], 'already_booked');
+    if (result.outcome === 'nothing') return invalid([COURIER_MESSAGES.nothingToRetry], 'nothing_to_retry');
+    if (result.outcome === 'failed' || result.outcome === 'not_bookable' || result.outcome === 'needs_attention') {
+      return invalid([result.message], result.outcome);
+    }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    check(
-      await db()
-        .from('shipments')
-        .update({ status: 'failed', error: message.slice(0, 500), updated_at: utcNow() })
-        .eq('id', shipmentId),
-    );
-    console.warn(`[courier] order ${order.id} booking failed: ${message}`);
     return courierFailure(error);
   }
-  const shipment = await latestShipment(order.id);
-  return renderJson({ shipment: shipment ? shipmentJson(shipment) : null }, 201);
+  return shipmentAnswer(order.id, 201);
 }
 
 async function bookedShipment(orderId: number): Promise<ShipmentRow | null> {
@@ -290,8 +246,8 @@ async function saveTracking(shipment: ShipmentRow, tracking: Tracking): Promise<
 
 // POST /orders/:id/shipment/refresh: asks the courier where the parcel is now.
 export async function refresh(ctx: ActionContext): Promise<Response> {
-  const denied = await staff(ctx, 'order.update');
-  if (denied) return denied;
+  const allowed = await staff(ctx, 'order.update');
+  if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
   if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
   const shipment = await bookedShipment((await findOrder(ctx.params.id)).id);
@@ -301,13 +257,13 @@ export async function refresh(ctx: ActionContext): Promise<Response> {
   } catch (error) {
     return courierFailure(error);
   }
-  return renderJson({ shipment: shipmentJson((await latestShipment(shipment.order_id))!) });
+  return shipmentAnswer(shipment.order_id);
 }
 
 // POST /orders/:id/shipment/cancel: before pickup only (the courier refuses after).
 export async function cancel(ctx: ActionContext): Promise<Response> {
-  const denied = await staff(ctx, 'order.update');
-  if (denied) return denied;
+  const allowed = await staff(ctx, 'order.update');
+  if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
   if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
   const shipment = await bookedShipment((await findOrder(ctx.params.id)).id);
@@ -320,18 +276,20 @@ export async function cancel(ctx: ActionContext): Promise<Response> {
   check(
     await db()
       .from('shipments')
-      .update({ status: 'cancelled', cancelled_at: utcNow(), courier_status: 'Cancelled', courier_status_at: utcNow(), updated_at: utcNow() })
+      .update({ status: 'cancelled', cancelled_at: utcNow(), courier_status: 'Cancelled', courier_status_at: utcNow(), retry_at: null, updated_at: utcNow() })
       .eq('id', shipment.id),
   );
-  return renderJson({ shipment: shipmentJson((await latestShipment(shipment.order_id))!) });
+  console.info(`[courier] order ${shipment.order_id} booking cancelled`);
+  return shipmentAnswer(shipment.order_id);
 }
 
-// POST /orders/:id/shipment/tariff { cityId, weightKg }: the courier's charge estimate.
+// POST /orders/:id/shipment/tariff { cityId, weightKg }: the courier's charge estimate, when it offers one.
 export async function tariff(ctx: ActionContext): Promise<Response> {
-  const denied = await staff(ctx, 'order.update');
-  if (denied) return denied;
+  const allowed = await staff(ctx, 'order.update');
+  if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
   if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
+  if (!provider.tariff) return invalid([COURIER_MESSAGES.noTariff], 'no_tariff');
   const order = await findOrder(ctx.params.id);
   const { fields, problems } = parseBookingFields(ctx.params as Record<string, unknown>);
   if (!fields) return invalid(problems);
@@ -342,12 +300,14 @@ export async function tariff(ctx: ActionContext): Promise<Response> {
   }
 }
 
-// POST /courier/sync (Vercel Cron, x-cron-secret): refreshes booked parcels not yet delivered, the
-// longest unchecked first. A failure is counted on the shipment and tried again next time.
+// POST /courier/sync (Vercel Cron, x-cron-secret): retries failed automatic bookings that are due (while
+// automatic booking is on), then refreshes booked parcels not yet delivered, the longest unchecked first.
+// A tracking failure is counted on the shipment and tried again next time.
 export async function sync(ctx: ActionContext): Promise<Response> {
   if (!cronBackendAuthorized(ctx.request)) return renderJson({ error: 'Unauthorized' }, 401);
   const provider = courierProvider();
   if (!provider) return renderJson({ synced: 0, failed: 0, courier: null });
+  const bookings = await retryAutoBookings(bookingDeps(provider));
   const rows = check(
     await db()
       .from('shipments')
@@ -375,6 +335,50 @@ export async function sync(ctx: ActionContext): Promise<Response> {
       );
     }
   }
-  console.info(`[courier] sync: ${synced} refreshed, ${failed} failed`);
-  return renderJson({ synced, failed, courier: provider.name });
+  console.info(
+    `[courier] sync: ${synced} refreshed, ${failed} failed; bookings retried ${bookings.retried}, booked ${bookings.booked}, failed ${bookings.failed}`,
+  );
+  return renderJson({ synced, failed, courier: provider.name, bookings });
+}
+
+// GET /courier/settings: automatic booking and Leopards' shipment type names (delivery.update), whether a
+// courier is connected, and the shipment types its city list names (suggestions for the names).
+export async function settings(ctx: ActionContext): Promise<Response> {
+  const allowed = await staff(ctx, 'delivery.update');
+  if (allowed instanceof Response) return allowed;
+  return renderJson(await settingsJson());
+}
+
+async function settingsJson() {
+  const provider = courierProvider();
+  const saved = await courierBookingSettings();
+  let suggestions: string[] = [];
+  if (provider) {
+    const rows = check(await db().from('courier_cities').select('shipment_types').eq('provider', provider.name)) as { shipment_types: string[] | null }[];
+    suggestions = [
+      ...new Set(
+        rows
+          .flatMap((row) => row.shipment_types ?? [])
+          .map((name) => name.trim())
+          .filter(Boolean),
+      ),
+    ]
+      .sort()
+      .slice(0, 30);
+  }
+  return { autoBook: saved.autoBook, shipmentTypes: saved.shipmentTypes, courier: provider?.label ?? null, suggestions };
+}
+
+// PUT /courier/settings { autoBook, shipmentTypes: { express, economy, overland } }: saved together
+// through save_courier_booking_settings (which checks the admin's right again).
+export async function updateSettings(ctx: ActionContext): Promise<Response> {
+  const allowed = await staff(ctx, 'delivery.update');
+  if (allowed instanceof Response) return allowed;
+  const { settings: parsed, problems } = parseCourierBookingSettings(ctx.params);
+  if (!parsed) {
+    const errors = problems.map((problem) => problem.message);
+    return renderJson({ message: errors.join(' '), errors, problems: problems.map((problem) => ({ path: problem.field, message: problem.message })) }, 422);
+  }
+  await saveCourierBookingSettings(allowed.adminId!, parsed);
+  return renderJson(await settingsJson());
 }

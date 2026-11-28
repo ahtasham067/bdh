@@ -37,4 +37,10 @@ describe('parseBookingFields', () => {
     ]);
     expect(parseBookingFields({ cityId: '1', weightKg: 101 }).problems).toEqual([COURIER_MESSAGES.weight]);
   });
+
+  test('the service staff choose (absent: the one the order was charged for)', () => {
+    expect(parseBookingFields({ cityId: '1', weightKg: 1, service: 'economy' }).fields?.service).toBe('economy');
+    expect(parseBookingFields({ cityId: '1', weightKg: 1, service: '' }).fields).not.toHaveProperty('service');
+    expect(parseBookingFields({ cityId: '1', weightKg: 1, service: 'rush' }).problems).toEqual([COURIER_MESSAGES.service]);
+  });
 });
