@@ -49,8 +49,8 @@ export async function courierCityList(provider: CourierProvider): Promise<Courie
       .eq('provider', provider.name)
       .order('name'),
   ) as CityRow[];
-  const oldest = cached.reduce((min, row) => Math.min(min, fromUtc(row.updated_at)!.getTime()), Number.POSITIVE_INFINITY);
-  if (cached.length > 0 && Date.now() - oldest < CITY_LIST_DAYS * 24 * 3600 * 1000) {
+  const newest = cached.reduce((max, row) => Math.max(max, fromUtc(row.updated_at)!.getTime()), 0);
+  if (cached.length > 0 && Date.now() - newest < CITY_LIST_DAYS * 24 * 3600 * 1000) {
     return cached.map((row) => ({
       id: row.city_id,
       name: row.name,
@@ -59,7 +59,8 @@ export async function courierCityList(provider: CourierProvider): Promise<Courie
       shipmentTypes: row.shipment_types,
     }));
   }
-  const cities = await provider.cities();
+  // One row per id (an upsert can't touch a row twice).
+  const cities = [...new Map((await provider.cities()).map((city) => [city.id, city])).values()];
   if (cities.length > 0) {
     const now = utc(new Date());
     check(
@@ -77,6 +78,8 @@ export async function courierCityList(provider: CourierProvider): Promise<Courie
           })),
         ),
     );
+    // Cities the courier no longer lists go (a booking's own city name is kept on its shipment).
+    check(await db().from('courier_cities').delete().eq('provider', provider.name).lt('updated_at', now));
   }
   return [...cities].sort((a, b) => a.name.localeCompare(b.name));
 }

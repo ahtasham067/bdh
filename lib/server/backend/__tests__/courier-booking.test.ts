@@ -327,6 +327,20 @@ describe('automatic booking', () => {
     expect(store.rows[0]).toMatchObject({ status: 'failed', attempts: MAX_AUTO_ATTEMPTS, retryAt: null });
   });
 
+  test('staff booked the order meanwhile: the old failed try is never due again', async () => {
+    const placed = order({ instructions: '[unavailable]' });
+    const { deps, store, tick } = setup({ orders: [placed] });
+    await autoBook(deps, placed.id);
+    const plan = planBooking(placed, await context());
+    if (!plan.ok) throw new Error(plan.problem);
+    await expect(runBooking(deps, plan)).resolves.toMatchObject({ outcome: 'booked' });
+    tick(24 * 3600 * 1000);
+    expect(await retryAutoBookings(deps)).toEqual({ retried: 1, booked: 0, failed: 0 });
+    expect(store.rows[0].retryAt).toBeNull();
+    expect(await retryAutoBookings(deps)).toEqual({ retried: 0, booked: 0, failed: 0 });
+    expect(mockBookingsFor(`BDH-${placed.id}`)).toHaveLength(1);
+  });
+
   test('the switch turned off stops the retries', async () => {
     const placed = order({ instructions: '[unavailable]' });
     const on = setup({ orders: [placed] });

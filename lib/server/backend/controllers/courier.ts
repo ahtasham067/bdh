@@ -307,7 +307,11 @@ export async function sync(ctx: ActionContext): Promise<Response> {
   if (!cronBackendAuthorized(ctx.request)) return renderJson({ error: 'Unauthorized' }, 401);
   const provider = courierProvider();
   if (!provider) return renderJson({ synced: 0, failed: 0, courier: null });
-  const bookings = await retryAutoBookings(bookingDeps(provider));
+  // A failure here (the database, the settings) must not stop the tracking below.
+  const bookings = await retryAutoBookings(bookingDeps(provider)).catch((error: unknown) => {
+    console.warn(`[courier] sync: automatic booking retries stopped (${error instanceof Error ? error.name : 'error'})`);
+    return { retried: 0, booked: 0, failed: 0 };
+  });
   const rows = check(
     await db()
       .from('shipments')

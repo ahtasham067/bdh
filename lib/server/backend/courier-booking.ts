@@ -457,6 +457,8 @@ export async function retryAutoBookings(deps: BookingDeps, limit = 20): Promise<
       const result = await retryBooking(deps, row.orderId, { byCron: true, row });
       if (result.outcome === 'booked' || result.outcome === 'adopted') counts.booked += 1;
       else if (result.outcome !== 'busy' && result.outcome !== 'nothing') counts.failed += 1;
+      // Superseded (staff booked the order since, or a newer try is on it): never due again.
+      else await deps.shipments.update(row.id, { retryAt: null });
       log(row.orderId, `automatic booking retried: ${result.outcome}`);
     } catch (error) {
       counts.failed += 1;
