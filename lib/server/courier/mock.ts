@@ -15,7 +15,11 @@ import {
 // describes it (origin, shipper, consignee, shipment type offered in the city). Test hooks: city "999" is
 // unknown to it, a weight over 30 kg is refused, and the instructions may hold "[duplicate]" (refused as
 // a duplicate), "[timeout]" (booked, but the answer is lost: a retry must find it by its reference) or
-// "[unavailable]" (the courier is down for that reference's first try only).
+// "[unavailable]" (the courier is down for that reference's first try only). Those two are one-off per
+// reference for HOOK_WINDOW_MS only: the test stack resets its database (order ids, so references, come
+// again) while this server's memory stays.
+
+const HOOK_WINDOW_MS = 30_000;
 
 const ALL_TYPES = ['overnight', 'detain', 'overland'];
 
@@ -41,13 +45,23 @@ const STEPS = ['Booked', 'Picked up', 'In transit', 'Out for delivery', 'Deliver
 
 // On globalThis: each route handler may get its own copy of this module, and booking, refreshing and
 // cancelling are different routes.
-const store = ((globalThis as { __bdhMockCourier?: { shipments: Map<string, MockShipment>; counter: number; downOnce: Set<string> } }).__bdhMockCourier ??= {
-  shipments: new Map(),
-  counter: 0,
-  downOnce: new Set(),
-});
-store.downOnce ??= new Set();
+const store = ((globalThis as { __bdhMockCourier?: { shipments: Map<string, MockShipment>; counter: number; hooks: Map<string, number> } }).__bdhMockCourier ??=
+  {
+    shipments: new Map(),
+    counter: 0,
+    hooks: new Map(),
+  });
+store.hooks ??= new Map();
 const shipments = store.shipments;
+
+/** True the first time a hook fires for a reference (again once HOOK_WINDOW_MS has passed). */
+function firstTime(hook: string, reference: string): boolean {
+  const key = `${hook}:${reference}`;
+  const last = store.hooks.get(key);
+  if (last !== undefined && Date.now() - last < HOOK_WINDOW_MS) return false;
+  store.hooks.set(key, Date.now());
+  return true;
+}
 
 /** The bookings the mock holds for a reference (tests: never two for one order). */
 export function mockBookingsFor(reference: string): string[] {
@@ -84,15 +98,14 @@ export class MockCourier implements CourierProvider {
     if (!request.instructions.trim()) throw new CourierError('refused', 'The courier refused the booking: Special Instructions are required.');
     if (request.weightGrams > 30_000) throw new CourierError('refused', 'The courier refused the booking: parcels are at most 30 kg.');
     if (request.instructions.includes('[duplicate]')) throw new CourierError('duplicate', 'The courier already has a booking for this reference.');
-    if (request.instructions.includes('[unavailable]') && !store.downOnce.has(request.reference)) {
-      store.downOnce.add(request.reference);
+    if (request.instructions.includes('[unavailable]') && firstTime('unavailable', request.reference)) {
       throw new CourierError('unavailable', "Leopards couldn't be reached or gave an answer the site couldn't read.");
     }
     store.counter += 1;
     const trackingNumber = `MK${String(Date.now()).slice(-7)}${String(store.counter).padStart(3, '0')}`;
     shipments.set(trackingNumber, { request, bookedAt: Date.now(), cancelled: false, steps: 0 });
     // Booked at the courier, but the answer never reaches the shop.
-    if (request.instructions.includes('[timeout]') && mockBookingsFor(request.reference).length === 1) {
+    if (request.instructions.includes('[timeout]') && firstTime('timeout', request.reference)) {
       throw new CourierError('timeout', "Leopards didn't answer in time.");
     }
     return { trackingNumber, slipUrl: null };
