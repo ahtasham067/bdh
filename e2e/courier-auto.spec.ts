@@ -3,7 +3,8 @@ import { ACCOUNTS, adminToken, chooseCity, CONTRACT_RATES, fitsWidth, loginAdmin
 
 // Automatic courier booking (docs/COURIER.md), against the test stack's mock courier (COURIER_PROVIDER=
 // mock). With Store → Delivery charges → "Book with Leopards automatically" on, a delivery order is booked
-// right after it is placed, never holding the order up: a failure is saved on its shipment and shown on
+// once it is Approved (here: staff approve it; WhatsApp confirm is e2e/order-tracking.spec.ts), never
+// holding the order up: a failure is saved on its shipment and shown on
 // the order page, the cron tries passing failures again, and staff Book now or Retry. Mock hooks in the
 // order's instructions: "[unavailable]" (the courier down for that order's first try), "[timeout]" (booked,
 // the answer lost). The city list is the tests' own (e2e/support.ts TEST_CITIES): the mock books Sahiwal
@@ -37,7 +38,13 @@ async function saraToken(request: APIRequestContext): Promise<string> {
   return ((await login.json()) as { token: string }).token;
 }
 
-/** A cash on delivery order of Sara's; its id. */
+/** Staff approve an order (the status select): an Approved delivery order is booked when the switch is on. */
+async function approve(request: APIRequestContext, orderId: string) {
+  const response = await request.put(`/api/orders/${orderId}`, { headers: bearer(await adminToken(request)), data: { status: 'approved' } });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+/** A cash on delivery order of Sara's, approved by staff; its id. */
 async function saraOrder(
   request: APIRequestContext,
   { city = 'Lahore', instructions, deliveryType = 'delivery' }: { city?: string; instructions?: string; deliveryType?: string } = {},
@@ -57,7 +64,9 @@ async function saraOrder(
   });
   // The order stands whatever the courier does.
   expect(placed.status(), await placed.text()).toBe(201);
-  return String((await placed.json()).orderId);
+  const orderId = String((await placed.json()).orderId);
+  await approve(request, orderId);
+  return orderId;
 }
 
 async function courierState(request: APIRequestContext, orderId: string): Promise<ShipmentState> {
@@ -96,17 +105,17 @@ test('off by default: a delivery order is not booked, and staff book it from its
   await expect(card).not.toContainText('Booked automatically');
 });
 
-test('the admin switches it on; a checkout order is booked as it is placed, and its customer sees the parcel', async ({ page, browser, request }) => {
+test('the admin switches it on; a checkout order is booked once approved, and its customer sees the parcel', async ({ page, browser, request }) => {
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
   await page.goto('/admin/delivery-charges');
   const section = page.getByRole('region', { name: 'Leopards booking' });
-  const toggle = section.getByLabel(/Book with Leopards automatically when an order is placed/);
+  const toggle = section.getByLabel(/Book with Leopards automatically when an order is approved/);
   await expect(toggle).not.toBeChecked();
   await expect(section.getByLabel('Express / Overnight')).toHaveValue('overnight');
   await expect(section.getByLabel('Economy / Detain')).toHaveValue('');
   await toggle.check();
   await section.getByRole('button', { name: 'Save Leopards booking' }).click();
-  await expect(section).toContainText('Delivery orders are now booked with the courier as they are placed');
+  await expect(section).toContainText('Delivery orders are now booked with the courier once they are approved');
   expect(await fitsWidth(page)).toBe(true);
 
   // A guest's checkout, in a fresh browser.
@@ -121,6 +130,10 @@ test('the admin switches it on; a checkout order is booked as it is placed, and 
   await shopper.getByRole('button', { name: 'Place order' }).click();
   await expect(shopper).toHaveURL(/\/order-confirmation\/\d+#t=/);
   const orderId = shopper.url().match(/order-confirmation\/(\d+)/)![1];
+  // Placed, it waits for its confirmation: not booked yet.
+  await page.waitForTimeout(1000);
+  expect((await courierState(request, orderId)).shipment).toBeNull();
+  await approve(request, orderId);
 
   const shipment = await settled(request, orderId, 'booked');
   expect(shipment).toMatchObject({ auto: true, attempts: 1, shipmentType: 'overnight' });
@@ -129,7 +142,7 @@ test('the admin switches it on; a checkout order is booked as it is placed, and 
   await expect(courierCard(page)).toContainText(shipment.trackingNumber!);
 
   await shopper.reload();
-  await expect(shopper.getByText('Your parcel')).toBeVisible();
+  await expect(shopper.getByText('Your parcel', { exact: true })).toBeVisible();
   await expect(shopper.locator('main')).toContainText(shipment.trackingNumber!);
   await shopper.context().close();
 });
