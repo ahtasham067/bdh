@@ -12,7 +12,7 @@ import { COURIER_SERVICES } from '@/lib/courier-rate-card';
 import { parseCourierBookingSettings, type ShipmentTypeNames } from '@/lib/courier-settings';
 
 // Store → Delivery charges: the "Leopards booking" section (docs/COURIER.md). The switch that books every
-// delivery order with the courier as it is placed (off by default), and Leopards' name for each service
+// delivery order with the courier once it is Approved (off by default), and Leopards' name for each service
 // (its booking's shipment type). Its own form and Save, apart from the rates.
 
 interface SettingsResponse {
@@ -90,7 +90,7 @@ export function CourierBookingSettings() {
       setInvalid([]);
       setSuccess(
         saved.autoBook
-          ? 'Saved. Delivery orders are now booked with the courier as they are placed; orders already placed are booked from their page.'
+          ? 'Saved. Delivery orders are now booked with the courier once they are approved; orders approved before are booked from their page.'
           : 'Saved. Orders are booked from their page only.',
       );
     } catch (failure) {
@@ -130,10 +130,11 @@ export function CourierBookingSettings() {
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[15px]">
             <input type="checkbox" checked={autoBook} onChange={(event) => setAutoBook(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-brand" />
             <span className="flex flex-col gap-1">
-              <span className="font-bold">Book with Leopards automatically when an order is placed</span>
+              <span className="font-bold">Book with Leopards automatically when an order is approved</span>
               <span className="text-ink-soft">
-                Every delivery order, right after it is saved (an order paid online once it is paid). Pickup orders are never booked. Off: staff book each order
-                from its page.
+                Every delivery order, as soon as it is Approved: the customer confirmed it on WhatsApp, paid online, or staff approved it. The customer then
+                gets the tracking number on WhatsApp. Pickup orders and staff&apos;s phone orders are never booked by themselves (staff use Book on Leopards).
+                Off: staff book each order from its page.
               </span>
             </span>
           </label>
