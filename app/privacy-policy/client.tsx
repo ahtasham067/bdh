@@ -128,16 +128,18 @@ export default function PrivacyPolicyPage() {
             <li>
               <span className={strong}>Our courier, when we send your order by courier (Leopards Courier):</span> your name, phone number, email address,
               address and city, the order number, the cash to collect and any delivery note, so they can deliver it; they tell us where the parcel is, which we
-              show you with your order.
+              show you with your order and on our tracking page (to anyone with the tracking number, or the order number and your phone number: only the
+              parcel&apos;s progress, its city and dates, never your name, address or phone number).
             </li>
             <li>
               <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in Mumbai), Vercel (website
               hosting), Resend (password reset emails, and contact form messages to us), Google (the map of our shop on the contact page loads from Google,
               which receives your IP address and browser details as with any Google map), Meta (as above) and, when we confirm orders on WhatsApp, Meta’s
-              WhatsApp (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm or Cancel reply). When
-              you pay online, PayFast (our payment provider) receives the order number, the amount, and your email address and phone number, and you enter your
-              card, bank or wallet details on PayFast’s own page: we never see or keep them; PayFast tells us only whether the payment went through, its
-              reference and the way you paid. Cloudinary stores our product photos and receives none of your details.
+              WhatsApp (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm or Cancel reply; then
+              your name, order number and the parcel&apos;s tracking number once it is with the courier). When you pay online, PayFast (our payment provider)
+              receives the order number, the amount, and your email address and phone number, and you enter your card, bank or wallet details on PayFast’s own
+              page: we never see or keep them; PayFast tells us only whether the payment went through, its reference and the way you paid. Cloudinary stores our
+              product photos and receives none of your details.
             </li>
             <li>Anyone the law requires us to give them to.</li>
           </List>

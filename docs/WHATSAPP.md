@@ -26,6 +26,27 @@ The wording may change; the shape may not: four positional body variables in tha
 order number, delivery charge, total) and two quick replies, Confirm first. A template with the older
 three variables is refused by Meta when the site sends four (error 132000, shown on the order page).
 
+## The tracking number template
+
+Once Leopards books an order (docs/COURIER.md, "Tracking"), the customer gets its tracking number from
+the same number. Utility templates go out outside the 24-hour window too. Create it in WhatsApp Manager
+→ Message templates and submit it for approval:
+
+|               |                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name          | `order_tracking` (or set `WHATSAPP_TRACKING_TEMPLATE_NAME`)                                                                                        |
+| Category      | Utility                                                                                                                                            |
+| Language      | The same as the confirmation's (`WHATSAPP_TEMPLATE_LANG`, e.g. English `en`)                                                                       |
+| Body          | `Hi {{1}}, your Bharawan Di Hatti order #{{2}} is on its way with Leopards Courier. Tracking number: {{3}}. Tap below to follow your parcel.`      |
+| Sample values | `{{1}}` Ali, `{{2}}` 1024, `{{3}}` LE123456789                                                                                                     |
+| Button        | Call to action → **Visit website**, text **Track your parcel**, URL type **Dynamic**: `https://<your domain>/track?cn={{1}}`, sample `LE123456789` |
+
+The shape may not change: three body variables in that order (name, order number, tracking number) and
+one website button whose address ends with the tracking number. Admin Settings → WhatsApp confirmations
+checks it once `WHATSAPP_BUSINESS_ACCOUNT_ID` is set. Each message is logged on the order (sent,
+delivered, read, or failed with Meta's reason); the order page's Courier card shows it and has
+**Resend WhatsApp**.
+
 ## The settings (server-only; Vercel → Environment Variables)
 
 | Variable                                           | Where it comes from                                                                                                                                                                                           |

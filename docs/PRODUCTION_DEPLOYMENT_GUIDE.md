@@ -497,13 +497,19 @@ rates live in the database (migrations `20261125000001` to `…003`, expand only
   booked from the same page (`docs/COURIER.md`).
 - **Booking with Leopards** (`docs/COURIER.md`): needs `LEOPARDS_API_KEY`, `LEOPARDS_API_PASSWORD` and
   `LEOPARDS_ENV=production` in Vercel Production (test on your computer first: `docs/COURIER.md`, "Testing on
-  your computer with the live Leopards account"). Staff **Book now**
-  from the order page; or Store → Delivery charges → **Leopards booking** books every delivery order as
-  it is placed (off by default), with Leopards' name for each service (Express starts `overnight`;
+  your computer with the live Leopards account"). Staff **Book on Leopards**
+  from the order page; or Store → Delivery charges → **Leopards booking** books every delivery order once
+  it is Approved (WhatsApp Confirm, online payment or staff; off by default), with Leopards' name for each service (Express starts `overnight`;
   Economy and Overland blank until Leopards gives theirs). A booking never holds an order up: the
   order page's Courier card shows **Needs attention** (fix it, then **Book now** or **Retry**) or **Not
   booked yet** (the daily cron tries it again, 3 tries in all). Never two bookings for one order: the
   site asks Leopards for one under the order's reference before booking it again.
+- **Order tracking** (`docs/COURIER.md`, "Tracking"): after a booking the customer gets the tracking
+  number on WhatsApp (template `order_tracking`, `docs/WHATSAPP.md`: submit it for approval), `/track`
+  shows where the parcel is, and orders move to On the way and Delivered by themselves. Set
+  `COURIER_ALERT_EMAIL_TO` in Vercel (failed bookings and returned parcels are emailed there), and once,
+  in the production Supabase SQL Editor, the two Vault secrets for the 30-minute sync (`docs/COURIER.md`,
+  "Setting it live", step 7).
 - **Guest orders** are marked **Guest** in Admin → Orders, with the phone number; the order page
   shows the name, phone, email if given, and the city and address (none for a pickup). No customer account is created; the list has no search, so to
   find a guest's orders by phone use SQL:
