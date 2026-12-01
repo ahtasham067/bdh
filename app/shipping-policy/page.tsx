@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { JsonLd } from '@/components/seo/json-ld';
-import { orderCutoffMinutes, storeSettings } from '@/lib/server/storefront';
+import { storeSettings } from '@/lib/server/storefront';
 import { generateMetadata, pageSEO } from '@/lib/seo';
 import { breadcrumbSchema } from '@/lib/seo-schema';
 import { SHIPPING_POLICY_PATH, shippingPolicySections } from '@/lib/shipping-policy';
@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = generateMetadata(pageSEO.shippingPolicy());
 
 export default async function Page() {
-  const [settings, leadMinutes] = await Promise.all([storeSettings(), orderCutoffMinutes()]);
+  const settings = await storeSettings();
   return (
     <>
       <JsonLd
@@ -22,7 +22,7 @@ export default async function Page() {
           { name: 'Shipping & Delivery Policy', path: SHIPPING_POLICY_PATH },
         ])}
       />
-      <ShippingPolicyPage sections={shippingPolicySections({ settings, leadMinutes })} />
+      <ShippingPolicyPage sections={shippingPolicySections({ settings })} />
     </>
   );
 }

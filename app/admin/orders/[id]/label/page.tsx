@@ -23,7 +23,7 @@ import { STORE_CONTACT } from '@/lib/store-contact';
 
 interface LabelOrder {
   id: number;
-  shippingAddress: { name: string; phone: string; address: string; city: string | null } | null;
+  shippingAddress: { name: string; phone: string; address: string | null; city: string | null } | null;
   customer: { name: string | null; phone: string | null; address: string | null } | null;
 }
 

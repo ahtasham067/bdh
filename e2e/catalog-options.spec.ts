@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ACCOUNTS, loginAdmin, loginCustomer, photoPng, resetData } from './support';
+import { ACCOUNTS, chooseCity, loginAdmin, loginCustomer, photoPng, resetData } from './support';
 
 // Admin-managed categories on the storefront, the cart count, product colors and single piece /
 // pack selling from the admin form through the product page, cart and checkout, and image zoom.
@@ -199,6 +199,7 @@ test('colors and packs: admin form → product page → cart → checkout → or
   await expect(summary).toContainText('₨1,800');
   await expect(summary).toContainText('Geometry Box (Red) × 1');
   await page.getByLabel('Address *').fill('5 Color Street, Sahiwal');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place Order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+/);
   await expect(main).toContainText('Geometry Box (Pack of 10, Blue)');

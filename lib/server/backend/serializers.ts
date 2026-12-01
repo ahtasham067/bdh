@@ -4,7 +4,7 @@ import { courierLabel } from '@/lib/server/courier/types';
 import { rubyDecimalString, rubyRoundedDecimalString } from '@/lib/server/rails-compat/decimal';
 import { baseItemName, titleDetails } from './item-title';
 
-type Decimal = number | string | null;
+export type Decimal = number | string | null;
 
 const decimal = (value: Decimal) => (value === null ? null : rubyDecimalString(value));
 
@@ -88,6 +88,11 @@ export interface ProductRow {
   /** 'pack' (a box of pack_size) or 'bulk' (pieces at pack_price each, from pack_size up). */
   pack_mode: string | null;
   status: string;
+  /** Grams per piece and per pack (20261125000001); null: unknown (delivery counts the default weight). */
+  weight_grams?: number | null;
+  pack_weight_grams?: number | null;
+  /** products_api: whether a way the product is sold has no weight. */
+  weight_missing?: boolean;
 }
 
 export interface SizeRow {
@@ -119,6 +124,9 @@ export interface SizeRow {
   discount_percent?: Decimal;
   pack_discount_percent?: Decimal;
   pack_mode?: string | null;
+  /** Grams per piece and per pack (20261125000001); null: unknown. */
+  weight_grams?: number | null;
+  pack_weight_grams?: number | null;
 }
 
 /**
@@ -182,6 +190,15 @@ export function productSizeJson(size: SizeRow, defaultSizeId: number | null, wit
     isDefault: defaultSizeId === size.id,
     ...sellingJson(size),
     ...(withCost && percentJson(size)),
+    ...(withCost && weightJson(size)),
+  };
+}
+
+/** A product's or size's weights in grams (added for delivery by weight), for editors only and only when set. */
+function weightJson(row: { weight_grams?: number | null; pack_weight_grams?: number | null }) {
+  return {
+    ...(row.weight_grams != null && { weightGrams: Number(row.weight_grams) }),
+    ...(row.pack_weight_grams != null && { packWeightGrams: Number(row.pack_weight_grams) }),
   };
 }
 
@@ -225,7 +242,7 @@ export function productJson(row: ProductRow, sizes?: SizeRow[], withCost = false
     json.colorDisclaimer = row.color_disclaimer === true;
   }
   Object.assign(json, sellingJson(row));
-  if (withCost) Object.assign(json, percentJson(row));
+  if (withCost) Object.assign(json, percentJson(row), weightJson(row));
   // The brand, only on products that have one (added after the port). A switched-off brand is the
   // admin's only (the product form keeps it); customers see the product without a brand.
   if (row.brand_id && row.brand_name && row.brand_slug) {
@@ -300,16 +317,27 @@ export interface OrderRow {
   payment_status?: string | null;
   /** The shop still sets the delivery charge (outside the delivery area; 20261117000002). */
   delivery_charge_pending?: boolean | null;
+  /** Delivery or pickup (20261125000003); null on orders placed before. */
+  delivery_type?: string | null;
   /** Courier bookings (20261117000004): the booked one is shown to the customer. */
   shipments?: { provider: string; status: string; tracking_number: string | null; courier_status: string | null; tracking_events: unknown }[];
   users: { phone_number: string | null } | null;
   order_items: Array<{ id: number; product_id: number | null; name: string; price: Decimal; image: string | null; quantity: number }>;
-  shipping_addresses: Array<{ id: number; name: string; email: string | null; phone: string; address: string; city: string | null; zip_code: string | null }>;
+  /** A pickup order's address has no street address (20261125000003). */
+  shipping_addresses: Array<{
+    id: number;
+    name: string;
+    email: string | null;
+    phone: string;
+    address: string | null;
+    city: string | null;
+    zip_code: string | null;
+  }>;
 }
 
 export const ORDER_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, instructions, payment_status, ' +
-  'delivery_charge_pending, shipments(provider, status, tracking_number, courier_status, tracking_events), users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
+  'delivery_charge_pending, delivery_type, shipments(provider, status, tracking_number, courier_status, tracking_events), users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
 
 /** The booked shipment of an order, for its customer: `{ shipment }`, or nothing. */
@@ -374,6 +402,9 @@ export function orderJson(row: OrderRow) {
     // Added with delivery by distance, and only while the shop still sets the delivery charge (the
     // order's delivery charges and total leave it out until then).
     ...(row.delivery_charge_pending ? { deliveryChargePending: true } : {}),
+    // Added with courier delivery, and only on orders placed since: 'delivery' or 'pickup' (from the
+    // shop's Outlet 1). Customers never see which courier service carries the parcel.
+    ...(row.delivery_type ? { deliveryType: row.delivery_type } : {}),
     // Added with courier booking, and only once the order is booked: the courier, the consignment
     // number and where the parcel is.
     ...courierJson(row.shipments),
@@ -406,6 +437,17 @@ export interface OrderDetailRow {
   delivery_charge_pending?: boolean | null;
   delivery_charge_set_at?: string | null;
   delivery_distance_source?: string | null;
+  /**
+   * Delivery or pickup and what the charge came from (20261125000003): the courier service chosen, the
+   * parcel's weight, the quote's snapshot, the calculated amount, whether staff set the charge, and who.
+   */
+  delivery_type?: string | null;
+  delivery_service?: string | null;
+  delivery_weight_grams?: number | null;
+  delivery_quote?: DeliverySnapshotJson | null;
+  delivery_charge_calculated?: Decimal;
+  delivery_charge_source?: string | null;
+  charge_setter?: { name: string | null; username: string } | null;
   /** The WhatsApp confirmation (added after the port; null when none was sent). */
   whatsapp_status?: string | null;
   whatsapp_confirmed_at?: string | null;
@@ -452,11 +494,16 @@ export const ORDER_DETAIL_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, updated_at, ' +
   'delivery_latitude, delivery_longitude, delivery_distance_km, delivery_option, delivery_zone, delivery_place, whatsapp_status, whatsapp_confirmed_at, ' +
   'delivery_charge_pending, delivery_charge_set_at, delivery_distance_source, ' +
+  'delivery_type, delivery_service, delivery_weight_grams, delivery_quote, delivery_charge_calculated, delivery_charge_source, ' +
+  'charge_setter:admin_users!orders_delivery_charge_set_by_fkey(name, username), ' +
   'whatsapp_error, whatsapp_attempts, whatsapp_last_attempt_at, whatsapp_delivery, instructions, payment_status, paid_at, ' +
   'users(name, email, phone_number, address, created_at, disabled_at), ' +
   'order_items(id, product_id, product_size_id, name, price, image, quantity, pack_size, size_name, color, original_price, sku, ' +
   'extra_discount_type, extra_discount_value, extra_discount_amount), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
+
+/** orders.delivery_quote as stored (lib/server/backend/delivery.ts DeliverySnapshot). */
+export type DeliverySnapshotJson = Record<string, unknown>;
 
 /** The catalog's current state of an ordered product (order items have no foreign key to products). */
 export interface OrderedProductRow {
@@ -589,6 +636,17 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
     deliveryOption: row.delivery_option ?? null,
     deliveryZone: row.delivery_zone ?? null,
     deliveryPlace: row.delivery_place ?? null,
+    // Delivery or pickup (null: placed before couriers, a delivery), the courier service the charge came
+    // from (the cheapest for the weight and city), the parcel's weight, the quote kept with the order
+    // (every service's base, fuel, GST and total, the rate card used), the charge as calculated, and
+    // whether staff set the charge themselves ('manual'), who and when (deliveryChargeSetAt).
+    deliveryType: row.delivery_type ?? null,
+    deliveryService: row.delivery_service ?? null,
+    deliveryWeightGrams: row.delivery_weight_grams ?? null,
+    deliveryQuote: row.delivery_quote ?? null,
+    deliveryChargeCalculated: row.delivery_charge_calculated == null ? null : amount(row.delivery_charge_calculated),
+    deliveryChargeSource: row.delivery_charge_source ?? null,
+    deliveryChargeSetBy: row.charge_setter ? { name: row.charge_setter.name ?? row.charge_setter.username } : null,
     // The customer's WhatsApp confirmation: sent, failed, confirmed or declined, with why it failed, how
     // many tries and Meta's delivery report; null when none was tried.
     whatsapp: whatsappJson(row),

@@ -19,7 +19,7 @@ Create it in WhatsApp Manager → Message templates, exactly like this:
 | Category      | Utility                                                                                                                                                                                |
 | Language      | English (`en`; set `WHATSAPP_TEMPLATE_LANG` to the code WhatsApp Manager shows)                                                                                                        |
 | Body          | `Assalam o Alaikum {{1}}, thank you for your order {{2}} at Bharawan Di Hatti. Delivery: {{3}}. Total to pay: {{4}}. Please confirm your order, or cancel it if you did not place it.` |
-| Sample values | `{{1}}` Ali, `{{2}}` #1024, `{{3}}` ₨150 (or Free), `{{4}}` ₨1,250                                                                                                                     |
+| Sample values | `{{1}}` Ali, `{{2}}` #1024, `{{3}}` ₨150 (or Free, or Pickup from our shop), `{{4}}` ₨1,250                                                                                            |
 | Buttons       | Quick reply **Confirm**, then quick reply **Cancel** (in that order)                                                                                                                   |
 
 The wording may change; the shape may not: four positional body variables in that order (name,

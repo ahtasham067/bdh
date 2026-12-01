@@ -3,6 +3,7 @@ import { COST_DECIMALS, tooManyCostDecimals } from '@/lib/decimal-places';
 import { parsePercent, percentOffPrice, percentProblem } from '@/lib/discount';
 import type { ParamValue } from './http';
 import { castBoolean, castDecimal, castInteger, numericValue } from './model';
+import { WEIGHT_LIMITS } from '@/lib/weight';
 
 // A product's sizes as the admin product form sends them (`product[sizes]`, a JSON list), each a
 // variant with its own stock and its own single piece / pack prices and discounts. Validated here in
@@ -30,6 +31,9 @@ export interface SizeInput {
   pack_discount_percent: number | null;
   /** 'pack' or 'bulk' (added after the port): how the size sells its packs. */
   pack_mode: 'pack' | 'bulk';
+  /** Grams per piece and per pack (added for delivery by weight); null: unknown, NaN: not a weight. */
+  weight_grams: number | null;
+  pack_weight_grams: number | null;
   /** The values as sent, for the number checks. */
   raw: Record<string, unknown>;
 }
@@ -81,10 +85,21 @@ export function castSizes(value: ParamValue | undefined): SizeInput[] | null {
       discount_percent: parsePercent(scalar('discount_percent')),
       pack_discount_percent: parsePercent(scalar('pack_discount_percent')),
       pack_mode: raw.pack_mode === 'bulk' ? 'bulk' : 'pack',
+      weight_grams: weightFrom(scalar('weight_grams')),
+      pack_weight_grams: weightFrom(scalar('pack_weight_grams')),
       raw,
     });
   }
   return sizes;
+}
+
+/** Grams as sent (whole grams, 1 to 100 000): null when blank, NaN when not a weight. */
+function weightFrom(value: string | number | boolean | null): number | null {
+  const typed = typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
+  if (typed === '') return null;
+  if (!/^\d+$/.test(typed)) return Number.NaN;
+  const grams = Number(typed);
+  return grams >= WEIGHT_LIMITS.minGrams && grams <= WEIGHT_LIMITS.maxGrams ? grams : Number.NaN;
 }
 
 /** Whether a sent number is a whole number of at least `min` (as typed, so "2.5" is not). */
@@ -196,6 +211,8 @@ export function sizeConfigErrors(sizes: SizeInput[], { trackStock = true }: { tr
       errors.push(`${label}: the cost per piece can have at most ${COST_DECIMALS} decimal places (like 4.66).`);
     }
     for (const problem of sellingErrors({ ...size, ...pick(size.raw) })) errors.push(`${label}: ${problem}.`);
+    if (Number.isNaN(size.weight_grams)) errors.push(`${label}: the weight per piece must be a whole number of grams from 1 g to 100 kg.`);
+    if (Number.isNaN(size.pack_weight_grams)) errors.push(`${label}: the pack weight must be a whole number of grams from 1 g to 100 kg.`);
   });
   return errors.map(capitalize);
 }
@@ -226,9 +243,12 @@ export function discountedFor(price: string | number | null, discounted: string 
 export function syncPayload(sizes: SizeInput[]) {
   const chosen = defaultSize(sizes);
   return sizes.map((original) => {
-    const { raw: _raw, ...size } = original;
+    const { raw, weight_grams, pack_weight_grams, ...size } = original;
     return {
       ...size,
+      // Weights only when the form sent them (an older page leaves a size's weights as they are).
+      ...('weight_grams' in raw && { weight_grams }),
+      ...('pack_weight_grams' in raw && { pack_weight_grams }),
       discounted_price: discountedFor(size.selling_price, size.discounted_price, size.discount_percent),
       pack_discounted_price: discountedFor(size.pack_price, size.pack_discounted_price, size.pack_discount_percent),
       is_default: original === chosen,

@@ -1,11 +1,15 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ACCOUNTS, chooseCategory, loginAdmin, loginCustomer, resetData } from './support';
+import { ACCOUNTS, chooseCategory, chooseCity, flatRateCard, loginAdmin, loginCustomer, resetData } from './support';
 
 // Sizes as full variants (stock, single piece and pack prices and discounts per size), stock counted
 // in pieces and taken by orders, prices set by the server, and the free-delivery setting.
 // Each test builds on the one before it (a failure skips the rest rather than rerunning on reset data).
 test.describe.configure({ mode: 'serial' });
-test.beforeAll(resetData);
+// Delivery at a flat ₨89 (as before courier delivery): the bills below are built on it.
+test.beforeAll(async () => {
+  await resetData();
+  await flatRateCard(89);
+});
 
 const cartLink = (page: Page) => page.locator('header').getByRole('link', { name: /^Cart, / });
 
@@ -87,7 +91,15 @@ test('the admin creates a product with sizes, each sold its own way', async ({ p
   await expect(page).toHaveURL('/admin/products');
 
   const product = await productNamed(page.request, 'E2E Highlighter');
-  expect(size(product, 'Small')).toMatchObject({ stock: 15, price: '18.0', sellPack: true, packSize: 10, packPrice: '170.0', packSellingPrice: '180.0', packHasDiscount: true });
+  expect(size(product, 'Small')).toMatchObject({
+    stock: 15,
+    price: '18.0',
+    sellPack: true,
+    packSize: 10,
+    packPrice: '170.0',
+    packSellingPrice: '180.0',
+    packHasDiscount: true,
+  });
   // A pack discount of 0 is no discount.
   expect(size(product, 'Medium')).toMatchObject({ stock: 25, sellSingle: false, sellPack: true, packSize: 12, packPrice: '250.0', packHasDiscount: false });
 
@@ -164,7 +176,7 @@ test('15 pieces make one pack and five singles; a second pack is refused', async
   await expect(packLine.getByRole('alert')).toHaveText('Only 1 pack is available.');
 });
 
-test('orders take pieces from the size bought, and the server refuses tampered carts', async ({ page, request }) => {
+test('orders take pieces from the size bought, and the server refuses tampered carts', async ({ request }) => {
   const token = await customerToken(request);
   const product = await productNamed(request, 'E2E Highlighter');
   const medium = size(product, 'Medium');
@@ -174,12 +186,11 @@ test('orders take pieces from the size bought, and the server refuses tampered c
       headers: { Authorization: `Bearer ${token}` },
       data: {
         items,
-        shippingAddress: { name: 'Ali', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: '1 Stock Street' },
+        shippingAddress: { name: 'Ali', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: '1 Stock Street', city: 'Sahiwal' },
         paymentMethod: 'cod',
         deliverySlot: 'tomorrow-3:00-PM',
-        // Totals sent by a browser are ignored.
+        // Totals sent by a browser are ignored (a delivery charge that differs is refused: delivery-charges.spec.ts).
         subtotal: 1,
-        deliveryCharges: 0,
         total: 1,
       },
     });
@@ -216,22 +227,23 @@ test('orders take pieces from the size bought, and the server refuses tampered c
   expect(saved).toMatchObject({ subtotal: '250.0', deliveryCharges: '89.0', total: 339 });
 });
 
-test('checkout places the cart; free delivery follows the amount set in Settings', async ({ page }) => {
+test('checkout places the cart; free delivery follows the amount set in Delivery charges', async ({ page }) => {
   // The announcement bar states the default: free from ₨4,000.
   await page.goto('/');
   await expect(page.locator('[data-announcement]')).toContainText('Free delivery on orders of ₨4,000 or more');
 
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-  await page.goto('/admin/settings');
-  await expect(page.locator('#free-delivery-threshold')).toHaveValue('4000');
-  await page.locator('#free-delivery-threshold').fill('abc');
-  await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.locator('main').getByRole('alert')).toHaveText('Enter the free-delivery amount as a number of 0 or more (0 turns free delivery off).');
-  await page.locator('#free-delivery-threshold').fill('300');
-  await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.locator('main').getByRole('status').filter({ hasText: 'Saved' })).toHaveText('Saved. Delivery is a fixed ₨89. Delivery is free on orders of ₨300 or more.');
+  await page.goto('/admin/delivery-charges');
+  const threshold = page.locator('#free-delivery-threshold');
+  await expect(threshold).toHaveValue('4000');
+  await threshold.fill('abc');
+  await page.getByRole('button', { name: 'Save delivery charges' }).click();
+  await expect(page.locator('main')).toContainText('Enter the free-delivery amount as a number of 0 or more (0 turns free delivery off).');
+  await threshold.fill('300');
+  await page.getByRole('button', { name: 'Save delivery charges' }).click();
+  await expect(page.getByText(/^Saved\./)).toBeVisible();
 
-  // Geometry Box costs ₨100: two are ₨200 plus delivery, three are free to deliver.
+  // Geometry Box costs ₨100: two are ₨200 plus delivery (worked out at checkout), three are free to deliver.
   await page.goto('/products/geometry-box');
   const main = page.locator('main');
   await main.getByRole('button', { name: 'One more', exact: true }).click();
@@ -239,7 +251,7 @@ test('checkout places the cart; free delivery follows the amount set in Settings
   await page.goto('/cart');
   const summary = page.locator('aside');
   await expect(summary).toContainText('Add ₨100 more for free delivery.');
-  await expect(summary).toContainText('₨289');
+  await expect(summary).toContainText('At checkout');
   await main.getByRole('button', { name: 'One more Geometry Box' }).click();
   await expect(summary.getByText('Free', { exact: true })).toBeVisible();
   await expect(summary).toContainText('₨300');
@@ -247,6 +259,7 @@ test('checkout places the cart; free delivery follows the amount set in Settings
   await loginCustomer(page, ACCOUNTS.ali.email, ACCOUNTS.ali.password, '/checkout');
   await expect(page.locator('aside')).toContainText('Free');
   await page.getByLabel('Address *').fill('3 Free Delivery Road');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place Order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+/);
   await expect(page.locator('main')).toContainText('Free');
@@ -255,22 +268,13 @@ test('checkout places the cart; free delivery follows the amount set in Settings
 
   // 0 turns free delivery off.
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-  await page.goto('/admin/settings');
+  await page.goto('/admin/delivery-charges');
   await page.locator('#free-delivery-threshold').fill('0');
-  await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.locator('main').getByRole('status').filter({ hasText: 'Saved' })).toHaveText('Saved. Delivery is a fixed ₨89. Free delivery is off.');
+  await page.getByRole('button', { name: 'Save delivery charges' }).click();
+  await expect(page.getByText(/^Saved\./)).toBeVisible();
   const settings = await (await page.request.get('/api/settings')).json();
-  // The delivery settings (the response also carries the store hours and later settings).
-  expect(settings).toMatchObject({
-    deliveryCharge: 89,
-    freeDeliveryThreshold: 0,
-    deliveryPricing: 'flat',
-    storeLocation: null,
-    deliveryRatePerKm: null,
-    deliveryMinCharge: null,
-    deliveryMaxKm: null,
-    minimumOrderAmount: 0,
-  });
+  // The settings customers see (the response also carries the store hours, pickup and later settings).
+  expect(settings).toMatchObject({ freeDeliveryThreshold: 0, minimumOrderAmount: 0, pickup: { area: 'Urdu Bazar' } });
   expect(settings.storeHours).toHaveLength(7);
 });
 

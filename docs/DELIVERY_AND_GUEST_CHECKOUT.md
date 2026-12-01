@@ -1,90 +1,112 @@
-# Delivery charges and guest checkout
+# Delivery charges, pickup and guest checkout
 
-How delivery is charged (a fixed charge, or by distance inside a radius on a map), how people order
-without an account, and how an order reaches the rider. All of it was added after the Rails port;
-logged-in checkout, order history and the golden master behave as before. Operating it: section 35
+How delivery is charged (the courier's rate card, by the parcel's weight and the customer's city), how
+a customer picks up instead, how people order without an account, and how an order reaches the rider or
+the courier. All of it was added after the Rails port; logged-in checkout, order history and the golden
+master behave as before except where the parity report declares F-20. Operating it: sections 35 and 38
 of `docs/PRODUCTION_DEPLOYMENT_GUIDE.md`.
 
-## Delivery charge modes
+## Delivery or pickup
 
-The admin picks one in Settings; only that one applies, never both.
+Checkout offers exactly two ways to get an order (`lib/delivery-type.ts`):
 
-- **Fixed delivery charges** (`store_settings.delivery_pricing = 'flat'`, the default): the admin's
-  `fixed_delivery_charge` (₨, whole rupees), or `DELIVERY_STANDARD_CHARGE` until one is saved. No
-  location is asked for or read.
-- **Distance-based delivery charges** (`'distance'`, migration 20261117000002): inside a service
-  radius around the shop (a straight line: the circle the maps draw), a base charge plus a rate per
-  km. Outside it, customers still order and the shop confirms the charge.
+- **Delivery** by courier (Leopards), anywhere in Pakistan, cash on delivery. The customer chooses a
+  **City** from a searchable list (`lib/pakistan-cities.ts`, `components/ink/city-picker.tsx`: every
+  district headquarters and the larger towns, with other names such as "DG Khan" or "Rabwah" as
+  aliases) and types the **address**. Both are required, by the page and by the server.
+- **Pickup from shop**: collected from Outlet 1 (Urdu Bazar, Sahiwal), free. Only the name and phone are
+  needed. The checkout and the order page show the outlet's address, its Google Maps link, the opening
+  hours and "We will call you when your order is ready".
+
+Customers never see which courier service carries the parcel nor how long that service takes: only one
+"Delivery charges" amount and the shop's own promise, "within 7 days".
+
+## The rate card
+
+Leopards' COD tariff (the owner's contract, Appendix B), kept in `store_settings.courier_rate_card`
+(`20261125000002`) and edited in **Store → Delivery charges (Leopards)** (`/admin/delivery-charges`,
+`delivery.update`: the super admin, admins and staff with the Delivery section). Every value is
+editable: each service's weight slabs (an "up to" weight and a price within the origin city and one
+for every other city, or one price for a service priced the same everywhere), the step above the last
+slab and its price, the fuel surcharge and GST. Seeded with the contract:
+
+| Service (admin only)                             | Up to                | Within the origin city / other cities | Each further kg | Fuel | GST |
+| ------------------------------------------------ | -------------------- | ------------------------------------- | --------------- | ---- | --- |
+| Express / Overnight (24 hours to 3 working days) | 250 g / 500 g / 1 kg | 100/150, 100/160, 120/180             | 60 / 100        | 15%  | 16% |
+| Economy / Detain (3 to 4 working days)           | 5 kg                 | 400 (all over Pakistan)               | 80              | 15%  | 16% |
+| Overland / Logistic (5 to 6 working days)        | 10 kg                | 500 (all over Pakistan)               | 50              | 15%  | 16% |
+
+Also on that page: the **origin city** (Sahiwal: its customers get the local prices; every other city
+the other prices), the **default weight** (500 g a piece, for a product without a weight) and the
+**free-delivery amount** (₨4,000: from it the customer pays nothing and the shop pays the courier; 0
+turns it off). An "Example" works out a weight to a city with the rates on the page, saved or not.
+
+The database checks the card (`courier_rate_card_valid`): three services, 1 to 10 slabs with their
+limits ascending, prices 0 to ₨100,000 with at most 2 decimals, percentages 0 to 100. The admin page
+and `PUT /api/admin/delivery-charges` give a message per field first (`lib/courier-rate-card.ts`).
+`save_delivery_charges` saves the card, the origin city, the default weight and the free-delivery
+amount together and checks the admin's right again (`admin_can_manage_delivery`).
+
+## The charge
+
+Server only (`lib/server/courier-tariff.ts`, the one place the formula is written; tests in
+`lib/server/__tests__/courier-tariff.test.ts`):
 
 ```
-straight = straight-line(shop, pin)
-straight > radius_km              → to be confirmed by the shop (no route asked for)
-road_km  = road distance shop → pin (km to 2 decimals); when it can't be worked out: straight, logged
-charge   = max(min_charge or 0, base_charge or 0 + rate_per_km × road_km)   to the paisa
+weight = Σ (unit weight × quantity)            each line's catalog weight in grams (a product without
+                                               one: the default weight per piece)
+base   = the price of the first slab whose limit the weight doesn't exceed; above the last slab,
+         last slab price + ceil((weight − last limit) / step) × step price
+fuel   = base × fuel %
+GST    = (base + fuel) × GST %
+total  = base + fuel + GST                     to the paisa (half up), lib/money.ts percentOf
 ```
 
-Only the bill's total is rounded to whole rupees. Either way an order of the free-delivery amount or
-more is delivered free inside the area (0 turns that off). Settings: the shop (dispatch) location,
-the radius, the base charge (optional), the rate per km and the minimum charge (optional). City zones
-(`'zones'`) were retired: a store left on them was moved to the fixed charge.
+All three services are priced; the **lowest total** is charged, the faster service on a tie. Example: 3
+kg within Sahiwal: Express 120 + 2 × 60 = 240 base, ₨320.16; Economy ₨533.60; Overland ₨667 → ₨320.16.
+Only the order's total is rounded to a whole rupee (`lib/bill.ts`, "Rounding adjustment").
 
-Code: `lib/server/backend/delivery.ts` (`quoteDelivery`, `parseDeliverySettingsUpdate`),
-`lib/delivery-pricing.ts` (the formula, shared with the admin's example line), `lib/delivery-rule.ts`
-(the wording customers read), `lib/server/road-distance.ts` (road distance), `settings.ts`,
-`controllers/store.ts` (`/cart/quote`, `/settings`) and `controllers/orders.ts` (`orderDelivery`,
-`setDeliveryCharge`).
+A unit's weight (`lib/server/backend/pricing.ts`): single pieces and bulk the variant's weight per
+piece; a pack its own pack weight, else its pieces' weight. A product with sizes has them per size.
 
-### Only the server prices
+`POST /cart/quote {items, deliveryType?, city?}` answers `deliveryCharges` (null until a listed city; 0
+for a pickup or from the free-delivery amount), the rounded `total` and `delivery {status, city, free,
+message}`; never the service, the weight or a time. Order create prices the same way, refuses a sent
+`deliveryCharges` that differs ("The delivery charge to Lahore is now ₨…"), and stores what the charge
+came from (`20261125000003`): `delivery_type`, `delivery_service`, `delivery_weight_grams`,
+`delivery_quote` (the city, local or not, every service's base, fuel, GST and total, the rate card
+used: later rate changes never alter an order), `delivery_charge_calculated` and
+`delivery_charge_source` (`calculated` | `manual`).
 
-| Case                                                                                | Answer                                                                                                                                                                                                                                            |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No pin yet                                                                          | quote: charge `null`, status `needs_location`; order: 422                                                                                                                                                                                         |
-| Invalid pin                                                                         | 422 "The delivery location is not valid…"                                                                                                                                                                                                         |
-| Outside the radius, or no pin because the map couldn't load (`noDeliveryPin: true`) | quote: `to_confirm`, delivery 0 in the bill, message "Delivery charges will be discussed. The shopkeeper will tell you."; order: placed with `delivery_charge_pending`, cash on delivery and normal delivery only (online payment or urgent: 422) |
-| The road distance fails, times out, is out of quota or finds no road                | priced by the straight line, `delivery_distance_source = 'straight'`, logged                                                                                                                                                                      |
-| Distance settings incomplete (no shop, radius or rate)                              | `unavailable` (never the fixed charge)                                                                                                                                                                                                            |
-| The browser's `deliveryCharges` differs                                             | 422 "The delivery charge for your location is now ₨X…"                                                                                                                                                                                            |
-| Tampered totals, a pin in fixed mode                                                | ignored: the server prices items and delivery itself                                                                                                                                                                                              |
+## Staff and the charge
 
-### A charge to be confirmed
+On the admin's order page (`order.update`):
 
-The order's page in the admin shows "Delivery charge to be confirmed" with a field for the charge
-(`POST /orders/:id/delivery-charge`, `order.update`): staff enter what they agreed with the customer
-(to the paisa), the bill is worked out again (`bill()` in `lib/bill.ts`: the rounding adjustment and
-the total), the order stops waiting and records who and when (`delivery_charge_set_at`, `_by`). The
-same field corrects a charge later. Orders paid online, delivered or cancelled keep theirs. The
-orders list marks waiting orders ("Delivery charge to confirm") and filters them
-(`deliveryCharge=pending`); the customer's confirmation page, My orders and the rider message say
-"to be confirmed" until then.
+- **Set the charge myself**: any amount, 0 for free delivery (`POST /orders/:id/delivery-charge
+{deliveryCharges}`); the order records who and when (`delivery_charge_set_by` / `_at`) and keeps the
+  calculated amount. **Use the calculated charge** goes back (`{useCalculated: true}`).
+- **Change delivery or pickup**: to a pickup (no charge), or to a delivery to a city and address
+  (`PUT /orders/:id/delivery`): the charge is calculated again with today's rates for the order's weight.
+- Both are refused for orders paid online, delivered, cancelled or booked with the courier (the
+  courier collects the booked amount: cancel the booking first). The bill is worked out again each time.
+- The manual order page offers Delivery or Pickup, the City and address, and "Set the delivery charge
+  myself" for staff who may change orders.
+- The courier card is filled with the order's weight and the courier's city of the same name; pickup
+  orders are never booked.
 
-Road distances are cached per shop + pin for a day (the cart, checkout and the order ask
-Google Routes once), and quotes at a pin are limited to 120 an hour per address (`quoteLocationIp`). The order stores
-the pin and the road distance (`orders.delivery_latitude`, `delivery_longitude`, `delivery_distance_km`)
-with its `delivery_charges`; later setting changes don't touch placed orders.
+## Products without a weight
 
-### The maps
+The product form has "Weight per piece" (g or kg, stored in grams) and, for packs, "Weight of one pack";
+per size for a product with sizes; the workbook has `Weight (g)` and `Pack Weight (g)`. The admin's
+product list flags products missing a weight ("No weight", a count above the list and a filter);
+delivery counts the default weight for them meanwhile.
 
-- `components/ink/location-picker.tsx` + `location-map.tsx`, used at checkout, on admin phone orders
-  and for the shop in Settings: Google Maps (`lib/client/google-maps.ts`; zoom buttons, a draggable
-  Advanced Marker pin, tap to move it, the delivery area's circle, whose edge the admin can drag in
-  Settings), "Use my current location" (GPS), **Expand map / Exit full map** (fills the screen, every
-  gesture to the map; inline, one finger scrolls the page; Esc closes), and "enter coordinates or paste
-  a Google Maps link". Keys, APIs and costs: `docs/GOOGLE_MAPS.md`.
-- When the map can't load (no browser key, the script blocked or offline, a key Google refuses), the
-  picker says so and tells the page: checkout then orders without a pin (`noDeliveryPin`), the shop
-  confirming the charge, while GPS and typed locations still price normally.
-- `lib/client/delivery-location.ts`: GPS results and messages; a fix rougher than 1 km isn't used (the
-  customer places the pin); the pin remembered on the device; coordinates and Google Maps links.
-- Place order stays disabled until the order is priced.
+## Orders placed before courier delivery
 
-### To the rider
-
-The admin order page has **Share on WhatsApp** (`https://wa.me/?text=…`: WhatsApp opens with the
-message, the admin picks the rider's chat) and **Copy message**. The message
-(`lib/client/rider-message.ts`) has the order number, name, phone, full address, the location link
-(the order's pin in Google Maps, or a Google Maps search for the address), directions from the shop,
-the road distance, the delivery time, the items and the cash to collect. Orders don't store delivery
-instructions, so there are none to add.
+They keep everything as placed: their fixed or distance charge, pin, zone, urgent option and "to be
+confirmed" state. Their pins still open in Google Maps from the order page and the rider message, and
+staff set a pending charge as before. Saved addresses from before have no city: the checkout asks for
+it and saves it with the order (`PATCH /addresses/:id`).
 
 ## Guest checkout
 
@@ -92,55 +114,58 @@ instructions, so there are none to add.
 in"). With a session nothing changed.
 
 - **Fields:** full name (2–100), Pakistani mobile (`0300 1234567`, `+92 300 1234567`, `92…`, `0092…`,
-  stored as `03XXXXXXXXX`), email (optional), address (10–500, "House #, street, area and a nearby
-  landmark"), the pin in distance mode, the slot (one the server offers: Store → Delivery times, never
-  on a day off), and cash on delivery. The page and the server use
-  the same rules: `lib/guest-checkout.ts`, `lib/phone.ts`.
+  stored as `03XXXXXXXXX`), email (optional); for a delivery the city and the address (10–500, "House #,
+  street, area and a nearby landmark"); cash on delivery. The page and the server use the same rules:
+  `lib/guest-checkout.ts`, `lib/phone.ts`.
 - **The request:** `POST /orders` with no session and `guest: true` (a JSON boolean). Without the
   flag, no session is still a 401, so a customer whose session expired isn't silently turned into a
   guest. Items and delivery are priced like any order and stock is taken by the same `create_order`.
   No user account is created: the order has `user_id` null and its shipping-address row holds the
-  guest's details.
+  guest's details (no street address for a pickup).
 - **The answer:** `201 {orderId, guestToken}` (a customer still gets `{orderId}` only).
 - **The confirmation link:** `/order-confirmation/<id>#t=<token>`. The token is 32 random bytes;
   only its SHA-256 is stored (`orders.guest_token_hash`, `lib/server/backend/guest-token.ts`). A URL
   fragment never reaches a server, a Referer or a log. The page sends the token in the body of
   `POST /api/orders/:id/guest`; the backend answers only for an order without a user whose hash
   matches (constant-time), and every failure is the same 404.
-- **Remembered details:** after a successful order the guest's details are kept in this browser
-  (`lib/client/guest-details.ts`), with "Not you? Clear saved details".
+- **Remembered details:** after a successful order the guest's details (the city too) are kept in this
+  browser (`lib/client/guest-details.ts`), with "Not you? Clear saved details".
 - **Abuse limits** (`app/api/orders/route.ts`, `lib/server/rate-limit.ts`): 10 guest orders an hour
   per IP, on top of the 30 per hour for all orders, and 5 placed orders a day per phone number. The
   phone count is checked before the order and counted only after it is placed, so failed attempts
   can't use up someone else's number.
-- **Admin:** a "Guest" pill and the phone in the order list; the order page shows the guest's name,
-  phone, email, address and the pin with Google Maps and two-wheeler directions links. Only guest
-  orders get `guest: true` in the order JSON, so every other order keeps the Rails shape.
+- **Admin:** "Guest" and "Pickup" pills in the order list; the order page shows the guest's details,
+  the delivery address and city or the pickup, and the courier charge's breakdown. Only guest orders
+  get `guest: true` in the order JSON, and only orders placed since courier delivery `deliveryType`.
 
 ## Database
 
-- `20261007000001_distance_delivery.sql`: `store_settings.delivery_pricing` (`flat` | `distance`),
-  `store_latitude` / `store_longitude` (both or neither); the three `orders.delivery_*` columns;
-  `create_order` storing them. (Its distance bands were replaced before release.)
-- `20261007000002_guest_orders.sql`: `orders.user_id` and `shipping_addresses.email` become nullable,
-  `orders.guest_token_hash` with "a user or a token" check; `create_order` stores the hash and refuses
-  a guest order without an address or hash. Customer orders go through it unchanged.
-- `20261008000001_delivery_modes.sql`: `fixed_delivery_charge`, `delivery_rate_per_km`,
-  `delivery_min_charge`, `delivery_max_km` (with checks), the bands dropped, and "distance needs the
-  shop location, the rate, the minimum and the maximum".
+- `20261125000001_product_weights.sql`: `weight_grams` and `pack_weight_grams` on products and sizes,
+  the pricing views made again with them and `weight_missing`, the product form's and the workbook's
+  saves.
+- `20261125000002_courier_rate_card.sql`: the rate card, the origin city and the default weight on
+  `store_settings`, the card's check, and `save_delivery_charges`.
+- `20261125000003_order_delivery_type.sql`: the orders' delivery columns, `shipping_addresses.address`
+  nullable (pickup), `user_addresses.city`, `create_order` and the delivered-order guard.
 
-All of them only add or relax what the code already live uses.
+Earlier: `20261007000001_distance_delivery.sql`, `20261007000002_guest_orders.sql`,
+`20261008000001_delivery_modes.sql`, `20261115000005` (urgent, saved addresses), `20261117000002`
+(radius). Their columns stay for older orders; the code no longer reads the fixed or distance settings.
+Rollbacks: `supabase/rollbacks/20261125000001…3.down.sql`.
 
 ## Tests
 
-- Jest: `lib/server/backend/__tests__/delivery.test.ts`, `lib/server/__tests__/road-distance.test.ts`,
-  `lib/client/__tests__/delivery-location.test.ts`, `rider-message.test.ts`, `guest-details.test.ts`;
-  `lib/__tests__/phone.test.ts`, `guest-checkout.test.ts`; `guest-token.test.ts`, the guest checks in
-  `router.test.ts`; the rules in `lib/server/__tests__/rate-limit.test.ts`.
-- pgTAP: `supabase/tests/database/distance_delivery.test.sql`, `guest_orders.test.sql`.
-- Playwright: `e2e/delivery-charges.spec.ts` and `e2e/guest-checkout.spec.ts`. The test stack answers
-  road distances with a mock Google Routes (`scripts/parity/lib/mock-routes.ts`: straight line × 1.3,
-  one pin that fails, one with no route) and the tests answer Google's map script with a stand-in
-  (`e2e/fake-google-maps.js`), so no test leaves the machine. Real routes are checked by hand with the real key.
-- Parity is unchanged (182 / 119 / 0 / 16): the seed stays on the fixed charge (₨89) and the recorded
-  anonymous checkout sends no `guest` flag.
+- Jest: `lib/server/__tests__/courier-tariff.test.ts` (slab boundaries at 250/251/500/501/1000/1001 g,
+  3 kg, 5 kg / 5.001 kg, 10 kg / 10.5 kg, local and other cities, the cheapest, a tie, rounding, the
+  default weight, changed rates), `lib/server/backend/__tests__/delivery.test.ts`,
+  `lib/__tests__/courier-rate-card.test.ts`, `pakistan-cities.test.ts`, `weight.test.ts`,
+  `delivery-type.test.ts`, `guest-checkout.test.ts`; pricing weights in `pricing.test.ts`, the workbook's
+  in `product-sheet.test.ts`, the form's in `lib/client/__tests__/product-form.test.ts`.
+- pgTAP: `product_weights.test.sql`, `courier_rate_card.test.sql` (the contract's values, the check,
+  who may save), `order_delivery_type.test.sql`; `guest_orders.test.sql`.
+- Playwright: `e2e/delivery-charges.spec.ts` (an admin edits a rate and a product weight and the
+  checkout charge follows; city and address required; a 3 kg order within Sahiwal goes by Express;
+  staff's own charge and type changes; pickup; a saved address without a city; the product list's
+  warning; the rate card's rights and checks) and `e2e/guest-checkout.spec.ts`. Specs built on the old
+  fixed ₨89 put a one-slab card in place (`flatRateCard` in `e2e/support.ts`).
+- Parity: F-20 (`scripts/parity/scenarios/orders.ts`).

@@ -28,6 +28,8 @@ interface Order {
   status?: string;
   /** The shop still sets the delivery charge (the total leaves it out). */
   deliveryChargePending?: boolean;
+  /** 'pickup': collected from the shop (orders placed since courier delivery). */
+  deliveryType?: 'delivery' | 'pickup';
   /** The parcel, once the shop has booked it with the courier. */
   shipment?: ParcelShipment;
 }
@@ -124,6 +126,7 @@ export default function OrdersPage() {
                     <OrderStatusPill status={order.status} />
                     <PaymentStatusPill status={order.paymentStatus} />
                     <InkPill tone="stone">COD</InkPill>
+                    {order.deliveryType === 'pickup' && <InkPill tone="violet">Pickup</InkPill>}
                   </div>
                   <p className="text-[15px] text-ink-soft">
                     {new Date(order.createdAt).toLocaleDateString('en-US', {

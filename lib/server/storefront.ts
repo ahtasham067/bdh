@@ -103,32 +103,16 @@ export const featuredProducts = cache(async (): Promise<InkProduct[]> => {
   return Array.isArray(data?.products) ? data.products : [];
 });
 
-const numberOrNull = (value: unknown) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
-
-/** The delivery rule and minimum order the admin sets (GET /settings), for the FAQ and /llms.txt; null on failure. */
+/** The free-delivery amount, minimum order and opening hours the admin sets (GET /settings), for the FAQ and /llms.txt; null on failure. */
 export const storeSettings = cache(async (): Promise<FaqSettings | null> => {
   const data = await json<Record<string, unknown>>('/settings');
-  if (!data || !Number.isFinite(Number(data.deliveryCharge))) return null;
+  if (!data || !Number.isFinite(Number(data.freeDeliveryThreshold))) return null;
   return {
-    deliveryPricing: data.deliveryPricing === 'distance' ? 'distance' : 'flat',
-    deliveryCharge: Number(data.deliveryCharge),
     freeDeliveryThreshold: Number(data.freeDeliveryThreshold) || 0,
-    deliveryBaseCharge: numberOrNull(data.deliveryBaseCharge),
-    deliveryRatePerKm: numberOrNull(data.deliveryRatePerKm),
-    deliveryMinCharge: numberOrNull(data.deliveryMinCharge),
-    deliveryMaxKm: numberOrNull(data.deliveryMaxKm),
     minimumOrderAmount: Number(data.minimumOrderAmount) || 0,
     storeHours: storedStoreHours(data.storeHours),
-    urgentEnabled: data.urgentEnabled === true,
-    urgentCharge: numberOrNull(data.urgentCharge),
     onlinePayments: (data.onlinePayments as { enabled?: unknown } | undefined)?.enabled === true,
   };
-});
-
-/** Minutes before a delivery time starts when it stops taking orders (GET /ordering); null on failure. */
-export const orderCutoffMinutes = cache(async (): Promise<number | null> => {
-  const data = await json<{ leadMinutes?: unknown }>('/ordering');
-  return numberOrNull(data?.leadMinutes);
 });
 
 /** Cards or list, as the customer last chose (the product_view cookie). */

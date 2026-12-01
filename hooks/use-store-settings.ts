@@ -4,31 +4,18 @@ import { useEffect, useState } from 'react';
 import { storedStoreHours, type StoreHours } from '@/lib/store-hours';
 
 /**
- * The delivery rule the admin sets (GET /api/settings): a fixed charge, or by distance inside a radius
- * around the shop (a base charge plus a rate per km, never below the optional minimum; outside it the
- * shop confirms the charge); free from a subtotal (0 = never). Also the minimum order amount (0 = none).
+ * What the shop tells every page (GET /api/settings): the order subtotal from which delivery is free (0 =
+ * never; the charge itself comes from the courier's rates by city and weight, worked out by the server),
+ * the minimum order amount (0 = none), the opening hours, where pickup orders are collected, and what the
+ * checkout offers.
  */
 export interface StoreSettings {
-  /** The fixed charge (used only when deliveryPricing is 'flat'). */
-  deliveryCharge: number;
   freeDeliveryThreshold: number;
-  deliveryPricing?: 'flat' | 'distance';
-  storeLocation?: { lat: number; lng: number } | null;
-  deliveryBaseCharge?: number | null;
-  deliveryRatePerKm?: number | null;
-  deliveryMinCharge?: number | null;
-  /** By distance: the delivery area's radius (km in a straight line from the shop). */
-  deliveryMaxKm?: number | null;
   minimumOrderAmount?: number;
   /** The opening hours (Store → Store hours). */
   storeHours?: StoreHours;
-  /** Urgent delivery: offered or not, and its charge. */
-  urgentEnabled?: boolean;
-  urgentCharge?: number | null;
-  /** Whether the checkout's place search (Google Places) is set up. */
-  placesEnabled?: boolean;
-  /** Whether road distances can be worked out (else delivery by distance uses the straight line). */
-  roadDistance?: boolean;
+  /** Where pickup orders are collected (Outlet 1). */
+  pickup?: { name: string; area: string; address: string; mapsUrl: string; note: string } | null;
   /** Whether checkout orders are confirmed on WhatsApp (lib/server/whatsapp.ts). */
   whatsappConfirmation?: boolean;
   /** The online ways to pay offered at checkout (lib/payments.ts); empty when online payment is off. */
@@ -48,22 +35,12 @@ function loadSettings(): Promise<StoreSettings | null> {
   cached ??= fetch('/api/settings')
     .then((response) => (response.ok ? response.json() : null))
     .then((data) =>
-      data && Number.isFinite(Number(data.deliveryCharge))
+      data && Number.isFinite(Number(data.freeDeliveryThreshold))
         ? {
-            deliveryCharge: Number(data.deliveryCharge),
             freeDeliveryThreshold: Number(data.freeDeliveryThreshold) || 0,
-            deliveryPricing: data.deliveryPricing === 'distance' ? ('distance' as const) : ('flat' as const),
-            storeLocation: data.storeLocation ?? null,
-            deliveryBaseCharge: numberOrNull(data.deliveryBaseCharge),
-            deliveryRatePerKm: numberOrNull(data.deliveryRatePerKm),
-            deliveryMinCharge: numberOrNull(data.deliveryMinCharge),
-            deliveryMaxKm: numberOrNull(data.deliveryMaxKm),
             minimumOrderAmount: Number(data.minimumOrderAmount) || 0,
             storeHours: storedStoreHours(data.storeHours),
-            urgentEnabled: data.urgentEnabled === true,
-            urgentCharge: numberOrNull(data.urgentCharge),
-            placesEnabled: data.placesEnabled === true,
-            roadDistance: data.roadDistance === true,
+            pickup: data.pickup && typeof data.pickup.address === 'string' ? data.pickup : null,
             whatsappConfirmation: data.whatsappConfirmation === true,
             onlinePaymentMethods:
               data.onlinePayments?.enabled === true && Array.isArray(data.onlinePayments.methods)
@@ -102,9 +79,4 @@ export function useStoreSettings(): StoreSettings | null {
     };
   }, []);
   return settings;
-}
-
-/** What a fixed delivery charge comes to for a subtotal (the server charges the same). */
-export function deliveryChargeFor(subtotal: number, settings: StoreSettings): number {
-  return settings.freeDeliveryThreshold > 0 && subtotal >= settings.freeDeliveryThreshold ? 0 : settings.deliveryCharge;
 }

@@ -54,7 +54,11 @@ export function storeSchema(hours: StoreHours = DEFAULT_STORE_HOURS): Schema {
       hasMap: outlet.mapsUrl,
     })),
     sameAs: [STORE_CONTACT.mapsUrl],
-    areaServed: { '@type': 'City', name: 'Sahiwal' },
+    // Pickup and the shop in Sahiwal; delivery by courier anywhere in Pakistan.
+    areaServed: [
+      { '@type': 'City', name: 'Sahiwal' },
+      { '@type': 'Country', name: 'Pakistan' },
+    ],
     contactPoint: {
       '@type': 'ContactPoint',
       telephone,

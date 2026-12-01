@@ -1,12 +1,16 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ACCOUNTS, adminToken, fitsWidth, loginAdmin, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCity, fitsWidth, flatRateCard, loginAdmin, resetData } from './support';
 
 // The bill (lib/bill.ts): a % off, bulk and extra discounts apply in full, to the paisa, and only the
 // final total is rounded to a whole rupee (nearest, .50 up). The difference is its own line, the
 // rounding adjustment, on the cart, the checkout, the confirmation, the admin's order page and the
 // manual order page, and the order stores it. Every page shows the same total.
 test.describe.configure({ mode: 'serial' });
-test.beforeAll(resetData);
+// Delivery at a flat ₨89 (as before courier delivery): the bills below are built on it.
+test.beforeAll(async () => {
+  await resetData();
+  await flatRateCard(89);
+});
 test.afterAll(resetData);
 
 const api = async (request: APIRequestContext, id: number) => (await (await request.get(`/api/products/${id}`)).json()) as Record<string, unknown>;
@@ -53,11 +57,13 @@ test('a customer pays ₨346 for ₨345.50 (3 × ₨85.50 + ₨89): the same bil
     await expect(summary(page)).toContainText('+₨0.50');
     await expect(summary(page)).toContainText('₨346');
   };
-  await bill();
+  // The cart has no city yet: delivery (and the rounding of the total) is worked out at checkout.
+  await expect(summary(page)).toContainText('₨256.50');
+  await expect(summary(page)).toContainText('At checkout');
   // A phone, a tablet and a desktop: the bill fits.
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(summary(page)).toContainText('+₨0.50');
+    await expect(summary(page)).toContainText('₨256.50');
     expect(await fitsWidth(page), `cart at ${width}px`).toBe(true);
   }
 
@@ -65,6 +71,7 @@ test('a customer pays ₨346 for ₨345.50 (3 × ₨85.50 + ₨89): the same bil
   await page.getByLabel('Full name *').fill('Rounding Guest');
   await page.getByLabel('Phone number *').fill('0300 5554444');
   await page.getByLabel('Address *').fill('House 5, Street 8, Farid Town, Sahiwal');
+  await chooseCity(page, 'Sahiwal');
   await bill();
   await page.setViewportSize({ width: 360, height: 900 });
   expect(await fitsWidth(page), 'checkout at 360px').toBe(true);
@@ -104,6 +111,8 @@ test('staff give 12.5% extra off ₨100: ₨87.50 + ₨89 = ₨176.50, billed �
   await page.goto('/admin/orders/new');
   await page.getByPlaceholder('Search products...').fill('Geometry');
   await page.getByRole('button', { name: 'Add Geometry Box' }).click();
+  // The delivery charge (and so the rounded total) needs the customer's city.
+  await chooseCity(page, 'Sahiwal');
   const line = summary(page).getByRole('listitem').filter({ hasText: 'Geometry Box' });
   await line.getByLabel('Extra discount on Geometry Box as').selectOption('percent');
   await line.getByLabel('Extra discount (optional)').fill('12.5');
@@ -116,7 +125,10 @@ test('staff give 12.5% extra off ₨100: ₨87.50 + ₨89 = ₨176.50, billed �
   await page.locator('#name').fill('Rounding Phone');
   await page.locator('#phone').fill('03115556666');
   await page.locator('#address').fill('Shop 9, Sadar Bazaar, Sahiwal');
-  await page.getByRole('button', { name: /Today|Tomorrow/ }).first().click();
+  await page
+    .getByRole('button', { name: /Today|Tomorrow/ })
+    .first()
+    .click();
   for (const width of [360, 768]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await fitsWidth(page), `manual order at ${width}px`).toBe(true);
@@ -135,7 +147,7 @@ test('staff give 12.5% extra off ₨100: ₨87.50 + ₨89 = ₨176.50, billed �
 });
 
 test('the quote: whole-rupee carts have no adjustment; a bill rounds down too', async ({ request }) => {
-  const quote = async (items: unknown[]) => (await request.post('/api/cart/quote', { data: { items } })).json();
+  const quote = async (items: unknown[]) => (await request.post('/api/cart/quote', { data: { items, deliveryType: 'delivery', city: 'Sahiwal' } })).json();
   // Geometry Box is ₨100: nothing to round, and orders keep their old shape.
   expect(await quote([{ id: 3, quantity: 1 }])).toMatchObject({ subtotal: 100, deliveryCharges: 89, roundingAdjustment: 0, total: 189 });
   // ₨85.50 × 1 + ₨89 = ₨174.50: up to ₨175. ₨85.50 × 2 + ₨89 = ₨260: nothing.

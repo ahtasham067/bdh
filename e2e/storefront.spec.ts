@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ACCOUNTS, loginCustomer, resetData } from './support';
+import { ACCOUNTS, chooseCity, loginCustomer, resetData } from './support';
 
 // Inventory C1–C8, C10, O1–O4: browsing, the cart and checkout as a customer.
 test.beforeAll(resetData);
@@ -129,6 +129,7 @@ test('checkout: cart → order confirmation → my orders', async ({ page }) => 
 
   await expect(page.getByRole('heading', { name: 'Checkout' })).toBeVisible();
   await page.getByLabel('Address *').fill('12 Test Street, Sahiwal');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place Order' }).click();
 
   await expect(page).toHaveURL(/\/order-confirmation\/\d+/);

@@ -26,10 +26,9 @@ import {
 } from '@/lib/client/cart';
 import { unitName } from '@/lib/client/purchase';
 import { bill, itemsSubtotal } from '@/lib/bill';
-import { distanceRuleText } from '@/lib/delivery-rule';
 import { formatCurrency } from '@/lib/currency';
 import { lineTotal } from '@/lib/money';
-import { NORMAL_DELIVERY_NOTE } from '@/lib/delivery-options';
+import { NORMAL_DELIVERY_NOTE, PICKUP_OUTLET } from '@/lib/delivery-type';
 import { closedMessage } from '@/lib/delivery-slots';
 import { minimumOrderHint, minimumOrderShortfall } from '@/lib/minimum-order';
 
@@ -314,24 +313,14 @@ export default function CartPage() {
               </div>
 
               <div className="flex flex-col gap-1 border-t border-line pt-4 text-[14px] text-ink-muted">
-                {quote && quote.deliveryPricing === 'distance' ? (
+                {quote && (
                   <p>
-                    Delivery: worked out at checkout from your location
-                    {distanceRuleText(quote) ? `, ${distanceRuleText(quote)}` : ''}
+                    Delivery: worked out at checkout from your city and your parcel&apos;s weight
                     {threshold > 0 && `; free on orders of ${formatCurrency(threshold)} or more`}
                   </p>
-                ) : (
-                  quote && (
-                    <p>
-                      Delivery: {formatCurrency(quote.deliveryCharge)}
-                      {threshold > 0 && `, free on orders of ${formatCurrency(threshold)} or more`}
-                    </p>
-                  )
                 )}
                 {quote && <p>{NORMAL_DELIVERY_NOTE}</p>}
-                {quote?.urgentEnabled && quote.urgentCharge != null && (
-                  <p>Urgent delivery in the city: {formatCurrency(quote.urgentCharge)}, at a time you choose</p>
-                )}
+                <p>Or pick up from our shop ({PICKUP_OUTLET.area}, Sahiwal) for free</p>
                 {minimum > 0 && <p>Minimum order: {formatCurrency(minimum)} in items, before delivery</p>}
                 <p>Cash on delivery available</p>
                 {quoteLoading && <p aria-live="polite">Checking prices and stock…</p>}

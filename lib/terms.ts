@@ -5,4 +5,4 @@
 export const TERMS_PATH = '/terms';
 
 /** When the terms last changed, as the page shows it. */
-export const TERMS_UPDATED = '25 November 2026';
+export const TERMS_UPDATED = '26 November 2026';

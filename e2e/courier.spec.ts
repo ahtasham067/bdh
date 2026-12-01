@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { ACCOUNTS, adminToken, FAR, fitsWidth, loginAdmin, loginCustomer, ordering, priceByDistance, putSettings, resetData } from './support';
+import { ACCOUNTS, adminToken, fitsWidth, loginAdmin, loginCustomer, ordering, resetData } from './support';
 
 // Courier booking from the admin's order page (docs/COURIER.md), against the test stack's mock courier
 // (COURIER_PROVIDER=mock; city "999" is unknown to it, over 30 kg is refused, "[duplicate]" in the
@@ -129,31 +129,41 @@ test('one booking at a time, the cash from the order, the courier refusals in wo
   expect((await book(order.id, { cityId: '1', weightKg: 1 })).status()).toBe(201);
 });
 
-test('an order whose delivery charge is still to be set waits for it', async ({ request }) => {
-  await priceByDistance(request);
+test('a pickup order is never booked with the courier; changed to a delivery, it is', async ({ request }) => {
   const placed = await request.post('/api/orders', {
     data: {
       guest: true,
       items: [{ id: 3, quantity: 1 }],
-      shippingAddress: { name: 'Far Guest', phone: '0300 4567822', address: 'House 1, Gulberg, Lahore' },
+      shippingAddress: { name: 'Pickup Guest', phone: '0300 4567822' },
       paymentMethod: 'cod',
-      deliveryOption: 'normal',
-      deliveryLocation: FAR,
+      deliveryType: 'pickup',
     },
   });
   expect(placed.status(), await placed.text()).toBe(201);
   const { orderId } = await placed.json();
   const headers = bearer(await adminToken(request));
   const state = await (await request.get(`/api/admin/orders/${orderId}/shipment`, { headers })).json();
-  expect(state).toMatchObject({ enabled: true, problem: "Set the delivery charge first: the cash the rider collects isn't known yet.", shipment: null });
+  expect(state).toMatchObject({
+    enabled: true,
+    problem: 'This order is collected from the shop. Change it to a delivery first to send it by courier.',
+    shipment: null,
+  });
   const refused = await request.post(`/api/admin/orders/${orderId}/shipment`, { headers, data: { cityId: '2', weightKg: 1 } });
   expect(await refused.json()).toMatchObject({ code: 'not_bookable' });
 
-  expect((await request.post(`/api/admin/orders/${orderId}/delivery-charge`, { headers, data: { deliveryCharges: '250' } })).status()).toBe(200);
+  const changed = await request.put(`/api/admin/orders/${orderId}/delivery`, {
+    headers,
+    data: { deliveryType: 'delivery', city: 'Lahore', address: 'House 1, Gulberg' },
+  });
+  expect(changed.status(), await changed.text()).toBe(200);
+  const { total } = await changed.json();
   const ok = await request.post(`/api/admin/orders/${orderId}/shipment`, { headers, data: { cityId: '2', weightKg: 1 } });
   expect(ok.status(), await ok.text()).toBe(201);
-  expect((await ok.json()).shipment.codAmount).toBe(350);
-  await putSettings(request, { deliveryPricing: 'flat' });
+  expect((await ok.json()).shipment.codAmount).toBe(total);
+  // Booked: its delivery no longer changes until the booking is cancelled.
+  const locked = await request.put(`/api/admin/orders/${orderId}/delivery`, { headers, data: { deliveryType: 'pickup' } });
+  expect(locked.status()).toBe(422);
+  expect((await locked.json()).message).toBe('This order is booked with the courier. Cancel the booking first, then change its delivery.');
 });
 
 test('staff without the Orders section, and the stock manager, are refused', async ({ request }) => {

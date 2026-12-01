@@ -5,6 +5,7 @@ import * as appConfig from './controllers/app-config';
 import * as auth from './controllers/auth';
 import * as categories from './controllers/categories';
 import * as courier from './controllers/courier';
+import * as deliveryCharges from './controllers/delivery-charges';
 import * as imports from './controllers/imports';
 import * as orders from './controllers/orders';
 import * as products from './controllers/products';
@@ -167,6 +168,11 @@ route('GET', '/revenues', revenues.revenuesIndex);
 route('POST', '/cart/quote', store.cartQuote);
 route('GET', '/settings', store.showSettings);
 route(UPDATE, '/settings', store.updateSettings);
+// Added with courier delivery: the city list, and the courier's rates the admin keeps.
+route('GET', '/cities', store.cities);
+route('GET', '/delivery-charges', deliveryCharges.show);
+route(UPDATE, '/delivery-charges', deliveryCharges.update);
+route('POST', '/delivery-charges/preview', deliveryCharges.preview);
 // Added after the port: delivery times and days off.
 route('GET', '/ordering', schedule.showOrdering);
 route('GET', '/schedule', schedule.showSchedule);
@@ -184,6 +190,7 @@ route('DELETE', '/brands/:id', brands.destroy);
 // Added after the port: a customer's saved delivery addresses (their own only).
 route('GET', '/addresses', addresses.index);
 route('POST', '/addresses', addresses.create);
+route(UPDATE, '/addresses/:id', addresses.update);
 route('DELETE', '/addresses/:id', addresses.destroy);
 
 // Added after the port: an order as it was placed, for the admin's order page.
@@ -191,6 +198,8 @@ route('GET', '/orders/:id/details', orders.details);
 route('POST', '/orders/:id/whatsapp', orders.resendWhatsApp);
 // Added with delivery by distance: staff set the charge of an order placed outside the delivery area.
 route('POST', '/orders/:id/delivery-charge', orders.setDeliveryCharge);
+// Added with courier delivery: staff change an order to a pickup or a delivery (to a city and address).
+route(UPDATE, '/orders/:id/delivery', orders.updateDelivery);
 // Added later: a refund made in PayFast's portal, recorded on the paid attempt.
 route('POST', '/orders/:id/payments/:reference/refund', payments.recordRefund);
 // Added later: the WhatsApp set-up check on the admin's Settings.

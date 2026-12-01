@@ -1,13 +1,23 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ACCOUNTS, adminToken, loginAdmin, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCity, flatRateCard, loginAdmin, resetData } from './support';
 
 // Guest checkout: an order without an account. The contact details are checked by the page and the
 // server alike, the confirmation link carries a secret token in its fragment, a phone number places
 // at most 5 orders a day, and the admin sees the order marked "Guest". Logged-in checkout is unchanged.
 test.describe.configure({ mode: 'serial' });
-test.beforeAll(resetData);
+// Delivery at a flat ₨89 (as before courier delivery): the bills below are built on it.
+test.beforeAll(async () => {
+  await resetData();
+  await flatRateCard(89);
+});
 
-const GUEST = { name: 'Guest Shopper', phone: '+92 300 111 2222', normalized: '03001112222', address: 'House 4, Street 9, Farid Town near the park' };
+const GUEST = {
+  name: 'Guest Shopper',
+  phone: '+92 300 111 2222',
+  normalized: '03001112222',
+  address: 'House 4, Street 9, Farid Town near the park',
+  city: 'Sahiwal',
+};
 
 async function addGeometryBox(page: Page): Promise<void> {
   await page.goto('/products/geometry-box');
@@ -19,7 +29,7 @@ function guestOrder(request: APIRequestContext, overrides: Record<string, unknow
     data: {
       guest: true,
       items: [{ id: 3, quantity: 1 }],
-      shippingAddress: { name: 'Api Guest', phone: '0311 2223333', address: 'House 1, Street 2, Model Town' },
+      shippingAddress: { name: 'Api Guest', phone: '0311 2223333', address: 'House 1, Street 2, Model Town', city: 'Sahiwal' },
       paymentMethod: 'cod',
       deliverySlot: 'tomorrow-3:00-PM',
       ...overrides,
@@ -41,6 +51,7 @@ test('a guest orders without an account and reopens the order by its link', asyn
   await page.getByLabel('Full name *').fill('Guest Shopper');
   await page.getByLabel('Phone number *').fill('12345');
   await page.getByLabel('Address *').fill('Short');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place order' }).click();
   const error = page.locator('main').getByRole('alert');
   await expect(error).toContainText('Please enter a valid Pakistani mobile number, like 0300 1234567.');
@@ -48,6 +59,7 @@ test('a guest orders without an account and reopens the order by its link', asyn
 
   await page.getByLabel('Phone number *').fill(GUEST.phone);
   await page.getByLabel('Address *').fill(GUEST.address);
+  await chooseCity(page, 'Sahiwal');
   await expect(page.locator('aside')).toContainText('₨89');
   await page.getByRole('button', { name: 'Place order' }).click();
 
@@ -110,7 +122,7 @@ test('the order link only opens with its token; a guest order needs the explicit
 
 test('the server checks every detail and prices the order itself', async ({ request }) => {
   const invalid = await guestOrder(request, {
-    shippingAddress: { name: 'A', phone: '042 1234567', email: 'nope', address: 'Short' },
+    shippingAddress: { name: 'A', phone: '042 1234567', email: 'nope', address: 'Short', city: 'Sahiwal' },
     paymentMethod: 'card',
     deliverySlot: '',
   });
@@ -130,7 +142,11 @@ test('the server checks every detail and prices the order itself', async ({ requ
   const tamperedPrice = await guestOrder(request, { items: [{ id: 3, quantity: 1, price: 1 }] });
   expect(tamperedPrice.status()).toBe(422);
   expect(JSON.stringify(await tamperedPrice.json())).toContain('The price of');
-  const tamperedTotals = await guestOrder(request, { subtotal: 1, deliveryCharges: 0, total: 1 });
+  // A delivery charge that isn't the server's is refused with the right one; totals are recomputed.
+  const tamperedCharge = await guestOrder(request, { deliveryCharges: 0 });
+  expect(tamperedCharge.status()).toBe(422);
+  expect((await tamperedCharge.json()).errors).toEqual(['The delivery charge to Sahiwal is now ₨89. Please check your order and place it again.']);
+  const tamperedTotals = await guestOrder(request, { subtotal: 1, total: 1 });
   expect(tamperedTotals.status()).toBe(201);
   const { orderId, guestToken } = await tamperedTotals.json();
   const order = await (await request.post(`/api/orders/${orderId}/guest`, { data: { token: guestToken } })).json();
@@ -140,12 +156,16 @@ test('the server checks every detail and prices the order itself', async ({ requ
 test('one phone number places at most 5 guest orders a day; failed attempts do not count', async ({ request }) => {
   const phone = '0345 9876543';
   // A refused order doesn't use up the number.
-  expect((await guestOrder(request, { shippingAddress: { name: 'Limit Guest', phone, address: 'x' } })).status()).toBe(422);
+  expect((await guestOrder(request, { shippingAddress: { name: 'Limit Guest', phone, address: 'x', city: 'Sahiwal' } })).status()).toBe(422);
   for (let placed = 0; placed < 5; placed++) {
-    expect((await guestOrder(request, { shippingAddress: { name: 'Limit Guest', phone, address: 'House 7, Street 1, Civil Lines' } })).status()).toBe(201);
+    expect(
+      (await guestOrder(request, { shippingAddress: { name: 'Limit Guest', phone, address: 'House 7, Street 1, Civil Lines', city: 'Sahiwal' } })).status(),
+    ).toBe(201);
   }
   // The same number typed another way is the same number.
-  const sixth = await guestOrder(request, { shippingAddress: { name: 'Limit Guest', phone: '+923459876543', address: 'House 7, Street 1, Civil Lines' } });
+  const sixth = await guestOrder(request, {
+    shippingAddress: { name: 'Limit Guest', phone: '+923459876543', address: 'House 7, Street 1, Civil Lines', city: 'Sahiwal' },
+  });
   expect(sixth.status()).toBe(429);
   expect((await sixth.json()).message).toBe('Too many orders from this phone number or network. Please try again later, or call or WhatsApp us to order.');
 });
@@ -174,7 +194,7 @@ test("a logged-in customer's order is unchanged: only its id comes back, and it 
       // `guest` is ignored with a session.
       guest: true,
       items: [{ id: 3, quantity: 1 }],
-      shippingAddress: { name: ACCOUNTS.ali.name, email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: '12 Test Street, Sahiwal' },
+      shippingAddress: { name: ACCOUNTS.ali.name, email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: '12 Test Street, Sahiwal', city: 'Sahiwal' },
       paymentMethod: 'cod',
       deliverySlot: 'tomorrow-3:00-PM',
     },

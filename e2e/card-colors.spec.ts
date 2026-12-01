@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { ACCOUNTS, fitsWidth, resetData } from './support';
+import { ACCOUNTS, chooseCity, fitsWidth, resetData } from './support';
 
 // Colors on product cards (DESIGN.md §7 "Product card"): a product with several colors shows them as
 // swatches to pick from. A product whose only choice is its color goes into the cart in the picked
@@ -10,7 +10,14 @@ test.beforeAll(resetData);
 
 const PINK = { name: 'Pink', hex: '#F48FB1' };
 const BLUE = { name: 'Blue', hex: '#1565C0' };
-const SIX = [PINK, BLUE, { name: 'Green', hex: '#2E7D32' }, { name: 'White', hex: '#FFFFFF' }, { name: 'Black', hex: '#212121' }, { name: 'Yellow', hex: '#FBC02D' }];
+const SIX = [
+  PINK,
+  BLUE,
+  { name: 'Green', hex: '#2E7D32' },
+  { name: 'White', hex: '#FFFFFF' },
+  { name: 'Black', hex: '#212121' },
+  { name: 'Yellow', hex: '#FBC02D' },
+];
 
 const cartLines = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('cart') ?? '[]'));
 const card = (page: Page, name: string) => page.locator('[data-view] article').filter({ has: page.getByRole('heading', { name, exact: true }) });
@@ -23,7 +30,9 @@ async function updateProduct(request: APIRequestContext, id: number, multipart: 
   expect(response.ok(), await response.text()).toBe(true);
 }
 
-test('the catalog: colors on Red Notebook, Geometry Box (with packs), Marker Set (sizes), Glue Stick (six), Stapler (sold out), one on Eraser', async ({ request }) => {
+test('the catalog: colors on Red Notebook, Geometry Box (with packs), Marker Set (sizes), Glue Stick (six), Stapler (sold out), one on Eraser', async ({
+  request,
+}) => {
   const two = JSON.stringify([PINK, BLUE]);
   await updateProduct(request, 2, { 'product[colors]': two });
   await updateProduct(request, 3, { 'product[colors]': two, 'product[sell_pack]': 'true', 'product[pack_size]': '10', 'product[pack_price]': '900' });
@@ -82,6 +91,7 @@ test('a color picked on the card goes into the cart in it, each color its own li
   await page.getByLabel('Full name *').fill('Swatch Shopper');
   await page.getByLabel('Phone number *').fill('03001112244');
   await page.getByLabel('Address *').fill('3 Swatch Street, Farid Town, Sahiwal');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
   await expect(page.locator('main')).toContainText('Red Notebook (Blue)');

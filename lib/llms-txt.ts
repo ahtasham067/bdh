@@ -46,7 +46,7 @@ export function llmsTxt({ categories, brands, settings }: LlmsTxtFacts = {}): st
   return [
     `# ${SITE_CONFIG.name}`,
     '',
-    `> Toys, stationery, school, office and art supplies and everyday essentials from a neighbourhood shop in Sahiwal, Punjab, Pakistan. Order online at ${site} or on WhatsApp; home delivery in Sahiwal, cash on delivery.`,
+    `> Toys, stationery, school, office and art supplies and everyday essentials from a neighbourhood shop in Sahiwal, Punjab, Pakistan. Order online at ${site} or on WhatsApp; delivery all over Pakistan by courier, or pickup in Sahiwal; cash on delivery.`,
     '',
     '## Key facts',
     '',

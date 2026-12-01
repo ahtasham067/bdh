@@ -67,10 +67,6 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 | `RESEND_API_KEY`                                          | server, **secret**           | `re_…`                                     | Resend → API Keys                                                                                                                                                                                            |
 | `EMAIL_FROM`                                              | server                       | `Bharawan Di Hatti <no-reply@example.com>` | a sender on the domain verified in Resend                                                                                                                                                                    |
 | `CONTACT_EMAIL_TO`                                        | server                       | the shop's inbox                           | the owner                                                                                                                                                                                                    |
-| `DELIVERY_STANDARD_CHARGE`                                | server                       | `89`                                       | the shop (the fixed delivery charge until the admin saves one in Settings)                                                                                                                                   |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`                         | public, optional             | the browser key                            | Google Cloud (billing on), Maps JavaScript API, key restricted to it and to the site (HTTP referrers). Built into the pages: rerun the Deploy workflow after changing it. `docs/GOOGLE_MAPS.md`              |
-| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`                          | public, optional             | the Map ID                                 | Google Cloud → Map Management. Unset = `DEMO_MAP_ID` (not for production). Built into the pages                                                                                                              |
-| `GOOGLE_MAPS_SERVER_API_KEY`                              | server, **secret**, optional | the server key                             | Same project; Places API (New) and Routes API, key restricted to those two. Unset = no place search, straight-line distances                                                                                 |
 | `AUTH_INTERNAL_EMAIL_DOMAIN`                              | server, optional             | `accounts.example.com` (default)           | –                                                                                                                                                                                                            |
 | `NEXT_PUBLIC_META_PIXEL_ID`                               | public, optional             | the Pixel ID (digits)                      | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the Deploy workflow. Unset = no Meta Pixel                                                         |
 | `META_CAPI_TOKEN`                                         | server, **secret**, optional | the Conversions API token                  | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase                                                                                             |
@@ -468,34 +464,39 @@ gitleaks scan fails a PR that contains a secret.
 
 ## 35. Delivery charges and guest orders
 
-Design and reasoning: `docs/DELIVERY_AND_GUEST_CHECKOUT.md`. A fixed charge needs nothing extra;
-distance-based charges use Google Maps for the maps and Google Routes for road distances (keys, APIs,
-free monthly usage and budget alerts: `docs/GOOGLE_MAPS.md`; each shop-to-pin distance is cached for a
-day and quotes are rate-limited).
+Design and reasoning: `docs/DELIVERY_AND_GUEST_CHECKOUT.md`. Delivery is priced from the courier's
+rate card (Leopards COD tariff) by the parcel's weight and the customer's city; customers can also
+pick their order up from Outlet 1 for free. Nothing needs a key or an environment variable: the
+rates live in the database (migrations `20261125000001` to `…003`, expand only).
 
-- **Fixed delivery charges** (the default): Admin → Settings → "Fixed delivery charges", enter the
-  amount, **Save settings**. New quotes and orders use it at once; placed orders keep theirs.
-- **Turn distance charges on:** Settings → "Distance-based delivery charges". Check the shop pin (drag
-  it, tap the map, paste coordinates or a Google Maps link, or "Use my current location" at the shop),
-  the delivery radius (type it, or drag the circle's edge on the map), the optional base charge, the
-  rate per km and the optional minimum, then **Save settings**. Charge = base + rate × road km (car
-  route, Google Routes), to the paisa (only the order's total is rounded to whole rupees), never below
-  the minimum. Outside the circle customers still order and the shop sets the charge on the order.
-- **Turn it off (rollback):** choose "Fixed delivery charges" and save; the distance settings are kept.
-- **Move the shop pin / change the rate:** same page; it applies from the next quote. Orders already
-  placed keep the distance and charge they were placed with.
-- **Distances say "from our shop" instead of "by road":** Google Routes didn't answer (no
-  `GOOGLE_MAPS_SERVER_API_KEY`, the Routes API not enabled, quota or an outage; the server log has
-  "Road distance failed: Google Routes …"). The straight line is priced meanwhile, and the order keeps
-  `distanceSource: straight`.
-- **"The map couldn't load":** the browser key is missing, restricted to other addresses, or its
-  project has no billing (the browser console names Google's error, such as `RefererNotAllowedMapError`
-  or `BillingNotEnabledMapError`). Customers still order; outside a pin, the shop confirms the charge.
+- **Change the rates:** Admin → Store → **Delivery charges (Leopards)** (admins, the super admin and
+  staff with the Delivery section). Each service (Express, Economy, Overland) has its weight slabs
+  ("up to" and the price within the origin city and to other cities), the step above the last slab
+  and its price, the fuel surcharge % and GST %. **Save delivery charges** applies from the next quote;
+  placed orders keep the rates they were priced with (the order stores the whole rate card it used).
+  "Example" works out a weight to a city with the rates on the page before saving.
+- **Origin city, default weight, free delivery:** same page. Customers in the origin city (Sahiwal)
+  get the local prices. A product without a weight counts the default weight (500 g) a piece. From the
+  free-delivery amount the customer pays nothing (0 turns it off).
+- **Products without a weight:** Admin → Products shows "N products have no weight" with **Show them**,
+  and a "No weight" pill on each. Add the weight on the product form (per piece, and per pack for
+  packs; per size for products with sizes) or in the workbook's `Weight (g)` / `Pack Weight (g)` columns.
+- **A customer says the charge is wrong:** open the order: the delivery section shows the weight, the
+  city, local or not, every service's base, fuel, GST and total, and which one was charged. Staff who
+  may change orders can **Set the charge myself** (any amount, 0 too; the order records who) or go back
+  to **Use the calculated charge**, and **Change delivery or pickup** (a delivery's charge is worked
+  out again with today's rates). Not for orders paid online, delivered, cancelled or booked with the
+  courier (cancel the booking first).
+- **Pickup orders** are marked **Pickup** in Admin → Orders; they have no address, are never booked
+  with the courier, and the customer pays at the shop. The checkout shows Outlet 1's address, its map
+  link and the opening hours.
+- **Orders placed before this change** keep their fixed or distance charge, pin and urgent option; a
+  charge "to be confirmed" is still set on the order page.
 - **Sending an order to the rider:** the order page's **Share on WhatsApp** opens WhatsApp with the
-  delivery details and the map link (pick the rider's chat); **Copy message** copies the same text.
+  delivery details (pick the rider's chat); **Copy message** copies the same text. Courier parcels are
+  booked from the same page (`docs/COURIER.md`).
 - **Guest orders** are marked **Guest** in Admin → Orders, with the phone number; the order page
-  shows the name, phone, email if given, address and, with distance pricing, the pin with Google Maps
-  and two-wheeler directions links. No customer account is created; the list has no search, so to
+  shows the name, phone, email if given, and the city and address (none for a pickup). No customer account is created; the list has no search, so to
   find a guest's orders by phone use SQL:
   `select o.id, o.created_at from orders o join shipping_addresses s on s.order_id = o.id where o.user_id is null and s.phone = '03XXXXXXXXX'`
   (phones are stored as `03XXXXXXXXX`).
@@ -544,28 +545,26 @@ the server's or the customer's clock says.
 - **Check it:** `GET /api/ordering` answers `{open, message, today, options…}` as customers see it now.
 - **Never set** `STORE_CLOCK_TIME` in production: it only fixes the time of day on the test stack.
 
-## 38. Normal and urgent delivery, place search, saved addresses
+## 38. Delivery or pickup, cities, saved addresses
 
-Migration `20261115000005_delivery_zones_options.sql` (expand only). Until the admin changes Settings,
-delivery is priced as before; checkout offers **Normal delivery** ("Delivery will be available within 7
-days", no delivery time) and, once turned on, **Urgent delivery**.
+Checkout offers **Delivery** (by courier, anywhere in Pakistan, "within 7 days", no delivery time) and
+**Pickup from shop** (Outlet 1, Urdu Bazar). Urgent delivery, city zones, the map pin, the place search
+and "Use my current location" were removed by the courier-rates change; their columns stay for older
+orders (expand only).
 
-- **City zones** were retired by `20261117000002_delivery_radius.sql`: a store on them moves to the
-  fixed charge when it deploys. Use **Distance-based delivery charges** instead: the shop's pin, the
-  delivery radius (the circle), an optional base charge, the rate per km and an optional minimum.
-  Outside the circle customers still order (cash on delivery, normal delivery) and the order waits on
-  Admin → Orders ("Delivery charge to confirm") until you enter the charge on its page.
-- **Urgent delivery:** same page, "Offer urgent delivery" and its charge. Customers then choose it at
-  checkout with a delivery time (Store → Delivery times); it is only offered inside the delivery area (by
-  distance) and is never free. Untick it to stop offering it; placed orders keep theirs.
-- **Place search (Google Places):** the server key `GOOGLE_MAPS_SERVER_API_KEY` (set-up:
-  `docs/GOOGLE_MAPS.md`). Searches are limited to Pakistan, use session tokens (a search and its pick
-  are billed as one) and are rate-limited per network. Without the key the search box is hidden and
-  customers set the pin on the map.
+- **City:** customers choose it from a searchable list of Pakistani cities (`lib/pakistan-cities.ts`,
+  served to the app as `GET /api/cities`). A delivery needs a city from the list and an address; the
+  server refuses either missing. To add a town, add it to that file (with its province) and deploy.
 - **Saved addresses:** logged-in customers tick "Save this address to my account" at checkout (at most
-  five); they pick or remove them on the next checkout. Stored in `user_addresses` (RLS on, server-only).
-- **Orders** keep the option and the place searched for (older ones their zone); the admin's order page and the
-  rider message show them.
+  five, with their city); they pick or remove them on the next checkout. An address saved before cities
+  existed asks for its city, which is saved with the order. Stored in `user_addresses` (RLS on,
+  server-only).
+- **Delivery times** (section 37) are now chosen only on staff's phone orders; online orders read
+  "Normal delivery (within 7 days)" or "Pickup from shop".
+- **Google Maps** keys are no longer used: delete `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`,
+  `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` and `GOOGLE_MAPS_SERVER_API_KEY` from Vercel, and
+  `DELIVERY_STANDARD_CHARGE` too. The contact page's map and the outlets' "Open in Google Maps" links
+  need no key.
 
 ## 39. WhatsApp order confirmation
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ACCOUNTS, adminToken, fitsWidth, loginAdmin, ordering, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCity, fitsWidth, loginAdmin, ordering, resetData } from './support';
 
 // Manual (phone) orders: staff may give a line an extra discount on top of the product's own, in
 // rupees or as a percentage. Only the manual order page offers it and only the admin's order page
@@ -27,7 +27,11 @@ test('staff take a phone order with a 10% extra discount on a line: placed as Ap
   await page.locator('#name').fill('Phone Customer');
   await page.locator('#phone').fill('03111234567');
   await page.locator('#address').fill('Shop 4, Urdu Bazaar, Sahiwal');
-  await page.getByRole('button', { name: /Today|Tomorrow/ }).first().click();
+  await chooseCity(page, 'Sahiwal');
+  await page
+    .getByRole('button', { name: /Today|Tomorrow/ })
+    .first()
+    .click();
   expect(await fitsWidth(page)).toBe(true);
   await page.getByRole('button', { name: 'Create order' }).click();
   await expect(page).toHaveURL(/\/admin\/orders\/\d+$/, { timeout: 15_000 });
@@ -49,17 +53,25 @@ test('the order JSON: approved, the line charged after the discount; customers a
 
   const { options } = await ordering(request);
   const item = { id: 1, product_id: 1, quantity: 1, extraDiscount: { type: 'flat', value: 10 } };
-  const address = { name: 'Ali Customer', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Sahiwal' };
+  const address = { name: 'Ali Customer', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Sahiwal', city: 'Sahiwal' };
   const login = await request.post('/api/auth/user-login', { data: { emailOrPhone: ACCOUNTS.ali.email, password: ACCOUNTS.ali.password } });
   const customer = { Authorization: `Bearer ${((await login.json()) as { token: string }).token}` };
-  const refused = await request.post('/api/orders', { headers: customer, data: { items: [item], shippingAddress: address, paymentMethod: 'cod', deliverySlot: options[0].id } });
+  const refused = await request.post('/api/orders', {
+    headers: customer,
+    data: { items: [item], shippingAddress: address, paymentMethod: 'cod', deliverySlot: options[0].id },
+  });
   expect(refused.status()).toBe(422);
   expect((await refused.json()).errors).toEqual(['An extra discount can only be given on a manual order by staff.']);
-  const guest = await request.post('/api/orders', { data: { guest: true, items: [item], shippingAddress: { ...address, email: '' }, paymentMethod: 'cod', deliverySlot: options[0].id } });
+  const guest = await request.post('/api/orders', {
+    data: { guest: true, items: [item], shippingAddress: { ...address, email: '' }, paymentMethod: 'cod', deliverySlot: options[0].id },
+  });
   expect(guest.status()).toBe(422);
 
   // A customer's order (without one) is Pending, as before.
-  const placed = await request.post('/api/orders', { headers: customer, data: { items: [{ id: 1, quantity: 1 }], shippingAddress: address, paymentMethod: 'cod', deliverySlot: options[0].id } });
+  const placed = await request.post('/api/orders', {
+    headers: customer,
+    data: { items: [{ id: 1, quantity: 1 }], shippingAddress: address, paymentMethod: 'cod', deliverySlot: options[0].id },
+  });
   expect(placed.status(), await placed.text()).toBe(201);
   const own = await (await request.get(`/api/admin/orders/${(await placed.json()).orderId}`, { headers: admin })).json();
   expect(own.status).toBe('pending');

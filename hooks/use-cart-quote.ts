@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { type CartLine, orderItem } from '@/lib/client/cart';
-import type { LatLng } from '@/lib/client/delivery-location';
-import type { DeliveryOption } from '@/lib/delivery-options';
+import type { DeliveryType } from '@/lib/delivery-type';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 
 /** A cart line as the server prices it now (POST /api/cart/quote, lib/server/backend/pricing.ts). */
@@ -29,60 +28,44 @@ export interface CartQuote {
   ok: boolean;
   lines: QuotedLine[];
   subtotal: number;
-  /** null while delivery by distance isn't priced (no pin yet); 0 while the shop is to confirm it (`delivery.status` to_confirm). */
+  /** null while a delivery has no listed city yet (`delivery.status` needs_city or unknown_city); 0 for a pickup. */
   deliveryCharges: number | null;
   /** The bill's rounding (lib/bill.ts): the total is whole rupees, the items and delivery to the paisa. null without a charge. */
   roundingAdjustment: number | null;
   total: number | null;
-  deliveryCharge: number;
+  /** What was priced: a delivery by courier, or a pickup from the shop. */
+  deliveryType: DeliveryType;
   freeDeliveryThreshold: number;
-  deliveryPricing: 'flat' | 'distance';
-  storeLocation: LatLng | null;
-  deliveryBaseCharge?: number | null;
-  deliveryRatePerKm: number | null;
-  deliveryMinCharge: number | null;
-  /** By distance: the delivery area's radius (km in a straight line from the shop). */
-  deliveryMaxKm: number | null;
   /** The least the items must come to for an online order (0 = no minimum; lib/minimum-order.ts). */
   minimumOrderAmount: number;
-  /** Urgent delivery (added after the port). */
-  urgentEnabled?: boolean;
-  urgentCharge?: number | null;
   delivery: {
-    /** to_confirm: outside the delivery area (or no map): the order goes on, the shop sets the charge. */
-    status: 'priced' | 'needs_location' | 'to_confirm' | 'unavailable';
-    /** The km priced (road, else straight line), or how far outside the area the pin is. */
-    distanceKm: number | null;
-    distanceSource?: 'road' | 'straight' | null;
-    maxKm: number | null;
-    /** Why there is no charge: delivery by distance isn't set up, or urgent delivery isn't offered (here). */
-    problem: 'not_configured' | 'urgent_off' | 'urgent_outside' | null;
-    /** The option priced. */
-    option?: DeliveryOption | null;
-    /** For the customer, when there is no charge (to be confirmed, or not available). */
+    status: 'priced' | 'pickup' | 'needs_city' | 'unknown_city';
+    /** The city priced, as the list names it. */
+    city: string | null;
+    /** Delivered free: the items reached the free-delivery amount. */
+    free: boolean;
+    /** For the customer, when there is no charge yet. */
     message: string | null;
   };
 }
 
+/** What the delivery is priced for: the type and, for a delivery, the city chosen. */
+export interface QuoteDelivery {
+  deliveryType?: DeliveryType;
+  city?: string | null;
+}
+
 const CHECK_CART = { action: 'check the prices and stock of your cart' };
 
-/** Asks the server what the cart costs and whether it can be ordered (delivery priced at `location`, for `option`). */
-export async function fetchCartQuote(
-  cart: CartLine[],
-  signal?: AbortSignal,
-  location?: LatLng | null,
-  option?: DeliveryOption | null,
-  noPin = false,
-): Promise<CartQuote> {
+/** Asks the server what the cart costs and whether it can be ordered (delivery priced for the type and city). */
+export async function fetchCartQuote(cart: CartLine[], signal?: AbortSignal, delivery: QuoteDelivery = {}): Promise<CartQuote> {
   const response = await fetch('/api/cart/quote', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       items: cart.map(orderItem),
-      ...(location && { deliveryLocation: location }),
-      ...(option && { deliveryOption: option }),
-      // The map couldn't load: no pin is coming, so the shop confirms the charge.
-      ...(noPin && !location && { noDeliveryPin: true }),
+      ...(delivery.deliveryType && { deliveryType: delivery.deliveryType }),
+      ...(delivery.city && { city: delivery.city }),
     }),
     signal,
   });
@@ -91,15 +74,17 @@ export async function fetchCartQuote(
 }
 
 /**
- * The server's quote of the cart, asked again (after a short pause) whenever the cart or the delivery
- * pin changes. The quote's lines are in the cart's order. `quote` is null until the first answer.
+ * The server's quote of the cart, asked again (after a short pause) whenever the cart, the delivery type
+ * or the city changes. The quote's lines are in the cart's order. `quote` is null until the first answer.
  */
-export function useCartQuote(cart: CartLine[] | null, location?: LatLng | null, option?: DeliveryOption | null, noPin = false) {
+export function useCartQuote(cart: CartLine[] | null, delivery: QuoteDelivery = {}) {
   const [quote, setQuote] = useState<CartQuote | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const key = cart ? JSON.stringify([cart.map(orderItem), location ?? null, option ?? null, noPin]) : null;
+  const deliveryType = delivery.deliveryType;
+  const city = delivery.city ?? null;
+  const key = cart ? JSON.stringify([cart.map(orderItem), deliveryType ?? null, city]) : null;
 
   useEffect(() => {
     if (!cart || key === null) return;
@@ -111,7 +96,7 @@ export function useCartQuote(cart: CartLine[] | null, location?: LatLng | null, 
     const controller = new AbortController();
     setLoading(true);
     const timer = window.setTimeout(() => {
-      fetchCartQuote(cart, controller.signal, location, option, noPin)
+      fetchCartQuote(cart, controller.signal, { deliveryType, city })
         .then((next) => {
           setQuote(next);
           setError('');
@@ -127,7 +112,7 @@ export function useCartQuote(cart: CartLine[] | null, location?: LatLng | null, 
       window.clearTimeout(timer);
       controller.abort();
     };
-    // The key stands for the cart's content and the pin.
+    // The key stands for the cart's content, the type and the city.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, attempt]);
 

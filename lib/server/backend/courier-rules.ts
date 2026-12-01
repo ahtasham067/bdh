@@ -6,11 +6,14 @@ export interface CourierOrder {
   payment_status: string | null;
   delivery_charge_pending: boolean | null;
   total: string | number;
+  /** 'pickup': collected from the shop, never sent by courier (20261125000003). */
+  delivery_type?: string | null;
 }
 
 export const COURIER_MESSAGES = {
   off: "Courier booking isn't set up on this site yet.",
   closed: 'This order is delivered or cancelled, so it is not booked.',
+  pickup: 'This order is collected from the shop. Change it to a delivery first to send it by courier.',
   chargePending: "Set the delivery charge first: the cash the rider collects isn't known yet.",
   unpaid: "This order is paid online and isn't paid yet: book it once it is.",
   active: 'This order is already booked with the courier.',
@@ -25,6 +28,7 @@ export const COURIER_MESSAGES = {
 /** Why the order can't be booked now, or null. */
 export function bookingProblem(order: CourierOrder): string | null {
   if (['delivered', 'cancelled'].includes(order.status)) return COURIER_MESSAGES.closed;
+  if (order.delivery_type === 'pickup') return COURIER_MESSAGES.pickup;
   if (order.delivery_charge_pending) return COURIER_MESSAGES.chargePending;
   if (order.payment_status && order.payment_status !== 'paid') return COURIER_MESSAGES.unpaid;
   return null;

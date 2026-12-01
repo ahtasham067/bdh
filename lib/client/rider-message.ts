@@ -1,10 +1,10 @@
 import { formatCurrency } from '@/lib/currency';
 import { directionsUrl, formatKm, googleMapsUrl, type LatLng } from '@/lib/client/delivery-location';
-import { deliveryOptionLabel, type DeliveryOption } from '@/lib/delivery-options';
+import { deliveryOptionLabel, type DeliveryOption } from '@/lib/delivery-type';
 
 // The delivery details of an order as a WhatsApp message for the rider (admin order page: "Share on
-// WhatsApp" and "Copy message"). Plain text with links WhatsApp makes clickable; the location link is
-// the same Google Maps link the order page shows.
+// WhatsApp" and "Copy message"). Plain text with links WhatsApp makes clickable: an older order's pin as
+// the same Google Maps link the order page shows, else a Google Maps search for the address and city.
 
 export interface RiderOrder {
   id: number | string;
@@ -12,7 +12,7 @@ export interface RiderOrder {
   paymentMethod: string;
   /** Already formatted for people ("Tomorrow, 3:00 – 4:00 PM"). */
   deliverySlot: string;
-  shippingAddress: { name: string; phone: string; address: string; city: string | null; zipCode: string | null } | null;
+  shippingAddress: { name: string; phone: string; address: string | null; city: string | null; zipCode: string | null } | null;
   deliveryLocation?: { latitude: number; longitude: number; distanceKm: number | null; distanceSource?: string | null } | null;
   /** The shop hasn't set the delivery charge yet (outside the delivery area). */
   deliveryChargePending?: boolean;

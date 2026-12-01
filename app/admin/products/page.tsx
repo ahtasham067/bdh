@@ -48,6 +48,8 @@ interface Product extends ProductJson {
   priceRange?: string | null;
   /** Marked for the Frequently Changing Rates List (sent only when on). */
   rateChangesFrequently?: boolean;
+  /** A way it is sold has no weight (asked for with include_weight): delivery counts the default weight. */
+  weightMissing?: boolean;
 }
 
 /** Pieces in stock (a product with sizes: its sizes'), and whether any runs low. */
@@ -79,6 +81,9 @@ export default function AdminProductsPage() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'all' | 'published' | 'draft'>('all');
   const [stock, setStock] = useState<'all' | 'low'>('all');
+  // Products without a weight (added with courier delivery): the warning's count and its filter.
+  const [weightMissingOnly, setWeightMissingOnly] = useState(false);
+  const [missingWeights, setMissingWeights] = useState(0);
   const [categoryId, setCategoryId] = useState('all');
   const [sort, setSort] = useState<SortKey>('newest');
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -91,6 +96,7 @@ export default function AdminProductsPage() {
     if (params.get('stock') === 'low') setStock('low');
     const requested = params.get('status');
     if (requested === 'published' || requested === 'draft') setStatus(requested);
+    if (params.get('weight') === 'missing') setWeightMissingOnly(true);
     setReady(true);
   }, []);
 
@@ -106,7 +112,8 @@ export default function AdminProductsPage() {
   useEffect(() => {
     if (!ready) return;
     let active = true;
-    const params = new URLSearchParams({ page: String(page), perPage: String(PER_PAGE), include_sizes: 'true' });
+    const params = new URLSearchParams({ page: String(page), perPage: String(PER_PAGE), include_sizes: 'true', include_weight: 'true' });
+    if (weightMissingOnly) params.set('weightMissing', 'true');
     if (query) params.set('search', query);
     if (status !== 'all') params.set('status', status);
     if (stock === 'low') params.set('stockFilter', 'low_variants');
@@ -135,9 +142,23 @@ export default function AdminProductsPage() {
     return () => {
       active = false;
     };
-  }, [ready, page, query, status, stock, categoryId, sort, reload]);
+  }, [ready, page, query, status, stock, categoryId, sort, reload, weightMissingOnly]);
 
-  const filtered = Boolean(query) || stock !== 'all' || categoryId !== 'all' || status !== 'all';
+  // How many products have no weight, whatever the filters (the warning above the list).
+  useEffect(() => {
+    let active = true;
+    authFetch('admin', '/api/products?weightMissing=true&perPage=1&page=1')
+      .then(async (response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (active && data) setMissingWeights(Number(data.pagination?.totalCount) || 0);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [reload]);
+
+  const filtered = Boolean(query) || stock !== 'all' || categoryId !== 'all' || status !== 'all' || weightMissingOnly;
 
   const toggleStatus = async (product: Product) => {
     const next = (product.status ?? 'published') === 'published' ? 'draft' : 'published';
@@ -261,6 +282,22 @@ export default function AdminProductsPage() {
         }
       />
 
+      {missingWeights > 0 && (
+        <Notice tone="warning" title={`${missingWeights} ${missingWeights === 1 ? 'product has' : 'products have'} no weight`}>
+          Delivery charges count the default weight for them (Store → Delivery charges). Add each product&apos;s weight so customers are charged right.{' '}
+          <button
+            type="button"
+            className={inkLink}
+            onClick={() => {
+              setWeightMissingOnly((current) => !current);
+              setPage(1);
+            }}
+          >
+            {weightMissingOnly ? 'Show all products' : 'Show them'}
+          </button>
+        </Notice>
+      )}
+
       <div className={inkPanel}>
         <div role="group" aria-label="Visibility" className="flex flex-wrap gap-2">
           {(['all', 'published', 'draft'] as const).map((value) => (
@@ -338,6 +375,7 @@ export default function AdminProductsPage() {
                 setStatus('all');
                 setStock('all');
                 setCategoryId('all');
+                setWeightMissingOnly(false);
                 setPage(1);
               }}
               className={inkButton({ tone: 'outline', size: 'card' })}
@@ -397,6 +435,7 @@ export default function AdminProductsPage() {
                             </Link>
                             {product.status === 'draft' && <InkPill tone="stone">Hidden</InkPill>}
                             {product.rateChangesFrequently && <InkPill tone="amber">Rate changes often</InkPill>}
+                            {product.weightMissing && <InkPill tone="amber">No weight</InkPill>}
                           </span>
                         </span>
                       </td>
@@ -429,10 +468,11 @@ export default function AdminProductsPage() {
                     </Link>
                     <span className="text-[14px] text-ink-muted">{product.category}</span>
                   </div>
-                  {(product.status === 'draft' || product.rateChangesFrequently) && (
+                  {(product.status === 'draft' || product.rateChangesFrequently || product.weightMissing) && (
                     <div className="flex shrink-0 flex-col items-end gap-1.5">
                       {product.status === 'draft' && <InkPill tone="stone">Hidden</InkPill>}
                       {product.rateChangesFrequently && <InkPill tone="amber">Rate changes often</InkPill>}
+                      {product.weightMissing && <InkPill tone="amber">No weight</InkPill>}
                     </div>
                   )}
                 </div>

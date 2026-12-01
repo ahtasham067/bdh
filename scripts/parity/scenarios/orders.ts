@@ -23,6 +23,12 @@ const F19 =
   'optional (the mobile app’s contract, M0b): an address without an email is now kept (Rails dropped it), so the shipping ' +
   'addresses recorded from create.incompleteAddress on hold one more row.';
 
+const F20 =
+  'F-20: delivery is priced from the courier’s rate card (Leopards COD tariff) by the order’s weight and the customer’s city, the ' +
+  'cheapest service charged with its fuel surcharge and GST, so an order’s delivery charge and total differ from Rails’ flat ₨89. ' +
+  'A delivery needs a city from the list: the scenarios now send one (as the checkout does) and no delivery charge of their own ' +
+  '(one that differs from the server’s is refused); the city is stored with the shipping address.';
+
 const legacyImage =
   'https://backend-2kr4.onrender.com/rails/active_storage/blobs/redirect/' +
   'eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0000000000000000000000000000000000000000/blue-ball-pen.jpg';
@@ -63,7 +69,7 @@ const cartItems = [
   },
 ];
 
-const address = { name: 'Ali Customer', email: 'ali@example.com', phone: '03001234567', address: 'House 1, Street 2, Sahiwal' };
+const address = { name: 'Ali Customer', email: 'ali@example.com', phone: '03001234567', address: 'House 1, Street 2, Sahiwal', city: 'Sahiwal' };
 
 const checkout = (overrides: Record<string, unknown> = {}) => ({
   userId: U.ali,
@@ -72,7 +78,6 @@ const checkout = (overrides: Record<string, unknown> = {}) => ({
   paymentMethod: 'cod',
   deliverySlot: 'today-11:00-AM',
   subtotal: 480,
-  deliveryCharges: 89,
   total: 569,
   ...overrides,
 });
@@ -85,7 +90,6 @@ const manualOrder = (shippingAddress: Record<string, unknown> | undefined, overr
   paymentMethod: 'cod',
   deliverySlot: '11:00-AM',
   subtotal: 200,
-  deliveryCharges: 89,
   total: 289,
   ...overrides,
 });
@@ -131,15 +135,17 @@ export const orders: Suite = {
     scenario('create.checkout', 'O2', 'Checkout with plain and sized items', post('/api/orders', checkout(), 'ali'), {
       db: ORDER_TABLES,
       capture: { checkoutOrderId: 'json:orderId' },
-      candidate: { expectedDiff: F9 },
+      candidate: { expectedDiff: `${F9} ${F20}` },
     }),
-    scenario('create.confirmation', 'O3', 'Confirmation page read', get('/api/orders/{{checkoutOrderId}}', 'ali'), { candidate: { expectedDiff: F9 } }),
+    scenario('create.confirmation', 'O3', 'Confirmation page read', get('/api/orders/{{checkoutOrderId}}', 'ali'), {
+      candidate: { expectedDiff: `${F9} ${F20}` },
+    }),
     scenario(
       'create.legacyImage',
       'O2',
       'Cart item still holding a Rails image URL',
       post('/api/orders', checkout({ items: [{ ...cartItems[0], image: legacyImage }], subtotal: 100, total: 189 }), 'ali'),
-      { db: ['order_items'], candidate: { expectedDiff: F9 } },
+      { db: ['order_items'], candidate: { expectedDiff: `${F9} ${F20}` } },
     ),
     scenario('create.zeroPrice', 'O2', 'Item price 0 is rejected', post('/api/orders', checkout({ items: [{ ...cartItems[0], price: '0.0' }] }), 'ali'), {
       candidate: { expectedDiff: F9 },
@@ -159,34 +165,38 @@ export const orders: Suite = {
     ),
     scenario('create.manualExistingEmail', 'AD16', 'Manual order for an existing email', post('/api/orders', manualOrder(address), 'admin'), {
       db: ORDER_TABLES,
-      candidate: { expectedDiff: F9 },
+      candidate: { expectedDiff: `${F9} ${F20}` },
     }),
     scenario(
       'create.manualNewCustomer',
       'AD16',
       'Manual order creates a guest customer',
-      post('/api/orders', manualOrder({ name: 'Phone Customer', email: '03450001111@phoneorder.local', phone: '03450001111', address: 'Farid Town' }), 'admin'),
-      { db: ORDER_TABLES, candidate: { expectedDiff: F9 } },
+      post(
+        '/api/orders',
+        manualOrder({ name: 'Phone Customer', email: '03450001111@phoneorder.local', phone: '03450001111', address: 'Farid Town', city: 'Sahiwal' }),
+        'admin',
+      ),
+      { db: ORDER_TABLES, candidate: { expectedDiff: `${F9} ${F20}` } },
     ),
     scenario(
       'create.manualPhoneTaken',
       'AD16',
       'New email with an existing phone fails (D-12)',
-      post('/api/orders', manualOrder({ name: 'Clash', email: 'clash@example.com', phone: '03001234567', address: 'Somewhere' }), 'admin'),
-      { db: ['orders', 'users'], candidate: { expectedDiff: APPROVED } },
+      post('/api/orders', manualOrder({ name: 'Clash', email: 'clash@example.com', phone: '03001234567', address: 'Somewhere', city: 'Sahiwal' }), 'admin'),
+      { db: ['orders', 'users'], candidate: { expectedDiff: `${APPROVED} ${F20}` } },
     ),
     scenario(
       'create.manualEmptyEmail',
       'AD16',
       'Empty email with a new phone fails',
-      post('/api/orders', manualOrder({ name: 'No Email', email: '', phone: '03459998888', address: 'Somewhere' }), 'admin'),
-      { db: ['orders', 'users'], candidate: { expectedDiff: APPROVED } },
+      post('/api/orders', manualOrder({ name: 'No Email', email: '', phone: '03459998888', address: 'Somewhere', city: 'Sahiwal' }), 'admin'),
+      { db: ['orders', 'users'], candidate: { expectedDiff: `${APPROVED} ${F20}` } },
     ),
     scenario('create.manualNoAddress', 'AD16', 'Manual order needs an address', post('/api/orders', manualOrder(undefined), 'admin')),
 
     scenario('update.status', 'AD15', 'Status update', put('/api/orders/1', { status: 'delivered' }, 'admin'), {
       db: ['orders'],
-      candidate: { expectedDiff: APPROVED },
+      candidate: { expectedDiff: `${APPROVED} ${F20}` },
     }),
     scenario(
       'update.otherFields',
@@ -195,7 +205,7 @@ export const orders: Suite = {
       put('/api/orders/2', { status: 'pending', total: 500, deliverySlot: 'x' }, 'admin'),
       {
         db: ['orders'],
-        candidate: { expectedDiff: `${APPROVED} ${F18}` },
+        candidate: { expectedDiff: `${APPROVED} ${F18} ${F20}` },
       },
     ),
     scenario('update.invalidTotal', 'AD15', 'Invalid total', put('/api/orders/3', { total: 0 }, 'admin')),
@@ -215,14 +225,14 @@ export const orders: Suite = {
       'O2',
       'Address without email: Rails keeps the order and drops the address',
       post('/api/orders', checkout({ shippingAddress: { ...address, email: '' } }), 'ali'),
-      { db: ['orders', 'shipping_addresses'], candidate: { expectedDiff: `${APPROVED} ${F18} ${F19}` } },
+      { db: ['orders', 'shipping_addresses'], candidate: { expectedDiff: `${APPROVED} ${F18} ${F19} ${F20}` } },
     ),
     scenario(
       'create.manualByPhone',
       'AD16',
       'Manual order without email matches by phone',
-      post('/api/orders', manualOrder({ name: 'Sara', phone: '03007654321', address: 'Flat 5, Gulberg, Lahore' }), 'admin'),
-      { db: ['orders', 'users', 'shipping_addresses'], candidate: { expectedDiff: `${APPROVED} ${F18} ${F19}` } },
+      post('/api/orders', manualOrder({ name: 'Sara', phone: '03007654321', address: 'Flat 5, Gulberg, Lahore', city: 'Lahore' }), 'admin'),
+      { db: ['orders', 'users', 'shipping_addresses'], candidate: { expectedDiff: `${APPROVED} ${F18} ${F19} ${F20}` } },
     ),
     // D-14: revenue rows are written after the order is saved; a product sold below cost fails that
     // step, so the customer gets an error although the order (and the earlier rows) were saved.
@@ -240,7 +250,7 @@ export const orders: Suite = {
         }),
         'ali',
       ),
-      { db: ['orders', 'order_items', 'shipping_addresses', 'revenues'], candidate: { expectedDiff: `${F8} ${F18} ${F19}` } },
+      { db: ['orders', 'order_items', 'shipping_addresses', 'revenues'], candidate: { expectedDiff: `${F8} ${F18} ${F19} ${F20}` } },
     ),
     scenario('rails.destroy', 'O3', 'Orders cannot be deleted', rails(del('/api/orders/1', 'admin')), {
       candidate: { skip: 'No delete action exists; Rails answers 404 for the route.' },

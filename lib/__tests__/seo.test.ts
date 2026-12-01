@@ -197,7 +197,10 @@ describe('structured data', () => {
     expect(storeSchema()).toMatchObject({
       alternateName: ['BDH'],
       address: { postalCode: '57000', addressRegion: 'Punjab' },
-      areaServed: { '@type': 'City', name: 'Sahiwal' },
+      areaServed: [
+        { '@type': 'City', name: 'Sahiwal' },
+        { '@type': 'Country', name: 'Pakistan' },
+      ],
       sameAs: [STORE_CONTACT.mapsUrl],
       contactPoint: { '@type': 'ContactPoint', telephone: STORE_CONTACT.phoneHref.replace(/^tel:/, ''), availableLanguage: ['English', 'Urdu'] },
     });

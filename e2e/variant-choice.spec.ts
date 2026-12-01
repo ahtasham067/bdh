@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ACCOUNTS, loginAdmin, resetData } from './support';
+import { ACCOUNTS, chooseCity, loginAdmin, resetData } from './support';
 
 // Choosing before adding: a product card says what has to be chosen ("Choose size", "Choose color",
 // "Choose options") or adds a simple product directly; the quick-add dialog adds nothing until the
@@ -16,7 +16,10 @@ test('the catalog: two colors on Red Notebook and Geometry Box (with a pack of 1
   const { token } = await login.json();
   const update = async (id: number, multipart: Record<string, string>) =>
     expect((await request.put(`/api/products/${id}`, { headers: { Authorization: `Bearer ${token}` }, multipart })).ok()).toBe(true);
-  const twoColors = JSON.stringify([{ name: 'Pink', hex: '#F48FB1' }, { name: 'Blue', hex: '#1565C0' }]);
+  const twoColors = JSON.stringify([
+    { name: 'Pink', hex: '#F48FB1' },
+    { name: 'Blue', hex: '#1565C0' },
+  ]);
   await update(2, { 'product[colors]': twoColors });
   await update(3, { 'product[colors]': twoColors, 'product[sell_pack]': 'true', 'product[pack_size]': '10', 'product[pack_price]': '900' });
   await update(7, { 'product[colors]': JSON.stringify([{ name: 'Pink', hex: '#F48FB1' }]) });
@@ -92,6 +95,7 @@ test('the color must be chosen; the chosen one goes through checkout to the orde
   await page.getByLabel('Full name *').fill('Color Shopper');
   await page.getByLabel('Phone number *').fill('03001112233');
   await page.getByLabel('Address *').fill('12 Color Street, Farid Town, Sahiwal');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
   await expect(page.locator('main')).toContainText('Red Notebook (Blue)');
@@ -159,7 +163,7 @@ test('the server refuses a line without a color when there are several, and fill
     data: {
       guest: true,
       items: [{ id: 2, quantity: 1, price: 90 }],
-      shippingAddress: { name: 'No Color', phone: '03004445566', address: '1 Plain Street, Farid Town, Sahiwal' },
+      shippingAddress: { name: 'No Color', phone: '03004445566', address: '1 Plain Street, Farid Town, Sahiwal', city: 'Sahiwal' },
       paymentMethod: 'cod',
       deliverySlot: 'tomorrow-3:00-PM',
     },

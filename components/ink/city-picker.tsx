@@ -1,0 +1,106 @@
+'use client';
+
+import { useId, useState } from 'react';
+import { Check, ChevronDown } from 'lucide-react';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { findCity, PAKISTAN_CITIES } from '@/lib/pakistan-cities';
+import { cn } from '@/lib/utils';
+
+// The City field of every address form (checkout, the manual order page, the admin's order page and
+// delivery charges): Pakistan's cities from lib/pakistan-cities.ts, searchable by name, other name
+// (DG Khan or D.G. Khan, Rabwah, Swat…) or province, on the shadcn Popover + Command (cmdk): type to narrow the
+// list, arrows and Enter to choose, Esc to close. `value` is the city's name as the list writes it.
+
+export const NO_CITY_FOUND = 'No city found. Choose the nearest city.';
+
+/** The NativeSelect look (components/ink/form.tsx) on a button, the storefront's rounder shape included. */
+const trigger =
+  'flex min-h-11 w-full items-center gap-2 rounded-[8px] pastel:rounded-[14px] border-[1.5px] border-line-strong bg-surface py-1.5 pl-3.5 pr-3 text-left text-[16px] text-ink outline-none transition-colors sm:text-[15px] focus-visible:border-brand-strong focus-visible:ring-2 focus-visible:ring-brand-strong/25 disabled:opacity-50 aria-invalid:border-sale';
+const panel = 'w-(--radix-popover-trigger-width) min-w-[260px] p-0';
+/** 16px on phones, so iOS doesn't zoom into the search box. */
+const search = 'h-11 text-[16px] sm:text-[15px]';
+const item = 'min-h-11 gap-3 px-3 text-[15px] text-ink';
+
+/** Matches a city whose name, other name or province contains what was typed (case aside). */
+function byText(_value: string, typed: string, keywords?: string[]): number {
+  const wanted = typed.trim().toLowerCase().replace(/\./g, '');
+  if (wanted === '') return 1;
+  const words = (keywords ?? []).map((word) => word.toLowerCase().replace(/\./g, ''));
+  if (words[0]?.startsWith(wanted)) return 1;
+  return words.some((word) => word.includes(wanted)) ? 0.5 : 0;
+}
+
+export function CityPicker({
+  id,
+  value,
+  onChange,
+  invalid = false,
+  describedBy,
+  placeholder = 'Choose your city',
+  disabled = false,
+}: {
+  id?: string;
+  value: string;
+  onChange: (city: string) => void;
+  invalid?: boolean;
+  describedBy?: string;
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const chosen = findCity(value);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          id={id}
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-haspopup="listbox"
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          disabled={disabled}
+          className={trigger}
+        >
+          <span className={cn('min-w-0 grow truncate', !chosen && 'text-ink-muted')}>{chosen ? `${chosen.name}, ${chosen.province}` : placeholder}</span>
+          <ChevronDown size={18} strokeWidth={2} aria-hidden="true" className="shrink-0 text-ink-muted" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className={panel}>
+        <Command filter={byText}>
+          <CommandInput placeholder="Search cities..." aria-label="Search cities" className={search} />
+          <CommandList id={listId}>
+            <CommandEmpty>{NO_CITY_FOUND}</CommandEmpty>
+            <CommandGroup>
+              {PAKISTAN_CITIES.map((city) => {
+                const selected = chosen?.name === city.name;
+                return (
+                  <CommandItem
+                    key={city.name}
+                    value={city.name}
+                    keywords={[city.name, ...(city.aliases ?? []), city.province]}
+                    aria-checked={selected}
+                    onSelect={() => {
+                      onChange(city.name);
+                      setOpen(false);
+                    }}
+                    className={item}
+                  >
+                    <Check aria-hidden="true" className={cn('size-4 shrink-0 text-brand-strong', selected ? 'opacity-100' : 'opacity-0')} />
+                    <span className="min-w-0 grow truncate">{city.name}</span>
+                    <span className="shrink-0 text-[13px] text-ink-muted">{city.province}</span>
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}

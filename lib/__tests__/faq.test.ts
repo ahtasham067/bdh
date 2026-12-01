@@ -8,17 +8,10 @@ afterEach(() => {
   process.env = { ...saved };
 });
 
-// The production settings when this was written: by road distance, no free delivery, ₨500 minimum.
-const distance: FaqSettings = {
-  deliveryPricing: 'distance',
-  deliveryCharge: 89,
-  freeDeliveryThreshold: 0,
-  deliveryRatePerKm: 25,
-  deliveryMinCharge: 70,
-  deliveryMaxKm: 12,
-  minimumOrderAmount: 500,
-};
-const flat: FaqSettings = { ...distance, deliveryPricing: 'flat', deliveryCharge: 150, freeDeliveryThreshold: 3000, minimumOrderAmount: 0 };
+// Delivery by courier, priced by city and weight: no free delivery and a ₨500 minimum, or free from ₨3,000
+// and no minimum.
+const distance: FaqSettings = { freeDeliveryThreshold: 0, minimumOrderAmount: 500 };
+const flat: FaqSettings = { freeDeliveryThreshold: 3000, minimumOrderAmount: 0 };
 
 const answer = (id: string, facts: Parameters<typeof faqEntries>[0] = {}) => faqEntries(facts).find((entry) => entry.id === id)!;
 
@@ -27,7 +20,7 @@ const sentences = (text: string) => text.split(/(?<=[.!?])\s+(?=[A-Z])/).length;
 
 describe('the FAQ', () => {
   test('15 different questions, each answered directly in one or two sentences', () => {
-    const entries = faqEntries({ settings: distance, leadMinutes: 60, categories: ['Stationery', 'Art Supplies'] });
+    const entries = faqEntries({ settings: distance, categories: ['Stationery', 'Art Supplies'] });
     expect(entries).toHaveLength(15);
     expect(new Set(entries.map((entry) => entry.question)).size).toBe(15);
     expect(new Set(entries.map((entry) => entry.id)).size).toBe(15);
@@ -52,56 +45,40 @@ describe('the FAQ', () => {
     expect(timings).not.toHaveProperty('more');
   });
 
-  test('delivery priced by distance: the base, the rate, the minimum charge and the delivery area', () => {
-    expect(answer('delivery-charge', { settings: distance }).answer).toBe(
-      'It depends on the distance from our shop: ₨25 per km (minimum ₨70) within 12 km of our shop.',
-    );
-    expect(answer('delivery-charge', { settings: distance }).more).toBe(
-      'The checkout works it out from your map pin before you order; farther away, the shop tells you the charge.',
-    );
-    expect(answer('delivery-charge', { settings: { ...distance, deliveryBaseCharge: 50 } }).answer).toContain('₨50 + ₨25 per km');
-    expect(answer('delivery-area', { settings: distance }).answer).toBe('Within 12 km of our shop in Sahiwal at the listed rate, and farther by arrangement.');
+  test('delivery by courier anywhere in Pakistan, its charge by city and weight, pickup free', () => {
+    expect(answer('delivery-charge', { settings: distance })).toMatchObject({
+      answer: 'It depends on your city and your order’s weight: the checkout shows the delivery charge before you place your order.',
+      more: 'Pickup from our shop is free.',
+    });
+    expect(answer('delivery-area', { settings: distance }).answer).toBe('Anywhere in Pakistan, by courier, cash on delivery.');
+    expect(answer('delivery-area', { settings: distance }).more).toContain('pick up from Outlet 1, Urdu Bazar');
     expect(answer('minimum-order', { settings: distance }).answer).toBe('Yes: online orders need at least ₨500 of products, before delivery.');
   });
 
-  test('a fixed charge, free above the threshold, and no minimum order', () => {
-    expect(answer('delivery-charge', { settings: flat })).toMatchObject({
-      answer: 'A fixed ₨150 per order, anywhere we deliver in Sahiwal.',
-      more: 'Orders of ₨3,000 or more are delivered free.',
-    });
-    expect(answer('delivery-area', { settings: flat }).answer).toBe('Homes, schools and offices in Sahiwal.');
+  test('free above the threshold, and no minimum order', () => {
+    expect(answer('delivery-charge', { settings: flat }).more).toBe('Orders of ₨3,000 or more are delivered free. Pickup from our shop is free.');
     expect(answer('minimum-order', { settings: flat }).answer).toBe('No. You can order any amount online.');
   });
 
-  test('urgent delivery: normal within 7 days, urgent in Sahiwal at its charge', () => {
-    const urgent: FaqSettings = { ...flat, urgentEnabled: true, urgentCharge: 300 };
-    expect(answer('delivery-speed', { settings: urgent })).toMatchObject({
-      answer: 'Normal delivery arrives within 7 days.',
-      more: 'Need it sooner in Sahiwal? Choose urgent delivery (₨300) and a delivery time at checkout, today or on the next open day.',
-    });
-    expect(answer('delivery-charge', { settings: urgent }).more).toBe('Orders of ₨3,000 or more are delivered free. Urgent delivery in Sahiwal is ₨300.');
-    expect(answer('delivery-time', { settings: urgent }).answer).toContain('Yes, with urgent delivery in Sahiwal');
-  });
-
-  test('no same-day promise: normal delivery is within 7 days', () => {
+  test('within 7 days, whichever courier service carries it; no service or time named', () => {
     expect(answer('delivery-speed', { settings: flat })).toMatchObject({
-      answer: 'Normal delivery arrives within 7 days.',
-      more: 'You can also pick up your order from one of our outlets.',
+      answer: 'Delivery arrives within 7 days.',
+      more: 'Or pick up your order from Outlet 1 in Urdu Bazar, Sahiwal, free: we call you when it is ready.',
     });
-    for (const entry of faqEntries({ settings: flat })) expect(faqText(entry)).not.toMatch(/same day|same-day/i);
+    for (const entry of faqEntries({ settings: flat })) {
+      expect(faqText(entry)).not.toMatch(/same day|same-day|urgent|Express|Overland|Economy|24 hours/i);
+    }
   });
 
   test('settings that could not be loaded: no made-up numbers', () => {
     for (const id of ['delivery-charge', 'delivery-area', 'minimum-order']) expect(faqText(answer(id))).not.toMatch(/₨|\d+ km/);
   });
 
-  test('the order cutoff (with urgent delivery) and the live categories when they are known', () => {
-    const urgent: FaqSettings = { ...flat, urgentEnabled: true, urgentCharge: 300 };
-    expect(answer('delivery-time', { settings: urgent, leadMinutes: 60 }).more).toBe(
-      'Each delivery time stops taking orders 60 minutes before it starts. On the shop’s days off, the website shows a notice and takes no orders.',
+  test('no delivery time online, and the live categories when they are known', () => {
+    expect(answer('delivery-time', { settings: flat }).answer).toBe(
+      'Not online: delivery arrives within 7 days. For a pickup, we call you when your order is ready to collect.',
     );
-    expect(answer('delivery-time', { settings: urgent }).more).toBe('On the shop’s days off, the website shows a notice and takes no orders.');
-    expect(answer('delivery-time', { settings: flat }).answer).toBe('Not online: normal delivery arrives within 7 days.');
+    expect(answer('delivery-time', { settings: flat }).more).toBe('On the shop’s days off, the website shows a notice and takes no orders.');
     expect(answer('products', { categories: ['Stationery', ' Art Supplies '] }).more).toBe('Our categories: Stationery, Art Supplies.');
     expect(answer('products').more).toBeUndefined();
   });

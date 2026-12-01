@@ -6,6 +6,7 @@ first rollback. The pipeline itself (what each workflow does, migration safety, 
 is explained in `docs/CICD.md`. This guide only covers the clicks.
 
 **How to read it**
+
 - Do the steps in order. Each important step ends with a **Check:** line.
 - `<FILL: …>` is a value you choose or copy.
 - **SECRET: never paste into any chat** marks a value that goes only into the dashboard named
@@ -26,22 +27,22 @@ is explained in `docs/CICD.md`. This guide only covers the clicks.
 3. **Know the difference:**
    - A **secret** gives access: tokens, API secrets, passwords, the backup passphrase.
    - A **plain value** only names something: the site address, an email address, an ID, a cloud name.
-   You can share plain values. Never share secrets.
+     You can share plain values. Never share secrets.
 
 ### Everything you will create
 
 **GitHub secrets** (8; section 6):
 
-| Name (exact) | What it is | Where it comes from |
-| --- | --- | --- |
-| `SUPABASE_ACCESS_TOKEN` | lets the pipeline run migrations and backups | Supabase → Account → Access Tokens (2.4) |
-| `SUPABASE_PROJECT_ID` | the project's ref (not secret, but kept with the others) | Supabase → Project Settings → General (2.2) |
-| `SUPABASE_DB_PASSWORD` | the database password | chosen when the project is created (2.1) |
-| `BACKUP_PASSPHRASE` | encrypts the database backups | made on your computer (5) |
-| `VERCEL_TOKEN` | lets the pipeline deploy | Vercel → Account Settings → Tokens (4.4) |
-| `VERCEL_ORG_ID` | the Vercel team's ID (not secret) | Vercel → Team Settings → General (4.4) |
-| `VERCEL_PROJECT_ID` | the Vercel project's ID (not secret) | Vercel → Project → Settings → General (4.4) |
-| `RESEND_API_KEY` | sends the deploy emails | Resend → API Keys (3.3) |
+| Name (exact)            | What it is                                               | Where it comes from                         |
+| ----------------------- | -------------------------------------------------------- | ------------------------------------------- |
+| `SUPABASE_ACCESS_TOKEN` | lets the pipeline run migrations and backups             | Supabase → Account → Access Tokens (2.4)    |
+| `SUPABASE_PROJECT_ID`   | the project's ref (not secret, but kept with the others) | Supabase → Project Settings → General (2.2) |
+| `SUPABASE_DB_PASSWORD`  | the database password                                    | chosen when the project is created (2.1)    |
+| `BACKUP_PASSPHRASE`     | encrypts the database backups                            | made on your computer (5)                   |
+| `VERCEL_TOKEN`          | lets the pipeline deploy                                 | Vercel → Account Settings → Tokens (4.4)    |
+| `VERCEL_ORG_ID`         | the Vercel team's ID (not secret)                        | Vercel → Team Settings → General (4.4)      |
+| `VERCEL_PROJECT_ID`     | the Vercel project's ID (not secret)                     | Vercel → Project → Settings → General (4.4) |
+| `RESEND_API_KEY`        | sends the deploy emails                                  | Resend → API Keys (3.3)                     |
 
 **GitHub repository variables** (3, plain values; section 6.3): `SITE_URL`, `NOTIFY_EMAIL_FROM`,
 `NOTIFY_EMAIL_TO`.
@@ -73,6 +74,7 @@ is explained in `docs/CICD.md`. This guide only covers the clicks.
 ## 2. Supabase (database and logins)
 
 ### 2.1 Create the project
+
 1. Sign in at supabase.com with **BDH's** account. In the top-left switcher, pick (or create) the
    **BDH** organization.
 2. Click **New project**:
@@ -86,6 +88,7 @@ is explained in `docs/CICD.md`. This guide only covers the clicks.
 **Check:** the project's home page shows the project as healthy, with no error banner.
 
 ### 2.2 The project ref (Project ID)
+
 1. Open **Project Settings → General**.
 2. Copy **Project ID**: 20 letters, also in the address bar (`…/project/<this>`). It becomes the
    GitHub secret `SUPABASE_PROJECT_ID`.
@@ -93,6 +96,7 @@ is explained in `docs/CICD.md`. This guide only covers the clicks.
 **Check:** the ID in the settings matches the one in your browser's address bar.
 
 ### 2.3 The app's keys (for Vercel, not GitHub)
+
 1. **Project Settings → Data API**: copy **Project URL**. This is `SUPABASE_URL`.
 2. **Project Settings → API Keys**:
    - **Publishable key**: this is `SUPABASE_PUBLISHABLE_KEY`.
@@ -102,6 +106,7 @@ is explained in `docs/CICD.md`. This guide only covers the clicks.
 **Check:** you have three values in your password manager: URL, publishable key, secret key.
 
 ### 2.4 Personal access token (for the pipeline)
+
 1. Click your avatar → **Account preferences → Access Tokens**
    (supabase.com/dashboard/account/tokens).
 2. Click **Generate new token**. Name it `bdh-github-deploy` and choose an expiry (90 days is a good
@@ -115,6 +120,7 @@ the BDH organization.
 **Check:** the token is listed with its expiry date.
 
 ### 2.5 Auth settings (logins)
+
 1. **Authentication → Sign In / Providers**: Email on, **Allow new users to sign up: off** (the shop
    creates accounts itself), **Confirm email: off**.
 2. **Authentication → URL Configuration**:
@@ -128,6 +134,7 @@ the BDH organization.
 ## 3. Resend (emails)
 
 ### 3.1 Verify the shop's domain
+
 1. Sign in at resend.com with **BDH's** account. Open **Domains → Add Domain** and enter
    `<FILL: shop domain>`.
 2. Resend shows DNS records (SPF/MX, DKIM, optionally DMARC). Add each one at your domain registrar,
@@ -137,10 +144,12 @@ the BDH organization.
 **Check:** the domain shows **Verified**.
 
 ### 3.2 The app's key (password-reset and contact emails)
+
 1. **API Keys → Create API Key**: name `bdh-app`, permission **Sending access**, domain: the shop's.
 2. Copy it: **SECRET: never paste into any chat.** It goes into **Vercel** as `RESEND_API_KEY` (4.3).
 
 ### 3.3 The deploy-email key (pipeline notifications)
+
 1. **API Keys → Create API Key**: name `bdh-deploy-notify`, permission **Sending access**, domain:
    the shop's.
 2. Copy it: **SECRET: never paste into any chat.** It goes into **GitHub** as `RESEND_API_KEY` (6.2).
@@ -153,6 +162,7 @@ the BDH organization.
 ## 4. Vercel (hosting)
 
 ### 4.1 Create the project
+
 1. Sign in at vercel.com with **BDH's** account. In the top-left switcher, pick the **BDH** team.
 2. Click **Add New… → Project**. Under "Import Git Repository", connect GitHub if asked (allow only
    the `bdh` repository), then **Import** `bdh`.
@@ -166,6 +176,7 @@ the BDH organization.
 **Check:** the project appears in the BDH team's project list.
 
 ### 4.2 Project settings
+
 1. **Settings → General → Node.js Version:** `22.x`.
 2. **Settings → Git:**
    - **Production Branch:** `main`.
@@ -178,30 +189,32 @@ the BDH organization.
 **Check:** Settings → Git shows `main` as the production branch and the repository as connected.
 
 ### 4.3 Environment variables (Production only)
+
 Open **Settings → Environment Variables**. For each row, tick **only Production**: untick Preview and
 Development. Previews must never hold production keys.
 
-| Key (exact) | Value | Secret? |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | `https://<FILL: shop domain>`, the same as GitHub's `SITE_URL` | no (public) |
-| `SUPABASE_URL` | from 2.3 | no |
-| `SUPABASE_PUBLISHABLE_KEY` | from 2.3 | no |
-| `SUPABASE_SECRET_KEY` | from 2.3 | **SECRET: never paste into any chat** |
-| `CLOUDINARY_CLOUD_NAME` | from section 1, step 3 | no |
-| `CLOUDINARY_API_KEY` | from section 1, step 4 | keep private |
-| `CLOUDINARY_API_SECRET` | from section 1, step 4 | **SECRET: never paste into any chat** |
-| `CLOUDINARY_FOLDER` | `bdh/production` | no |
-| `RESEND_API_KEY` | the **app's** key from 3.2 | **SECRET: never paste into any chat** |
-| `EMAIL_FROM` | `Bharawan Di Hatti <no-reply@<FILL: shop domain>>` | no |
-| `CONTACT_EMAIL_TO` | the shop's inbox for the contact form | no |
+| Key (exact)                | Value                                                          | Secret?                               |
+| -------------------------- | -------------------------------------------------------------- | ------------------------------------- |
+| `NEXT_PUBLIC_SITE_URL`     | `https://<FILL: shop domain>`, the same as GitHub's `SITE_URL` | no (public)                           |
+| `SUPABASE_URL`             | from 2.3                                                       | no                                    |
+| `SUPABASE_PUBLISHABLE_KEY` | from 2.3                                                       | no                                    |
+| `SUPABASE_SECRET_KEY`      | from 2.3                                                       | **SECRET: never paste into any chat** |
+| `CLOUDINARY_CLOUD_NAME`    | from section 1, step 3                                         | no                                    |
+| `CLOUDINARY_API_KEY`       | from section 1, step 4                                         | keep private                          |
+| `CLOUDINARY_API_SECRET`    | from section 1, step 4                                         | **SECRET: never paste into any chat** |
+| `CLOUDINARY_FOLDER`        | `bdh/production`                                               | no                                    |
+| `RESEND_API_KEY`           | the **app's** key from 3.2                                     | **SECRET: never paste into any chat** |
+| `EMAIL_FROM`               | `Bharawan Di Hatti <no-reply@<FILL: shop domain>>`             | no                                    |
+| `CONTACT_EMAIL_TO`         | the shop's inbox for the contact form                          | no                                    |
 
-Optional ones (delivery by distance, place search, WhatsApp, Meta Pixel…) are described in
+Optional ones (WhatsApp, Meta Pixel, PayFast…) are described in
 `.env.example`; add them the same way when you use those features. Never put a secret in a variable
 whose name starts with `NEXT_PUBLIC_`, because those reach every visitor's browser.
 
 **Check:** every row shows only the **Production** badge.
 
 ### 4.4 Team ID, Project ID and token (for GitHub)
+
 1. **Team ID:** team switcher → **Settings → General → Team ID** (`team_…`). For a personal account,
    use **Account Settings → General → Vercel ID**. It becomes the GitHub secret `VERCEL_ORG_ID`.
 2. **Project ID:** Project → **Settings → General → Project ID** (`prj_…`). It becomes the GitHub
@@ -229,6 +242,7 @@ whose name starts with `NEXT_PUBLIC_`, because those reach every visitor's brows
 ## 6. GitHub (the pipeline's settings)
 
 ### 6.1 The `production` environment
+
 1. Open github.com → the `bdh` repository → **Settings → Environments → production** (it already
    exists; if not, click **New environment** and name it `production`).
 2. **Deployment branches and tags:** choose **Selected branches and tags → Add deployment branch or
@@ -238,6 +252,7 @@ whose name starts with `NEXT_PUBLIC_`, because those reach every visitor's brows
 **Check:** the environment shows "1 branch rule: main".
 
 ### 6.2 The 8 secrets
+
 On the same `production` environment page, under **Environment secrets → Add environment secret**,
 add each one. The name must be exact; paste the value from your password manager:
 
@@ -253,14 +268,15 @@ the same way.
 **Check:** the environment (or repository) lists exactly these 8 names. Values are never shown.
 
 ### 6.3 The 3 variables
+
 **Settings → Secrets and variables → Actions → Variables tab → New repository variable.** They must be
 **repository** variables, not environment ones.
 
-| Name (exact) | Value |
-| --- | --- |
-| `SITE_URL` | `https://<FILL: shop domain>`, no trailing slash, the same as Vercel's `NEXT_PUBLIC_SITE_URL`. Before the domain works, the project's `https://<project>.vercel.app` address. |
-| `NOTIFY_EMAIL_FROM` | `BDH Deploys <deploys@<FILL: shop domain>>` (on the domain verified in 3.1) |
-| `NOTIFY_EMAIL_TO` | `<FILL: your email>` (several: comma-separated) |
+| Name (exact)        | Value                                                                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SITE_URL`          | `https://<FILL: shop domain>`, no trailing slash, the same as Vercel's `NEXT_PUBLIC_SITE_URL`. Before the domain works, the project's `https://<project>.vercel.app` address. |
+| `NOTIFY_EMAIL_FROM` | `BDH Deploys <deploys@<FILL: shop domain>>` (on the domain verified in 3.1)                                                                                                   |
+| `NOTIFY_EMAIL_TO`   | `<FILL: your email>` (several: comma-separated)                                                                                                                               |
 
 If old variables named `SUPABASE_PROJECT_REF`, `SUPABASE_POOLER_HOST`, `VERCEL_ORG_ID` or
 `VERCEL_PROJECT_ID` exist under **Variables**, delete them: the pipeline no longer reads them.
@@ -268,6 +284,7 @@ If old variables named `SUPABASE_PROJECT_REF`, `SUPABASE_POOLER_HOST`, `VERCEL_O
 **Check:** the Variables tab lists the 3 names with your values.
 
 ### 6.4 Actions settings, notifications and one label
+
 1. **Settings → Actions → General:**
    - **Fork pull request workflows:** "Require approval for all external contributors".
    - **Workflow permissions:** "Read repository contents and packages permissions".
@@ -386,8 +403,8 @@ You need at least **two** production deploys first, so there is something to rol
    - **target:** leave empty (the previous production deployment)
    - **reason:** `practice rollback`
    - Click **Run workflow**.
-   **Check:** the run is green, the email says "rollback succeeded", and Vercel → Deployments shows
-   the older deployment as Current.
+     **Check:** the run is green, the email says "rollback succeeded", and Vercel → Deployments shows
+     the older deployment as Current.
 3. Go forward again: **Actions → Deploy → Run workflow** (on `main`).
    **Check:** the newest deployment is Current again in Vercel, and the run is green.
 
@@ -401,14 +418,15 @@ The rollback only moves the app. The database is never rolled back by it. For da
 That branch also changes CI, so expect conflicts when both reach `main`. Merge the one that's ready
 first, then update the other from `main` and resolve:
 
-| File | What to keep |
-| --- | --- |
-| `.github/workflows/ci.yml` | Both rewrote it. Keep all of their checks (Prettier, coverage, env check, Lighthouse…) **and** this branch's "Migration safety" job, the `npm run ci:test` step and the SHA-pinned actions. |
-| `vercel.json` | Both changes: their `"crons"` **and** this branch's `"git": { "deploymentEnabled": { "main": false } }`. |
-| `CLAUDE.md`, `package.json` | Keep both sides' lines (their scripts and this branch's `ci:test`). |
-| `.github/workflows/production.yml` | Stays deleted (`deploy.yml` replaces it). |
+| File                               | What to keep                                                                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/ci.yml`         | Both rewrote it. Keep all of their checks (Prettier, coverage, env check, Lighthouse…) **and** this branch's "Migration safety" job, the `npm run ci:test` step and the SHA-pinned actions. |
+| `vercel.json`                      | Both changes: their `"crons"` **and** this branch's `"git": { "deploymentEnabled": { "main": false } }`.                                                                                    |
+| `CLAUDE.md`, `package.json`        | Keep both sides' lines (their scripts and this branch's `ci:test`).                                                                                                                         |
+| `.github/workflows/production.yml` | Stays deleted (`deploy.yml` replaces it).                                                                                                                                                   |
 
 After the merge:
+
 1. Their `scripts/ci/check-env.ts` checks that every environment variable the code reads is
    documented. Add the pipeline-only names that this branch's `scripts/ci/*.ts` read to its
    `PLATFORM` list: `SITE_URL`, `NEEDS`, `WORKFLOW`, `DEPLOY_URL`, `ROLLBACK_REASON`, `PR_LABELS`,
@@ -426,21 +444,21 @@ After the merge:
 
 ## 13. Troubleshooting
 
-| You see | Look at | Fix |
-| --- | --- | --- |
-| "Missing GitHub secrets (environment "production"): …" | the failed job's log | add the named secrets exactly (6.2) |
-| "Missing the GitHub variable SITE_URL" | the smoke job | add `SITE_URL` as a **repository** variable (6.3) |
-| `supabase link` fails | "Back up the production database" | check `SUPABASE_PROJECT_ID`, that `SUPABASE_ACCESS_TOKEN` hasn't expired, and `SUPABASE_DB_PASSWORD` |
-| A migration fails | "Apply database migrations" | nothing was deployed; fix with a new migration in a pull request |
-| `vercel pull`: project not found | "Deploy to Vercel production" | `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` wrong, or the token isn't scoped to the BDH team |
-| Smoke test fails on robots or sitemap | the smoke table in the Summary | Vercel's `NEXT_PUBLIC_SITE_URL` ≠ GitHub's `SITE_URL`; make them equal, then Deploy → Run workflow |
-| Smoke test fails on a page | Vercel → the project → Logs | roll back (section 11, step 2), then fix |
-| Pictures don't upload | Vercel Production variables | the four `CLOUDINARY_*` values (4.3) |
-| No deploy email | the Notify job's warning | `RESEND_API_KEY` (GitHub), `NOTIFY_EMAIL_FROM` on a verified domain, `NOTIFY_EMAIL_TO` |
-| Password-reset or contact emails don't arrive | Resend → Logs | the **app's** `RESEND_API_KEY`, `EMAIL_FROM`, `CONTACT_EMAIL_TO` in Vercel |
-| "Migration safety" fails | the job's annotations | make the migration backward compatible, or add the label `allow-destructive-migration` and re-run |
-| The ruleset can't find the checks | — | run one pull request first (section 8) |
-| An issue "Production deploy failed" is open | the issue's run link | fix the cause; the next green deploy closes it |
+| You see                                                | Look at                           | Fix                                                                                                  |
+| ------------------------------------------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| "Missing GitHub secrets (environment "production"): …" | the failed job's log              | add the named secrets exactly (6.2)                                                                  |
+| "Missing the GitHub variable SITE_URL"                 | the smoke job                     | add `SITE_URL` as a **repository** variable (6.3)                                                    |
+| `supabase link` fails                                  | "Back up the production database" | check `SUPABASE_PROJECT_ID`, that `SUPABASE_ACCESS_TOKEN` hasn't expired, and `SUPABASE_DB_PASSWORD` |
+| A migration fails                                      | "Apply database migrations"       | nothing was deployed; fix with a new migration in a pull request                                     |
+| `vercel pull`: project not found                       | "Deploy to Vercel production"     | `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` wrong, or the token isn't scoped to the BDH team               |
+| Smoke test fails on robots or sitemap                  | the smoke table in the Summary    | Vercel's `NEXT_PUBLIC_SITE_URL` ≠ GitHub's `SITE_URL`; make them equal, then Deploy → Run workflow   |
+| Smoke test fails on a page                             | Vercel → the project → Logs       | roll back (section 11, step 2), then fix                                                             |
+| Pictures don't upload                                  | Vercel Production variables       | the four `CLOUDINARY_*` values (4.3)                                                                 |
+| No deploy email                                        | the Notify job's warning          | `RESEND_API_KEY` (GitHub), `NOTIFY_EMAIL_FROM` on a verified domain, `NOTIFY_EMAIL_TO`               |
+| Password-reset or contact emails don't arrive          | Resend → Logs                     | the **app's** `RESEND_API_KEY`, `EMAIL_FROM`, `CONTACT_EMAIL_TO` in Vercel                           |
+| "Migration safety" fails                               | the job's annotations             | make the migration backward compatible, or add the label `allow-destructive-migration` and re-run    |
+| The ruleset can't find the checks                      | —                                 | run one pull request first (section 8)                                                               |
+| An issue "Production deploy failed" is open            | the issue's run link              | fix the cause; the next green deploy closes it                                                       |
 
 More in `docs/CICD.md`, section 12.
 

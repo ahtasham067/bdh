@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ACCOUNTS, adminToken, loginAdmin, loginCustomer, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCity, loginAdmin, loginCustomer, resetData } from './support';
 
 // Order instructions: optional plain text the customer (or a guest, or staff taking a phone order)
 // writes at checkout, at most 500 characters. They are saved with the order, shown as text (never as
@@ -34,6 +34,7 @@ async function customerCheckout(page: Page, instructions?: string): Promise<stri
   await loginCustomer(page, ACCOUNTS.ali.email, ACCOUNTS.ali.password, '/checkout');
   await expect(page.getByRole('heading', { name: 'Checkout' })).toBeVisible();
   await page.getByLabel('Address *').fill('12 Test Street, Sahiwal');
+  await chooseCity(page, 'Sahiwal');
   const field = page.getByLabel('Order Instructions (Optional)');
   await expect(field).toHaveAttribute('placeholder', 'Any special instructions for your order?');
   await expect(page.getByText('0/500 characters')).toBeVisible();
@@ -100,6 +101,7 @@ test('a guest writes instructions; the order link shows them', async ({ page }) 
   await page.getByLabel('Full name *').fill('Guest Note');
   await page.getByLabel('Phone number *').fill('0300 555 1212');
   await page.getByLabel('Address *').fill('House 4, Street 9, Farid Town near the park');
+  await chooseCity(page, 'Sahiwal');
   await page.getByLabel('Order Instructions (Optional)').fill('  Ring the bell twice.  ');
   await expect(page.getByText('24/500 characters')).toBeVisible();
   await page.getByRole('button', { name: 'Place order' }).click();
@@ -117,7 +119,7 @@ test('the server refuses instructions too long or not text, and places nothing',
       data: {
         guest: true,
         items: [{ id: 3, quantity: 1 }],
-        shippingAddress: { name: 'Api Guest', phone: '0311 2224444', address: 'House 1, Street 2, Model Town' },
+        shippingAddress: { name: 'Api Guest', phone: '0311 2224444', address: 'House 1, Street 2, Model Town', city: 'Sahiwal' },
         paymentMethod: 'cod',
         deliverySlot: 'tomorrow-3:00-PM',
         instructions,
@@ -133,7 +135,13 @@ test('the server refuses instructions too long or not text, and places nothing',
   const login = await request.post('/api/auth/user-login', { data: { emailOrPhone: ACCOUNTS.sara.email, password: ACCOUNTS.sara.password } });
   const customer = await request.post('/api/orders', {
     headers: { Authorization: `Bearer ${(await login.json()).token}` },
-    data: { items: [{ id: 3, quantity: 1 }], shippingAddress: { name: 'Sara', email: ACCOUNTS.sara.email, phone: ACCOUNTS.sara.phone, address: 'Flat 5' }, paymentMethod: 'cod', deliverySlot: 'tomorrow-3:00-PM', instructions: 'b'.repeat(501) },
+    data: {
+      items: [{ id: 3, quantity: 1 }],
+      shippingAddress: { name: 'Sara', email: ACCOUNTS.sara.email, phone: ACCOUNTS.sara.phone, address: 'Flat 5', city: 'Sahiwal' },
+      paymentMethod: 'cod',
+      deliverySlot: 'tomorrow-3:00-PM',
+      instructions: 'b'.repeat(501),
+    },
   });
   expect(customer.status()).toBe(422);
   expect(await count()).toBe(before);
@@ -164,10 +172,14 @@ test('staff add the customer’s instructions to a phone order', async ({ page }
   await page.locator('#name').fill('Phone Note E2E');
   await page.locator('#phone').fill('03449990011');
   await page.locator('#address').fill('9 Counter Street');
+  await chooseCity(page, 'Sahiwal');
   await page.getByLabel('Order Instructions (Optional)').fill('Deliver after 5 pm');
   await page.getByPlaceholder('Search products...').fill('Geometry');
   await page.getByRole('button', { name: 'Add Geometry Box' }).click();
-  await page.getByRole('button', { name: /Today|Tomorrow/ }).first().click();
+  await page
+    .getByRole('button', { name: /Today|Tomorrow/ })
+    .first()
+    .click();
   const created = page.waitForResponse((response) => response.url().endsWith('/api/orders') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Create Order' }).click();
   const { orderId } = await (await created).json();

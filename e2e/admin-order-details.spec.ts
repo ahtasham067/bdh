@@ -1,10 +1,14 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ACCOUNTS, loginAdmin, resetData } from './support';
+import { ACCOUNTS, flatRateCard, loginAdmin, resetData } from './support';
 
 // The admin's order page (/admin/orders/:id): everything an order recorded, from its own rows, so
 // later product edits don't change it; admins only, enforced by the API.
 test.describe.configure({ mode: 'serial' });
-test.beforeAll(resetData);
+// Delivery at a flat ₨89 (as before courier delivery): the bills below are built on it.
+test.beforeAll(async () => {
+  await resetData();
+  await flatRateCard(89);
+});
 
 async function token(request: APIRequestContext, kind: 'admin' | 'stockManager' | 'superAdmin' | 'customer'): Promise<string> {
   const response =
@@ -15,7 +19,11 @@ async function token(request: APIRequestContext, kind: 'admin' | 'stockManager' 
   return ((await response.json()) as { token: string }).token;
 }
 
-const items = (page: Page) => page.getByRole('region', { name: 'Ordered items' }).getByRole('listitem').filter({ has: page.getByRole('list', { name: 'What was chosen' }) });
+const items = (page: Page) =>
+  page
+    .getByRole('region', { name: 'Ordered items' })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('list', { name: 'What was chosen' }) });
 const noHorizontalScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
 let placedId = '';
@@ -26,7 +34,10 @@ test('an order with a size, a pack, a color and discounts shows exactly what was
   const configured = await request.put('/api/products/3', {
     headers: { Authorization: `Bearer ${admin}` },
     multipart: {
-      'product[colors]': JSON.stringify([{ name: 'Red', hex: '#D32F2F' }, { name: 'Blue', hex: '#1565C0' }]),
+      'product[colors]': JSON.stringify([
+        { name: 'Red', hex: '#D32F2F' },
+        { name: 'Blue', hex: '#1565C0' },
+      ]),
       'product[sell_pack]': 'true',
       'product[pack_size]': '10',
       'product[pack_price]': '900',
@@ -45,7 +56,14 @@ test('an order with a size, a pack, a color and discounts shows exactly what was
         // Marker Set (5), size Small (1): SKU MS-S, ₨200, no discount.
         { id: 5, sizeId: 1, purchase: 'single', quantity: 1 },
       ],
-      shippingAddress: { name: 'Ali Details', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: '12 Detail Road', city: 'Sahiwal', zipCode: '57000' },
+      shippingAddress: {
+        name: 'Ali Details',
+        email: ACCOUNTS.ali.email,
+        phone: ACCOUNTS.ali.phone,
+        address: '12 Detail Road',
+        city: 'Sahiwal',
+        zipCode: '57000',
+      },
       paymentMethod: 'cod',
       deliverySlot: 'tomorrow-3:00-PM',
     },
@@ -209,7 +227,10 @@ test('the list, the dashboard and phones lead to the order page', async ({ page 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/admin/orders');
-  await page.getByRole('link', { name: `View order #${id}` }).last().click();
+  await page
+    .getByRole('link', { name: `View order #${id}` })
+    .last()
+    .click();
   await expect(page).toHaveURL(`/admin/orders/${id}`);
 
   await page.goto(`/admin/orders/${placedId}`);

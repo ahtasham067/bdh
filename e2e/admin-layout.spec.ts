@@ -13,6 +13,7 @@ const PAGES = [
   { link: 'New manual order', path: '/admin/orders/new', heading: 'New manual order' },
   { link: 'Import / Export', path: '/admin/import-export', heading: 'Import / Export' },
   { link: 'Settings', path: '/admin/settings', heading: 'Settings' },
+  { link: 'Delivery charges (Leopards)', path: '/admin/delivery-charges', heading: 'Delivery charges (Leopards)' },
   { link: 'Delivery times', path: '/admin/delivery-times', heading: 'Delivery times' },
   { link: 'Days off', path: '/admin/days-off', heading: 'Days off' },
 ];
@@ -43,7 +44,11 @@ test('the sidebar reaches every section and marks the current one', async ({ pag
 
 test('old dashboard tab links open the pages they became', async ({ page }) => {
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
-  for (const [tab, path] of [['products', '/admin/products'], ['categories', '/admin/categories'], ['orders', '/admin/orders']]) {
+  for (const [tab, path] of [
+    ['products', '/admin/products'],
+    ['categories', '/admin/categories'],
+    ['orders', '/admin/orders'],
+  ]) {
     await page.goto(`/admin/dashboard?tab=${tab}`);
     await expect(page).toHaveURL(path);
   }

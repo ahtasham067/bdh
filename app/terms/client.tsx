@@ -77,7 +77,10 @@ export default function TermsPage() {
 
         <PolicySection title="Products and prices">
           <PolicyList>
-            <li>Prices are in Pakistani rupees (PKR). The checkout shows the delivery charge, or that it is still to be confirmed, before you order.</li>
+            <li>
+              Prices are in Pakistani rupees (PKR). The checkout shows the delivery charge, worked out from your city and your order’s weight, before you order;
+              pickup from our shop is free.
+            </li>
             <li>Prices and stock can change. Your cart and the checkout check them again, and the total shown when you place your order is what you pay.</li>
             <li>The total is rounded to the nearest whole rupee, shown as its own line on your bill.</li>
             <li>Product photos show the product as closely as we can; colours on your screen may look slightly different.</li>
@@ -103,7 +106,8 @@ export default function TermsPage() {
 
         <PolicySection title="Delivery">
           <p>
-            We deliver in Sahiwal. Where we deliver, how fast, and the delivery charges are in our{' '}
+            We deliver anywhere in Pakistan by courier, or you can pick up your order from our shop in Sahiwal. Where we deliver, how fast, and the delivery
+            charges are in our{' '}
             <Link href={SHIPPING_POLICY_PATH} className={policyLink}>
               Shipping policy
             </Link>

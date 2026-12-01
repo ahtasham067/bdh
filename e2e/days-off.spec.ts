@@ -12,7 +12,7 @@ const REASON = 'Closed for a family wedding.';
 
 const order = (deliverySlot: string, extra: Record<string, unknown> = {}) => ({
   items: [{ id: 3, quantity: 1 }],
-  shippingAddress: { name: 'Ali Customer', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Sahiwal' },
+  shippingAddress: { name: 'Ali Customer', email: ACCOUNTS.ali.email, phone: ACCOUNTS.ali.phone, address: 'House 1, Street 2, Sahiwal', city: 'Sahiwal' },
   paymentMethod: 'cod',
   deliverySlot,
   ...extra,
@@ -76,7 +76,7 @@ test('closed today: told once, browsing open, cart and checkout wait, every onli
   const guest = await request.post('/api/orders', {
     data: order(`${addDays(today, 1)} 11:00-12:00`, {
       guest: true,
-      shippingAddress: { name: 'Guest Buyer', phone: '03335550101', email: '', address: 'House 9, Street 4, Sahiwal' },
+      shippingAddress: { name: 'Guest Buyer', phone: '03335550101', email: '', address: 'House 9, Street 4, Sahiwal', city: 'Sahiwal' },
     }),
   });
   expect(guest.status()).toBe(422);
@@ -92,7 +92,7 @@ test('staff can still enter a phone order on a day off, told the shop is closed'
     headers: { Authorization: `Bearer ${await adminToken(request)}` },
     data: order(options[0].id, {
       adminCreated: true,
-      shippingAddress: { name: 'Phone Customer', email: 'phone.customer@example.com', phone: '03335550102', address: 'House 3, Sahiwal' },
+      shippingAddress: { name: 'Phone Customer', email: 'phone.customer@example.com', phone: '03335550102', address: 'House 3, Sahiwal', city: 'Sahiwal' },
     }),
   });
   expect(manual.status(), await manual.text()).toBe(201);

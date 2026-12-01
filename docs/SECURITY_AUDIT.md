@@ -8,13 +8,13 @@ Production-readiness audit of the Bharawan Di Hatti store: the Next.js 16 app wi
 
 ## Summary
 
-| Severity | Found | Fixed | Remaining |
-|---|---|---|---|
-| Critical | 0 (1 from a dependency, counted under S2) | – | 0 |
-| High | 3 | 3 | 0 |
-| Medium | 3 | 3 | 0 |
-| Low | 6 | 5 | 1 accepted (S12) |
-| Configuration | 1 | done in the deployment | see the launch checklist |
+| Severity      | Found                                     | Fixed                  | Remaining                |
+| ------------- | ----------------------------------------- | ---------------------- | ------------------------ |
+| Critical      | 0 (1 from a dependency, counted under S2) | –                      | 0                        |
+| High          | 3                                         | 3                      | 0                        |
+| Medium        | 3                                         | 3                      | 0                        |
+| Low           | 6                                         | 5                      | 1 accepted (S12)         |
+| Configuration | 1                                         | done in the deployment | see the launch checklist |
 
 ## What was verified sound (no change needed)
 
@@ -200,7 +200,7 @@ Production-readiness audit of the Bharawan Di Hatti store: the Next.js 16 app wi
 
 - **History:** `gitleaks git --log-opts=--all` over all 67 commits: no leaks. Manual checks for
   Supabase keys, Resend keys, Cloudinary secrets, JWTs, Postgres URLs with passwords, private keys and
-  `master.key`: none committed (a `postgres://…@localhost` placeholder and Rails code *referring* to
+  `master.key`: none committed (a `postgres://…@localhost` placeholder and Rails code _referring_ to
   `secret_key_base` only).
 - **Tracked files:** no `.env*` other than `.env.example` (placeholders only), no keys or certificates.
   The parity recordings named `*Credentials.json` hold only error messages.
@@ -216,12 +216,12 @@ A delta audit of what changed since 2026-09-29: distance delivery and openroutes
 featured products, the Steel & Slate redesign, and the new minimum order amount. Every check above was
 run again on the local and test stacks (nothing was tried against production).
 
-| Severity | Found | Fixed | Remaining |
-|---|---|---|---|
-| Critical / High | 0 | – | 0 |
-| Medium | 1 (S14) | 1 | 0 (residual noted) |
-| Low | 2 (S15, S16) | 2 | 0 |
-| Info | 1 (S17) | 1 | 0 |
+| Severity        | Found        | Fixed | Remaining          |
+| --------------- | ------------ | ----- | ------------------ |
+| Critical / High | 0            | –     | 0                  |
+| Medium          | 1 (S14)      | 1     | 0 (residual noted) |
+| Low             | 2 (S15, S16) | 2     | 0                  |
+| Info            | 1 (S17)      | 1     | 0                  |
 
 ### S14 — Medium — Logout didn't end the session (fixed)
 
@@ -304,12 +304,12 @@ Approved orders and manual-order extra discounts, city zones with normal and urg
 Google Places search, saved addresses, and WhatsApp order confirmation. Checked on the local and test
 stacks only (nothing was tried against production).
 
-| Severity | Found | Fixed | Remaining |
-|---|---|---|---|
-| Critical / High | 0 | – | 0 |
-| Medium | 0 | – | 0 |
-| Low | 0 | – | 0 |
-| Info | 1 (S18) | 1 | 0 |
+| Severity        | Found   | Fixed | Remaining |
+| --------------- | ------- | ----- | --------- |
+| Critical / High | 0       | –     | 0         |
+| Medium          | 0       | –     | 0         |
+| Low             | 0       | –     | 0         |
+| Info            | 1 (S18) | 1     | 0         |
 
 ### What was checked
 
@@ -347,6 +347,27 @@ stacks only (nothing was tried against production).
   comparison can leak timing.
 - **Fix:** `sameText()` (constant-time) in `lib/server/whatsapp.ts`, as for the signatures.
 
+## Changes since, 2026-11-27: courier rates, pickup, no maps
+
+Not a new audit: the security-relevant facts of the courier-rates change, for the next one.
+
+- **Less attack surface.** The Google Places endpoints (`/api/places/*`), the road-distance calls, the
+  maps script and the browser's location access are gone: the CSP no longer allows Google's map hosts,
+  and the Permissions-Policy turns geolocation off (`geolocation=()`). No Google key is read any more.
+- **New endpoints.** `GET/PUT /api/admin/delivery-charges` and `POST …/preview` need `delivery.update`
+  (stock managers and staff without the Delivery section 403, visitors 401); `save_delivery_charges`
+  checks the admin's right again in SQL (`admin_can_manage_delivery`, 42501). `PUT
+/api/admin/orders/:id/delivery` and the charge override need `order.update`; a manual order's own
+  charge too (403 otherwise). `PATCH /api/addresses/:id` changes only the customer's own address (404
+  otherwise). `GET /api/cities` is public, static data.
+- **Prices.** The rate card is validated twice (field messages in `lib/courier-rate-card.ts`, the
+  `courier_rate_card_valid` check on the column). The delivery charge is the server's: a browser's
+  `deliveryCharges` that differs is refused (422), and customers never receive the rate card, the
+  service or the catalog weights (the quote strips them).
+- **Database.** New columns have check constraints (delivery type and service, weights 1–100,000 g,
+  charge source); the new functions run as the caller, with an empty `search_path`, and only
+  `service_role` may execute them (`courier_rate_card.test.sql`).
+
 ## How to re-check
 
 ```bash
@@ -354,5 +375,5 @@ npm audit --omit=dev --audit-level=high       # dependencies
 gitleaks git . --log-opts="--all" --redact     # history
 supabase test db                              # RLS, grants, function privileges
 E2E_BASE_URL=http://127.0.0.1:3100 npx playwright test e2e/security-seo.spec.ts e2e/soft-delete.spec.ts e2e/minimum-order.spec.ts \
-  e2e/brands.spec.ts e2e/manual-order-extras.spec.ts e2e/delivery-zones.spec.ts e2e/whatsapp.spec.ts
+  e2e/brands.spec.ts e2e/manual-order-extras.spec.ts e2e/delivery-charges.spec.ts e2e/whatsapp.spec.ts
 ```

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ACCOUNTS, adminToken, fitsWidth, loginAdmin, putSettings, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCity, fitsWidth, flatRateCard, loginAdmin, putSettings, resetData } from './support';
 
 // The minimum order amount (lib/minimum-order.ts): the admin sets it in Settings; online orders need
 // that much in items (discounted prices, before delivery). The cart and checkout show it and hold the
@@ -7,11 +7,15 @@ import { ACCOUNTS, adminToken, fitsWidth, loginAdmin, putSettings, resetData } f
 // phone orders may go below it. Seed prices: Geometry Box ₨100 (was ₨150), Blue Ball Pen ₨50; delivery
 // is a fixed ₨89.
 test.describe.configure({ mode: 'serial' });
-test.beforeAll(resetData);
+// Delivery at a flat ₨89 (as before courier delivery): the bills below are built on it.
+test.beforeAll(async () => {
+  await resetData();
+  await flatRateCard(89);
+});
 test.afterAll(async ({ request }) => putSettings(request, { minimumOrderAmount: 0 }));
 
 const ORDER = {
-  shippingAddress: { name: 'Api Guest', phone: '0311 2223333', address: 'House 1, Street 2, Model Town' },
+  shippingAddress: { name: 'Api Guest', phone: '0311 2223333', address: 'House 1, Street 2, Model Town', city: 'Sahiwal' },
   paymentMethod: 'cod',
   deliverySlot: 'tomorrow-3:00-PM',
 };
@@ -70,7 +74,7 @@ test('the admin sets the minimum order; bad amounts and other roles are refused'
   await expect(page.getByLabel('Minimum order amount (₨)')).toHaveValue('250');
   await expect(page.getByText('Current minimum order: ₨250')).toBeVisible();
   // Saving it left the delivery settings as they were.
-  expect(await (await request.get('/api/settings')).json()).toMatchObject({ minimumOrderAmount: 250, deliveryPricing: 'flat', deliveryCharge: 89, freeDeliveryThreshold: 4000 });
+  expect(await (await request.get('/api/settings')).json()).toMatchObject({ minimumOrderAmount: 250, freeDeliveryThreshold: 4000 });
 });
 
 test('the cart shows the minimum and holds checkout until the items reach it', async ({ page }) => {
@@ -82,10 +86,10 @@ test('the cart shows the minimum and holds checkout until the items reach it', a
   await expect(proceed(page)).toBeDisabled();
   await expect(summary(page)).toContainText('Minimum order: ₨250 in items, before delivery');
 
-  // Two: ₨200 in items, ₨289 with delivery, still short: delivery doesn't count.
+  // Two: ₨200 in items (delivery worked out at checkout), still short: delivery doesn't count.
   await page.getByRole('button', { name: 'One more Geometry Box' }).click();
   await expect(notice).toContainText('Add ₨50 more');
-  await expect(summary(page)).toContainText('₨289');
+  await expect(summary(page)).toContainText('At checkout');
   await expect(proceed(page)).toBeDisabled();
 
   // Exactly the minimum (₨200 + ₨50) is enough.
@@ -114,6 +118,7 @@ test('checkout holds a guest order below the minimum, and the server refuses one
   await page.getByLabel('Full name *').fill('Guest Shopper');
   await page.getByLabel('Phone number *').fill('0300 111 2222');
   await page.getByLabel('Address *').fill('House 4, Street 9, Farid Town near the park');
+  await chooseCity(page, 'Sahiwal');
   await expect(page.getByRole('button', { name: 'Place order' })).toBeDisabled();
   await notice.getByRole('link', { name: 'Back to your cart' }).click();
   await expect(page).toHaveURL('/cart');
@@ -125,14 +130,20 @@ test('checkout holds a guest order below the minimum, and the server refuses one
   // Delivery doesn't count either: ₨200 in items is still ₨50 short.
   expect((await (await guestOrder(request, [{ id: 3, quantity: 2 }])).json()).errors).toEqual([message('₨250', '₨50')]);
   // At the minimum it is placed.
-  const placed = await guestOrder(request, [{ id: 3, quantity: 2 }, { id: 1, quantity: 1 }]);
+  const placed = await guestOrder(request, [
+    { id: 3, quantity: 2 },
+    { id: 1, quantity: 1 },
+  ]);
   expect(placed.status()).toBe(201);
 });
 
 test('a customer is held to the minimum too; staff phone orders may go below it', async ({ page, request }) => {
   const customer = await customerToken(request);
   const order = (items: Record<string, unknown>[]) =>
-    request.post('/api/orders', { headers: { Authorization: `Bearer ${customer}` }, data: { items, ...ORDER, shippingAddress: { ...ORDER.shippingAddress, email: ACCOUNTS.ali.email } } });
+    request.post('/api/orders', {
+      headers: { Authorization: `Bearer ${customer}` },
+      data: { items, ...ORDER, shippingAddress: { ...ORDER.shippingAddress, email: ACCOUNTS.ali.email } },
+    });
   const refused = await order([{ id: 1, quantity: 4 }]);
   expect(refused.status()).toBe(422);
   expect((await refused.json()).errors).toEqual([message('₨250', '₨50')]);
@@ -166,7 +177,14 @@ test('packs count at their pack price, together with single pieces', async ({ re
   expect(quote).toMatchObject({ subtotal: 900, minimumOrderAmount: 1000 });
   expect((await (await guestOrder(request, [{ id: 3, quantity: 1, purchase: 'pack' }])).json()).errors).toEqual([message('₨1,000', '₨100')]);
   // A pack (₨900) and a piece (₨100) make exactly ₨1,000.
-  expect((await guestOrder(request, [{ id: 3, quantity: 1, purchase: 'pack' }, { id: 3, quantity: 1 }])).status()).toBe(201);
+  expect(
+    (
+      await guestOrder(request, [
+        { id: 3, quantity: 1, purchase: 'pack' },
+        { id: 3, quantity: 1 },
+      ])
+    ).status(),
+  ).toBe(201);
 });
 
 test('on a phone: the settings, cart and checkout fit the screen with the minimum shown', async ({ page, request }) => {

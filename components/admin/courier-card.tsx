@@ -54,11 +54,21 @@ async function post<T>(path: string, body: unknown, action: string): Promise<T> 
   return response.json() as Promise<T>;
 }
 
-export function CourierCard({ orderId }: { orderId: number }) {
+/** The order's parcel weight in kg for the booking form (10 g to 100 kg, the courier's limits); 1 kg without one. */
+function weightKgFor(grams: number | null | undefined): string {
+  if (!grams || !Number.isFinite(grams)) return '1';
+  return String(Number((Math.min(100_000, Math.max(10, grams)) / 1000).toFixed(3)));
+}
+
+/**
+ * `weightGrams` and `city`: the order's parcel weight and delivery city (courier delivery), which fill the
+ * booking form (the courier's city of the same name is chosen once its list has loaded).
+ */
+export function CourierCard({ orderId, weightGrams = null, city = null }: { orderId: number; weightGrams?: number | null; city?: string | null }) {
   const [state, setState] = useState<CourierState | null>(null);
   const [cities, setCities] = useState<{ id: string; name: string }[] | null>(null);
   const [cityId, setCityId] = useState('');
-  const [weight, setWeight] = useState('1');
+  const [weight, setWeight] = useState(() => weightKgFor(weightGrams));
   const [pieces, setPieces] = useState('1');
   const [instructions, setInstructions] = useState('');
   const [tariff, setTariff] = useState<number | null>(null);
@@ -87,10 +97,15 @@ export function CourierCard({ orderId }: { orderId: number }) {
     authFetch('admin', '/api/admin/courier/cities', { cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, { action: "load the courier's cities" }));
-        setCities(((await response.json()) as { cities: { id: string; name: string }[] }).cities);
+        const list = ((await response.json()) as { cities: { id: string; name: string }[] }).cities;
+        setCities(list);
+        // The order's own city, when the courier lists it by that name.
+        const wanted = city?.trim().toLowerCase();
+        const match = wanted ? list.find((entry) => entry.name.trim().toLowerCase() === wanted) : undefined;
+        if (match) setCityId((current) => current || match.id);
       })
       .catch((failure) => setError(thrownErrorMessage(failure, { action: "load the courier's cities" })));
-  }, [canBook, cities]);
+  }, [canBook, cities, city]);
 
   const run = async (name: string, work: () => Promise<void>) => {
     setError('');

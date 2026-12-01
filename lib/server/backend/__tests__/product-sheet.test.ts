@@ -55,7 +55,19 @@ const size = (fields: Partial<SizeRow>): SizeRow =>
 const pen = product({});
 const markers = product({ id: 5, name: 'Marker Set', slug: 'marker-set', default_size_id: 12, stock: 0, selling_price: 220 });
 const small = size({});
-const medium = size({ id: 12, size_name: 'Medium', size_code: 'M', sku: 'MS-M', stock: 30, selling_price: 250, sell_pack: false, pack_size: null, pack_price: null, pack_discounted_price: null, pack_has_discount: false });
+const medium = size({
+  id: 12,
+  size_name: 'Medium',
+  size_code: 'M',
+  sku: 'MS-M',
+  stock: 30,
+  selling_price: 250,
+  sell_pack: false,
+  pack_size: null,
+  pack_price: null,
+  pack_discounted_price: null,
+  pack_has_discount: false,
+});
 
 const context = (): ImportContext => ({
   categories: [
@@ -81,8 +93,28 @@ const plan = (rows: SheetRow[]) => planImport(readTable(asTable(rows)).rows, con
 test('exports a product without sizes as one row and a product with sizes as a row per size', () => {
   const rows = exported();
   expect(rows).toHaveLength(3);
-  expect(rows[0]).toMatchObject({ product_id: 1, name: 'Blue Ball Pen', category: 'Stationery', stock: 100, single: 'Yes', single_price: 50, pack: 'No', image: 'https://img.example/pen.jpg' });
-  expect(rows[1]).toMatchObject({ product_id: 5, size_id: 11, size_name: 'Small', sku: 'MS-S', stock: 15, pack: 'Yes', pack_size: 10, pack_price: 1800, pack_discount: 1700, default_size: 'No' });
+  expect(rows[0]).toMatchObject({
+    product_id: 1,
+    name: 'Blue Ball Pen',
+    category: 'Stationery',
+    stock: 100,
+    single: 'Yes',
+    single_price: 50,
+    pack: 'No',
+    image: 'https://img.example/pen.jpg',
+  });
+  expect(rows[1]).toMatchObject({
+    product_id: 5,
+    size_id: 11,
+    size_name: 'Small',
+    sku: 'MS-S',
+    stock: 15,
+    pack: 'Yes',
+    pack_size: 10,
+    pack_price: 1800,
+    pack_discount: 1700,
+    default_size: 'No',
+  });
   expect(rows[2]).toMatchObject({ size_id: 12, size_name: 'Medium', stock: 30, default_size: 'Yes', pack: 'No' });
 });
 
@@ -92,7 +124,12 @@ test('an unedited export imports as unchanged', () => {
 
 test('a product with colors imports as unchanged, whatever order its stored colors keep their keys in', () => {
   // jsonb returns an object's keys shortest first ({hex, name}); the sheet reads {name, hex}.
-  const colored = product({ colors: [{ hex: '#000000', name: 'Black' }, { hex: '#1565c0', name: 'Blue' }] as unknown as ProductRow['colors'] });
+  const colored = product({
+    colors: [
+      { hex: '#000000', name: 'Black' },
+      { hex: '#1565c0', name: 'Blue' },
+    ] as unknown as ProductRow['colors'],
+  });
   const rows = exportRows([colored], new Map());
   expect(rows[0].colors).toBe('Black #000000; Blue #1565c0');
   const result = planImport(readTable(asTable(rows)).rows, { ...context(), products: new Map([[1, colored]]) });
@@ -108,7 +145,10 @@ test('edited stock, prices, packs and discounts update each size on its own', ()
   const [penChange, markerChange] = result.changes;
   expect(penChange).toMatchObject({ id: 1, attrs: { stock: 80, selling_price: 50 } });
   expect(markerChange.sizes).toEqual([
-    expect.objectContaining({ id: 11, attrs: expect.objectContaining({ stock: 20, pack_size: 12, pack_price: 2000, pack_discounted_price: 1900, discounted_price: 180 }) }),
+    expect.objectContaining({
+      id: 11,
+      attrs: expect.objectContaining({ stock: 20, pack_size: 12, pack_price: 2000, pack_discounted_price: 1900, discounted_price: 180 }),
+    }),
     expect.objectContaining({ id: 12, attrs: expect.objectContaining({ stock: 30 }) }),
   ]);
 });
@@ -116,7 +156,17 @@ test('edited stock, prices, packs and discounts update each size on its own', ()
 test('a row without Product ID adds a product; a row without Size ID adds a size', () => {
   const rows: SheetRow[] = [
     ...exported(),
-    { product_id: null, name: 'Sticky Notes', category: 'General Store', stock: 50, single: 'Yes', single_price: 40, pack: 'Yes', pack_size: 5, pack_price: 180 },
+    {
+      product_id: null,
+      name: 'Sticky Notes',
+      category: 'General Store',
+      stock: 50,
+      single: 'Yes',
+      single_price: 40,
+      pack: 'Yes',
+      pack_size: 5,
+      pack_price: 180,
+    },
     { ...exported()[1], size_id: null, size_name: 'Large', sku: 'MS-L', stock: 8 },
   ];
   const result = plan(rows);
@@ -134,7 +184,7 @@ test('every problem is reported by row and nothing is applied', () => {
   const result = plan([...rows, { ...rows[2], size_id: 99, size_name: 'Huge', stock: 1 }]);
   expect(result.changes).toEqual([]);
   expect(result.errors).toEqual([
-    { row: 2, message: 'The category “Toys” doesn\'t exist. Create it first, or use one of: Stationery, General Store.' },
+    { row: 2, message: "The category “Toys” doesn't exist. Create it first, or use one of: Stationery, General Store." },
     { row: 2, message: 'Featured must be Yes or No (it is “maybe”).' },
     { row: 2, message: 'The single piece discounted price must be less than the single piece price.' },
     // Row 3's empty Pack Price keeps the size's stored one.
@@ -156,7 +206,12 @@ test('duplicates, disagreeing rows and missing columns are caught', () => {
     { row: 3, message: 'Product 5: the size “Small” is listed more than once.' },
     { row: 3, message: 'The SKU “MS-S” is used on more than one row.' },
   ]);
-  expect(readTable([['Product ID', 'Product Name'], [1, 'Pen']]).errors[0].message).toMatch(/^The file is missing the columns “Category”, “Stock”/);
+  expect(
+    readTable([
+      ['Product ID', 'Product Name'],
+      [1, 'Pen'],
+    ]).errors[0].message,
+  ).toMatch(/^The file is missing the columns “Category”, “Stock”/);
   expect(readTable([COLUMNS.map((column) => column.header)]).errors).toEqual([{ row: null, message: 'The file has no product rows.' }]);
 });
 
@@ -168,7 +223,15 @@ const planWith = (rows: SheetRow[], products: ProductRow[], sizes = new Map<numb
     products: new Map(products.map((entry) => [entry.id, entry])),
     sizes,
   });
-const newRow = (fields: SheetRow): SheetRow => ({ product_id: null, category: 'Stationery', stock: 10, single: 'Yes', single_price: 20, pack: 'No', ...fields });
+const newRow = (fields: SheetRow): SheetRow => ({
+  product_id: null,
+  category: 'Stationery',
+  stock: 10,
+  single: 'Yes',
+  single_price: 20,
+  pack: 'No',
+  ...fields,
+});
 
 describe('rows without a Product ID', () => {
   test('a Product ID updates that product, whatever the row is called', () => {
@@ -202,9 +265,7 @@ describe('rows without a Product ID', () => {
     const twin = product({ id: 7, name: 'blue ball pen', slug: 'blue-ball-pen-2' });
     const result = planWith([newRow({ name: 'Blue Ball Pen' })], [pen, twin]);
     expect(result.changes).toEqual([]);
-    expect(result.errors).toEqual([
-      { row: 2, message: '“Blue Ball Pen” matches 2 products (IDs 1, 7). Put the Product ID of the one to update in this row.' },
-    ]);
+    expect(result.errors).toEqual([{ row: 2, message: '“Blue Ball Pen” matches 2 products (IDs 1, 7). Put the Product ID of the one to update in this row.' }]);
     // With the Product ID it is clear.
     expect(planWith([newRow({ product_id: 7, name: 'Blue Ball Pen' })], [pen, twin]).errors).toEqual([]);
   });
@@ -221,7 +282,15 @@ describe('rows without a Product ID', () => {
 });
 
 describe('empty cells', () => {
-  const stored = product({ featured: true, status: 'draft', track_stock_quantity: false, colors: [{ name: 'Red', hex: '#D32F2F' }], sell_pack: true, pack_size: 10, pack_price: 450 });
+  const stored = product({
+    featured: true,
+    status: 'draft',
+    track_stock_quantity: false,
+    colors: [{ name: 'Red', hex: '#D32F2F' }],
+    sell_pack: true,
+    pack_size: 10,
+    pack_price: 450,
+  });
   const bare: SheetRow = { product_id: 1, name: 'Blue Ball Pen', category: 'Stationery' };
 
   test('keep what a product has, on a row with its ID or its name', () => {
@@ -240,7 +309,15 @@ describe('empty cells', () => {
     const row: SheetRow = { product_id: 5, name: 'Marker Set', category: 'Stationery', size_id: 11, size_name: 'Small', pack_discount: 1700 };
     expect(plan([row, exported()[2]])).toMatchObject({ unchanged: 1, errors: [] });
     const cleared = plan([{ ...row, pack_discount: null }, exported()[2]]).changes[0].sizes[0];
-    expect(cleared.attrs).toMatchObject({ size_code: 'S', sku: 'MS-S', purchasing_price: 150, stock: 15, sell_pack: true, pack_price: 1800, pack_discounted_price: null });
+    expect(cleared.attrs).toMatchObject({
+      size_code: 'S',
+      sku: 'MS-S',
+      purchasing_price: 150,
+      stock: 15,
+      sell_pack: true,
+      pack_price: 1800,
+      pack_discounted_price: null,
+    });
   });
 
   test('a new product still gets the defaults, and needs its prices', () => {
@@ -468,7 +545,7 @@ describe('the Brand column (added after the port)', () => {
   test('an unknown brand is refused, naming the ones there are', () => {
     const [row] = exportRows([pen], new Map());
     expect(withBrands([{ ...row, brand: 'Nope' }]).errors).toEqual([
-      { row: 2, message: 'The brand “Nope” doesn\'t exist. Add it in Catalog → Brands first, or use one of: Dollar, Piano.' },
+      { row: 2, message: "The brand “Nope” doesn't exist. Add it in Catalog → Brands first, or use one of: Dollar, Piano." },
     ]);
   });
 });
@@ -502,7 +579,9 @@ describe('percentage discounts in the workbook (added after the port)', () => {
 
   test('a bad percentage is refused', () => {
     const [row] = exportRows([pen], new Map());
-    expect(plan([{ ...row, single_discount_pct: '120' }]).errors).toEqual([{ row: 2, message: 'The single piece % off must be more than 0 and less than 100.' }]);
+    expect(plan([{ ...row, single_discount_pct: '120' }]).errors).toEqual([
+      { row: 2, message: 'The single piece % off must be more than 0 and less than 100.' },
+    ]);
   });
 });
 
@@ -518,5 +597,40 @@ describe('Pack Or Bulk in the workbook (added after the port)', () => {
     ]);
     expect(plan([{ ...row, pack_mode: 'crate' }]).errors).toEqual([{ row: 2, message: 'Pack Or Bulk must be Pack or Bulk (it is “crate”).' }]);
     expect(plan([{ ...row, pack_mode: null }])).toMatchObject({ changes: [], unchanged: 1 });
+  });
+});
+
+describe('Weight (g) and Pack Weight (g)', () => {
+  const weighed = product({ weight_grams: 120, pack_weight_grams: 650 } as Partial<ProductRow>);
+
+  test('are exported per row, empty without a weight, and an untouched file is unchanged', () => {
+    expect(COLUMNS.slice(-2).map((column) => column.header)).toEqual(['Weight (g)', 'Pack Weight (g)']);
+    expect(exported().map((row) => [row.weight, row.pack_weight])).toEqual([
+      [null, null],
+      [null, null],
+      [null, null],
+    ]);
+    const rows = exportRows([weighed], new Map());
+    expect([rows[0].weight, rows[0].pack_weight]).toEqual([120, 650]);
+    expect(planWith(rows, [weighed])).toMatchObject({ unchanged: 1, changes: [], errors: [] });
+  });
+
+  test('a weight sets it, for a product and for each size; an empty cell keeps the stored one', () => {
+    const rows = exported();
+    rows[0] = { ...rows[0], weight: 250, pack_weight: 2600 };
+    rows[2] = { ...rows[2], weight: 90 };
+    const result = plan(rows);
+    expect(result.errors).toEqual([]);
+    expect(result.changes[0].attrs).toMatchObject({ weight_grams: 250, pack_weight_grams: 2600 });
+    expect(result.changes[1].sizes.map((entry) => entry.attrs.weight_grams)).toEqual([undefined, 90]);
+    expect(planWith([{ ...exportRows([weighed], new Map())[0], weight: null }], [weighed])).toMatchObject({ unchanged: 1, changes: [] });
+  });
+
+  test('whole grams from 1 to 100 kg', () => {
+    for (const weight of [12.5, 0, 100001, 'heavy']) {
+      const rows = exported();
+      rows[0] = { ...rows[0], weight };
+      expect(plan(rows).errors.length).toBeGreaterThan(0);
+    }
   });
 });

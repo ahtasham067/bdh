@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ACCOUNTS, chooseCategory, loginAdmin, loginCustomer, resetData } from './support';
+import { ACCOUNTS, chooseCategory, chooseCity, loginAdmin, loginCustomer, resetData } from './support';
 
 // Inventory AD1–AD16: the admin panel for both roles, including the fixes F-1…F-6.
 test.beforeAll(resetData);
@@ -183,6 +183,7 @@ async function manualOrder(page: Page, customer: { name: string; phone: string; 
   await page.locator('#phone').fill(customer.phone);
   if (customer.email) await page.locator('#email').fill(customer.email);
   await page.locator('#address').fill(customer.address);
+  await chooseCity(page, 'Sahiwal');
   await page.getByPlaceholder('Search products...').fill('Geometry');
   await page.getByRole('button', { name: 'Add Geometry Box' }).click();
   await page

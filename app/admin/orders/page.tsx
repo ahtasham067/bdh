@@ -41,6 +41,8 @@ interface Order {
   paymentStatus?: string | null;
   /** Outside the delivery area: the shop still sets the delivery charge (on the order's page). */
   deliveryChargePending?: boolean;
+  /** 'pickup': collected from the shop (orders placed since courier delivery). */
+  deliveryType?: 'delivery' | 'pickup';
 }
 
 /** The order's payment: its method, an online payment's status, and a delivery charge still to set. */
@@ -50,6 +52,7 @@ function paymentCell(order: Order) {
       <span className="text-[14px] text-ink-soft">{paymentMethodLabel(order.paymentMethod)}</span>
       <PaymentStatusPill status={order.paymentStatus} />
       {order.deliveryChargePending && <InkPill tone="amber">Delivery charge to confirm</InkPill>}
+      {order.deliveryType === 'pickup' && <InkPill tone="violet">Pickup</InkPill>}
     </span>
   );
 }

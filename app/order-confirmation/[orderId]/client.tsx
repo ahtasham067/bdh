@@ -19,7 +19,8 @@ import { useStoreSettings } from '@/hooks/use-store-settings';
 import { formatCurrency } from '@/lib/currency';
 import { lineTotal } from '@/lib/money';
 import { formatDeliverySlot } from '@/lib/delivery-slots';
-import { NORMAL_DELIVERY_SLOT } from '@/lib/delivery-options';
+import { NORMAL_DELIVERY_SLOT, PICKUP_SLOT } from '@/lib/delivery-type';
+import { PickupDetails } from '@/components/ink/delivery-type-picker';
 import { authFetch, getAccessToken } from '@/lib/client/auth-session';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 import { ParcelTracking, type ParcelShipment } from '@/components/ink/parcel-tracking';
@@ -54,6 +55,8 @@ interface Order {
   deliveryCharges?: number;
   /** Outside the delivery area: the shop still sets the delivery charge (the total leaves it out). */
   deliveryChargePending?: boolean;
+  /** 'pickup': collected from the shop's Outlet 1 (orders placed since courier delivery). */
+  deliveryType?: 'delivery' | 'pickup';
   /** The parcel, once the shop has booked it with the courier. */
   shipment?: ParcelShipment;
   /** Only when the total was rounded to whole rupees (lib/bill.ts): what was added to or taken off. */
@@ -267,18 +270,21 @@ export default function OrderConfirmationPage() {
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Shipping address</CardTitle>
+                  <CardTitle>{order.deliveryType === 'pickup' ? 'Pickup from shop' : 'Shipping address'}</CardTitle>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-1 text-[16px] leading-[1.5] text-ink-soft">
-                  {/* Some older orders were saved without an address. */}
+                  {order.deliveryType === 'pickup' && <PickupDetails storeHours={settings?.storeHours} />}
+                  {/* Some older orders were saved without an address; a pickup has the customer's details only. */}
                   {order.shippingAddress ? (
                     <>
                       <p className="font-bold text-ink">{order.shippingAddress.name}</p>
-                      <p>
-                        {order.shippingAddress.address}
-                        {order.shippingAddress.city && `, ${order.shippingAddress.city}`}
-                        {order.shippingAddress.zipCode && ` ${order.shippingAddress.zipCode}`}
-                      </p>
+                      {order.deliveryType !== 'pickup' && (
+                        <p>
+                          {order.shippingAddress.address}
+                          {order.shippingAddress.city && `, ${order.shippingAddress.city}`}
+                          {order.shippingAddress.zipCode && ` ${order.shippingAddress.zipCode}`}
+                        </p>
+                      )}
                       {order.guest ? (
                         <>
                           <p>Phone: {order.shippingAddress.phone}</p>
@@ -331,11 +337,13 @@ export default function OrderConfirmationPage() {
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink-soft">Delivery charges</dt>
                   <dd className="font-bold">
-                    {order.deliveryChargePending
-                      ? 'To be confirmed by the shop'
-                      : Number(order.deliveryCharges ?? 0) === 0
-                        ? 'Free'
-                        : formatCurrency(Number(order.deliveryCharges))}
+                    {order.deliveryType === 'pickup' && Number(order.deliveryCharges ?? 0) === 0
+                      ? 'Free (pickup)'
+                      : order.deliveryChargePending
+                        ? 'To be confirmed by the shop'
+                        : Number(order.deliveryCharges ?? 0) === 0
+                          ? 'Free'
+                          : formatCurrency(Number(order.deliveryCharges))}
                   </dd>
                 </div>
                 <RoundingRow amount={order.roundingAdjustment} />
@@ -359,7 +367,9 @@ export default function OrderConfirmationPage() {
                 </div>
                 {order.deliverySlot && (
                   <div className="flex flex-col gap-0.5 rounded-[14px] bg-tint-violet px-4 py-3">
-                    <dt className="font-bold">{order.deliverySlot === NORMAL_DELIVERY_SLOT ? 'Delivery' : 'Delivery time slot'}</dt>
+                    <dt className="font-bold">
+                      {order.deliverySlot === NORMAL_DELIVERY_SLOT || order.deliverySlot === PICKUP_SLOT ? 'Delivery' : 'Delivery time slot'}
+                    </dt>
                     <dd className="text-ink-soft">{formatDeliverySlot(order.deliverySlot)}</dd>
                   </div>
                 )}

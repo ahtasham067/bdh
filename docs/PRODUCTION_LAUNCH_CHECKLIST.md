@@ -73,7 +73,6 @@ numbers in brackets).
 - [ ] Supabase URL, publishable key, secret key
 - [ ] Cloudinary cloud name, key, secret; `CLOUDINARY_FOLDER=bdh/production`
 - [ ] `RESEND_API_KEY`, `EMAIL_FROM` (verified domain), `CONTACT_EMAIL_TO`
-- [ ] `DELIVERY_STANDARD_CHARGE`
 - [ ] No "Missing environment variables" line in the Vercel runtime logs
 
 ## Domain and HTTPS

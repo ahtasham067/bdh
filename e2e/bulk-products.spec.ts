@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ACCOUNTS, adminToken, chooseCategory, fitsWidth, loginAdmin, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCategory, chooseCity, fitsWidth, loginAdmin, resetData } from './support';
 
 // Bulk products made from scratch in the admin's product form, with a picture (a save with a picture
 // used to fail as a server error where Cloudinary wasn't set up; lib/server/backend/images.ts now
@@ -117,6 +117,7 @@ test('customers buy 6, 7, 8 or 9 notebooks, fewer is refused, and the order keep
   await page.getByLabel('Full name *').fill('Bulk Buyer');
   await page.getByLabel('Phone number *').fill('0300 1112223');
   await page.getByLabel('Address *').fill('House 9, Street 3, Farid Town, Sahiwal');
+  await chooseCity(page, 'Sahiwal');
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
   const orderId = new URL(page.url()).pathname.split('/').pop();
