@@ -91,8 +91,9 @@ On the admin's order page (`order.update`):
   courier collects the booked amount: cancel the booking first). The bill is worked out again each time.
 - The manual order page offers Delivery or Pickup, the City and address, and "Set the delivery charge
   myself" for staff who may change orders.
-- The courier card is filled with the order's weight and the courier's city of the same name; pickup
-  orders are never booked.
+- The courier card is filled with the order's weight, the courier's city of the same name and the
+  service the order was charged for; pickup orders are never booked. With automatic booking on, a
+  delivery order is booked with Leopards as it is placed (`docs/COURIER.md`).
 
 ## Products without a weight
 

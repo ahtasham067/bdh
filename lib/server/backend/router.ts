@@ -212,6 +212,10 @@ route('POST', '/orders/:id/shipment', courier.book);
 route('POST', '/orders/:id/shipment/refresh', courier.refresh);
 route('POST', '/orders/:id/shipment/cancel', courier.cancel);
 route('POST', '/orders/:id/shipment/tariff', courier.tariff);
+// Added with automatic courier booking: Retry, and the switch with Leopards' shipment type names.
+route('POST', '/orders/:id/shipment/retry', courier.retry);
+route('GET', '/courier/settings', courier.settings);
+route('PUT', '/courier/settings', courier.updateSettings);
 
 // Added after the port: a guest's own order, with the token of its link in the body.
 route('POST', '/orders/:id/guest', orders.guestShow);

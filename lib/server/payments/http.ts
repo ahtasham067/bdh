@@ -1,6 +1,7 @@
 import 'server-only';
 import { after, type NextRequest } from 'next/server';
 import { backendFetch } from '@/lib/server/backend';
+import { autoBookOrder } from '@/lib/server/backend/courier-store';
 import { browserContext, conversionsApiEnabled, sendPurchaseEvent, type BrowserContext } from '@/lib/server/meta-capi';
 import { limitRequest, type RateRule } from '@/lib/server/rate-limit';
 import { IDEMPOTENCY_HEADER } from '@/lib/idempotency';
@@ -9,7 +10,7 @@ import { rubyToI } from '@/lib/server/rails-compat/integer';
 
 // The payment route handlers (app/api/payments/*): thin, as every handler. They cap the body, count
 // requests per address, pass the call to the backend (lib/server/backend/controllers/payments.ts), and
-// send Meta's Purchase once an order is paid.
+// send Meta's Purchase and book the courier once an order is paid.
 
 /** The largest body a payment request may carry (a notice's fields, an order id and a token). */
 export const MAX_PAYMENT_BODY = 8 * 1024;
@@ -30,12 +31,16 @@ export async function readJsonBody(request: Request): Promise<Record<string, unk
   }
 }
 
-/** Meta's server Purchase for an order just paid (once: only the call that paid it gets "paid"). */
-export function purchaseWhenPaid(data: unknown, context: BrowserContext): void {
+/**
+ * For an order just paid (once: only the call that paid it gets "paid"): Meta's server Purchase, and the
+ * automatic courier booking (docs/COURIER.md: an order paid online is booked once paid; it never throws).
+ */
+export function whenPaid(data: unknown, context: BrowserContext): void {
   const result = data as { outcome?: string; orderId?: string | null } | null;
-  if (result?.outcome !== 'paid' || !result.orderId || !conversionsApiEnabled()) return;
+  if (result?.outcome !== 'paid' || !result.orderId) return;
   const orderId = result.orderId;
-  after(() => sendPurchaseEvent(orderId, context));
+  if (conversionsApiEnabled()) after(() => sendPurchaseEvent(orderId, context));
+  after(() => autoBookOrder(orderId));
 }
 
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -90,6 +95,6 @@ export async function forwardPaymentCall(request: NextRequest, path: string, rul
     body: JSON.stringify(body),
   });
   const data: unknown = await response.json().catch(() => ({}));
-  if (path === '/payments/return' && response.ok) purchaseWhenPaid(data, browserContext(request));
+  if (path === '/payments/return' && response.ok) whenPaid(data, browserContext(request));
   return json(data, response.status);
 }

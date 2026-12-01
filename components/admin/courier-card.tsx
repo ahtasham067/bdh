@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Printer, RefreshCw, Truck, X } from 'lucide-react';
+import { Printer, RefreshCw, RotateCw, Truck, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
@@ -10,12 +10,15 @@ import { Notice } from '@/components/ink/notice';
 import { authFetch } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { formatOrderTime } from '@/lib/client/orders';
+import { COURIER_SERVICES, courierService, type CourierServiceCode } from '@/lib/courier-rate-card';
 import { formatCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 
-// The admin order page's courier card (docs/COURIER.md): book the order with the courier (city from
-// its list, weight, parcels, instructions; the cash to collect is the order's, shown, never typed),
-// then its consignment number, where the parcel is, Refresh, Cancel before pickup, and the label.
+// The admin order page's courier card (docs/COURIER.md): book the order with the courier ("Book now":
+// city from its list, weight, parcels, service, instructions; the cash to collect is the order's, shown,
+// never typed), then its consignment number, where the parcel is, Refresh, Cancel before pickup, and the
+// label. A booking that failed (staff's or the automatic one) shows why, whether it is tried again by
+// itself, and Retry.
 
 export interface Shipment {
   id: number;
@@ -26,7 +29,8 @@ export interface Shipment {
   codAmount: number;
   weightKg: number;
   pieces: number;
-  city: { id: string; name: string };
+  /** Null only for a booking that needs attention before a courier city was found. */
+  city: { id: string; name: string } | null;
   instructions: string | null;
   courierStatus: string | null;
   courierStatusAt: string | null;
@@ -36,6 +40,15 @@ export interface Shipment {
   lastSyncedAt: string | null;
   bookedAt: string | null;
   cancelledAt: string | null;
+  /** Booked by the automatic booking, not by staff. */
+  auto: boolean;
+  attempts: number;
+  /** When the automatic booking tries again by itself (null: it won't). */
+  retryAt: string | null;
+  needsAttention: boolean;
+  service: CourierServiceCode | null;
+  /** The courier's name for the service, as sent. */
+  shipmentType: string | null;
 }
 
 interface CourierState {
@@ -44,7 +57,13 @@ interface CourierState {
   codAmount: number;
   problem: string | null;
   shipment: Shipment | null;
+  autoBook: boolean;
+  /** Whether the courier gives a charge estimate. */
+  tariff: boolean;
 }
+
+/** Automatic tries in all (lib/server/backend/courier-booking.ts MAX_AUTO_ATTEMPTS). */
+const AUTO_TRIES = 3;
 
 const card = 'flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-5';
 
@@ -61,16 +80,28 @@ function weightKgFor(grams: number | null | undefined): string {
 }
 
 /**
- * `weightGrams` and `city`: the order's parcel weight and delivery city (courier delivery), which fill the
- * booking form (the courier's city of the same name is chosen once its list has loaded).
+ * `weightGrams`, `city` and `service`: the order's parcel weight, delivery city and the courier service it
+ * was charged for (courier delivery), which fill the booking form (the courier's city of the same name is
+ * chosen once its list has loaded).
  */
-export function CourierCard({ orderId, weightGrams = null, city = null }: { orderId: number; weightGrams?: number | null; city?: string | null }) {
+export function CourierCard({
+  orderId,
+  weightGrams = null,
+  city = null,
+  service: orderService = null,
+}: {
+  orderId: number;
+  weightGrams?: number | null;
+  city?: string | null;
+  service?: CourierServiceCode | null;
+}) {
   const [state, setState] = useState<CourierState | null>(null);
   const [cities, setCities] = useState<{ id: string; name: string }[] | null>(null);
   const [cityId, setCityId] = useState('');
   const [weight, setWeight] = useState(() => weightKgFor(weightGrams));
   const [pieces, setPieces] = useState('1');
   const [instructions, setInstructions] = useState('');
+  const [service, setService] = useState<string>(orderService ?? '');
   const [tariff, setTariff] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
@@ -118,7 +149,12 @@ export function CourierCard({ orderId, weightGrams = null, city = null }: { orde
       setBusy('');
     }
   };
-  const fields = { cityId, weightKg: weight, pieces: Number(pieces), instructions };
+  const fields = { cityId, weightKg: weight, pieces: Number(pieces), instructions, ...(service && { service }) };
+  const retry = () =>
+    run('try the booking again', async () =>
+      update((await post<{ shipment: Shipment }>(`/api/admin/orders/${orderId}/shipment/retry`, {}, 'try the booking again')).shipment),
+    );
+  const failed = state?.shipment?.status === 'failed' ? state.shipment : null;
   const update = (shipment: Shipment | null) => setState((current) => (current ? { ...current, shipment } : current));
 
   return (
@@ -136,12 +172,22 @@ export function CourierCard({ orderId, weightGrams = null, city = null }: { orde
           <p>
             <span className="font-bold">{state.courier}</span> · CN <span className="font-bold">{active.trackingNumber ?? 'being booked'}</span>
           </p>
+          {(active.auto || active.service) && (
+            <p className="text-[14px] text-ink-muted">
+              {[
+                active.auto ? 'Booked automatically' : null,
+                active.service ? `${courierService(active.service)?.name ?? active.service}${active.shipmentType ? ` (${active.shipmentType})` : ''}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
           <p className="text-ink-soft">
             {active.courierStatus ?? 'Booked'}
             {active.courierStatusAt ? ` · ${formatOrderTime(active.courierStatusAt)}` : ''}
           </p>
           <p className="text-ink-soft">
-            To {active.city.name} · {active.weightKg} kg · {active.pieces} {active.pieces === 1 ? 'parcel' : 'parcels'} · collect{' '}
+            To {active.city?.name} · {active.weightKg} kg · {active.pieces} {active.pieces === 1 ? 'parcel' : 'parcels'} · collect{' '}
             {active.codAmount > 0 ? formatCurrency(active.codAmount) : 'nothing (paid online)'}
           </p>
           {active.bookedAt && <p className="text-[14px] text-ink-muted">Booked {formatOrderTime(active.bookedAt)}</p>}
@@ -192,7 +238,28 @@ export function CourierCard({ orderId, weightGrams = null, city = null }: { orde
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          {state.shipment?.status === 'failed' && state.shipment.error && <Notice tone="warning">Last try: {state.shipment.error}</Notice>}
+          {failed && (
+            <Notice tone="warning" title={failed.needsAttention ? 'Needs attention' : 'Not booked yet'}>
+              <span className="flex flex-col gap-2">
+                <span>
+                  {failed.auto ? 'Automatic booking' : 'Last try'}: {failed.error ?? "the courier didn't take it."}
+                </span>
+                {!failed.needsAttention && failed.retryAt && (
+                  <span>
+                    Tried {failed.attempts} of {AUTO_TRIES} times; it is tried again automatically with the courier&apos;s daily update.
+                  </span>
+                )}
+                {!state.problem && (
+                  <span>
+                    <button type="button" disabled={busy !== ''} onClick={retry} className={inkButton({ tone: 'outline', size: 'card', className: 'px-3' })}>
+                      <RotateCw size={16} aria-hidden="true" />
+                      {busy === 'try the booking again' ? 'Retrying...' : 'Retry'}
+                    </button>
+                  </span>
+                )}
+              </span>
+            </Notice>
+          )}
           {state.shipment?.status === 'cancelled' && (
             <p className="text-[14px] text-ink-muted">The last booking (CN {state.shipment.trackingNumber}) was cancelled.</p>
           )}
@@ -221,6 +288,17 @@ export function CourierCard({ orderId, weightGrams = null, city = null }: { orde
                 <Field label="Parcels" htmlFor="courier-pieces">
                   <Input id="courier-pieces" inputMode="numeric" value={pieces} onChange={(event) => setPieces(event.target.value)} />
                 </Field>
+                <Field label="Service" htmlFor="courier-service" className="col-span-2 min-[480px]:col-span-3 lg:col-span-2">
+                  <NativeSelect id="courier-service" value={service} onChange={(event) => setService(event.target.value)}>
+                    {!orderService && <option value="">The courier&apos;s default</option>}
+                    {COURIER_SERVICES.map((entry) => (
+                      <option key={entry.code} value={entry.code}>
+                        {entry.name}
+                        {entry.code === orderService ? ' (charged)' : ''}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
               </div>
               <Field label="Instructions for the courier" htmlFor="courier-instructions" hint="Optional, up to 250 characters.">
                 <Input id="courier-instructions" value={instructions} maxLength={250} onChange={(event) => setInstructions(event.target.value)} />
@@ -238,20 +316,22 @@ export function CourierCard({ orderId, weightGrams = null, city = null }: { orde
                   className={inkButton({ tone: 'solid', size: 'card', className: 'px-3' })}
                 >
                   <Truck size={16} aria-hidden="true" />
-                  {busy === 'book the order' ? 'Booking...' : `Book with ${state.courier}`}
+                  {busy === 'book the order' ? 'Booking...' : 'Book now'}
                 </button>
-                <button
-                  type="button"
-                  disabled={busy !== '' || !cityId}
-                  onClick={() =>
-                    run('ask the tariff', async () =>
-                      setTariff((await post<{ amount: number }>(`/api/admin/orders/${orderId}/shipment/tariff`, fields, 'ask the tariff')).amount),
-                    )
-                  }
-                  className={cn(inkLink, 'text-[14px] disabled:opacity-50')}
-                >
-                  Estimate the charge
-                </button>
+                {state.tariff && (
+                  <button
+                    type="button"
+                    disabled={busy !== '' || !cityId}
+                    onClick={() =>
+                      run('ask the tariff', async () =>
+                        setTariff((await post<{ amount: number }>(`/api/admin/orders/${orderId}/shipment/tariff`, fields, 'ask the tariff')).amount),
+                      )
+                    }
+                    className={cn(inkLink, 'text-[14px] disabled:opacity-50')}
+                  >
+                    Estimate the charge
+                  </button>
+                )}
               </div>
             </>
           )}

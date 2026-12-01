@@ -495,6 +495,14 @@ rates live in the database (migrations `20261125000001` to `…003`, expand only
 - **Sending an order to the rider:** the order page's **Share on WhatsApp** opens WhatsApp with the
   delivery details (pick the rider's chat); **Copy message** copies the same text. Courier parcels are
   booked from the same page (`docs/COURIER.md`).
+- **Booking with Leopards** (`docs/COURIER.md`): needs `LEOPARDS_API_KEY`, `LEOPARDS_API_PASSWORD` and
+  `LEOPARDS_ENV=production` in Vercel Production (test with `staging` locally first). Staff **Book now**
+  from the order page; or Store → Delivery charges → **Leopards booking** books every delivery order as
+  it is placed (off by default), with Leopards' name for each service (Express starts `overnight`;
+  Economy and Overland blank until Leopards gives theirs). A booking never holds an order up: the
+  order page's Courier card shows **Needs attention** (fix it, then **Book now** or **Retry**) or **Not
+  booked yet** (the daily cron tries it again, 3 tries in all). Never two bookings for one order: the
+  site asks Leopards for one under the order's reference before booking it again.
 - **Guest orders** are marked **Guest** in Admin → Orders, with the phone number; the order page
   shows the name, phone, email if given, and the city and address (none for a pickup). No customer account is created; the list has no search, so to
   find a guest's orders by phone use SQL:

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { CourierBookingSettings } from '@/components/admin/courier-booking-settings';
 import { AdminMessage, AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { CityPicker } from '@/components/ink/city-picker';
@@ -558,6 +559,12 @@ export default function DeliveryChargesPage() {
             )}
           </section>
         </form>
+      )}
+
+      {allowed && (
+        <div className="mt-6">
+          <CourierBookingSettings />
+        </div>
       )}
     </AdminShell>
   );
