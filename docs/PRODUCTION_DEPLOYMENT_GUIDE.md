@@ -496,7 +496,8 @@ rates live in the database (migrations `20261125000001` to `…003`, expand only
   delivery details (pick the rider's chat); **Copy message** copies the same text. Courier parcels are
   booked from the same page (`docs/COURIER.md`).
 - **Booking with Leopards** (`docs/COURIER.md`): needs `LEOPARDS_API_KEY`, `LEOPARDS_API_PASSWORD` and
-  `LEOPARDS_ENV=production` in Vercel Production (test with `staging` locally first). Staff **Book now**
+  `LEOPARDS_ENV=production` in Vercel Production (test on your computer first: `docs/COURIER.md`, "Testing on
+  your computer with the live Leopards account"). Staff **Book now**
   from the order page; or Store → Delivery charges → **Leopards booking** books every delivery order as
   it is placed (off by default), with Leopards' name for each service (Express starts `overnight`;
   Economy and Overland blank until Leopards gives theirs). A booking never holds an order up: the
@@ -560,9 +561,13 @@ Checkout offers **Delivery** (by courier, anywhere in Pakistan, "within 7 days",
 and "Use my current location" were removed by the courier-rates change; their columns stay for older
 orders (expand only).
 
-- **City:** customers choose it from a searchable list of Pakistani cities (`lib/pakistan-cities.ts`,
-  served to the app as `GET /api/cities`). A delivery needs a city from the list and an address; the
-  server refuses either missing. To add a town, add it to that file (with its province) and deploy.
+- **City:** customers choose it from Leopards' own city list (the cities Leopards delivers to, by its
+  names; served to the app as `GET /api/cities`; `docs/COURIER.md`, "Cities"). A delivery needs a city
+  from the list and an address; the server refuses either missing. The list is refreshed from Leopards
+  every night and by Store → Delivery charges → **Update Leopards cities**; there is no list of our own
+  to edit. **After the deploy that brings it (migration 20261201000001), press Update Leopards cities
+  once** (Leopards' keys must be set in Vercel): until the first refresh, checkout offers pickup only
+  ("Delivery is not available right now, please choose Pickup."). A failed refresh keeps the saved list.
 - **Saved addresses:** logged-in customers tick "Save this address to my account" at checkout (at most
   five, with their city); they pick or remove them on the next checkout. An address saved before cities
   existed asks for its city, which is saved with the order. Stored in `user_addresses` (RLS on,
