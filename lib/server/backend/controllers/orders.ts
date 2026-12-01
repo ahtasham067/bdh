@@ -15,6 +15,7 @@ import {
   whatsappJson,
   ORDER_SELECT,
   orderJson,
+  adminCourierJson,
   type OrderDetailRow,
   type Decimal,
   type OrderedProductRow,
@@ -136,7 +137,9 @@ export async function index(ctx: ActionContext): Promise<Response> {
   );
 
   return renderJson({
-    orders: rows.map(orderJson),
+    // Admins also see a failed courier booking (added with order tracking; never on the golden master's
+    // orders, which have none).
+    orders: rows.map((row) => (admin ? { ...orderJson(row), ...adminCourierJson(row) } : orderJson(row))),
     pagination: { currentPage: page, totalPages: Math.ceil(totalCount / perPage), totalCount, perPage },
   });
 }

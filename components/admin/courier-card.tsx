@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { MessageCircle, Printer, RefreshCw, RotateCw, Truck, X } from 'lucide-react';
+import { ExternalLink, MessageCircle, Printer, RefreshCw, RotateCw, Truck, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
@@ -66,6 +66,8 @@ interface CourierState {
   whatsapp?: boolean;
   /** The tracking number's WhatsApp message, null before one was tried. */
   trackingMessage?: TrackingMessage | null;
+  /** The courier's own page for the booked parcel (LEOPARDS_TRACKING_URL), or null. */
+  courierUrl?: string | null;
 }
 
 interface TrackingMessage {
@@ -270,6 +272,12 @@ export function CourierCard({
               <Printer size={16} aria-hidden="true" />
               Print label
             </Link>
+            {state.courierUrl && (
+              <a href={state.courierUrl} target="_blank" rel="noopener noreferrer" className={inkButton({ tone: 'control', size: 'card', className: 'px-3' })}>
+                <ExternalLink size={16} aria-hidden="true" />
+                Open on Leopards
+              </a>
+            )}
             {state.whatsapp && (
               <button
                 type="button"

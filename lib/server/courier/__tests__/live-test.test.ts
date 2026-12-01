@@ -22,3 +22,14 @@ describe('testing with the live Leopards account', () => {
     expect(marksTestBookings(null, {})).toBe(false);
   });
 });
+
+describe("the courier's own tracking page", () => {
+  const { courierTrackingUrl } = jest.requireActual('../index') as typeof import('../index');
+  test('only from an https LEOPARDS_TRACKING_URL holding {cn}; never guessed', () => {
+    expect(courierTrackingUrl('LE 1/2', { LEOPARDS_TRACKING_URL: 'https://track.example.test/?cn={cn}' })).toBe('https://track.example.test/?cn=LE%201%2F2');
+    expect(courierTrackingUrl('LE1', {})).toBeNull();
+    expect(courierTrackingUrl('LE1', { LEOPARDS_TRACKING_URL: 'https://track.example.test/' })).toBeNull();
+    expect(courierTrackingUrl('LE1', { LEOPARDS_TRACKING_URL: 'http://track.example.test/{cn}' })).toBeNull();
+    expect(courierTrackingUrl(null, { LEOPARDS_TRACKING_URL: 'https://track.example.test/{cn}' })).toBeNull();
+  });
+});

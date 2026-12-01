@@ -320,7 +320,18 @@ export interface OrderRow {
   /** Delivery or pickup (20261125000003); null on orders placed before. */
   delivery_type?: string | null;
   /** Courier bookings (20261117000004): the booked one is shown to the customer. */
-  shipments?: { provider: string; status: string; tracking_number: string | null; courier_status: string | null; tracking_events: unknown }[];
+  shipments?: {
+    id?: number;
+    provider: string;
+    status: string;
+    tracking_number: string | null;
+    courier_status: string | null;
+    tracking_events: unknown;
+    courier_status_at?: string | null;
+    last_synced_at?: string | null;
+    error?: string | null;
+    retry_at?: string | null;
+  }[];
   users: { phone_number: string | null } | null;
   order_items: Array<{ id: number; product_id: number | null; name: string; price: Decimal; image: string | null; quantity: number }>;
   /** A pickup order's address has no street address (20261125000003). */
@@ -337,7 +348,7 @@ export interface OrderRow {
 
 export const ORDER_SELECT =
   'id, user_id, status, payment_method, delivery_slot, subtotal, delivery_charges, total, rounding_adjustment, created_at, instructions, payment_status, ' +
-  'delivery_charge_pending, delivery_type, shipments(provider, status, tracking_number, courier_status, tracking_events), users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
+  'delivery_charge_pending, delivery_type, shipments(id, provider, status, tracking_number, courier_status, tracking_events, courier_status_at, last_synced_at, error, retry_at), users(phone_number), order_items(id, product_id, name, price, image, quantity), ' +
   'shipping_addresses(id, name, email, phone, address, city, zip_code)';
 
 /** The booked shipment of an order, for its customer: `{ shipment }`, or nothing. */
@@ -345,6 +356,7 @@ function courierJson(shipments: OrderRow['shipments']) {
   const booked = (shipments ?? []).find((shipment) => shipment.status === 'booked' && shipment.tracking_number);
   if (!booked) return {};
   const events = Array.isArray(booked.tracking_events) ? (booked.tracking_events as { status?: unknown; at?: unknown }[]) : [];
+  const updated = booked.courier_status_at ?? booked.last_synced_at ?? null;
   return {
     shipment: {
       courier: courierLabel(booked.provider),
@@ -353,8 +365,22 @@ function courierJson(shipments: OrderRow['shipments']) {
       events: events
         .filter((event) => typeof event.status === 'string')
         .map((event) => ({ status: String(event.status), at: typeof event.at === 'string' ? event.at : null })),
+      // Added with order tracking: when the courier last said where it is.
+      ...(updated && { updatedAt: new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(updated) ? updated : `${updated}Z`).toISOString() }),
     },
   };
+}
+
+/**
+ * For the admin's order list (added with order tracking): an order whose latest courier booking failed
+ * and isn't booked, with the reason and whether it waits for staff (no automatic retry). Nothing else.
+ */
+export function adminCourierJson(row: OrderRow) {
+  const shipments = [...(row.shipments ?? [])].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+  if (shipments.some((shipment) => shipment.status === 'booked' || shipment.status === 'booking')) return {};
+  const latest = shipments[0];
+  if (latest?.status !== 'failed') return {};
+  return { courierBooking: { status: 'failed', error: latest.error ?? null, needsAttention: !latest.retry_at } };
 }
 
 /** OrdersController#order_json. */

@@ -1,7 +1,7 @@
 import 'server-only';
 import { parseCourierBookingSettings } from '@/lib/courier-settings';
 import { cronBackendAuthorized } from '@/lib/server/cron-auth';
-import { courierProvider, CourierError, LIVE_TEST_WARNING, liveLeopardsTest } from '@/lib/server/courier';
+import { courierProvider, courierTrackingUrl, CourierError, LIVE_TEST_WARNING, liveLeopardsTest } from '@/lib/server/courier';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
 import { sendTrackingMessage, trackingMessageState, whatsappEnabled } from '@/lib/server/whatsapp';
 import { authorize, requireAdmin } from '../auth';
@@ -119,6 +119,8 @@ export async function show(ctx: ActionContext): Promise<Response> {
     // Added with order tracking: the tracking number's WhatsApp message (null before one was tried).
     whatsapp: whatsappEnabled(),
     trackingMessage: await trackingMessageState(order.id),
+    // The courier's own page for the parcel, when LEOPARDS_TRACKING_URL is set ("Open on Leopards").
+    courierUrl: shipment?.status === 'booked' ? courierTrackingUrl(shipment.tracking_number) : null,
   });
 }
 
