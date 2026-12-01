@@ -191,6 +191,12 @@ export const pageSEO = {
     path: '/how-to-order',
   }),
 
+  track: (): SEOData => ({
+    title: 'Track Your Order',
+    description: `Track your ${BRAND.name} parcel: enter your tracking number, or your order number and phone number, to see where it is.`,
+    path: '/track',
+  }),
+
   faq: (): SEOData => ({
     title: 'FAQ: Buying Stationery in Sahiwal',
     description: `Buying stationery in Sahiwal from ${BRAND.name}: delivery times and charges, cash on delivery, WhatsApp orders, shop timings and returns.`,

@@ -24,6 +24,7 @@ import { PickupDetails } from '@/components/ink/delivery-type-picker';
 import { authFetch, getAccessToken } from '@/lib/client/auth-session';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 import { ParcelTracking, type ParcelShipment } from '@/components/ink/parcel-tracking';
+import { trackHref } from '@/lib/tracking-stages';
 
 // Print styles
 const printStyles = `
@@ -388,6 +389,11 @@ export default function OrderConfirmationPage() {
             <Link href="/products" className={inkButton({ tone: 'outline', size: 'lg' })}>
               Continue shopping
             </Link>
+            {order.deliveryType !== 'pickup' && (
+              <Link href={trackHref(order.shipment?.trackingNumber)} className={inkButton({ tone: 'outline', size: 'lg' })}>
+                Track your order
+              </Link>
+            )}
           </div>
 
           <div className="flex flex-col gap-3 rounded-card bg-surface shadow-(--shadow-card) p-6">

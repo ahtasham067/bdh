@@ -7,6 +7,7 @@ import { BRANDS_PATH } from '@/lib/brands';
 import { CATEGORIES_PATH, categoryPath } from '@/lib/categories';
 import { FAQ_PATH } from '@/lib/faq';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
+import { TRACK_PATH } from '@/lib/tracking-stages';
 import { PRIVACY_POLICY_PATH } from '@/lib/privacy-policy';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
 import { SHIPPING_POLICY_PATH } from '@/lib/shipping-policy';
@@ -69,6 +70,9 @@ export function InkFooter({ categories = [] }: { categories?: string[] }) {
             <h3 className={title}>Help</h3>
             <Link href={ORDER_TUTORIAL_PATH} className={link}>
               How to order
+            </Link>
+            <Link href={TRACK_PATH} className={link}>
+              Track your order
             </Link>
             <Link href={FAQ_PATH} className={link}>
               FAQ

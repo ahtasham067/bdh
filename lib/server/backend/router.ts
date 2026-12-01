@@ -18,6 +18,7 @@ import * as payments from './controllers/payments';
 import * as sizes from './controllers/sizes';
 import * as staff from './controllers/staff';
 import * as store from './controllers/store';
+import * as track from './controllers/track';
 import { readParams, renderError, renderException, type Params, type ParamsWrapper } from './http';
 
 export interface ActionContext {
@@ -216,6 +217,8 @@ route('POST', '/orders/:id/shipment/tariff', courier.tariff);
 // Added with automatic courier booking: Retry, and the switch with Leopards' shipment type names.
 route('POST', '/orders/:id/shipment/retry', courier.retry);
 route('POST', '/orders/:id/shipment/whatsapp', courier.resendTracking);
+// Added with order tracking: a parcel's whereabouts, public (rate-limited by app/api/track).
+route('POST', '/track', track.lookup);
 route('GET', '/courier/settings', courier.settings);
 route('PUT', '/courier/settings', courier.updateSettings);
 

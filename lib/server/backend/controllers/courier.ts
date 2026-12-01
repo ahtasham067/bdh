@@ -1,13 +1,14 @@
 import 'server-only';
 import { parseCourierBookingSettings } from '@/lib/courier-settings';
 import { cronBackendAuthorized } from '@/lib/server/cron-auth';
-import { courierProvider, CourierError, LIVE_TEST_WARNING, liveLeopardsTest, type Tracking } from '@/lib/server/courier';
+import { courierProvider, CourierError, LIVE_TEST_WARNING, liveLeopardsTest } from '@/lib/server/courier';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
 import { sendTrackingMessage, trackingMessageState, whatsappEnabled } from '@/lib/server/whatsapp';
 import { authorize, requireAdmin } from '../auth';
 import { BOOKING_MESSAGES, MAX_AUTO_ATTEMPTS, planBooking, retryAutoBookings, retryBooking, runBooking, STALE_BOOKING_MS } from '../courier-booking';
 import { bookingProblem, codAmountFor, COURIER_MESSAGES, parseBookingFields } from '../courier-rules';
 import { CITY_SYNC_MESSAGES, courierCityStatus, syncCourierCities } from '../courier-cities';
+import { saveTracking, type ShipmentRow } from '../courier-tracking';
 import { bookingDeps, courierCityList, loadBookingOrder, shipmentStore } from '../courier-store';
 import { check, db } from '../data';
 import { RecordNotFound, renderJson } from '../http';
@@ -22,36 +23,6 @@ import { courierBookingSettings, saveCourierBookingSettings } from '../settings'
 // once paid online), never what a request says. Every booking goes through courier-booking.ts, which
 // claims the order first (one active shipment per order, enforced by the database) and asks the courier
 // for a booking under the order's reference before booking an order tried before.
-
-interface ShipmentRow {
-  id: number;
-  order_id: number;
-  provider: string;
-  status: string;
-  tracking_number: string | null;
-  slip_url: string | null;
-  cod_amount: string | number;
-  weight_grams: number;
-  pieces: number;
-  destination_city_id: string | null;
-  destination_city_name: string | null;
-  special_instructions: string | null;
-  courier_status: string | null;
-  courier_status_at: string | null;
-  tracking_events: { status: string; at: string | null; detail?: string | null }[];
-  delivered: boolean;
-  error: string | null;
-  sync_failures: number;
-  last_synced_at: string | null;
-  booked_at: string | null;
-  cancelled_at: string | null;
-  created_at: string;
-  auto: boolean;
-  attempts: number;
-  retry_at: string | null;
-  service: string | null;
-  shipment_type: string | null;
-}
 
 const utcNow = () => new Date().toISOString().replace('Z', '');
 const iso = (value: string | null) => (value ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`).toISOString() : null);
@@ -252,24 +223,6 @@ export async function retry(ctx: ActionContext): Promise<Response> {
 async function bookedShipment(orderId: number): Promise<ShipmentRow | null> {
   const shipment = await latestShipment(orderId);
   return shipment?.status === 'booked' && shipment.tracking_number ? shipment : null;
-}
-
-/** Saves what the courier says about a parcel. */
-async function saveTracking(shipment: ShipmentRow, tracking: Tracking): Promise<void> {
-  check(
-    await db()
-      .from('shipments')
-      .update({
-        courier_status: tracking.status.slice(0, 100),
-        courier_status_at: tracking.at ? tracking.at.replace('Z', '') : utcNow(),
-        tracking_events: tracking.events.slice(-50),
-        delivered: tracking.delivered,
-        sync_failures: 0,
-        last_synced_at: utcNow(),
-        updated_at: utcNow(),
-      })
-      .eq('id', shipment.id),
-  );
 }
 
 // POST /orders/:id/shipment/refresh: asks the courier where the parcel is now.

@@ -5,6 +5,7 @@ import { CashIcon, ClockIcon, TruckIcon, WhatsAppIcon } from '@/components/ink/i
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { formatCurrency } from '@/lib/currency';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
+import { TRACK_PATH } from '@/lib/tracking-stages';
 import { STORE_CONTACT } from '@/lib/store-contact';
 
 // DESIGN.md §7 "Utility bar": the store's promises on the left, WhatsApp orders, How to order
@@ -49,6 +50,10 @@ export function AnnouncementBar() {
               How to order
             </Link>
             <span aria-hidden="true" className="mx-[22px] h-4 border-l border-white/25 max-lg:hidden" />
+            <Link href={TRACK_PATH} className={link}>
+              Track order
+            </Link>
+            <span aria-hidden="true" className="mx-[22px] h-4 border-l border-white/25" />
             <Link href="/contact" className={link}>
               Contact
             </Link>
