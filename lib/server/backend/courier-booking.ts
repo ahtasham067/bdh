@@ -69,6 +69,8 @@ export interface BookingOrder extends CourierOrder {
   delivery_weight_grams: number | null;
   /** When the order was placed (UTC): a courier booking made before it can't be this order's. */
   created_at?: string | null;
+  /** Leopards' id of the city the customer chose (orders.delivery_quote.cityId); older orders have none. */
+  delivery_city_id?: string | null;
   users: { name: string | null; email: string | null; phone_number: string | null; address: string | null; disabled_at?: string | null } | null;
   shipping_addresses: { id: number; name: string; email: string | null; phone: string; address: string | null; city: string | null }[];
 }
@@ -147,10 +149,21 @@ export interface BookingDeps {
   provider: CourierProvider | null;
   now(): Date;
   settings(): Promise<BookingSettings>;
-  /** The courier's cities (cached). */
+  /** The courier's cities (its saved list). */
   cities(provider: CourierProvider): Promise<CourierCity[]>;
   order(id: number): Promise<BookingOrder | null>;
   shipments: ShipmentStore;
+  /** Bookings from here are test parcels (Leopards from a build that isn't the production site): marked so. */
+  testBookings?: boolean;
+}
+
+/** Leads the special instructions of a booking made outside the production site, so no rider is sent. */
+export const TEST_ORDER_NOTE = 'TEST ORDER - DO NOT PICK UP - WILL BE CANCELLED';
+
+/** Instructions with the test note first (once), within the courier's 250 characters. */
+export function withTestNote(instructions: string): string {
+  const rest = instructions.startsWith(TEST_ORDER_NOTE) ? instructions.slice(TEST_ORDER_NOTE.length).replace(/^\s*\|\s*/, '') : instructions;
+  return (rest.trim() ? `${TEST_ORDER_NOTE} | ${rest.trim()}` : TEST_ORDER_NOTE).slice(0, 250);
 }
 
 /** The shop as the sender: Outlet 1 (lib/store-contact.ts), its phone as digits. */
@@ -191,13 +204,22 @@ export type BookingPlan =
  */
 export function planBooking(
   order: BookingOrder,
-  context: { settings: BookingSettings; cities: CourierCity[]; provider: CourierProvider['name']; auto: boolean; adminId: number | null },
+  context: {
+    settings: BookingSettings;
+    cities: CourierCity[];
+    provider: CourierProvider['name'];
+    auto: boolean;
+    adminId: number | null;
+    /** A test booking (BookingDeps.testBookings): the instructions start with TEST_ORDER_NOTE. */
+    testBooking?: boolean;
+  },
   overrides: BookingOverrides = {},
 ): BookingPlan {
   const address = [...order.shipping_addresses].sort((a, b) => a.id - b.id)[0];
   const service = overrides.service !== undefined ? overrides.service : (courierService(order.delivery_service)?.code ?? null);
   const weight = overrides.weightGrams ?? order.delivery_weight_grams;
-  const instructions = (overrides.instructions ?? order.instructions ?? '').trim().slice(0, 250) || null;
+  const given = (overrides.instructions ?? order.instructions ?? '').trim().slice(0, 250) || null;
+  const instructions = context.testBooking ? withTestNote(given ?? `Order ${orderReference(order.id)}`) : given;
   const draft: ShipmentDraft = {
     orderId: order.id,
     provider: context.provider,
@@ -229,7 +251,10 @@ export function planBooking(
     if (!city) return fail('needs_attention', COURIER_MESSAGES.city, 'invalid_city');
     if (city.allowAsDestination === false) return fail('needs_attention', BOOKING_MESSAGES.cityNotServed(city.name), 'invalid_city');
   } else {
-    city = matchCourierCity(address?.city, context.cities, 'destination');
+    // The Leopards city the customer chose (its id, kept with the order), while Leopards still delivers
+    // there; else (an older order, a city gone from the list) the one city of that name, or staff choose.
+    const chosen = order.delivery_city_id ? context.cities.find((entry) => entry.id === order.delivery_city_id) : undefined;
+    city = chosen && chosen.allowAsDestination !== false ? chosen : matchCourierCity(address?.city, context.cities, 'destination');
     if (!city) return fail('needs_attention', BOOKING_MESSAGES.noCity(address?.city?.trim() || null), 'invalid_city');
   }
   draft.cityId = city.id;
@@ -391,7 +416,7 @@ export async function autoBook(deps: BookingDeps, rawOrderId: number | string): 
     if (order.delivery_type !== 'delivery' || bookingProblem(order)) return 'skipped';
     // Booked or tried already (staff, or an earlier run): staff and the cron take it from there.
     if ((await deps.shipments.history(orderId)).length > 0) return 'skipped';
-    const context = { settings, provider: provider.name, auto: true, adminId: null };
+    const context = { settings, provider: provider.name, auto: true, adminId: null, testBooking: deps.testBookings };
     let cities: CourierCity[];
     try {
       cities = await deps.cities(provider);
@@ -446,7 +471,7 @@ export async function retryBooking(
   const cities = await deps.cities(provider);
   const plan = planBooking(
     order,
-    { settings, cities, provider: provider.name, auto: options.byCron ? true : last.auto, adminId: options.adminId ?? null },
+    { settings, cities, provider: provider.name, auto: options.byCron ? true : last.auto, adminId: options.adminId ?? null, testBooking: deps.testBookings },
     { cityId: last.cityId, weightGrams: last.weightGrams, pieces: last.pieces, instructions: last.instructions, service: last.service },
   );
   if (!plan.ok) {

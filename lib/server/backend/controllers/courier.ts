@@ -1,11 +1,12 @@
 import 'server-only';
 import { parseCourierBookingSettings } from '@/lib/courier-settings';
 import { cronBackendAuthorized } from '@/lib/server/cron-auth';
-import { courierProvider, CourierError, type Tracking } from '@/lib/server/courier';
+import { courierProvider, CourierError, LIVE_TEST_WARNING, liveLeopardsTest, type Tracking } from '@/lib/server/courier';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
 import { authorize, requireAdmin } from '../auth';
 import { BOOKING_MESSAGES, MAX_AUTO_ATTEMPTS, planBooking, retryAutoBookings, retryBooking, runBooking, STALE_BOOKING_MS } from '../courier-booking';
 import { bookingProblem, codAmountFor, COURIER_MESSAGES, parseBookingFields } from '../courier-rules';
+import { CITY_SYNC_MESSAGES, courierCityStatus, syncCourierCities } from '../courier-cities';
 import { bookingDeps, courierCityList, loadBookingOrder, shipmentStore } from '../courier-store';
 import { check, db } from '../data';
 import { RecordNotFound, renderJson } from '../http';
@@ -140,10 +141,12 @@ export async function show(ctx: ActionContext): Promise<Response> {
     shipment: shipment ? shipmentJson(shipment) : null,
     autoBook: provider ? (await courierBookingSettings()).autoBook : false,
     tariff: typeof provider?.tariff === 'function',
+    // The live Leopards account from a build that isn't the production site: bookings are REAL parcels.
+    ...(liveLeopardsTest() && { liveTest: LIVE_TEST_WARNING }),
   });
 }
 
-// GET /courier/cities
+// GET /courier/cities: the courier's saved list (never fetched here: "Update Leopards cities" saves it).
 export async function cities(ctx: ActionContext): Promise<Response> {
   const allowed = await staff(ctx, 'order.update');
   if (allowed instanceof Response) return allowed;
@@ -175,7 +178,14 @@ export async function book(ctx: ActionContext): Promise<Response> {
   try {
     const plan = planBooking(
       order,
-      { settings: await deps.settings(), cities: await deps.cities(provider), provider: provider.name, auto: false, adminId: allowed.adminId },
+      {
+        settings: await deps.settings(),
+        cities: await deps.cities(provider),
+        provider: provider.name,
+        auto: false,
+        adminId: allowed.adminId,
+        testBooking: deps.testBookings,
+      },
       {
         cityId: fields.cityId,
         weightGrams: fields.weightGrams,
@@ -300,13 +310,29 @@ export async function tariff(ctx: ActionContext): Promise<Response> {
   }
 }
 
-// POST /courier/sync (Vercel Cron, x-cron-secret): retries failed automatic bookings that are due (while
-// automatic booking is on), then refreshes booked parcels not yet delivered, the longest unchecked first.
-// A tracking failure is counted on the shipment and tried again next time.
+// POST /courier/cities/sync: "Update Leopards cities" (delivery.update). One call for the courier's city
+// list, saved whole; a failure (Leopards, an empty or much shorter answer) keeps the saved list and says
+// why. Answers the list's status either way (502 with the reason when the refresh failed).
+export async function syncCities(ctx: ActionContext): Promise<Response> {
+  const allowed = await staff(ctx, 'delivery.update');
+  if (allowed instanceof Response) return allowed;
+  const provider = courierProvider();
+  if (!provider) return renderJson({ message: CITY_SYNC_MESSAGES.off, errors: [CITY_SYNC_MESSAGES.off], code: 'off' }, 422);
+  const result = await syncCourierCities(provider);
+  const status = await courierCityStatus(provider.name);
+  if (!result.ok) return renderJson({ message: result.error, errors: [result.error], cities: status }, 502);
+  return renderJson({ cities: status });
+}
+
+// POST /courier/sync (Vercel Cron, x-cron-secret): refreshes the courier's city list (a failure keeps
+// the saved one), retries failed automatic bookings that are due (while automatic booking is on), then
+// refreshes booked parcels not yet delivered, the longest unchecked first. A tracking failure is counted
+// on the shipment and tried again next time.
 export async function sync(ctx: ActionContext): Promise<Response> {
   if (!cronBackendAuthorized(ctx.request)) return renderJson({ error: 'Unauthorized' }, 401);
   const provider = courierProvider();
   if (!provider) return renderJson({ synced: 0, failed: 0, courier: null });
+  const cityList = await syncCourierCities(provider);
   // A failure here (the database, the settings) must not stop the tracking below.
   const bookings = await retryAutoBookings(bookingDeps(provider)).catch((error: unknown) => {
     console.warn(`[courier] sync: automatic booking retries stopped (${error instanceof Error ? error.name : 'error'})`);
@@ -342,7 +368,7 @@ export async function sync(ctx: ActionContext): Promise<Response> {
   console.info(
     `[courier] sync: ${synced} refreshed, ${failed} failed; bookings retried ${bookings.retried}, booked ${bookings.booked}, failed ${bookings.failed}`,
   );
-  return renderJson({ synced, failed, courier: provider.name, bookings });
+  return renderJson({ synced, failed, courier: provider.name, bookings, cities: cityList.ok ? { ok: true, count: cityList.count } : { ok: false } });
 }
 
 // GET /courier/settings: automatic booking and Leopards' shipment type names (delivery.update), whether a
@@ -370,7 +396,15 @@ async function settingsJson() {
       .sort()
       .slice(0, 30);
   }
-  return { autoBook: saved.autoBook, shipmentTypes: saved.shipmentTypes, courier: provider?.label ?? null, suggestions };
+  return {
+    autoBook: saved.autoBook,
+    shipmentTypes: saved.shipmentTypes,
+    courier: provider?.label ?? null,
+    suggestions,
+    // Added with Leopards' city list: its last refresh, and the live-account warning (see show).
+    cities: await courierCityStatus(),
+    ...(liveLeopardsTest() && { liveTest: LIVE_TEST_WARNING }),
+  };
 }
 
 // PUT /courier/settings { autoBook, shipmentTypes: { express, economy, overland } }: saved together

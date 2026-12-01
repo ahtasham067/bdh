@@ -22,8 +22,8 @@ import {
 import { bill, billFor, unitPriceAfterDiscounts, type Bill, type BillLine } from '@/lib/bill';
 import { extraDiscountAmount, extraDiscountProblem, parseExtraDiscount, type ExtraDiscount } from '@/lib/extra-discount';
 import { NORMAL_DELIVERY_SLOT, parseDeliveryOption, parseDeliveryType, PICKUP_SLOT, type DeliveryType } from '@/lib/delivery-type';
-import { validateCustomerContact, validateGuestContact } from '@/lib/guest-checkout';
-import { findCity } from '@/lib/pakistan-cities';
+import { cityMessage, validateCustomerContact, validateGuestContact } from '@/lib/guest-checkout';
+import { listedCity, type DeliveryCity } from '@/lib/delivery-cities';
 import { minimumOrderMessage, minimumOrderShortfall } from '@/lib/minimum-order';
 import { toMoney, toPaisa } from '@/lib/money';
 import { parseOrderInstructions } from '@/lib/order-instructions';
@@ -47,6 +47,7 @@ import { createGuestToken, GUEST_TOKEN_PATTERN, guestTokenMatches } from '../gue
 import { quoteItems, type QuoteItemInput, type QuotedLine } from '../pricing';
 import { closedToday, loadSchedule, storeNow, unavailableSlot, type OrderRefusal } from '../schedule';
 import { deliverySettings } from '../settings';
+import { deliveryCities } from '../courier-cities';
 import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
 import { positiveInt } from './products';
 import { parseDate } from './revenues';
@@ -292,7 +293,7 @@ export function deliveryKind(params: Params): { type: DeliveryType; legacy: bool
  */
 function orderDelivery(
   params: Params,
-  input: { type: DeliveryType; city: unknown; subtotal: number; lines: readonly WeighedLine[]; settings: DeliverySettings },
+  input: { type: DeliveryType; city: unknown; subtotal: number; lines: readonly WeighedLine[]; settings: DeliverySettings; cities: readonly DeliveryCity[] },
   { checkSeen = true }: { checkSeen?: boolean } = {},
 ): { quote: DeliveryQuote } | { problem: string } {
   const quote = quoteDelivery(input);
@@ -449,7 +450,11 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   // Delivery (by courier: a listed city and the address) or pickup from the shop (neither).
   const kind = deliveryKind(params);
   const pickup = 'type' in kind && kind.type === 'pickup';
-  const { contact, errors } = validateGuestContact(isAddress ? shipping : null, { pickup });
+  // The shop's city list (Leopards' cities): a delivery goes only to one of them. Read only when a city
+  // is given, so a form without one is answered before any database access.
+  const typedCity = isAddress && typeof (shipping as Params).city === 'string' ? String((shipping as Params).city).trim() : '';
+  const cities = !pickup && typedCity ? await deliveryCities() : null;
+  const { contact, errors } = validateGuestContact(isAddress ? shipping : null, { pickup, cities });
   if ('problem' in kind) errors.push(kind.problem);
   // A delivery or a pickup has no delivery time; an older page's request still sends one.
   const legacy = 'legacy' in kind && kind.legacy;
@@ -475,7 +480,7 @@ async function createGuestOrder(ctx: ActionContext): Promise<Response> {
   const settings = await deliverySettings();
   const short = belowMinimum(quote.subtotal, settings);
   if (short) return invalidOrder([short]);
-  const delivery = orderDelivery(params, { type: kind.type, city: contact.city, subtotal: quote.subtotal, lines: quote.lines, settings });
+  const delivery = orderDelivery(params, { type: kind.type, city: contact.city, subtotal: quote.subtotal, lines: quote.lines, settings, cities: cities ?? [] });
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   // The bill (lib/bill.ts): exact to the paisa, only the total rounded to a whole rupee.
   const totals = orderBill(quote.lines, [], delivery.quote.charge ?? 0);
@@ -528,7 +533,7 @@ export async function guestShow(ctx: ActionContext): Promise<Response> {
 }
 
 /** A customer's details from the order's shipping address (lib/guest-checkout.ts), cast as Rails casts params. */
-function customerContact(value: ParamValue | undefined, pickup: boolean) {
+function customerContact(value: ParamValue | undefined, pickup: boolean, cities: readonly DeliveryCity[]) {
   const shipping: Params = truthy(value) ? hashParam(value, 'shippingAddress') : {};
   return validateCustomerContact(
     {
@@ -538,7 +543,7 @@ function customerContact(value: ParamValue | undefined, pickup: boolean) {
       address: castString(shipping.address),
       city: castString(shipping.city),
     },
-    { pickup },
+    { pickup, cities },
   );
 }
 
@@ -582,12 +587,14 @@ export async function create(ctx: ActionContext): Promise<Response> {
   // A customer's order needs a name and a Pakistani mobile (stored as 03XXXXXXXXX), and for a delivery a
   // listed city and an address; the email is optional (the mobile app's contract, M0b). Staff's phone
   // orders keep Rails' rule further down, with the city a delivery is priced by.
-  const customer = manual ? null : customerContact(params.shippingAddress, pickup);
+  // The shop's city list (Leopards' cities): a delivery goes only to one of them; none listed, none at all.
+  const cities = pickup ? [] : await deliveryCities();
+  const customer = manual ? null : customerContact(params.shippingAddress, pickup, cities);
   if (customer && !customer.contact) return invalidOrder(customer.errors);
   const manualShipping = manual ? hashParam(params.shippingAddress, 'shippingAddress') : null;
-  const manualCity = manualShipping && !pickup ? (findCity(castString(manualShipping.city))?.name ?? null) : null;
+  const manualCity = manualShipping && !pickup ? (listedCity(castString(manualShipping.city), cities)?.name ?? null) : null;
   if (manualShipping && !pickup) {
-    if (!manualCity) return invalidOrder([MANUAL_MESSAGES.city]);
+    if (!manualCity) return invalidOrder([cities.length === 0 ? cityMessage(cities) : MANUAL_MESSAGES.city]);
     if (!kind.legacy && !present(manualShipping.address)) return invalidOrder([MANUAL_MESSAGES.address]);
   }
   // Staff may set the delivery charge themselves on a phone order (only those who may change orders).
@@ -641,7 +648,7 @@ export async function create(ctx: ActionContext): Promise<Response> {
   const city = manual ? manualCity : (customer?.contact?.city ?? null);
   // A customer's page must have shown this charge; staff's page can't know how their extra discounts
   // meet the free-delivery amount, and the order page shows them the charge the server set.
-  const delivery = orderDelivery(params, { type: kind.type, city, subtotal: itemsTotal, lines: quote.lines, settings }, { checkSeen: !manual });
+  const delivery = orderDelivery(params, { type: kind.type, city, subtotal: itemsTotal, lines: quote.lines, settings, cities }, { checkSeen: !manual });
   if ('problem' in delivery) return invalidOrder([delivery.problem]);
   // The bill (lib/bill.ts), as the cart, checkout and manual order page show it: exact to the paisa,
   // only the total rounded to a whole rupee, the difference stored as the rounding adjustment.
@@ -854,10 +861,12 @@ export async function updateDelivery(ctx: ActionContext): Promise<Response> {
   if (type === null || type === 'invalid') return refused(DELIVERY_CHARGE_MESSAGES.type);
 
   const shipping = [...order.shipping_addresses].sort((a, b) => a.id - b.id)[0];
-  const city = type === 'delivery' ? (findCity(stringParam(ctx.params.city) ?? shipping?.city ?? '')?.name ?? null) : null;
+  // A delivery goes only to a city of the shop's list (Leopards' cities).
+  const cities = type === 'delivery' ? await deliveryCities() : [];
+  const city = type === 'delivery' ? (listedCity(stringParam(ctx.params.city) ?? shipping?.city ?? '', cities)?.name ?? null) : null;
   const address = type === 'delivery' ? stringParam(ctx.params.address)?.trim() || shipping?.address?.trim() || null : null;
   const problems: string[] = [];
-  if (type === 'delivery' && !city) problems.push(MANUAL_MESSAGES.city);
+  if (type === 'delivery' && !city) problems.push(cities.length === 0 ? cityMessage(cities) : MANUAL_MESSAGES.city);
   if (type === 'delivery' && !address) problems.push(MANUAL_MESSAGES.address);
   if (address && address.length > 500) problems.push('The address can be at most 500 characters.');
   if (problems.length > 0) return renderJson({ message: problems.join(' '), errors: problems }, 422);
@@ -868,7 +877,7 @@ export async function updateDelivery(ctx: ActionContext): Promise<Response> {
     : await orderItemLines(order.order_items);
   const settings = await deliverySettings();
   const subtotal = toMoney(order.subtotal ?? 0);
-  const quote = quoteDelivery({ type, city, subtotal, lines, settings });
+  const quote = quoteDelivery({ type, city, subtotal, lines, settings, cities });
   if (quote.snapshot && order.delivery_weight_grams) {
     quote.snapshot.defaultedLines = order.delivery_quote?.defaultedLines ?? cartWeight(lines, settings.defaultWeightGrams).defaultedLines;
   }

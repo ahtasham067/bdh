@@ -77,3 +77,51 @@ export function showBrands(count: number): void {
      commit;`,
   );
 }
+
+/** A city of a test's own courier list (provider "mock"): only test values, never seeded. */
+export interface TestCity {
+  id: string;
+  name: string;
+  allowAsOrigin?: boolean;
+  allowAsDestination?: boolean;
+}
+
+const TEST_CITY_ID = /^[0-9A-Za-z-]{1,20}$/;
+const TEST_CITY_NAME = /^[A-Za-z][A-Za-z .()'-]{0,99}$/;
+
+/**
+ * Gives the test stack's courier (COURIER_PROVIDER=mock) exactly these cities, as "Update Leopards cities"
+ * would save them (replace_courier_cities), so checkout and the courier pages have a list. The app's own
+ * data has none (the seed holds no cities); each test run inserts what it needs and clearTestCities() (or
+ * the next reset) removes them. Every value is checked before it reaches SQL.
+ */
+export function setTestCities(cities: readonly TestCity[]): void {
+  const rows = cities.map((city) => {
+    if (!TEST_CITY_ID.test(city.id) || !TEST_CITY_NAME.test(city.name)) throw new Error(`Not a test city: ${JSON.stringify(city)}`);
+    return {
+      id: city.id,
+      name: city.name,
+      allowAsOrigin: city.allowAsOrigin ?? true,
+      allowAsDestination: city.allowAsDestination ?? true,
+      shipmentTypes: ['overnight', 'detain', 'overland'],
+    };
+  });
+  if (rows.length === 0) throw new Error('setTestCities: give at least one city (clearTestCities() empties the list)');
+  const list = JSON.stringify(rows).replace(/'/g, "''");
+  psql(
+    supabaseStack().DB_URL,
+    `begin;
+     delete from public.courier_cities where provider = 'mock';
+     delete from public.courier_city_syncs where provider = 'mock';
+     select public.replace_courier_cities('mock', '${list}'::jsonb);
+     commit;`,
+  );
+}
+
+/** Removes the test courier's cities and their refresh record: checkout then offers pickup only. */
+export function clearTestCities(): void {
+  psql(
+    supabaseStack().DB_URL,
+    `begin; delete from public.courier_cities where provider = 'mock'; delete from public.courier_city_syncs where provider = 'mock'; commit;`,
+  );
+}

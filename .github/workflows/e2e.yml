@@ -1,0 +1,128 @@
+# The full end-to-end suite: every Playwright test except the @smoke ones (ci.yml runs those on every
+# pull request), then the advisory Lighthouse run. It takes about 30 minutes, so it runs only:
+#   - on a pull request into main that has the label "run-e2e" (adding the label starts it, and each
+#     push to the branch runs it again, cancelling the run before it);
+#   - by hand: Actions → Full end-to-end → Run workflow, on any branch;
+#   - nightly on main, unless main's latest commit has passed it already;
+#   - from deploy.yml, which deploys a commit only once this suite has passed on that exact commit
+#     (scripts/ci/e2e-gate.ts; docs/CICD.md, "The end-to-end gate").
+# Like ci.yml it uses no secret: a local Supabase stack, every outside service mocked, fake test keys.
+#
+# Actions are pinned to commit SHAs (the version in the comment); Dependabot keeps them current.
+name: Full end-to-end
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+  schedule:
+    # 21:30 UTC is 02:30 in Pakistan.
+    - cron: '30 21 * * *'
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_CLI_VERSION: 2.118.0
+  NODE_VERSION: 22
+
+jobs:
+  # Nightly only: has main's latest commit passed the suite already (a deploy, a manual run)?
+  nightly-check:
+    name: Already passed on this commit?
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      passed: ${{ steps.status.outputs.passed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Ask GitHub
+        id: status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          E2E_GATE_SHA: ${{ github.sha }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/e2e-gate.ts | tee -a "$GITHUB_STEP_SUMMARY"
+
+  e2e:
+    name: Full end-to-end tests
+    needs: nightly-check
+    # A pull request runs it only with the label ("labeled" only for that label, so adding another
+    # label never starts it again); nightly, only when the commit hasn't passed yet; by hand and from
+    # deploy.yml (whose push or manual event this workflow sees), always. A job skipped here is never a
+    # pass: the deploy gate counts only this job ending in success.
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'pull_request' && (
+          (github.event.action == 'labeled' && github.event.label.name == 'run-e2e') ||
+          (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-e2e'))
+        )) ||
+        (github.event_name == 'schedule' && needs.nightly-check.outputs.passed == 'false') ||
+        (github.event_name != 'pull_request' && github.event_name != 'schedule')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # A new push to a pull request cancels its run; the nightly, manual and deploy runs are never cancelled.
+    concurrency:
+      group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      # First, before npm ci and the image downloads (docs/CI.md, "Supabase's ports").
+      - name: Reserve the Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=56420-56429
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      # Playwright drives the runner's own Google Chrome (playwright.config.ts, channel "chrome"), as
+      # Lighthouse does: no browser download.
+      - run: npm ci
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - run: supabase start
+      - name: Start the test stack (production build on :3100, every outside service mocked)
+        run: |
+          nohup npm run parity:serve > serve.log 2>&1 &
+          for _ in $(seq 1 120); do
+            curl -sf -o /dev/null http://127.0.0.1:3100/api/health && exit 0
+            sleep 5
+          done
+          cat serve.log
+          exit 1
+        env:
+          PARITY_NEXT_PORT: 3100
+      - name: Every end-to-end test but the smoke tests
+        run: npx playwright test --grep-invert @smoke
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3100
+      # Performance, accessibility, best practices and SEO of the key pages: reported, never blocking.
+      - name: Lighthouse (advisory)
+        continue-on-error: true
+        run: npx --yes @lhci/cli@0.14.0 autorun --config=lighthouserc.json
+      - name: Stop the test stack
+        if: always()
+        run: pkill -TERM -f "[p]arity/serve.ts" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: e2e-full-lighthouse-reports
+          path: |
+            tmp/e2e/results
+            .lighthouseci
+            serve.log
+          retention-days: 7

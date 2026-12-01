@@ -7,6 +7,10 @@ const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3000';
 // Tests share the seeded data, so they run one at a time and each file starts from a reset.
 export default defineConfig({
   testDir: './e2e',
+  // The courier's city list is the tests' own stub (e2e/support.ts TEST_CITIES), given before the run and
+  // removed after it: the seed has no cities.
+  globalSetup: './e2e/global-setup.ts',
+  globalTeardown: './e2e/global-teardown.ts',
   fullyParallel: false,
   workers: 1,
   retries: 0,

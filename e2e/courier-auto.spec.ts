@@ -6,7 +6,8 @@ import { ACCOUNTS, adminToken, chooseCity, CONTRACT_RATES, fitsWidth, loginAdmin
 // right after it is placed, never holding the order up: a failure is saved on its shipment and shown on
 // the order page, the cron tries passing failures again, and staff Book now or Retry. Mock hooks in the
 // order's instructions: "[unavailable]" (the courier down for that order's first try), "[timeout]" (booked,
-// the answer lost). Its cities: Sahiwal, Lahore, Karachi, Islamabad, Faisalabad, Multan (no Okara).
+// the answer lost). The city list is the tests' own (e2e/support.ts TEST_CITIES): the mock books Sahiwal
+// and Lahore, and refuses Okara (a city on the list it won't take).
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(resetData);
 test.afterAll(resetData);
@@ -26,6 +27,7 @@ interface ShipmentState {
     needsAttention: boolean;
     error: string | null;
     shipmentType: string | null;
+    city: { id: string; name: string } | null;
   } | null;
 }
 
@@ -155,11 +157,13 @@ test('the courier down: the order is placed, its page says so, and Retry books i
   expect((await courierState(request, orderId)).shipment).toMatchObject({ status: 'booked', attempts: 2 });
 });
 
-test("a city the courier doesn't list needs attention; staff choose its city and Book now", async ({ page, request }) => {
+test('a city the courier refuses needs attention; staff choose another city and Book now', async ({ page, request }) => {
   const orderId = await saraOrder(request, { city: 'Okara' });
   const shipment = await settled(request, orderId, 'failed');
   expect(shipment).toMatchObject({ needsAttention: true, retryAt: null });
-  expect(shipment.error).toContain('no city matching Okara');
+  // Booked by the city's own id (kept with the order), which the mock courier refuses.
+  expect(shipment.city).toMatchObject({ id: '7', name: 'Okara' });
+  expect(shipment.error).toContain('does not deliver to this city');
 
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
   await page.goto(`/admin/orders/${orderId}`);

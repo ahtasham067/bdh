@@ -1,13 +1,16 @@
 import 'server-only';
-import { CITY_MESSAGES, findCity } from '@/lib/pakistan-cities';
+import { listedCity } from '@/lib/delivery-cities';
+import { cityMessage } from '@/lib/guest-checkout';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
+import { deliveryCities } from '../courier-cities';
 import { check, db } from '../data';
 import { RecordNotFound, renderJson } from '../http';
 import type { ActionContext } from '../router';
 
 // A customer's saved delivery addresses (added after the port): at most MAX_ADDRESSES, each with a
-// label, the address and its city (from lib/pakistan-cities.ts: the courier prices delivery by it).
-// Addresses saved before cities have none: the checkout asks for it, then saves it here (PATCH).
+// label, the address and its city (one of the shop's city list, Leopards' cities, lib/delivery-cities.ts:
+// the courier prices and delivers by it). An address saved before cities has none, and a saved city
+// Leopards no longer lists doesn't count: the checkout asks for the city, then saves it here (PATCH).
 // Customers only, and each sees, changes and removes only their own.
 
 export const MAX_ADDRESSES = 5;
@@ -44,11 +47,12 @@ export async function create(ctx: ActionContext): Promise<Response> {
   const params = ctx.params as Record<string, unknown>;
   const label = text(params.label);
   const address = text(params.address);
-  const city = findCity(params.city)?.name ?? null;
+  const cities = await deliveryCities();
+  const city = listedCity(params.city, cities)?.name ?? null;
   const errors: string[] = [];
   if (!label) errors.push('Give the address a name, like Home or Office.');
   else if (label.length > 40) errors.push('The name can be at most 40 characters.');
-  if (!city) errors.push(CITY_MESSAGES.required);
+  if (!city) errors.push(cityMessage(cities));
   if (!address) errors.push('Enter the address.');
   else if (address.length > 300) errors.push('The address can be at most 300 characters.');
   const counted = await db().from('user_addresses').select('id', { count: 'exact', head: true }).eq('user_id', user.id);
@@ -59,15 +63,17 @@ export async function create(ctx: ActionContext): Promise<Response> {
   return renderJson(addressJson(row), 201);
 }
 
-// PATCH /addresses/:id { city }: an address saved before cities gets its city (the customer's own only).
+// PATCH /addresses/:id { city }: an address saved before cities, or whose city is no longer on the list,
+// gets its city (the customer's own only).
 export async function update(ctx: ActionContext): Promise<Response> {
   const user = await ctx.auth.currentUser();
   if (!user) return unauthorized();
   const id = rubyToI(ctx.params.id);
   const found = check(await db().from('user_addresses').select('id').eq('id', id).eq('user_id', user.id).limit(1)) as { id: number }[];
   if (found.length === 0) throw new RecordNotFound(`address ${String(ctx.params.id)}`);
-  const city = findCity((ctx.params as Record<string, unknown>).city)?.name ?? null;
-  if (!city) return renderJson({ message: CITY_MESSAGES.required, errors: [CITY_MESSAGES.required] }, 422);
+  const cities = await deliveryCities();
+  const city = listedCity((ctx.params as Record<string, unknown>).city, cities)?.name ?? null;
+  if (!city) return renderJson({ message: cityMessage(cities), errors: [cityMessage(cities)] }, 422);
   const row = check(
     await db().from('user_addresses').update({ city, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', user.id).select(COLUMNS).single(),
   ) as AddressRow;

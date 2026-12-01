@@ -4,15 +4,17 @@ import { useId, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { findCity, PAKISTAN_CITIES } from '@/lib/pakistan-cities';
+import { listedCity, type DeliveryCity } from '@/lib/delivery-cities';
 import { cn } from '@/lib/utils';
 
 // The City field of every address form (checkout, the manual order page, the admin's order page and
-// delivery charges): Pakistan's cities from lib/pakistan-cities.ts, searchable by name, other name
-// (DG Khan or D.G. Khan, Rabwah, Swat…) or province, on the shadcn Popover + Command (cmdk): type to narrow the
-// list, arrows and Enter to choose, Esc to close. `value` is the city's name as the list writes it.
+// delivery charges): the cities it is given, the shop's city list (Leopards' own cities, by Leopards'
+// names; hooks/use-delivery-cities.ts), searchable by name (case, dots and spaces aside), on the shadcn
+// Popover + Command (cmdk): type to narrow the list, arrows and Enter to choose, Esc to close. `value` is
+// the city's name as the list writes it; a value not on the list shows as not chosen.
 
 export const NO_CITY_FOUND = 'No city found. Choose the nearest city.';
+export const NO_CITIES = 'No cities yet.';
 
 /** The NativeSelect look (components/ink/form.tsx) on a button, the storefront's rounder shape included. */
 const trigger =
@@ -22,17 +24,19 @@ const panel = 'w-(--radix-popover-trigger-width) min-w-[260px] p-0';
 const search = 'h-11 text-[16px] sm:text-[15px]';
 const item = 'min-h-11 gap-3 px-3 text-[15px] text-ink';
 
-/** Matches a city whose name, other name or province contains what was typed (case aside). */
+/** Matches a city whose name contains what was typed (case, dots and extra spaces aside); a name starting with it first. */
 function byText(_value: string, typed: string, keywords?: string[]): number {
-  const wanted = typed.trim().toLowerCase().replace(/\./g, '');
+  const squash = (text: string) => text.toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+  const wanted = squash(typed);
   if (wanted === '') return 1;
-  const words = (keywords ?? []).map((word) => word.toLowerCase().replace(/\./g, ''));
-  if (words[0]?.startsWith(wanted)) return 1;
-  return words.some((word) => word.includes(wanted)) ? 0.5 : 0;
+  const name = squash(keywords?.[0] ?? '');
+  if (name.startsWith(wanted)) return 1;
+  return name.includes(wanted) ? 0.5 : 0;
 }
 
 export function CityPicker({
   id,
+  cities,
   value,
   onChange,
   invalid = false,
@@ -41,6 +45,8 @@ export function CityPicker({
   disabled = false,
 }: {
   id?: string;
+  /** The cities to choose from: the shop's city list (or, for the origin, Leopards' origin cities). */
+  cities: readonly DeliveryCity[];
   value: string;
   onChange: (city: string) => void;
   invalid?: boolean;
@@ -50,7 +56,7 @@ export function CityPicker({
 }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
-  const chosen = findCity(value);
+  const chosen = listedCity(value, cities);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -67,7 +73,7 @@ export function CityPicker({
           disabled={disabled}
           className={trigger}
         >
-          <span className={cn('min-w-0 grow truncate', !chosen && 'text-ink-muted')}>{chosen ? `${chosen.name}, ${chosen.province}` : placeholder}</span>
+          <span className={cn('min-w-0 grow truncate', !chosen && 'text-ink-muted')}>{chosen ? chosen.name : placeholder}</span>
           <ChevronDown size={18} strokeWidth={2} aria-hidden="true" className="shrink-0 text-ink-muted" />
         </button>
       </PopoverTrigger>
@@ -75,15 +81,15 @@ export function CityPicker({
         <Command filter={byText}>
           <CommandInput placeholder="Search cities..." aria-label="Search cities" className={search} />
           <CommandList id={listId}>
-            <CommandEmpty>{NO_CITY_FOUND}</CommandEmpty>
+            <CommandEmpty>{cities.length === 0 ? NO_CITIES : NO_CITY_FOUND}</CommandEmpty>
             <CommandGroup>
-              {PAKISTAN_CITIES.map((city) => {
+              {cities.map((city) => {
                 const selected = chosen?.name === city.name;
                 return (
                   <CommandItem
                     key={city.name}
                     value={city.name}
-                    keywords={[city.name, ...(city.aliases ?? []), city.province]}
+                    keywords={[city.name]}
                     aria-checked={selected}
                     onSelect={() => {
                       onChange(city.name);
@@ -93,7 +99,6 @@ export function CityPicker({
                   >
                     <Check aria-hidden="true" className={cn('size-4 shrink-0 text-brand-strong', selected ? 'opacity-100' : 'opacity-0')} />
                     <span className="min-w-0 grow truncate">{city.name}</span>
-                    <span className="shrink-0 text-[13px] text-ink-muted">{city.province}</span>
                   </CommandItem>
                 );
               })}

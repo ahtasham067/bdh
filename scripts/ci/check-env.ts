@@ -42,6 +42,9 @@ const PLATFORM = new Set([
   'GITHUB_RUN_ID',
   'GITHUB_SERVER_URL',
   'GITHUB_STEP_SUMMARY',
+  'GITHUB_OUTPUT', // scripts/ci/e2e-gate.ts: the deploy gate's answer
+  'GITHUB_API_URL',
+  'GH_TOKEN',
 ]);
 
 /** Prefixes of the end-to-end and parity harness's own variables. */

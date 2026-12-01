@@ -1,4 +1,4 @@
-import { cityKey, findCity, PAKISTAN_CITIES, PROVINCES, sameCity } from '@/lib/pakistan-cities';
+import { cityKey, findCity, PAKISTAN_CITIES, PROVINCES } from '@/lib/pakistan-cities';
 
 test('every name and alias names one place', () => {
   const seen = new Map<string, string>();
@@ -47,11 +47,4 @@ test('a city by its name or another name, case and spacing aside', () => {
   expect(findCity('Atlantis')).toBeNull();
   expect(findCity('')).toBeNull();
   expect(findCity(42)).toBeNull();
-});
-
-test('the same place by any of its names', () => {
-  expect(sameCity('Sahiwal', 'SAHIWAL')).toBe(true);
-  expect(sameCity('Shaheed Benazirabad', 'Nawabshah')).toBe(true);
-  expect(sameCity('Okara', 'Sahiwal')).toBe(false);
-  expect(sameCity(null, 'Sahiwal')).toBe(false);
 });

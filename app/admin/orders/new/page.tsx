@@ -24,6 +24,7 @@ import { RoundingRow } from '@/components/ink/rounding-row';
 import { useCartQuote } from '@/hooks/use-cart-quote';
 import { useOrdering } from '@/hooks/use-ordering';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { useDeliveryCities } from '@/hooks/use-delivery-cities';
 import { billFor, itemsSubtotal } from '@/lib/bill';
 import { formatCurrency } from '@/lib/currency';
 import { extraDiscountProblem, parseExtraDiscount, priceAfterExtraDiscount, type ExtraDiscountType } from '@/lib/extra-discount';
@@ -34,7 +35,7 @@ import { closedMessage } from '@/lib/delivery-slots';
 import { authFetch } from '@/lib/client/auth-session';
 import { type CartItem, type CartLine, isSameLine, lineKey, lineTitle, orderItem } from '@/lib/client/cart';
 import type { DeliveryType } from '@/lib/delivery-type';
-import { findCity } from '@/lib/pakistan-cities';
+import { CITY_MESSAGES, listedCity } from '@/lib/delivery-cities';
 import { errorMessage, responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
 import { cartItemFor, listingPrice, listingUnitText, needsChoice, offersOf, variantsOf } from '@/lib/client/purchase';
 
@@ -75,12 +76,16 @@ export default function AdminManualOrderPage() {
   const [error, setError] = useState('');
   const [productsError, setProductsError] = useState('');
   const [success, setSuccess] = useState('');
+  // The shop's city list (Leopards' cities); with none listed, delivery isn't available: pickup only.
+  const { cities, loaded: citiesLoaded } = useDeliveryCities();
+  const deliveryUnavailable = citiesLoaded && cities.length === 0;
   // Delivered by courier (priced by the city and the parcel's weight) or picked up from the shop.
-  const [deliveryType, setDeliveryType] = useState<DeliveryType>('delivery');
+  const [chosenType, setDeliveryType] = useState<DeliveryType>('delivery');
+  const deliveryType: DeliveryType = deliveryUnavailable ? 'pickup' : chosenType;
   const pickup = deliveryType === 'pickup';
   const settings = useStoreSettings();
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', address: '', city: '' });
-  const city = findCity(formData.city)?.name ?? '';
+  const city = listedCity(formData.city, cities)?.name ?? '';
   // What the server charges for these items now, with each line's stock and problems, and the delivery.
   const { quote } = useCartQuote(cart, { deliveryType, city: pickup ? null : city || null });
   // Staff who may change orders can set the delivery charge themselves (any amount, 0 too).
@@ -310,6 +315,7 @@ export default function AdminManualOrderPage() {
                 name="manual-delivery-type"
                 value={deliveryType}
                 onChange={setDeliveryType}
+                deliveryUnavailable={deliveryUnavailable ? `${CITY_MESSAGES.unavailable} (Store → Delivery charges → Update Leopards cities.)` : null}
                 deliveryCharge={override ?? quote?.deliveryCharges}
                 storeHours={settings?.storeHours}
               >
@@ -317,6 +323,7 @@ export default function AdminManualOrderPage() {
                   <Field label="City *" htmlFor="city">
                     <CityPicker
                       id="city"
+                      cities={cities}
                       value={formData.city}
                       onChange={(chosen) => setFormData((previous) => ({ ...previous, city: chosen }))}
                       placeholder="Choose the customer's city"

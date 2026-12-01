@@ -206,6 +206,7 @@ route('POST', '/orders/:id/payments/:reference/refund', payments.recordRefund);
 route('GET', '/whatsapp/health', store.whatsappHealthAction);
 // Added later: courier booking and tracking from the admin's order page (docs/COURIER.md).
 route('GET', '/courier/cities', courier.cities);
+route('POST', '/courier/cities/sync', courier.syncCities);
 route('POST', '/courier/sync', courier.sync);
 route('GET', '/orders/:id/shipment', courier.show);
 route('POST', '/orders/:id/shipment', courier.book);

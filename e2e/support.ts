@@ -13,10 +13,38 @@ export const ACCOUNTS = {
   superAdmin: { username: 'owner', password: 'owner12345' },
 } as const;
 
-/** Back to the seed data, and forget captured emails. */
+/**
+ * The test stack's courier city list: this file's own stub, never in the seed or the app. The app's
+ * cities come only from Leopards' answer; on the test stack the mock courier (COURIER_PROVIDER=mock) is
+ * given these by the control server (as "Update Leopards cities" would save them), and they go again at
+ * the next reset, after the run (e2e/global-teardown.ts) and when the stack stops. Sahiwal (the shop's
+ * origin) and Lahore match the mock courier's own ids; Okara is a city it refuses when booked; Chiniot is
+ * listed by the courier but not for delivery.
+ */
+export const TEST_CITIES = [
+  { id: '1', name: 'Sahiwal' },
+  { id: '2', name: 'Lahore' },
+  { id: '7', name: 'Okara' },
+  { id: '8', name: 'Chiniot', allowAsDestination: false },
+] as const;
+
+/** Gives the test stack's courier exactly `cities` (TEST_CITIES by default). */
+export async function giveTestCities(cities: readonly { id: string; name: string; allowAsDestination?: boolean }[] = TEST_CITIES): Promise<void> {
+  const response = await fetch(`${CONTROL_URL}/courier-cities`, { method: 'POST', body: JSON.stringify({ cities }) });
+  expect(response.ok, `setting the test cities failed: ${await response.text()}`).toBe(true);
+}
+
+/** No courier cities at all: checkout offers pickup only. */
+export async function clearTestCities(): Promise<void> {
+  const response = await fetch(`${CONTROL_URL}/courier-cities/clear`, { method: 'POST' });
+  expect(response.ok, `clearing the test cities failed: ${await response.text()}`).toBe(true);
+}
+
+/** Back to the seed data with the test cities (TEST_CITIES), and forget captured emails. */
 export async function resetData(): Promise<void> {
   const response = await fetch(`${CONTROL_URL}/reset`, { method: 'POST' });
   expect(response.ok, `reset failed: ${await response.text()}`).toBe(true);
+  await giveTestCities();
 }
 
 /** Saves an address for customer `userId` as addresses were saved before cities: "Old home", without a city. */

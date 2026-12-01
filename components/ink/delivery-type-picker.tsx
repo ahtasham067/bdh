@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
 // The checkout's (and the manual order page's) two ways to get an order: delivered by courier (the charge
 // is the server's, from the city and the parcel's weight: no service name or time is ever shown), or
 // picked up from the shop's Outlet 1, free. The delivery fields come as `children`, under the delivery
-// card while it is chosen.
+// card while it is chosen. With no city on the shop's list (Leopards' cities, none saved yet), delivery
+// can't be chosen and says so; pickup still works.
 
 function Choice({
   type,
@@ -22,6 +23,7 @@ function Choice({
   note,
   children,
   name,
+  disabled = false,
 }: {
   type: DeliveryType;
   checked: boolean;
@@ -32,11 +34,20 @@ function Choice({
   note: ReactNode;
   children?: ReactNode;
   name: string;
+  disabled?: boolean;
 }) {
   return (
     <div className={cn('flex flex-col gap-3 rounded-[16px] border-2 p-4 transition-colors', checked ? 'border-brand bg-tint-green' : 'border-line bg-surface')}>
-      <label className="flex cursor-pointer items-start gap-3">
-        <input type="radio" name={name} value={type} checked={checked} onChange={() => onChange(type)} className="mt-1 size-5 shrink-0 accent-brand" />
+      <label className={cn('flex items-start gap-3', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
+        <input
+          type="radio"
+          name={name}
+          value={type}
+          checked={checked}
+          disabled={disabled}
+          onChange={() => onChange(type)}
+          className="mt-1 size-5 shrink-0 accent-brand disabled:opacity-50"
+        />
         <span aria-hidden="true" className="mt-0.5 shrink-0 text-brand-strong">
           {icon}
         </span>
@@ -90,6 +101,7 @@ export function DeliveryTypePicker({
   deliveryCharge,
   storeHours,
   name = 'delivery-type',
+  deliveryUnavailable = null,
   children,
 }: {
   value: DeliveryType;
@@ -98,6 +110,8 @@ export function DeliveryTypePicker({
   deliveryCharge?: number | null;
   storeHours?: StoreHours;
   name?: string;
+  /** Why delivery can't be chosen now (no city on the shop's list), or null. */
+  deliveryUnavailable?: string | null;
   children?: ReactNode;
 }) {
   const price =
@@ -111,10 +125,19 @@ export function DeliveryTypePicker({
         onChange={onChange}
         icon={<Truck size={20} />}
         title="Delivery"
-        price={price}
-        note={`To your address anywhere in Pakistan, by courier. ${NORMAL_DELIVERY_NOTE}.`}
+        price={deliveryUnavailable ? null : price}
+        disabled={Boolean(deliveryUnavailable)}
+        note={
+          deliveryUnavailable ? (
+            <span role="status" className="font-bold text-sale" data-testid="delivery-unavailable">
+              {deliveryUnavailable}
+            </span>
+          ) : (
+            `To your address anywhere in Pakistan, by courier. ${NORMAL_DELIVERY_NOTE}.`
+          )
+        }
       >
-        {value === 'delivery' && children}
+        {value === 'delivery' && !deliveryUnavailable && children}
       </Choice>
       <Choice
         type="pickup"

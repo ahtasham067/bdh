@@ -3,12 +3,13 @@ import { formatCurrency } from '@/lib/currency';
 import { courierService, type CourierServiceCode, type CourierZone, type RateCard } from '@/lib/courier-rate-card';
 import type { DeliveryType } from '@/lib/delivery-type';
 import { toMoney, toPaisa } from '@/lib/money';
-import { CITY_MESSAGES, findCity } from '@/lib/pakistan-cities';
+import { CITY_MESSAGES, listedCity, type DeliveryCity } from '@/lib/delivery-cities';
 import { quoteCourier, type CourierQuote, type ServiceCharge } from '@/lib/server/courier-tariff';
 
 // What delivery costs (docs/DELIVERY_AND_GUEST_CHECKOUT.md). An order is delivered by courier or picked
-// up from the shop (Outlet 1, free). A delivery is priced from the courier's rate card by the parcel's
-// weight and the customer's city: every service is priced and the cheapest charged
+// up from the shop (Outlet 1, free). A delivery goes only to a city of the shop's list (Leopards' own
+// cities, lib/delivery-cities.ts; none listed: no delivery at all) and is priced from the courier's rate
+// card by the parcel's weight and the customer's city: every service is priced and the cheapest charged
 // (lib/server/courier-tariff.ts holds the formula). The weight is the cart's: each line's catalog weight
 // (lib/server/backend/pricing.ts), or the admin's default weight per piece for a product without one.
 // An order of the free-delivery amount or more is delivered free (the shop pays the courier). Only the
@@ -31,6 +32,7 @@ export const DELIVERY_LIMITS = { maxCharge: 100_000, maxThreshold: 10_000_000 } 
 export const DELIVERY_MESSAGES = {
   needsCity: 'Please choose your city from the list, so we can work out the delivery charge.',
   unknownCity: CITY_MESSAGES.required,
+  unavailable: CITY_MESSAGES.unavailable,
   invalidType: 'Please choose delivery or pickup from the shop.',
   urgentGone: "Urgent delivery isn't offered any more. Please choose delivery or pickup from the shop.",
   invalidOption: 'Please choose delivery or pickup from the shop.',
@@ -67,6 +69,8 @@ export function cartWeight(lines: readonly WeighedLine[], defaultWeightGrams: nu
 export interface DeliverySnapshot {
   version: 1;
   city: string;
+  /** Leopards' id of the city (the booking sends it); null when Leopards lists the name twice. Older orders have none. */
+  cityId?: string | null;
   originCity: string;
   zone: CourierZone;
   weightGrams: number;
@@ -81,7 +85,7 @@ export interface DeliverySnapshot {
   rateCard: RateCard;
 }
 
-export type DeliveryStatus = 'priced' | 'pickup' | 'needs_city' | 'unknown_city';
+export type DeliveryStatus = 'priced' | 'pickup' | 'needs_city' | 'unknown_city' | 'unavailable';
 
 export interface DeliveryQuote {
   type: DeliveryType;
@@ -99,8 +103,8 @@ export interface DeliveryQuote {
 
 /**
  * The delivery charge of a cart or an order: 0 for a pickup; for a delivery, the cheapest service's total
- * for the cart's weight and the city (0 from the free-delivery amount), or no charge yet without a
- * listed city.
+ * for the cart's weight and the city (0 from the free-delivery amount), or no charge yet without a city
+ * of the list (`cities`, the shop's city list). With no cities listed at all, delivery is unavailable.
  */
 export function quoteDelivery({
   type,
@@ -108,20 +112,23 @@ export function quoteDelivery({
   subtotal,
   lines,
   settings,
+  cities,
 }: {
   type: DeliveryType;
   city: unknown;
   subtotal: number;
   lines: readonly WeighedLine[];
   settings: DeliverySettings;
+  cities: readonly DeliveryCity[];
 }): DeliveryQuote {
   const weight = cartWeight(lines, settings.defaultWeightGrams);
   const base = { type, weightGrams: weight.grams, defaultedLines: weight.defaultedLines, courier: null, free: false, snapshot: null };
   if (type === 'pickup') return { ...base, status: 'pickup', charge: 0, city: null };
+  if (cities.length === 0) return { ...base, status: 'unavailable', charge: null, city: null };
   const threshold = settings.freeDeliveryThreshold;
   const free = threshold > 0 && toPaisa(subtotal) >= toPaisa(threshold);
   const blank = city === undefined || city === null || (typeof city === 'string' && city.trim() === '');
-  const listed = findCity(city);
+  const listed = listedCity(city, cities);
   // Without a listed city there is no charge yet, unless the items already reach the free-delivery
   // amount (free wherever it goes); an order still needs its city.
   if (!listed) return { ...base, status: blank ? 'needs_city' : 'unknown_city', charge: free ? 0 : null, city: null, free };
@@ -129,6 +136,7 @@ export function quoteDelivery({
   const snapshot: DeliverySnapshot = {
     version: 1,
     city: listed.name,
+    cityId: listed.id,
     originCity: settings.originCity,
     zone: courier.zone,
     weightGrams: courier.weightGrams,
@@ -152,8 +160,9 @@ export function quoteDelivery({
   };
 }
 
-/** A quote's message for a customer while the delivery has no listed city, else null. */
+/** A quote's message for a customer while the delivery has no listed city (or no list at all), else null. */
 export function quoteMessage(quote: DeliveryQuote): string | null {
+  if (quote.status === 'unavailable') return DELIVERY_MESSAGES.unavailable;
   if (quote.status === 'needs_city') return DELIVERY_MESSAGES.needsCity;
   if (quote.status === 'unknown_city') return DELIVERY_MESSAGES.unknownCity;
   return null;

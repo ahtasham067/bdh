@@ -9,6 +9,8 @@ import {
   retryAutoBookings,
   retryBooking,
   runBooking,
+  TEST_ORDER_NOTE,
+  withTestNote,
   type BookingDeps,
   type BookingOrder,
   type BookingSettings,
@@ -213,6 +215,46 @@ describe('the booking sent for an order', () => {
     const chosen = planBooking(okara, await context(), { cityId: '2' });
     expect(chosen.ok && chosen.request.cityId).toBe('2');
     expect(planBooking(okara, await context(), { cityId: '77' })).toMatchObject({ ok: false, code: 'invalid_city' });
+  });
+
+  test('the city the customer chose is booked by its Leopards id while Leopards still delivers there; else by name, else staff', async () => {
+    const cities: CourierCity[] = [
+      { id: '1', name: 'Sahiwal', allowAsOrigin: true, allowAsDestination: true },
+      { id: '2', name: 'Lahore', allowAsDestination: true },
+      { id: '3', name: 'Karachi', allowAsDestination: true },
+      { id: '5', name: 'Lahore Cantt', allowAsDestination: false },
+    ];
+    const ctx = { ...(await context()), cities };
+    // The chosen id wins over the address's name (Leopards' own city).
+    const byId = planBooking(order({ delivery_city_id: '3' }), ctx);
+    expect(byId.ok && byId.request.cityId).toBe('3');
+    // Gone from Leopards' list, or no longer a delivery city: the one city of the address's name.
+    for (const gone of ['404', '5']) {
+      const byName = planBooking(order({ delivery_city_id: gone }), ctx);
+      expect(byName.ok && byName.request.cityId).toBe('2');
+    }
+    // Neither: staff choose (never a guess).
+    const nowhere = order({
+      delivery_city_id: '404',
+      shipping_addresses: [{ id: 1, name: 'A', email: null, phone: '03001234567', address: 'House 1', city: 'Quetta' }],
+    });
+    expect(planBooking(nowhere, ctx)).toMatchObject({ ok: false, kind: 'needs_attention', code: 'invalid_city' });
+  });
+
+  test('outside the production site a Leopards booking is marked a test parcel, once, within 250 characters', async () => {
+    const test = { ...(await context()), testBooking: true };
+    const ring = planBooking(order({ instructions: 'Ring twice' }), test);
+    expect(ring.ok && ring.request.instructions).toBe(`${TEST_ORDER_NOTE} | Ring twice`);
+    expect(ring.ok && ring.draft.instructions).toBe(`${TEST_ORDER_NOTE} | Ring twice`);
+    const plain = order();
+    const none = planBooking(plain, test);
+    expect(none.ok && none.request.instructions).toBe(`${TEST_ORDER_NOTE} | Order BDH-${plain.id}`);
+    // A retry keeps one note; a long note is cut to the courier's 250 characters.
+    expect(withTestNote(withTestNote('Ring twice'))).toBe(`${TEST_ORDER_NOTE} | Ring twice`);
+    expect(withTestNote('x'.repeat(400))).toHaveLength(250);
+    // The production site never adds it.
+    const live = planBooking(order({ instructions: 'Ring twice' }), await context());
+    expect(live.ok && live.request.instructions).toBe('Ring twice');
   });
 
   test('pickup, delivered, cancelled and unpaid online orders are not booked', async () => {

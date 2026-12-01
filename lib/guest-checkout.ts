@@ -1,11 +1,12 @@
-import { CITY_MESSAGES, findCity } from './pakistan-cities';
+import { CITY_MESSAGES, listedCity, type DeliveryCity } from './delivery-cities';
 import { normalizePakistaniMobile } from './phone';
 
 // Guest checkout (an order without an account): the contact details a guest must give, checked the
 // same way by the checkout page and by the backend (lib/server/backend/controllers/orders.ts). A
 // logged-in customer's order (validateCustomerContact, the mobile app's contract M0b) needs the same
-// phone, and no email either. A delivery needs the city (from lib/pakistan-cities.ts, the courier prices
-// by it) and the address; a pickup from the shop needs neither.
+// phone, and no email either. A delivery needs the city, one of the shop's city list (Leopards' own
+// cities, lib/delivery-cities.ts: the courier prices and delivers by it), and the address; a pickup from
+// the shop needs neither. With no cities on the list, delivery is not available at all.
 
 export const GUEST_LIMITS = {
   nameMin: 2,
@@ -32,9 +33,23 @@ export interface ContactInput {
   city?: unknown;
 }
 
-/** A delivery's city as the list names it, or null when it isn't one of the listed cities. */
-export function deliveryCity(value: unknown): string | null {
-  return findCity(value)?.name ?? null;
+/** A delivery's city as the list names it, or null when it isn't one of the listed cities (or none was given). */
+export function deliveryCity(value: unknown, cities: readonly DeliveryCity[] | null): string | null {
+  return cities ? (listedCity(value, cities)?.name ?? null) : null;
+}
+
+/** What to tell a customer whose delivery has no listed city: choose one, or (an empty list) choose pickup. */
+export function cityMessage(cities: readonly DeliveryCity[] | null): string {
+  return cities !== null && cities.length === 0 ? CITY_MESSAGES.unavailable : CITY_MESSAGES.required;
+}
+
+/**
+ * How a form is checked: a pickup or a delivery, and the shop's city list (lib/delivery-cities.ts). The
+ * server passes null when no city was given (it reads the list only for one): the city is then missing.
+ */
+export interface ContactRules {
+  pickup?: boolean;
+  cities: readonly DeliveryCity[] | null;
 }
 
 export interface GuestContact {
@@ -53,11 +68,11 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim().repla
 
 /**
  * The guest's details, cleaned up, or the messages for what is missing or invalid (in form order). A
- * delivery needs a listed city and the full address; a pickup (`pickup: true`) neither.
+ * delivery needs a city of the list and the full address; a pickup (`pickup: true`) neither.
  */
 export function validateGuestContact(
   input: ContactInput | null | undefined,
-  { pickup = false }: { pickup?: boolean } = {},
+  { pickup = false, cities }: ContactRules,
 ): {
   contact: GuestContact | null;
   errors: string[];
@@ -66,12 +81,12 @@ export function validateGuestContact(
   const phone = normalizePakistaniMobile(input?.phone);
   const email = text(input?.email);
   const address = typeof input?.address === 'string' ? input.address.trim() : '';
-  const city = deliveryCity(input?.city);
+  const city = deliveryCity(input?.city, cities);
   const errors: string[] = [];
   if (name.length < GUEST_LIMITS.nameMin || name.length > GUEST_LIMITS.nameMax) errors.push(GUEST_MESSAGES.name);
   if (!phone) errors.push(GUEST_MESSAGES.phone);
   if (email && (email.length > GUEST_LIMITS.emailMax || !EMAIL.test(email))) errors.push(GUEST_MESSAGES.email);
-  if (!pickup && !city) errors.push(GUEST_MESSAGES.city);
+  if (!pickup && !city) errors.push(cityMessage(cities));
   if (!pickup && (address.length < GUEST_LIMITS.addressMin || address.length > GUEST_LIMITS.addressMax)) errors.push(GUEST_MESSAGES.address);
   if (errors.length > 0 || !phone) return { contact: null, errors };
   return { contact: { name, phone, email: email || null, address: pickup ? null : address, city: pickup ? null : city }, errors };
@@ -97,18 +112,18 @@ const given = (value: unknown): value is string => typeof value === 'string' && 
  */
 export function validateCustomerContact(
   input: ContactInput | null | undefined,
-  { pickup = false }: { pickup?: boolean } = {},
+  { pickup = false, cities }: ContactRules,
 ): {
   contact: CustomerContact | null;
   errors: string[];
 } {
   const { name, email, address } = input ?? {};
   const phone = normalizePakistaniMobile(input?.phone);
-  const city = deliveryCity(input?.city);
+  const city = deliveryCity(input?.city, cities);
   const errors: string[] = [];
   if (!given(name)) errors.push(GUEST_MESSAGES.name);
   if (!phone) errors.push(GUEST_MESSAGES.phone);
-  if (!pickup && !city) errors.push(GUEST_MESSAGES.city);
+  if (!pickup && !city) errors.push(cityMessage(cities));
   if (!pickup && !given(address)) errors.push(GUEST_MESSAGES.address);
   if (errors.length > 0 || !given(name) || !phone) return { contact: null, errors };
   return {

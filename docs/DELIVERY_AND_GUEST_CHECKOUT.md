@@ -10,10 +10,12 @@ of `docs/PRODUCTION_DEPLOYMENT_GUIDE.md`.
 
 Checkout offers exactly two ways to get an order (`lib/delivery-type.ts`):
 
-- **Delivery** by courier (Leopards), anywhere in Pakistan, cash on delivery. The customer chooses a
-  **City** from a searchable list (`lib/pakistan-cities.ts`, `components/ink/city-picker.tsx`: every
-  district headquarters and the larger towns, with other names such as "DG Khan" or "Rabwah" as
-  aliases) and types the **address**. Both are required, by the page and by the server.
+- **Delivery** by courier (Leopards), to the cities Leopards delivers to, cash on delivery. The customer
+  chooses a **City** from a searchable list: Leopards' own cities, by Leopards' names, refreshed from
+  its `getAllCities` (`lib/delivery-cities.ts`, `components/ink/city-picker.tsx`; docs/COURIER.md,
+  "Cities") and types the **address**. Both are required, by the page and by the server. With no city
+  saved yet, Delivery says "Delivery is not available right now, please choose Pickup." and only Pickup
+  can be chosen.
 - **Pickup from shop**: collected from Outlet 1 (Urdu Bazar, Sahiwal), free. Only the name and phone are
   needed. The checkout and the order page show the outlet's address, its Google Maps link, the opening
   hours and "We will call you when your order is ready".
@@ -159,7 +161,7 @@ Rollbacks: `supabase/rollbacks/20261125000001…3.down.sql`.
 - Jest: `lib/server/__tests__/courier-tariff.test.ts` (slab boundaries at 250/251/500/501/1000/1001 g,
   3 kg, 5 kg / 5.001 kg, 10 kg / 10.5 kg, local and other cities, the cheapest, a tie, rounding, the
   default weight, changed rates), `lib/server/backend/__tests__/delivery.test.ts`,
-  `lib/__tests__/courier-rate-card.test.ts`, `pakistan-cities.test.ts`, `weight.test.ts`,
+  `lib/__tests__/courier-rate-card.test.ts`, `delivery-cities.test.ts`, `weight.test.ts`,
   `delivery-type.test.ts`, `guest-checkout.test.ts`; pricing weights in `pricing.test.ts`, the workbook's
   in `product-sheet.test.ts`, the form's in `lib/client/__tests__/product-form.test.ts`.
 - pgTAP: `product_weights.test.sql`, `courier_rate_card.test.sql` (the contract's values, the check,

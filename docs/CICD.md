@@ -4,18 +4,23 @@ Every change reaches production the same way:
 
 ```
 branch ─▶ pull request ─▶ ci.yml (checks)  ─▶ merge into main ─▶ deploy.yml
-                          Vercel preview                         checks ─▶ backup ─▶ migrate ─▶ deploy ─▶ smoke ─▶ notify
+          (+ label run-e2e: e2e.yml)                             checks + end-to-end gate ─▶ backup ─▶ migrate ─▶ deploy ─▶ smoke ─▶ notify
+                          Vercel preview
 ```
 
 - **Pull request** (`.github/workflows/ci.yml`): lint, type check, unit tests, build, migration safety,
-  every migration on a fresh database, the end-to-end suite, the dependency audit and the secret scan.
-  It uses no secret, and it never touches the production database. Vercel builds a preview of the
-  branch once its Git integration is connected (section 4).
-- **Merge into `main`** (`.github/workflows/deploy.yml`): the quick checks run again. Then the
-  production database is backed up (encrypted), the new Supabase migrations are applied (after a dry
-  run), the app is deployed to Vercel production, the live site is smoke-tested, and you are notified.
-  Each step runs only after the one before it succeeded, so nothing deploys if a check or a migration
-  fails.
+  every migration on a fresh database, the Playwright smoke tests, the API parity check, the dependency
+  audit and the secret scan. It uses no secret, and it never touches the production database. Vercel
+  builds a preview of the branch once its Git integration is connected (section 4).
+- **The full end-to-end suite** (`.github/workflows/e2e.yml`, about 30 minutes) runs only when it is
+  worth its minutes: on a pull request with the label `run-e2e`, by hand, nightly on `main` (skipped when
+  `main`'s commit has passed already), and as the deploy's gate (section 1, "The end-to-end gate").
+- **Merge into `main`** (`.github/workflows/deploy.yml`): the quick checks run again, and the full
+  end-to-end suite must have passed on that exact commit (it runs there and then when it hasn't). Then
+  the production database is backed up (encrypted), the new Supabase migrations are applied (after a
+  dry run), the app is deployed to Vercel production, the live site is smoke-tested, and you are
+  notified. Each step runs only after the one before it succeeded, so nothing deploys if a check, the
+  end-to-end suite or a migration fails.
 - **Rollback** (`.github/workflows/rollback.yml`, run by hand): Vercel goes back to an earlier
   deployment.
 
@@ -43,21 +48,75 @@ something Claude Code can run for you. **Verify:** says how to check that a step
 | Typecheck, lint, unit tests, build | `npm ci`, Prettier on the changed files, the `.env.example` check, `typecheck`, `parity:typecheck`, `lint`, Jest with coverage, `parity:test`, `ci:test`, `build`, a bundle-size warning |
 | Migration safety                   | `scripts/ci/check-migrations.ts`: applied migrations unchanged, new ones named and ordered right, and no destructive SQL unless labelled (section 7)                                     |
 | Migrations and database tests      | A fresh local Supabase database: every migration, then the pgTAP suite (RLS, grants, functions) and `supabase db lint`                                                                   |
-| End-to-end and API parity          | On a local stack: the Playwright `@smoke` tests first, then the rest of the suite, an advisory Lighthouse run, and the API parity check against the Rails golden master                  |
+| Smoke tests and API parity         | On a local stack: the Playwright `@smoke` tests (`e2e/smoke.spec.ts`), then the API parity check against the Rails golden master                                                         |
 | Dependency audit and secret scan   | `npm audit --omit=dev --audit-level=high` (plus an advisory audit of the development tools), and gitleaks over the whole history                                                         |
 
 These are the five checks branch protection requires (section 3.12). Two more workflows run beside them, `codeql.yml` (CodeQL) and `dependency-review.yml`; `docs/CI.md` has the details of every check and how to require those two as well.
 
+### The full end-to-end suite: `e2e.yml`
+
+| Job                            | What it does                                                                                                                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Already passed on this commit? | Nightly only: asks GitHub whether `main`'s latest commit has passed the suite already (`scripts/ci/e2e-gate.ts`); if so, the nightly run stops here                                |
+| Full end-to-end tests          | On a local stack: every Playwright test except `@smoke` (`npx playwright test --grep-invert @smoke`), then an advisory Lighthouse run. Reports and failure traces are in artifacts |
+
+When it runs:
+
+| Trigger                                       | Runs the suite                                                                                                                                                          |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A pull request into `main` labelled `run-e2e` | When the label is added, and again on each push while it is there (a new push cancels the run before it). Without the label the job shows as skipped and costs nothing. |
+| By hand                                       | Actions → **Full end-to-end** → **Run workflow**, on any branch                                                                                                         |
+| Nightly (02:30 in Pakistan)                   | On `main`, unless its latest commit has passed already                                                                                                                  |
+| `deploy.yml`                                  | Before every production deploy, unless the commit has passed already (section 1, "The end-to-end gate")                                                                 |
+
+Don't make "Full end-to-end tests" a required check in the ruleset: GitHub counts a skipped required
+check as passed, so it would prove nothing. The deploy gate is what enforces it.
+
+### The end-to-end gate
+
+`deploy.yml` deploys a commit only once the full suite has passed on **that exact commit**:
+
+1. **Full end-to-end status** asks GitHub (`scripts/ci/e2e-gate.ts`, with the run's own read-only token)
+   for runs of that commit from a push, the nightly run or a manual run (a pull request's run doesn't
+   count: it tests GitHub's merge of the branch into `main`, which is another commit), and for a job
+   "Full end-to-end tests" in them that ended in **success**. Skipped, cancelled and failed jobs never
+   count. When GitHub can't be asked, the answer is no.
+2. **Full end-to-end** runs the suite (`e2e.yml`) when the answer was no, beside the quick checks.
+3. **Full end-to-end passed for this commit** passes only if the answer was yes or the suite just
+   passed. Otherwise it fails, the backup and everything after it are skipped, nothing is deployed, and
+   you get the "Production deploy failed" issue and email.
+
+A merge commit on `main` is always a new commit, so in practice the deploy runs the suite once per
+merge. A suite that failed on a flaky test: **Re-run failed jobs** on the Deploy run. A real failure:
+fix it in a new pull request.
+
+### Minutes
+
+Measured on this repository's runs (minutes are billed per job, rounded up):
+
+| What                               | Before                      | Now                                                           |
+| ---------------------------------- | --------------------------- | ------------------------------------------------------------- |
+| Each push to a pull request        | about 41 (full suite in it) | about 15 (checks 5, smoke and parity 6, database 2, others 2) |
+| A push to a `run-e2e` pull request | about 41                    | about 46 (+ the full suite, about 31)                         |
+| Each merge into `main` (deploy)    | about 18                    | about 51 (+ status, the full suite and the gate, about 33)    |
+| Nightly                            | none                        | about 1 when `main` has passed already, else about 31         |
+
+A month of 40 pull-request pushes, 10 merges and 3 labelled runs: about 1,820 minutes before, about
+1,230 now. The full suite takes about 25 minutes of tests plus about 5 of set-up (npm ci, Supabase, the
+production build). Split into 3 Playwright shards it would finish in about 15 minutes, but each shard
+repeats the set-up, so a full run would bill about 45 minutes instead of about 31; it stays one job.
+
 ### Merge into `main`: `deploy.yml`
 
-| Job                                | What it does                                                                                                                                                                                                                                                                                        | Stops the run when                                        |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Typecheck, lint, unit tests, build | Runs the quick checks again on `main`                                                                                                                                                                                                                                                               | any check fails                                           |
-| Back up the production database    | Links the Supabase project. Writes the applied migrations ("version before") to the run summary. Dumps the schema and all data, including logins (`supabase db dump`). Encrypts the dump with AES-256 and `BACKUP_PASSPHRASE`, then uploads it as the artifact `db-backup-<run id>` (kept 14 days). | a secret is missing, or the dump fails                    |
-| Apply database migrations          | `supabase db push --dry-run`, with its list in the summary, then `supabase db push`. Deploys edge functions too once `supabase/functions/` has any (it has none today).                                                                                                                             | a migration fails (nothing is deployed)                   |
-| Deploy to Vercel production        | `vercel pull`, then `vercel build --prod`, then `vercel deploy --prebuilt --prod --skip-domain`, then `vercel promote`. The site switches only at the promote step.                                                                                                                                 | the build or the promote fails                            |
-| Smoke-test production              | `scripts/ci/smoke.ts $SITE_URL`: home page, `/api/health`, `/admin/login`, `robots.txt`, `sitemap.xml`, the first product, category and brand page, and the security headers. On failure it writes the rollback steps into the summary.                                                             | any check fails                                           |
-| Notify                             | Always runs. On failure it opens or updates the GitHub issue "Production deploy failed" and emails you. On success it emails you and closes that issue.                                                                                                                                             | it fails itself when the deploy failed, so the run is red |
+| Job                                                                             | What it does                                                                                                                                                                                                                                                                                        | Stops the run when                                        |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Typecheck, lint, unit tests, build                                              | Runs the quick checks again on `main`                                                                                                                                                                                                                                                               | any check fails                                           |
+| Full end-to-end status, Full end-to-end, Full end-to-end passed for this commit | The end-to-end gate (section 1, "The end-to-end gate"): the full suite must have passed on this commit, and runs now when it hasn't                                                                                                                                                                 | the suite hasn't passed on this commit                    |
+| Back up the production database                                                 | Links the Supabase project. Writes the applied migrations ("version before") to the run summary. Dumps the schema and all data, including logins (`supabase db dump`). Encrypts the dump with AES-256 and `BACKUP_PASSPHRASE`, then uploads it as the artifact `db-backup-<run id>` (kept 14 days). | a secret is missing, or the dump fails                    |
+| Apply database migrations                                                       | `supabase db push --dry-run`, with its list in the summary, then `supabase db push`. Deploys edge functions too once `supabase/functions/` has any (it has none today).                                                                                                                             | a migration fails (nothing is deployed)                   |
+| Deploy to Vercel production                                                     | `vercel pull`, then `vercel build --prod`, then `vercel deploy --prebuilt --prod --skip-domain`, then `vercel promote`. The site switches only at the promote step.                                                                                                                                 | the build or the promote fails                            |
+| Smoke-test production                                                           | `scripts/ci/smoke.ts $SITE_URL`: home page, `/api/health`, `/admin/login`, `robots.txt`, `sitemap.xml`, the first product, category and brand page, and the security headers. On failure it writes the rollback steps into the summary.                                                             | any check fails                                           |
+| Notify                                                                          | Always runs. On failure it opens or updates the GitHub issue "Production deploy failed" and emails you. On success it emails you and closes that issue.                                                                                                                                             | it fails itself when the deploy failed, so the run is red |
 
 ---
 
@@ -226,7 +285,7 @@ Go to **Settings → Rules → Rulesets → New ruleset → New branch ruleset**
   - **Restrict deletions**.
   - **Block force pushes**.
   - **Require a pull request before merging** (required approvals 0 if you work alone; GitHub doesn't let you approve your own pull request).
-  - **Require status checks to pass** with **Require branches to be up to date before merging**. Add the five checks from section 1: "Typecheck, lint, unit tests, build", "Migration safety", "Migrations and database tests", "End-to-end and API parity", "Dependency audit and secret scan".
+  - **Require status checks to pass** with **Require branches to be up to date before merging**. Add the five checks from section 1: "Typecheck, lint, unit tests, build", "Migration safety", "Migrations and database tests", "Smoke tests and API parity", "Dependency audit and secret scan". (Before the full suite moved to `e2e.yml` the fourth was "End-to-end and API parity": remove that one from an existing ruleset, or every pull request waits for it.) Don't add "Full end-to-end tests" (section 1).
 - Leave the bypass list empty.
 
 GitHub only lists a check here once it has run, so open your first pull request (section 6) and
@@ -244,7 +303,7 @@ public repository.
   - Under Workflow permissions, choose "Read repository contents and packages permissions". The deploy's notify job asks for `issues: write` itself.
 - **Settings → General → Pull Requests:** turn on "Automatically delete head branches".
 - **Your GitHub notifications:** Settings → Notifications → Actions → "Only notify for failed workflows" (email). **Watch** the repository (at least Issues) so the "Production deploy failed" issue reaches you.
-- **Optional:** create the label `allow-destructive-migration` (Issues → Labels → New label).
+- **Labels** (Issues → Labels → New label): `run-e2e` (runs the full end-to-end suite on a pull request, section 1) and, optionally, `allow-destructive-migration`.
 
 ---
 
@@ -467,20 +526,22 @@ The next deploy from `main` goes live as usual: it promotes its own deployment, 
 
 ## 12. Troubleshooting (things that only show up on GitHub)
 
-| Symptom                                                                | Cause and fix                                                                                                                                                                                                   |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Missing GitHub secrets (environment "production"): …"                 | Add the named secrets (3.10).                                                                                                                                                                                   |
-| `supabase link` fails                                                  | Wrong `SUPABASE_PROJECT_ID`, an expired `SUPABASE_ACCESS_TOKEN`, or a wrong `SUPABASE_DB_PASSWORD`. Check all three.                                                                                            |
-| "Remote migration versions not found in local migrations directory"    | The production database has migrations that `main` doesn't have: something was applied outside the pipeline, or a file was removed. Don't "repair" blindly. Find out which and ask before changing the history. |
-| "Found local migration files to be inserted before the last migration" | A migration's timestamp is older than the newest one applied. "Migration safety" stops this on pull requests: rename the new file with a later timestamp.                                                       |
-| A migration fails                                                      | Nothing was deployed, and the site stays as it was. Read the error in "Apply database migrations" and fix forward in a new pull request.                                                                        |
-| `vercel pull` says "Project not found"                                 | `VERCEL_ORG_ID` or `VERCEL_PROJECT_ID` is wrong, or the token isn't scoped to the BDH team.                                                                                                                     |
-| The build fails in "Deploy to Vercel production"                       | A Production variable is missing in Vercel (3.6), or the code fails `npm run build`. Production stays on the previous deployment.                                                                               |
-| The smoke test fails on `robots.txt` or the sitemap                    | Vercel's `NEXT_PUBLIC_SITE_URL` and GitHub's `SITE_URL` differ. Make them equal and redeploy.                                                                                                                   |
-| The smoke test fails on a page                                         | Roll back (8.1), then look at Vercel → Logs.                                                                                                                                                                    |
-| "No deploy email sent"                                                 | `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` or `NOTIFY_EMAIL_TO` is missing, or the sender's domain isn't verified in Resend.                                                                                         |
-| The ruleset can't find the checks                                      | Run one pull request first (3.12).                                                                                                                                                                              |
-| Two deploys queued                                                     | That's expected: they run one after the other (`concurrency: production`).                                                                                                                                      |
+| Symptom                                                                | Cause and fix                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Missing GitHub secrets (environment "production"): …"                 | Add the named secrets (3.10).                                                                                                                                                                                                                                                           |
+| `supabase link` fails                                                  | Wrong `SUPABASE_PROJECT_ID`, an expired `SUPABASE_ACCESS_TOKEN`, or a wrong `SUPABASE_DB_PASSWORD`. Check all three.                                                                                                                                                                    |
+| "Remote migration versions not found in local migrations directory"    | The production database has migrations that `main` doesn't have: something was applied outside the pipeline, or a file was removed. Don't "repair" blindly. Find out which and ask before changing the history.                                                                         |
+| "Found local migration files to be inserted before the last migration" | A migration's timestamp is older than the newest one applied. "Migration safety" stops this on pull requests: rename the new file with a later timestamp.                                                                                                                               |
+| A migration fails                                                      | Nothing was deployed, and the site stays as it was. Read the error in "Apply database migrations" and fix forward in a new pull request.                                                                                                                                                |
+| `vercel pull` says "Project not found"                                 | `VERCEL_ORG_ID` or `VERCEL_PROJECT_ID` is wrong, or the token isn't scoped to the BDH team.                                                                                                                                                                                             |
+| The build fails in "Deploy to Vercel production"                       | A Production variable is missing in Vercel (3.6), or the code fails `npm run build`. Production stays on the previous deployment.                                                                                                                                                       |
+| The smoke test fails on `robots.txt` or the sitemap                    | Vercel's `NEXT_PUBLIC_SITE_URL` and GitHub's `SITE_URL` differ. Make them equal and redeploy.                                                                                                                                                                                           |
+| The smoke test fails on a page                                         | Roll back (8.1), then look at Vercel → Logs.                                                                                                                                                                                                                                            |
+| "No deploy email sent"                                                 | `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` or `NOTIFY_EMAIL_TO` is missing, or the sender's domain isn't verified in Resend.                                                                                                                                                                 |
+| The ruleset can't find the checks                                      | Run one pull request first (3.12).                                                                                                                                                                                                                                                      |
+| Two deploys queued                                                     | That's expected: they run one after the other (`concurrency: production`).                                                                                                                                                                                                              |
+| "The full end-to-end suite has not passed on this commit"              | The suite failed (or was cancelled) in the Deploy run, so nothing was deployed. Open the failed "Full end-to-end tests" job and its artifact. A flaky test: **Re-run failed jobs**. A real failure: fix it in a pull request (label it `run-e2e` to see the suite pass before merging). |
+| Pull requests wait for "End-to-end and API parity"                     | The ruleset still requires the old check name. Replace it with "Smoke tests and API parity" (3.12).                                                                                                                                                                                     |
 
 ---
 

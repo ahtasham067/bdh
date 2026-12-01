@@ -13,7 +13,7 @@ import { inkButton, inkLink } from '@/components/ink/button';
 import { CityPicker } from '@/components/ink/city-picker';
 import { DeliveryTypePicker } from '@/components/ink/delivery-type-picker';
 import { Field } from '@/components/ink/form';
-import { SavedAddresses, saveAddress, setSavedAddressCity } from '@/components/ink/saved-addresses';
+import { SavedAddresses, saveAddress, setSavedAddressCity as saveAddressCity } from '@/components/ink/saved-addresses';
 import { Notice } from '@/components/ink/notice';
 import { OrderInstructionsField } from '@/components/ink/order-instructions-field';
 import { PageHead } from '@/components/ink/page-head';
@@ -31,11 +31,12 @@ import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 import { forgetGuestDetails, readGuestDetails, saveGuestDetails } from '@/lib/client/guest-details';
 import { checkoutParams, trackPixel, trackPurchase } from '@/lib/client/meta-pixel';
 import { validateCustomerContact, validateGuestContact } from '@/lib/guest-checkout';
-import { findCity } from '@/lib/pakistan-cities';
+import { CITY_MESSAGES, listedCity } from '@/lib/delivery-cities';
 import { parseOrderInstructions } from '@/lib/order-instructions';
 import { RETURN_POLICY_PATH } from '@/lib/return-policy';
 import { TERMS_PATH } from '@/lib/terms';
 import { fetchCartQuote, useCartQuote, type CartQuote } from '@/hooks/use-cart-quote';
+import { useDeliveryCities } from '@/hooks/use-delivery-cities';
 import { useOrdering } from '@/hooks/use-ordering';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { COD, isOnlineMethod, ONLINE_METHODS } from '@/lib/payments';
@@ -61,13 +62,17 @@ export default function CheckoutPage() {
   // No session: checkout as a guest (no account needed).
   const [guest, setGuest] = useState(false);
   const [guestSaved, setGuestSaved] = useState(false);
+  // The shop's city list (Leopards' cities). With none listed, delivery isn't available: pickup only.
+  const { cities, loaded: citiesLoaded } = useDeliveryCities();
+  const deliveryUnavailable = citiesLoaded && cities.length === 0;
   // Delivered by courier (a city and an address), or picked up from the shop.
-  const [deliveryType, setDeliveryType] = useState<DeliveryType>('delivery');
+  const [chosenType, setDeliveryType] = useState<DeliveryType>('delivery');
+  const deliveryType: DeliveryType = deliveryUnavailable ? 'pickup' : chosenType;
   const pickup = deliveryType === 'pickup';
-  // A logged-in customer: the saved address used (and whether it was saved before cities, without one),
-  // and whether to save this one.
+  // A logged-in customer: the saved address used (with its saved city, which may be none: an address
+  // saved before cities, or a city no longer on the list), and whether to save this one.
   const [savedAddressId, setSavedAddressId] = useState<number | null>(null);
-  const [savedAddressNeedsCity, setSavedAddressNeedsCity] = useState(false);
+  const [savedAddressCity, setSavedAddressCity] = useState<string | null>(null);
   const [saveThisAddress, setSaveThisAddress] = useState(false);
   const [addressLabel, setAddressLabel] = useState('Home');
   const [triedToOrder, setTriedToOrder] = useState(false);
@@ -83,7 +88,10 @@ export default function CheckoutPage() {
   const [instructions, setInstructions] = useState('');
 
   // The city as the list names it; a delivery is priced only once there is one.
-  const city = findCity(formData.city)?.name ?? '';
+  const city = listedCity(formData.city, cities)?.name ?? '';
+  // The saved address's city (or a guest's remembered one) isn't on the list (any more): chosen again.
+  const savedAddressNeedsCity = savedAddressId !== null && citiesLoaded && !listedCity(savedAddressCity, cities);
+  const staleCity = citiesLoaded && !city && formData.city.trim() ? formData.city.trim() : null;
   // The server's prices, stock and delivery charge for the cart (by the city and the parcel's weight, or
   // nothing for a pickup); it charges exactly these.
   const { quote, error: quoteError, retry: retryQuote } = useCartQuote(loading ? null : cart, { deliveryType, city: pickup ? null : city || null });
@@ -192,7 +200,7 @@ export default function CheckoutPage() {
     // The details are checked as the server checks them: a name and a Pakistani mobile, and for a
     // delivery a city from the list and the address; the email is optional (lib/guest-checkout.ts).
     const details = { ...formData, city };
-    const problems = (guest ? validateGuestContact(details, { pickup }) : validateCustomerContact(details, { pickup })).errors;
+    const problems = (guest ? validateGuestContact(details, { pickup, cities }) : validateCustomerContact(details, { pickup, cities })).errors;
     if (problems.length > 0) {
       setError(problems.join(' '));
       return;
@@ -319,12 +327,12 @@ export default function CheckoutPage() {
       }
 
       // After the order, and never in its way: "Save this address to my account", or the city a saved
-      // address (from before cities) didn't have.
+      // address didn't have (saved before cities) or had no longer on the list.
       if (!pickup && saveThisAddress && savedAddressId === null) {
         await saveAddress({ label: addressLabel.trim() || 'Home', address: formData.address, city }).catch(() => null);
       }
       if (!pickup && savedAddressId !== null && savedAddressNeedsCity) {
-        await setSavedAddressCity(savedAddressId, city).catch(() => null);
+        await saveAddressCity(savedAddressId, city).catch(() => null);
       }
       if (payingOnline) {
         await payOnline({ orderId: String(data.orderId) }, latest);
@@ -427,6 +435,7 @@ export default function CheckoutPage() {
                   }}
                   deliveryCharge={deliveryCharges}
                   storeHours={settings?.storeHours}
+                  deliveryUnavailable={deliveryUnavailable ? CITY_MESSAGES.unavailable : null}
                 >
                   <div className="flex flex-col gap-5 border-t border-line pt-4">
                     {!guest && (
@@ -434,7 +443,7 @@ export default function CheckoutPage() {
                         selected={savedAddressId}
                         onPick={(saved) => {
                           setSavedAddressId(saved.id);
-                          setSavedAddressNeedsCity(!saved.city);
+                          setSavedAddressCity(saved.city);
                           setFormData((previous) => ({ ...previous, address: saved.address, city: saved.city ?? '' }));
                         }}
                       />
@@ -443,11 +452,16 @@ export default function CheckoutPage() {
                       label="City *"
                       htmlFor="city"
                       hint={
-                        savedAddressNeedsCity && !city ? 'This saved address has no city yet: choose it here and we will save it with your address.' : undefined
+                        staleCity
+                          ? `${staleCity} isn't on our delivery list any more: please choose your city again${savedAddressNeedsCity ? ' and we will save it with your address' : ''}.`
+                          : savedAddressNeedsCity && !city
+                            ? 'This saved address has no city yet: choose it here and we will save it with your address.'
+                            : undefined
                       }
                     >
                       <CityPicker
                         id="city"
+                        cities={cities}
                         value={formData.city}
                         onChange={(chosen) => setFormData((previous) => ({ ...previous, city: chosen }))}
                         invalid={triedToOrder && cityMissing}
@@ -462,7 +476,7 @@ export default function CheckoutPage() {
                         onChange={(event) => {
                           handleInputChange(event);
                           setSavedAddressId(null);
-                          setSavedAddressNeedsCity(false);
+                          setSavedAddressCity(null);
                         }}
                         placeholder="House #, street, area and a nearby landmark"
                         required={!pickup}
