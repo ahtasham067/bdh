@@ -1,5 +1,6 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
+import { after } from 'next/server';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
 import { authorize, can, requireAdmin, requireUserOrAdmin } from '../auth';
 import { discountRefused } from '../discount-guard';
@@ -48,6 +49,7 @@ import { quoteItems, type QuoteItemInput, type QuotedLine } from '../pricing';
 import { closedToday, loadSchedule, storeNow, unavailableSlot, type OrderRefusal } from '../schedule';
 import { deliverySettings } from '../settings';
 import { deliveryCities } from '../courier-cities';
+import { autoBookOrder } from '../courier-store';
 import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
 import { positiveInt } from './products';
 import { parseDate } from './revenues';
@@ -1008,6 +1010,9 @@ export async function update(ctx: ActionContext): Promise<Response> {
     // Delivered meanwhile (another admin, the same moment): the database's refusal, answered the same way.
     if (isDeliveredFinalError(saved.error)) return deliveredFinal();
     check(saved);
+    // Approved by staff (added with order tracking): booked with the courier after answering, when
+    // automatic booking is on (docs/COURIER.md; it never throws, and an order tried before is left alone).
+    if (changes.status === 'approved') after(() => autoBookOrder(order.id));
   }
   return renderJson(orderJson(await findOrder(order.id)));
 }

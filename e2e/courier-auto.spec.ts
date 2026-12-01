@@ -90,7 +90,7 @@ test('off by default: a delivery order is not booked, and staff book it from its
   const card = courierCard(page);
   await expect(card.getByLabel('City')).toHaveValue('2');
   await expect(card.getByLabel('Service')).toHaveValue('express');
-  await card.getByRole('button', { name: 'Book now' }).click();
+  await card.getByRole('button', { name: 'Book on Leopards' }).click();
   await expect(card).toContainText(/CN MK\d{10}/);
   await expect(card).toContainText('Express / Overnight (overnight)');
   await expect(card).not.toContainText('Booked automatically');
@@ -149,10 +149,10 @@ test('the courier down: the order is placed, its page says so, and Retry books i
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
   await page.goto(`/admin/orders/${orderId}`);
   const card = courierCard(page);
-  await expect(card).toContainText('Not booked yet');
+  await expect(card).toContainText('Booking failed');
   await expect(card).toContainText("Leopards couldn't be reached");
   await expect(card).toContainText('Tried 1 of 3 times; it is tried again automatically');
-  await card.getByRole('button', { name: 'Retry' }).click();
+  await card.getByRole('button', { name: 'Retry booking' }).click();
   await expect(card).toContainText(/CN MK\d{10}/);
   expect((await courierState(request, orderId)).shipment).toMatchObject({ status: 'booked', attempts: 2 });
 });
@@ -168,9 +168,9 @@ test('a city the courier refuses needs attention; staff choose another city and 
   await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
   await page.goto(`/admin/orders/${orderId}`);
   const card = courierCard(page);
-  await expect(card).toContainText('Needs attention');
+  await expect(card).toContainText('Booking failed: needs attention');
   await card.getByLabel('City').selectOption({ label: 'Lahore' });
-  await card.getByRole('button', { name: 'Book now' }).click();
+  await card.getByRole('button', { name: 'Book on Leopards' }).click();
   await expect(card).toContainText(/CN MK\d{10}/);
 });
 
@@ -214,7 +214,7 @@ test("a service without the courier's name needs attention; once named, Retry bo
 
   await page.goto(`/admin/orders/${orderId}`);
   const card = courierCard(page);
-  await card.getByRole('button', { name: 'Retry' }).click();
+  await card.getByRole('button', { name: 'Retry booking' }).click();
   await expect(card).toContainText(/CN MK\d{10}/);
   await expect(card).toContainText('Economy / Detain (detain)');
 });

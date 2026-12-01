@@ -10,10 +10,12 @@ import {
   validSignature,
   whatsappConfig,
 } from '@/lib/server/whatsapp';
+import { autoBookOrder } from '@/lib/server/backend/courier-store';
 
 // Meta's WhatsApp webhook (added after the port; lib/server/whatsapp.ts): the customers' Confirm and
 // Cancel taps on the order confirmation message, and Meta's delivery reports on it (delivered, read,
-// failed). Set its address in the Meta app (WhatsApp → Configuration) as
+// failed). A Confirm that approves an order books it with the courier after answering, when automatic
+// booking is on (docs/COURIER.md; a repeated tap or event books nothing more). Set its address in the Meta app (WhatsApp → Configuration) as
 // https://<site>/api/whatsapp/webhook, with WHATSAPP_VERIFY_TOKEN as the verify token, and subscribe
 // to "messages" (taps and delivery reports both come on it). Nothing here without WhatsApp set up.
 
@@ -44,10 +46,12 @@ export async function POST(request: NextRequest) {
     return new NextResponse('Bad request', { status: 400 });
   }
   const replies: { to: string; text: string }[] = [];
+  const approved: number[] = [];
   for (const answer of answersIn(config.appSecret, body)) {
     try {
       const reply = await applyAnswer(answer);
-      if (reply) replies.push(reply);
+      if (reply) replies.push({ to: reply.to, text: reply.text });
+      if (reply?.approved) approved.push(answer.orderId);
     } catch (error) {
       // Meta sends the event again on an error answer: a database hiccup is worth a retry.
       console.error(`WhatsApp: the answer to order ${answer.orderId} was not saved:`, error);
@@ -63,5 +67,6 @@ export async function POST(request: NextRequest) {
     }
   }
   if (replies.length > 0) after(() => sendReplies(replies));
+  for (const orderId of approved) after(() => autoBookOrder(orderId));
   return new NextResponse(null, { status: 200 });
 }

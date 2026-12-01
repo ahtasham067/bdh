@@ -7,6 +7,7 @@ import { STORE_CONTACT, STORE_OUTLETS, outletAddress } from '@/lib/store-contact
 import {
   CourierError,
   RETRYABLE_KINDS,
+  type Booking,
   type BookingRequest,
   type CourierCity,
   type CourierErrorKind,
@@ -127,6 +128,8 @@ export interface ShipmentUpdate {
   error?: string | null;
   retryAt?: Date | null;
   attempts?: number;
+  /** The courier's booking answer (keptAnswer). */
+  bookingResponse?: Record<string, unknown>;
 }
 
 export interface ShipmentStore {
@@ -155,6 +158,10 @@ export interface BookingDeps {
   shipments: ShipmentStore;
   /** Bookings from here are test parcels (Leopards from a build that isn't the production site): marked so. */
   testBookings?: boolean;
+  /** After a booking (made or adopted): the customer's WhatsApp message with the tracking number. Never throws. */
+  onBooked?(orderId: number): Promise<void>;
+  /** An automatic booking failed (the shop is emailed). Never throws. */
+  onAutoFailed?(orderId: number, reason: string): Promise<void>;
 }
 
 /** Leads the special instructions of a booking made outside the production site, so no rider is sent. */
@@ -314,6 +321,12 @@ const kindOf = (error: unknown): CourierErrorKind => (error instanceof CourierEr
 const asCourierError = (error: unknown) => (error instanceof CourierError ? error : new CourierError('unavailable', BOOKING_MESSAGES.unexpected));
 const httpsOnly = (url: string | null) => (url && /^https:\/\/[^\s]{1,990}$/.test(url) ? url : null);
 
+/** The courier's booking answer as kept on the shipment: an object up to 10 kB (a bigger one is noted, not kept). */
+export function keptAnswer(raw: Record<string, unknown>): Record<string, unknown> {
+  const size = JSON.stringify(raw).length;
+  return size <= 10_000 ? raw : { kept: false, reason: `answer of ${size} characters` };
+}
+
 /**
  * Could the courier's booking be this order's? Not one made before the order was placed (an order id used
  * again after a database restore, a test stack reset). A date alone counts for the whole of that day.
@@ -339,7 +352,7 @@ async function existingBooking(provider: CourierProvider, plan: Extract<BookingP
  * failures: they are saved on the shipment and returned.
  */
 export async function runBooking(
-  deps: Pick<BookingDeps, 'provider' | 'now' | 'shipments'>,
+  deps: Pick<BookingDeps, 'provider' | 'now' | 'shipments' | 'onBooked'>,
   plan: Extract<BookingPlan, { ok: true }>,
   retryOf?: ShipmentRecord,
 ): Promise<BookingOutcome> {
@@ -351,7 +364,13 @@ export async function runBooking(
   const shipmentId = retryOf ? ((await shipments.claimRetry(retryOf.id, plan.draft, attempts)) ? retryOf.id : null) : await shipments.claimNew(plan.draft);
   if (shipmentId === null) return { outcome: 'busy' };
 
-  const booked = async (trackingNumber: string, slipUrl: string | null, status: string, outcome: 'booked' | 'adopted'): Promise<BookingOutcome> => {
+  const booked = async (
+    trackingNumber: string,
+    slipUrl: string | null,
+    status: string,
+    outcome: 'booked' | 'adopted',
+    raw: Booking['raw'] = null,
+  ): Promise<BookingOutcome> => {
     const now = deps.now();
     await shipments.update(shipmentId, {
       status: 'booked',
@@ -364,7 +383,10 @@ export async function runBooking(
       bookedAt: now,
       error: null,
       retryAt: null,
+      ...(raw && { bookingResponse: keptAnswer(raw) }),
     });
+    // The customer hears the tracking number (WhatsApp); its failure is shown on the order page.
+    await deps.onBooked?.(orderId).catch(() => undefined);
     return { outcome, shipmentId, trackingNumber };
   };
 
@@ -375,7 +397,7 @@ export async function runBooking(
     }
     try {
       const booking = await provider.book(plan.request);
-      return await booked(booking.trackingNumber, booking.slipUrl, 'Booked', 'booked');
+      return await booked(booking.trackingNumber, booking.slipUrl, 'Booked', 'booked', booking.raw);
     } catch (error) {
       // The courier says it has this order already: take that booking.
       if (kindOf(error) !== 'duplicate') throw error;
@@ -412,8 +434,9 @@ export async function autoBook(deps: BookingDeps, rawOrderId: number | string): 
     if (!settings.autoBook) return 'off';
     const order = await deps.order(orderId);
     if (!order) return 'missing';
-    // Pickup orders, and orders from before courier delivery, are never booked automatically.
-    if (order.delivery_type !== 'delivery' || bookingProblem(order)) return 'skipped';
+    // Only an Approved order (confirmed on WhatsApp, paid online, or approved by staff); pickup orders,
+    // and orders from before courier delivery, are never booked automatically.
+    if (order.status !== 'approved' || order.delivery_type !== 'delivery' || bookingProblem(order)) return 'skipped';
     // Booked or tried already (staff, or an earlier run): staff and the cron take it from there.
     if ((await deps.shipments.history(orderId)).length > 0) return 'skipped';
     const context = { settings, provider: provider.name, auto: true, adminId: null, testBooking: deps.testBookings };
@@ -423,8 +446,10 @@ export async function autoBook(deps: BookingDeps, rawOrderId: number | string): 
     } catch (error) {
       const plan = planBooking(order, { ...context, cities: [] });
       const retry = RETRYABLE_KINDS.includes(kindOf(error));
-      await deps.shipments.insertFailed(plan.draft, `${BOOKING_MESSAGES.cityList} ${asCourierError(error).message}`.slice(0, 500), retry ? deps.now() : null);
+      const reason = `${BOOKING_MESSAGES.cityList} ${asCourierError(error).message}`.slice(0, 500);
+      await deps.shipments.insertFailed(plan.draft, reason, retry ? deps.now() : null);
       log(orderId, `automatic booking failed (${kindOf(error)})`);
+      await alertFailed(deps, orderId, reason);
       return 'failed';
     }
     const plan = planBooking(order, { ...context, cities });
@@ -432,15 +457,22 @@ export async function autoBook(deps: BookingDeps, rawOrderId: number | string): 
       if (plan.kind === 'not_bookable') return 'skipped';
       await deps.shipments.insertFailed(plan.draft, plan.problem, null);
       log(orderId, 'automatic booking needs attention');
+      await alertFailed(deps, orderId, plan.problem);
       return 'needs_attention';
     }
     const result = await runBooking(deps, plan);
     log(orderId, result.outcome === 'failed' ? `automatic booking failed (${result.error.kind})` : `automatic booking ${result.outcome}`);
+    if (result.outcome === 'failed') await alertFailed(deps, orderId, result.error.message);
     return result.outcome;
   } catch (error) {
     console.warn(`[courier] order ${orderId} automatic booking stopped (${error instanceof Error ? error.name : 'error'})`);
     return 'error';
   }
+}
+
+/** Tells the shop an automatic booking failed (deps.onAutoFailed: the alert email); never throws. */
+async function alertFailed(deps: Pick<BookingDeps, 'onAutoFailed'>, orderId: number, reason: string): Promise<void> {
+  await deps.onAutoFailed?.(orderId, reason).catch(() => undefined);
 }
 
 export type RetryResult =
@@ -497,7 +529,10 @@ export async function retryAutoBookings(deps: BookingDeps, limit = 20): Promise<
     try {
       const result = await retryBooking(deps, row.orderId, { byCron: true, row });
       if (result.outcome === 'booked' || result.outcome === 'adopted') counts.booked += 1;
-      else if (result.outcome !== 'busy' && result.outcome !== 'nothing') counts.failed += 1;
+      else if ('message' in result) {
+        counts.failed += 1;
+        await alertFailed(deps, row.orderId, result.message);
+      }
       // Superseded (staff booked the order since, or a newer try is on it): never due again.
       else await deps.shipments.update(row.id, { retryAt: null });
       log(row.orderId, `automatic booking retried: ${result.outcome}`);
@@ -513,6 +548,7 @@ export async function retryAutoBookings(deps: BookingDeps, limit = 20): Promise<
         })
         .catch(() => undefined);
       log(row.orderId, `automatic booking retry stopped (${kindOf(error)})`);
+      await alertFailed(deps, row.orderId, `${BOOKING_MESSAGES.cityList} ${asCourierError(error).message}`);
     }
   }
   return counts;

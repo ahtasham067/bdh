@@ -31,6 +31,7 @@ interface Row extends ShipmentRecord {
   error: string | null;
   updatedAt: Date;
   shipmentType: string | null;
+  bookingResponse?: Record<string, unknown>;
 }
 
 class MemoryStore implements ShipmentStore {
@@ -94,6 +95,7 @@ class MemoryStore implements ShipmentStore {
     if (fields.error !== undefined) row.error = fields.error;
     if (fields.retryAt !== undefined) row.retryAt = fields.retryAt;
     if (fields.attempts !== undefined) row.attempts = fields.attempts;
+    if (fields.bookingResponse !== undefined) row.bookingResponse = fields.bookingResponse;
     row.updatedAt = this.clock();
   }
   async insertFailed(draft: ShipmentDraft, error: string, retryAt: Date | null) {
@@ -121,7 +123,8 @@ function order(overrides: Partial<BookingOrder> = {}): BookingOrder {
   nextOrderId += 1;
   return {
     id: nextOrderId,
-    status: 'pending',
+    // Approved: the state an order is booked from automatically (confirmed on WhatsApp, paid, or by staff).
+    status: 'approved',
     payment_status: null,
     delivery_charge_pending: false,
     delivery_type: 'delivery',
@@ -286,6 +289,44 @@ describe('the booking sent for an order', () => {
 });
 
 describe('automatic booking', () => {
+  test('only an Approved order: one still waiting for its confirmation is left alone', async () => {
+    const waiting = order({ status: 'pending' });
+    const { deps, store } = setup({ orders: [waiting] });
+    await expect(autoBook(deps, waiting.id)).resolves.toBe('skipped');
+    expect(store.rows).toHaveLength(0);
+  });
+
+  test("the courier's answer is kept, the customer is told (once), and a failure alerts the shop", async () => {
+    const placed = order();
+    const booked: number[] = [];
+    const alerts: [number, string][] = [];
+    const { deps, store } = setup({ orders: [placed] });
+    deps.onBooked = async (id) => void booked.push(id);
+    deps.onAutoFailed = async (id, reason) => void alerts.push([id, reason]);
+    await expect(autoBook(deps, placed.id)).resolves.toBe('booked');
+    expect(store.rows[0].bookingResponse).toMatchObject({ status: 1, track_number: store.rows[0].trackingNumber });
+    expect(booked).toEqual([placed.id]);
+    expect(alerts).toEqual([]);
+
+    const down = order({ instructions: 'Leave at the gate [unavailable]' });
+    const failing = setup({ orders: [down] });
+    failing.deps.onBooked = async (id) => void booked.push(id);
+    failing.deps.onAutoFailed = async (id, reason) => void alerts.push([id, reason]);
+    await expect(autoBook(failing.deps, down.id)).resolves.toBe('failed');
+    expect(alerts).toEqual([[down.id, expect.stringContaining("couldn't be reached")]]);
+    expect(booked).toEqual([placed.id]);
+  });
+
+  test('a hook that throws never undoes the booking', async () => {
+    const placed = order();
+    const { deps, store } = setup({ orders: [placed] });
+    deps.onBooked = async () => {
+      throw new Error('WhatsApp down');
+    };
+    await expect(autoBook(deps, placed.id)).resolves.toBe('booked');
+    expect(store.rows[0].status).toBe('booked');
+  });
+
   test('a delivery order is booked once, with its number saved', async () => {
     const placed = order();
     const { deps, store } = setup({ orders: [placed] });

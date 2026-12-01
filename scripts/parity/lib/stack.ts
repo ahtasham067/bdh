@@ -84,6 +84,8 @@ export function nextEnv(): NodeJS.ProcessEnv {
     LEOPARDS_API_KEY: '',
     LEOPARDS_API_PASSWORD: '',
     LEOPARDS_ENV: '',
+    // The courier alerts (a failed automatic booking, a returned parcel) go to the Resend mock.
+    COURIER_ALERT_EMAIL_TO: 'courier-alerts@example.test',
     CLOUDINARY_URL: `cloudinary://parity-key:parity-secret@${MOCK_CLOUD}?upload_prefix=${encodeURIComponent(CLOUDINARY_URL)}`,
     CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',

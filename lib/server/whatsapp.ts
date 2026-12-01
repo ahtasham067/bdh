@@ -461,9 +461,10 @@ export async function applyStatus(report: WhatsAppStatus): Promise<void> {
 
 /**
  * Applies a tap: Confirm approves a pending order, Cancel marks it declined (it stays pending for the
- * shop to call). Only from the order's own number; a repeat changes nothing. The reply to send, or null.
+ * shop to call). Only from the order's own number; a repeat changes nothing. The reply to send, or null;
+ * `approved` when this tap made the order Approved (it is then booked with the courier).
  */
-export async function applyAnswer(answer: WhatsAppAnswer): Promise<{ to: string; text: string } | null> {
+export async function applyAnswer(answer: WhatsAppAnswer): Promise<{ to: string; text: string; approved?: boolean } | null> {
   const order = await loadOrder(answer.orderId);
   if (!order || contactOf(order).to !== answer.from) return null;
   const now = new Date().toISOString();
@@ -478,7 +479,7 @@ export async function applyAnswer(answer: WhatsAppAnswer): Promise<{ to: string;
     const changed = (data ?? []).length > 0;
     // A repeat tap, or an order the shop approved already: said once more; anything else: nothing.
     if (!changed && order.whatsapp_status !== 'confirmed' && order.status !== 'approved') return null;
-    return { to: answer.from, text: replyText('confirm', answer.orderId, changed) };
+    return { to: answer.from, text: replyText('confirm', answer.orderId, changed), ...(changed && { approved: true }) };
   }
   if (order.status !== 'pending' || order.whatsapp_status === 'declined') return null;
   await markOrder(answer.orderId, { whatsapp_status: 'declined', updated_at: now });

@@ -33,7 +33,8 @@ export async function readJsonBody(request: Request): Promise<Record<string, unk
 
 /**
  * For an order just paid (once: only the call that paid it gets "paid"): Meta's server Purchase, and the
- * automatic courier booking (docs/COURIER.md: an order paid online is booked once paid; it never throws).
+ * automatic courier booking (docs/COURIER.md: paid means Approved, and an Approved order is booked; it
+ * never throws).
  */
 export function whenPaid(data: unknown, context: BrowserContext): void {
   const result = data as { outcome?: string; orderId?: string | null } | null;

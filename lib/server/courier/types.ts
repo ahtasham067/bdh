@@ -43,6 +43,8 @@ export interface Booking {
   trackingNumber: string;
   /** The courier's printable slip, when it gives one. */
   slipUrl: string | null;
+  /** The courier's own answer, kept on the shipment for reference (it holds no key). */
+  raw?: Record<string, unknown> | null;
 }
 
 /** A booking the courier already holds for a reference (found after an answer was lost). */

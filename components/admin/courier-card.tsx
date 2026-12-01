@@ -14,7 +14,7 @@ import { COURIER_SERVICES, courierService, type CourierServiceCode } from '@/lib
 import { formatCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 
-// The admin order page's courier card (docs/COURIER.md): book the order with the courier ("Book now":
+// The admin order page's courier card (docs/COURIER.md): book the order with the courier ("Book on Leopards":
 // city from its list, weight, parcels, service, instructions; the cash to collect is the order's, shown,
 // never typed), then its consignment number, where the parcel is, Refresh, Cancel before pickup, and the
 // label. A booking that failed (staff's or the automatic one) shows why, whether it is tried again by
@@ -251,7 +251,7 @@ export function CourierCard({
       ) : (
         <div className="flex flex-col gap-4">
           {failed && (
-            <Notice tone="warning" title={failed.needsAttention ? 'Needs attention' : 'Not booked yet'}>
+            <Notice tone="warning" title={failed.needsAttention ? 'Booking failed: needs attention' : 'Booking failed'}>
               <span className="flex flex-col gap-2">
                 <span>
                   {failed.auto ? 'Automatic booking' : 'Last try'}: {failed.error ?? "the courier didn't take it."}
@@ -265,7 +265,7 @@ export function CourierCard({
                   <span>
                     <button type="button" disabled={busy !== ''} onClick={retry} className={inkButton({ tone: 'outline', size: 'card', className: 'px-3' })}>
                       <RotateCw size={16} aria-hidden="true" />
-                      {busy === 'try the booking again' ? 'Retrying...' : 'Retry'}
+                      {busy === 'try the booking again' ? 'Retrying...' : 'Retry booking'}
                     </button>
                   </span>
                 )}
@@ -328,7 +328,7 @@ export function CourierCard({
                   className={inkButton({ tone: 'solid', size: 'card', className: 'px-3' })}
                 >
                   <Truck size={16} aria-hidden="true" />
-                  {busy === 'book the order' ? 'Booking...' : 'Book now'}
+                  {busy === 'book the order' ? 'Booking...' : 'Book on Leopards'}
                 </button>
                 {state.tariff && (
                   <button
