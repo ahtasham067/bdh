@@ -222,22 +222,20 @@ test('the utility bar links to the contact page', async ({ page }) => {
   await expect(page).toHaveURL('/contact');
 });
 
-test('no "Track order" link anywhere, and old tracking addresses lead to My orders', async ({ page }) => {
-  for (const viewport of [
-    { width: 1280, height: 800 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(viewport);
-    await page.goto('/');
-    await expect(page.getByRole('link', { name: /track (your )?order/i })).toHaveCount(0);
-    if (viewport.width < 1024) {
-      await page.getByRole('button', { name: 'Toggle menu' }).click();
-      const menu = page.getByRole('navigation', { name: 'Mobile' });
-      await expect(menu.getByRole('link', { name: 'Contact' })).toBeVisible();
-      await expect(menu.getByRole('link', { name: /track (your )?order/i })).toHaveCount(0);
-    }
-  }
-  // Orders belong to a customer: a guest is asked to log in first.
+test('"Track your order" is linked from the utility bar, the footer and the phone menu; the old address leads to it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const store = page.locator('[data-announcement]').getByRole('navigation', { name: 'Store' });
+  await expect(store.getByRole('link', { name: 'Track order' })).toHaveAttribute('href', '/track');
+  await expect(page.getByRole('navigation', { name: 'Help' }).getByRole('link', { name: 'Track your order' })).toHaveAttribute('href', '/track');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Toggle menu' }).click();
+  await page.getByRole('navigation', { name: 'Mobile' }).getByRole('link', { name: 'Track your order' }).click();
+  await expect(page).toHaveURL('/track');
+  await expect(page.getByRole('heading', { name: 'Track your order' })).toBeVisible();
+
   await page.goto('/track-order');
-  await expect(page).toHaveURL(/\/login\?redirect=(\/|%2F)orders$/);
+  await expect(page).toHaveURL('/track');
 });
