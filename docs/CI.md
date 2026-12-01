@@ -58,6 +58,27 @@ Details per check:
 - **Bundle size**: the gzipped browser JavaScript, against a budget of 1100 kB in total and 250 kB per file (`BUNDLE_BUDGET_KB`, `BUNDLE_FILE_BUDGET_KB`). Going over shows a warning on the run.
 - **Secret scan**: gitleaks reads every commit of every branch. A finding that is not a real secret (a fake value in a test) is marked on its line with `// gitleaks:allow`. If it is already in history, add its fingerprint (from `gitleaks git --verbose`) to `.gitleaksignore` with a comment. A real secret is never ignored: rotate it at its provider first, then remove it from history.
 
+## Vercel CI (beside GitHub Actions)
+
+[Vercel CI](https://vercel.com/docs/ci) (beta) runs the quick checks again on Vercel's machines, on every push to any branch (not only pull requests), and posts its result on the commit. It replaces nothing: the required checks stay the `CI / …` jobs above, and the workflows are unchanged.
+
+It runs the `turbo.json` tasks tagged `ci`, each the package script of the same name, each on its own machine (2 CPUs and 4 GB by default, Node.js 24):
+
+| Task               | Script                                     |
+| ------------------ | ------------------------------------------ |
+| `lint`             | `eslint .`                                 |
+| `typecheck`        | `tsc --noEmit`                             |
+| `parity:typecheck` | `tsc -p scripts/tsconfig.json`             |
+| `test`             | `jest --passWithNoTests`                   |
+| `parity:test`      | `node --test scripts/parity/lib/*.test.ts` |
+| `ci:test`          | `node --test scripts/ci/*.test.ts`         |
+
+- **Left out:** `build` (the costliest task, and `ci.yml` builds every pull request already), Prettier (`format-check.sh` compares with a pull request's base, which a push doesn't have), `check-env.ts`, `check-migrations.ts` and the bundle size (scripts, not package tasks), the database, smoke, parity and end-to-end jobs (they need the local Supabase stack), and the audits.
+- **No secrets.** Turborepo's strict mode hands a task only the variables `turbo.json` lists, plus Next.js's `NEXT_PUBLIC_*` (none is set there). None of these tasks reads one; add a variable to a task's `env` only when its check needs it.
+- **Cost:** billed in CPU minutes (installing takes 4 CPUs, each task 2), on the Vercel team's plan; a task whose inputs haven't changed is a cache hit and costs nothing.
+- **Locally:** `npx turbo run lint typecheck parity:typecheck test parity:test ci:test` (results cached in `.turbo/`, ignored by Git). The `npm run …` commands below are unchanged.
+- **Turning it off:** `vercel ci disable --scope <team>` (Vercel CLI 64.3.1 or later). `turbo.json` can stay; nothing else reads its tags. Vercel's production and preview builds keep running `next build`: `turbo.json` has no `build` task, and a root `turbo.json` changes their commands only for a monorepo project with a root directory.
+
 ## Run the checks locally
 
 ```bash
