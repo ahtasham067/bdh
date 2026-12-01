@@ -1,7 +1,7 @@
 import 'server-only';
 import { COURIER_SERVICES, type CourierServiceCode, type CourierZone, type RateCard, type ServiceRates } from '@/lib/courier-rate-card';
 import { fromPaisa, percentOf, toPaisa } from '@/lib/money';
-import { sameCity } from '@/lib/pakistan-cities';
+import { sameCityName } from '@/lib/delivery-cities';
 
 // What the courier charges for a parcel (Leopards COD tariff, the owner's contract, Appendix B), from the
 // rate card the admin keeps (store_settings.courier_rate_card, lib/courier-rate-card.ts). Pure: no
@@ -67,9 +67,9 @@ export function serviceCharge(rates: ServiceRates, weightGrams: number, zone: Co
   return { base: fromPaisa(base), fuel: fromPaisa(fuel), gst: fromPaisa(gst), total: fromPaisa(base + fuel + gst) };
 }
 
-/** Which prices apply: the origin city's own, or everyone else's. */
+/** Which prices apply: the origin city's own (by name, case, dots and spaces aside: "SAHIWAL" is Sahiwal), or everyone else's. */
 export function courierZone(city: string, originCity: string): CourierZone {
-  return sameCity(city, originCity) ? 'local' : 'other';
+  return sameCityName(city, originCity) ? 'local' : 'other';
 }
 
 /** Every service's charge for a parcel to `city`, and the one to charge (the cheapest; the faster on a tie). */

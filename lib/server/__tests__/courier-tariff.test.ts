@@ -1,7 +1,15 @@
 import { bill } from '@/lib/bill';
 import type { RateCard } from '@/lib/courier-rate-card';
+import type { DeliveryCity } from '@/lib/delivery-cities';
 import { courierZone, quoteCourier, serviceCharge } from '../courier-tariff';
 import { cartWeight, quoteDelivery, type DeliverySettings } from '../backend/delivery';
+
+// This test's own stub of the shop's city list (in the app it comes from Leopards only).
+const CITIES: DeliveryCity[] = [
+  { name: 'Sahiwal', id: '1' },
+  { name: 'Lahore', id: '2' },
+  { name: 'Okara', id: '7' },
+];
 
 // The courier's charge (lib/server/courier-tariff.ts), on the contract's rate card (Appendix B), the
 // values 20261125000002 seeds: Express zoned 250 g 100/150, 500 g 100/160, 1 kg 120/180, each further kg
@@ -101,7 +109,10 @@ describe('local or other city', () => {
   test('the origin city (any of its names, any case) is local; every other city is not', () => {
     expect(courierZone('Sahiwal', 'Sahiwal')).toBe('local');
     expect(courierZone('  sahiwal ', 'Sahiwal')).toBe('local');
-    expect(courierZone('Rabwah', 'Chenab Nagar')).toBe('local');
+    expect(courierZone('SAHIWAL', 'Sahiwal')).toBe('local');
+    expect(courierZone('D.G. Khan', 'DG Khan')).toBe('local');
+    // Leopards' names only: our own other names for a place no longer count.
+    expect(courierZone('Rabwah', 'Chenab Nagar')).toBe('other');
     expect(courierZone('Okara', 'Sahiwal')).toBe('other');
     expect(courierZone('Lahore', 'Sahiwal')).toBe('other');
   });
@@ -190,7 +201,14 @@ describe('the cart: weight, the default weight, free delivery, rounding', () => 
   });
 
   test('missing weights use the default weight', () => {
-    const quote = quoteDelivery({ type: 'delivery', city: 'Sahiwal', subtotal: 500, lines: [{ weightGrams: null, quantity: 6, packSize: null }], settings });
+    const quote = quoteDelivery({
+      cities: CITIES,
+      type: 'delivery',
+      city: 'Sahiwal',
+      subtotal: 500,
+      lines: [{ weightGrams: null, quantity: 6, packSize: null }],
+      settings,
+    });
     expect(quote.weightGrams).toBe(3000);
     expect(quote.defaultedLines).toBe(1);
     expect(quote.charge).toBe(320.16);
@@ -199,13 +217,50 @@ describe('the cart: weight, the default weight, free delivery, rounding', () => 
 
   test('a pickup costs nothing; a delivery needs a listed city', () => {
     const lines = [{ weightGrams: 3000, quantity: 1, packSize: null }];
-    expect(quoteDelivery({ type: 'pickup', city: null, subtotal: 500, lines, settings })).toMatchObject({ status: 'pickup', charge: 0, courier: null });
-    expect(quoteDelivery({ type: 'delivery', city: '', subtotal: 500, lines, settings })).toMatchObject({ status: 'needs_city', charge: null });
-    expect(quoteDelivery({ type: 'delivery', city: 'Atlantis', subtotal: 500, lines, settings })).toMatchObject({ status: 'unknown_city', charge: null });
+    expect(quoteDelivery({ cities: CITIES, type: 'pickup', city: null, subtotal: 500, lines, settings })).toMatchObject({
+      status: 'pickup',
+      charge: 0,
+      courier: null,
+    });
+    expect(quoteDelivery({ cities: CITIES, type: 'delivery', city: '', subtotal: 500, lines, settings })).toMatchObject({ status: 'needs_city', charge: null });
+    expect(quoteDelivery({ cities: CITIES, type: 'delivery', city: 'Atlantis', subtotal: 500, lines, settings })).toMatchObject({
+      status: 'unknown_city',
+      charge: null,
+    });
+  });
+
+  test('with no cities on the list delivery is unavailable (pickup only), even above the free-delivery amount', () => {
+    const lines = [{ weightGrams: 3000, quantity: 1, packSize: null }];
+    expect(quoteDelivery({ cities: [], type: 'delivery', city: 'Sahiwal', subtotal: 9000, lines, settings })).toMatchObject({
+      status: 'unavailable',
+      charge: null,
+      city: null,
+    });
+    expect(quoteDelivery({ cities: [], type: 'pickup', city: null, subtotal: 500, lines, settings })).toMatchObject({ status: 'pickup', charge: 0 });
+  });
+
+  test("the city is the list's own spelling, and the snapshot keeps Leopards' city id", () => {
+    const quote = quoteDelivery({
+      cities: [{ name: 'SAHIWAL', id: '475' }],
+      type: 'delivery',
+      city: 'sahiwal',
+      subtotal: 500,
+      lines: [{ weightGrams: 1000, quantity: 1, packSize: null }],
+      settings,
+    });
+    expect(quote).toMatchObject({ status: 'priced', city: 'SAHIWAL' });
+    expect(quote.snapshot).toMatchObject({ city: 'SAHIWAL', cityId: '475', zone: 'local' });
   });
 
   test('free from the free-delivery amount: the customer pays nothing, the order keeps what the shop pays', () => {
-    const quote = quoteDelivery({ type: 'delivery', city: 'Lahore', subtotal: 4000, lines: [{ weightGrams: 3000, quantity: 1, packSize: null }], settings });
+    const quote = quoteDelivery({
+      cities: CITIES,
+      type: 'delivery',
+      city: 'Lahore',
+      subtotal: 4000,
+      lines: [{ weightGrams: 3000, quantity: 1, packSize: null }],
+      settings,
+    });
     expect(quote.charge).toBe(0);
     expect(quote.free).toBe(true);
     expect(quote.snapshot?.services.find((service) => service.code === quote.snapshot?.chosen)?.total).toBeGreaterThan(0);

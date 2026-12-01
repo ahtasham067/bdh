@@ -4,12 +4,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { CourierBookingSettings } from '@/components/admin/courier-booking-settings';
+import { CourierCitiesSync, type CityListStatus } from '@/components/admin/courier-cities-sync';
 import { AdminMessage, AdminShell, AdminTitle, useAdminAllowed } from '@/components/ink/admin';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { CityPicker } from '@/components/ink/city-picker';
 import { Field } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
 import { draftGrams, WeightInput, type WeightDraft } from '@/components/ink/weight-input';
+import { useDeliveryCities } from '@/hooks/use-delivery-cities';
 import { refreshStoreSettings } from '@/hooks/use-store-settings';
 import { authFetch } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
@@ -23,13 +25,14 @@ import {
   type RateCardProblem,
 } from '@/lib/courier-rate-card';
 import { formatCurrency } from '@/lib/currency';
-import { findCity } from '@/lib/pakistan-cities';
+import { listedCity, type DeliveryCity } from '@/lib/delivery-cities';
 import { formatWeight, weightInputFrom } from '@/lib/weight';
 
 // Store → Delivery charges (Leopards): the courier's COD rate card, every value editable (weight slabs,
 // their prices, the step above the last slab and its price, the fuel surcharge and GST of each service),
-// the origin city whose customers get the "local" prices, the default weight of a product without one,
-// and the free-delivery amount. Orders are charged the cheapest service for their weight and city
+// the origin city whose customers get the "local" prices (one of Leopards' own cities), the default weight
+// of a product without one, and the free-delivery amount; above them, Leopards' city list (the cities
+// customers can choose) and its "Update Leopards cities" button. Orders are charged the cheapest service for their weight and city
 // (worked out by the server, lib/server/courier-tariff.ts); customers never see which. PUT
 // /api/admin/delivery-charges saves everything together; the example asks the server what a parcel costs.
 
@@ -62,7 +65,14 @@ interface ChargesResponse {
   originCity: string;
   defaultWeightGrams: number;
   freeDeliveryThreshold: number;
+  /** Leopards' cities parcels may start from (empty while no list is saved). */
+  originCities?: string[];
+  /** Whether the saved origin is one of them; null while no list is saved. */
+  originCityListed?: boolean | null;
+  courierCities?: CityListStatus;
 }
+
+const asCities = (names: readonly string[] | undefined): DeliveryCity[] => (names ?? []).map((name) => ({ name, id: null }));
 
 interface ServiceCharge {
   code: CourierServiceCode;
@@ -297,6 +307,11 @@ export default function DeliveryChargesPage() {
   const allowed = useAdminAllowed('delivery.update');
   const [draft, setDraft] = useState<CardDraft | null>(null);
   const [originCity, setOriginCity] = useState('');
+  // Leopards' city list: the origin's choices, and its last refresh (the "Leopards cities" box).
+  const [originCities, setOriginCities] = useState<DeliveryCity[]>([]);
+  const [savedOriginListed, setSavedOriginListed] = useState<boolean | null>(null);
+  const [cityStatus, setCityStatus] = useState<CityListStatus | null>(null);
+  const { cities: exampleCities, reload: reloadCities } = useDeliveryCities();
   const [defaultWeight, setDefaultWeight] = useState<WeightDraft>({ value: '', unit: 'g' });
   const [threshold, setThreshold] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -317,6 +332,23 @@ export default function DeliveryChargesPage() {
     setDefaultWeight(weightInputFrom(data.defaultWeightGrams));
     setThreshold(String(Number(data.freeDeliveryThreshold)));
     setExampleCity((current) => current || data.originCity);
+    setOriginCities(asCities(data.originCities));
+    setSavedOriginListed(data.originCityListed ?? null);
+    if (data.courierCities) setCityStatus(data.courierCities);
+  };
+
+  /** After "Update Leopards cities": the new list's origin choices and status, the rates being edited kept. */
+  const citiesUpdated = (status: CityListStatus) => {
+    setCityStatus(status);
+    reloadCities();
+    void authFetch('admin', '/api/admin/delivery-charges', { cache: 'no-store' })
+      .then((response) => (response.ok ? (response.json() as Promise<ChargesResponse>) : null))
+      .then((data) => {
+        if (!data) return;
+        setOriginCities(asCities(data.originCities));
+        setSavedOriginListed(data.originCityListed ?? null);
+      })
+      .catch(() => undefined);
   };
 
   useEffect(() => {
@@ -344,7 +376,12 @@ export default function DeliveryChargesPage() {
   const payload = () => {
     const rateCard = cardPayload(draft!);
     const found = [...parseRateCard(rateCard).problems];
-    if (!findCity(originCity)) found.push({ path: 'originCity', message: 'The origin city: please choose it from the list.' });
+    if (originCities.length > 0 ? !listedCity(originCity, originCities) : !originCity.trim()) {
+      found.push({
+        path: 'originCity',
+        message: originCities.length > 0 ? "The origin city: please choose it from Leopards' city list." : 'Enter the origin city.',
+      });
+    }
     const grams = draftGrams(defaultWeight);
     if (grams === null || Number.isNaN(grams)) found.push({ path: 'defaultWeightGrams', message: 'Enter the default weight, from 1 g to 100 kg.' });
     const free = Number(threshold.replace(/,/g, '').trim());
@@ -433,6 +470,7 @@ export default function DeliveryChargesPage() {
         <AdminMessage>Loading delivery charges...</AdminMessage>
       ) : (
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
+          {cityStatus && <CourierCitiesSync status={cityStatus} onSynced={citiesUpdated} />}
           <Notice tone="info">
             Each service: base = the price of the slab the parcel&apos;s weight falls in (above the last slab, its price plus one step price for each step or
             part of a step); then fuel = base × fuel %, GST = (base + fuel) × GST %, and the charge is base + fuel + GST, to the paisa. Only the order&apos;s
@@ -445,7 +483,7 @@ export default function DeliveryChargesPage() {
               service={service}
               value={draft[service.code]}
               onChange={(next) => setDraft((current) => (current ? { ...current, [service.code]: next } : current))}
-              originCity={findCity(originCity)?.name ?? ''}
+              originCity={originCity.trim()}
               invalid={invalid}
             />
           ))}
@@ -455,8 +493,32 @@ export default function DeliveryChargesPage() {
               Origin city, default weight and free delivery
             </h2>
             <Field label="Origin city" htmlFor="origin-city" hint="The shop's own city: its customers get the local prices; every other city the other prices.">
-              <CityPicker id="origin-city" value={originCity} onChange={setOriginCity} invalid={invalid('originCity')} placeholder="Choose the origin city" />
+              {originCities.length > 0 ? (
+                <CityPicker
+                  id="origin-city"
+                  cities={originCities}
+                  value={originCity}
+                  onChange={setOriginCity}
+                  invalid={invalid('originCity')}
+                  placeholder="Choose the origin city"
+                />
+              ) : (
+                <Input
+                  id="origin-city"
+                  value={originCity}
+                  onChange={(event) => setOriginCity(event.target.value)}
+                  aria-invalid={invalid('originCity') || undefined}
+                />
+              )}
             </Field>
+            {savedOriginListed === false && (
+              <Notice tone="warning">
+                <span data-testid="origin-not-listed">
+                  The saved origin city isn&apos;t in Leopards&apos; city list, so no customer gets the local prices and bookings can&apos;t start from it.
+                  Choose it again from the list and save.
+                </span>
+              </Notice>
+            )}
             <Field
               label="Default weight"
               htmlFor="default-weight"
@@ -518,7 +580,7 @@ export default function DeliveryChargesPage() {
                 <WeightInput id="example-weight" value={exampleWeight} onChange={setExampleWeight} placeholder="3" />
               </Field>
               <Field label="To" htmlFor="example-city">
-                <CityPicker id="example-city" value={exampleCity} onChange={setExampleCity} />
+                <CityPicker id="example-city" cities={exampleCities} value={exampleCity} onChange={setExampleCity} />
               </Field>
               <button type="button" onClick={() => void workOutExample()} className={inkButton({ tone: 'outline', size: 'card' })}>
                 Work it out

@@ -1,9 +1,9 @@
-// Pakistan's cities and towns: the City list of every address form (checkout, the manual order page, the
-// admin's order page and delivery charges) and the server's check of an order's or a saved address's city.
-// A static list, by province and territory: every district headquarters and the larger towns, by their
-// usual English names, with the other names people type (DG Khan, Rabwah, Swat…) as aliases for the
-// search. Delivery prices a city by whether it is the shop's own (store_settings.courier_origin_city), so
-// the list only has to name each place once. Shared by the browser and the server; it imports nothing.
+// Pakistan's cities and towns, by province, with the other names people type (DG Khan, Rabwah, Swat…).
+// No longer the shop's city list: checkout, saved addresses, the manual order page and GET /cities offer
+// Leopards' own cities only (lib/delivery-cities.ts). Kept for one job: a courier booking of an order
+// whose city isn't Leopards' (an order placed before the list came from Leopards) matches the city by our
+// names for it too ("DG Khan" finds Leopards' "D.G. Khan"), in lib/server/backend/courier-booking.ts.
+// Shared code; it imports nothing.
 //
 // To add a place: put it in its province's list (any order; the export is sorted), and run the Jest test
 // (lib/__tests__/pakistan-cities.test.ts), which refuses a name or alias used twice.
@@ -459,16 +459,3 @@ export function findCity(value: unknown): PakistanCity | null {
   const key = cityKey(value);
   return key ? (BY_KEY.get(key) ?? null) : null;
 }
-
-/** Whether two values name the same place (a listed city by any of its names, or the same text). */
-export function sameCity(a: string | null | undefined, b: string | null | undefined): boolean {
-  if (!a || !b) return false;
-  const left = findCity(a);
-  const right = findCity(b);
-  if (left && right) return left === right;
-  return cityKey(a) === cityKey(b);
-}
-
-export const CITY_MESSAGES = {
-  required: 'Please choose your city from the list.',
-} as const;

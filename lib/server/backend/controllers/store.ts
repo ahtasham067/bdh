@@ -1,10 +1,10 @@
 import 'server-only';
 import { bill } from '@/lib/bill';
 import { parseDeliveryOption, parseDeliveryType, PICKUP_NOTE, PICKUP_OUTLET, pickupAddress, type DeliveryType } from '@/lib/delivery-type';
-import { PAKISTAN_CITIES } from '@/lib/pakistan-cities';
 import { offeredMethods, paymentProvider, paymentTimeoutMinutes } from '@/lib/server/payments';
 import { whatsappEnabled, whatsappHealth } from '@/lib/server/whatsapp';
 import { authorize, can, requireAdmin } from '../auth';
+import { deliveryCities } from '../courier-cities';
 import { DELIVERY_FIELDS, parseDeliverySettingsUpdate, publicSettings, quoteDelivery, quoteMessage } from '../delivery';
 import { renderJson, type ParamValue } from '../http';
 import { quoteItems, type QuotedLine } from '../pricing';
@@ -48,16 +48,17 @@ export function requestedDeliveryType(params: Record<string, unknown>): Delivery
 
 // POST /cart/quote { items, deliveryType?, city? }: what each cart line costs now and how many can be
 // bought, and the delivery charge (anyone may ask). A delivery is priced from the courier's rate card by
-// the cart's weight and the city (lib/server/backend/delivery.ts); until a listed city is given the
-// charge is null and `delivery.status` says why. A pickup costs nothing. The courier service, the weight
+// the cart's weight and the city (lib/server/backend/delivery.ts); until a city of the shop's list
+// (Leopards' cities) is given the charge is null and `delivery.status` says why (`unavailable`: no city
+// is listed at all, so only pickup is possible). A pickup costs nothing. The courier service, the weight
 // and the delivery time are never in the answer.
 export async function cartQuote(ctx: ActionContext): Promise<Response> {
   const entries = Array.isArray(ctx.params.items) ? ctx.params.items.filter(isHash) : [];
   const quote = await quoteItems(entries.map(itemInput));
   const asked = requestedDeliveryType(ctx.params as Record<string, unknown>);
   const type: DeliveryType = asked === 'invalid' ? 'delivery' : asked;
-  const settings = await deliverySettings();
-  const delivery = quoteDelivery({ type, city: ctx.params.city, subtotal: quote.subtotal, lines: quote.lines, settings });
+  const [settings, cities] = await Promise.all([deliverySettings(), deliveryCities()]);
+  const delivery = quoteDelivery({ type, city: ctx.params.city, subtotal: quote.subtotal, lines: quote.lines, settings, cities });
   // No items: nothing to deliver yet.
   const deliveryCharges = entries.length > 0 ? delivery.charge : 0;
   // The bill (lib/bill.ts): exact to the paisa, only the total rounded to a whole rupee, the difference
@@ -120,9 +121,11 @@ export async function updateSettings(ctx: ActionContext): Promise<Response> {
   return renderJson(await settingsJson());
 }
 
-// GET /cities (added for delivery by city): the city list of every address form, for the mobile app.
+// GET /cities (added for delivery by city): the city list of every address form, for the website and the
+// mobile app: the cities Leopards delivers to, by Leopards' own names, alphabetical (lib/delivery-cities.ts).
+// Empty while no list is saved: delivery is then not available, only pickup.
 export async function cities(): Promise<Response> {
-  return renderJson({ cities: PAKISTAN_CITIES.map(({ name, province, aliases }) => ({ name, province, ...(aliases && { aliases }) })) });
+  return renderJson({ cities: (await deliveryCities()).map(({ name }) => ({ name })) });
 }
 
 // GET /whatsapp/health (added later): the admin's WhatsApp set-up check in Settings: the missing

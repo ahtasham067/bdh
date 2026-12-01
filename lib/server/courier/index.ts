@@ -16,3 +16,26 @@ export function courierProvider(env: Record<string, string | undefined> = proces
 }
 
 export const courierEnabled = (env: Record<string, string | undefined> = process.env) => courierProvider(env) !== null;
+
+/** A build that isn't the production site: your computer, or a Vercel preview (VERCEL_ENV is "production" only there). */
+export const outsideProduction = (env: Record<string, string | undefined> = process.env) => env.VERCEL_ENV !== 'production';
+
+/**
+ * Bookings with this courier from here are test parcels (docs/COURIER.md, "Testing on your computer"):
+ * Leopards (staging or live) from a build that isn't the production site. Their special instructions
+ * start "TEST ORDER - DO NOT PICK UP - WILL BE CANCELLED".
+ */
+export function marksTestBookings(provider: CourierProvider | null, env: Record<string, string | undefined> = process.env): boolean {
+  return provider?.name === 'leopards' && outsideProduction(env);
+}
+
+/**
+ * The live Leopards account from a build that isn't the production site: every booking here is a REAL
+ * parcel, so the admin shows a warning. The live key lives only in that computer's .env.local.
+ */
+export function liveLeopardsTest(env: Record<string, string | undefined> = process.env): boolean {
+  const provider = courierProvider(env);
+  return provider instanceof LeopardsProvider && provider.config.env === 'production' && outsideProduction(env);
+}
+
+export const LIVE_TEST_WARNING = 'Live Leopards: bookings here are REAL, cancel test parcels in the portal.';

@@ -1,5 +1,5 @@
 import 'server-only';
-import { courierProvider, type CourierCity, type CourierProvider } from '@/lib/server/courier';
+import { courierProvider, marksTestBookings, type CourierCity, type CourierProvider } from '@/lib/server/courier';
 import { courierService, type CourierServiceCode } from '@/lib/courier-rate-card';
 import {
   autoBook,
@@ -11,77 +11,32 @@ import {
   type ShipmentStore,
   type ShipmentUpdate,
 } from './courier-booking';
+import { savedCourierCities } from './courier-cities';
 import { check, db } from './data';
 import { courierBookingSettings } from './settings';
 
 // The database side of courier booking (lib/server/backend/courier-booking.ts): the shipments table, the
-// courier's cached city list, the order as a booking needs it, and the settings. Timestamps are UTC in
+// courier's saved city list (courier-cities.ts), the order as a booking needs it, and the settings. Timestamps are UTC in
 // `timestamp without time zone`, as everywhere.
 
 const utc = (date: Date) => date.toISOString().replace('Z', '');
 const fromUtc = (value: string | null) => (value ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`) : null);
 
 export const BOOKING_ORDER_COLUMNS =
-  'id, status, payment_status, delivery_charge_pending, delivery_type, delivery_service, delivery_weight_grams, total, instructions, created_at, users(name, email, phone_number, address, disabled_at), shipping_addresses(id, name, email, phone, address, city)';
+  'id, status, payment_status, delivery_charge_pending, delivery_type, delivery_service, delivery_weight_grams, delivery_city_id:delivery_quote->>cityId, total, instructions, created_at, users(name, email, phone_number, address, disabled_at), shipping_addresses(id, name, email, phone, address, city)';
 
 export async function loadBookingOrder(id: number): Promise<BookingOrder | null> {
   const rows = check(await db().from('orders').select(BOOKING_ORDER_COLUMNS).eq('id', id).limit(1)) as unknown as BookingOrder[];
   return rows[0] ?? null;
 }
 
-interface CityRow {
-  city_id: string;
-  name: string;
-  allow_as_origin: boolean | null;
-  allow_as_destination: boolean | null;
-  shipment_types: string[] | null;
-  updated_at: string;
-}
-
-const CITY_LIST_DAYS = 7;
-
-/** The courier's cities, cached for a week in courier_cities (the list rarely changes). */
-export async function courierCityList(provider: CourierProvider): Promise<CourierCity[]> {
-  const cached = check(
-    await db()
-      .from('courier_cities')
-      .select('city_id, name, allow_as_origin, allow_as_destination, shipment_types, updated_at')
-      .eq('provider', provider.name)
-      .order('name'),
-  ) as CityRow[];
-  const newest = cached.reduce((max, row) => Math.max(max, fromUtc(row.updated_at)!.getTime()), 0);
-  if (cached.length > 0 && Date.now() - newest < CITY_LIST_DAYS * 24 * 3600 * 1000) {
-    return cached.map((row) => ({
-      id: row.city_id,
-      name: row.name,
-      allowAsOrigin: row.allow_as_origin,
-      allowAsDestination: row.allow_as_destination,
-      shipmentTypes: row.shipment_types,
-    }));
-  }
-  // One row per id (an upsert can't touch a row twice).
-  const cities = [...new Map((await provider.cities()).map((city) => [city.id, city])).values()];
-  if (cities.length > 0) {
-    const now = utc(new Date());
-    check(
-      await db()
-        .from('courier_cities')
-        .upsert(
-          cities.map((city) => ({
-            provider: provider.name,
-            city_id: city.id,
-            name: city.name.slice(0, 100),
-            allow_as_origin: city.allowAsOrigin ?? null,
-            allow_as_destination: city.allowAsDestination ?? null,
-            shipment_types: city.shipmentTypes ?? null,
-            updated_at: now,
-          })),
-        ),
-    );
-    // Cities the courier no longer lists go (a booking's own city name is kept on its shipment).
-    check(await db().from('courier_cities').delete().eq('provider', provider.name).lt('updated_at', now));
-  }
-  return [...cities].sort((a, b) => a.name.localeCompare(b.name));
+/**
+ * The courier's saved cities (courier_cities): read only, never fetched here. "Update Leopards cities" and
+ * the daily cron refresh them (courier-cities.ts); a booking, the admin's choices and checkout all read
+ * the same saved list.
+ */
+export function courierCityList(provider: CourierProvider): Promise<CourierCity[]> {
+  return savedCourierCities(provider.name);
 }
 
 interface ShipmentDbRow {
@@ -233,6 +188,7 @@ export function bookingDeps(provider: CourierProvider | null = courierProvider()
     cities: courierCityList,
     order: loadBookingOrder,
     shipments: shipmentStore,
+    testBookings: marksTestBookings(provider),
   };
 }
 

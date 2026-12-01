@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AdminMessage, AdminShell, AdminTitle, allows, useAdminAllowed, useAdminIdentity } from '@/components/ink/admin';
 import { CityPicker } from '@/components/ink/city-picker';
+import { useDeliveryCities } from '@/hooks/use-delivery-cities';
 import { CourierCard } from '@/components/admin/courier-card';
 import { Copy, MessageSquareText } from 'lucide-react';
 import { inkButton, inkLink } from '@/components/ink/button';
@@ -67,6 +68,8 @@ interface OrderItem {
 /** orders.delivery_quote: what the delivery charge was worked out from (lib/server/backend/delivery.ts). */
 interface DeliveryQuoteSnapshot {
   city: string;
+  /** Leopards' id of the city (orders placed since the list came from Leopards). */
+  cityId?: string | null;
   originCity: string;
   zone: 'local' | 'other';
   weightGrams: number;
@@ -475,6 +478,8 @@ function DeliveryTypeEditor({ order, onSaved }: { order: OrderDetail; onSaved: (
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<DeliveryType>(current === 'pickup' ? 'delivery' : 'pickup');
   const [city, setCity] = useState(order.shippingAddress?.city ?? '');
+  // The shop's city list (Leopards' cities): a delivery goes only to one of them.
+  const { cities } = useDeliveryCities();
   const [address, setAddress] = useState(order.shippingAddress?.address ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -528,7 +533,7 @@ function DeliveryTypeEditor({ order, onSaved }: { order: OrderDetail; onSaved: (
       {type === 'delivery' && (
         <>
           <Field label="City" htmlFor="order-delivery-city">
-            <CityPicker id="order-delivery-city" value={city} onChange={setCity} />
+            <CityPicker id="order-delivery-city" cities={cities} value={city} onChange={setCity} />
           </Field>
           <Field label="Address" htmlFor="order-delivery-address">
             <Input id="order-delivery-address" value={address} onChange={(event) => setAddress(event.target.value)} />
@@ -1068,6 +1073,7 @@ export default function AdminOrderPage() {
                   orderId={order.id}
                   weightGrams={order.deliveryQuote?.weightGrams ?? order.deliveryWeightGrams ?? null}
                   city={address?.city ?? order.deliveryQuote?.city ?? null}
+                  cityId={order.deliveryQuote?.cityId ?? null}
                   service={order.deliveryService ?? null}
                 />
               )}

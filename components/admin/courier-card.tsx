@@ -60,6 +60,8 @@ interface CourierState {
   autoBook: boolean;
   /** Whether the courier gives a charge estimate. */
   tariff: boolean;
+  /** Set while the live Leopards account is used from a build that isn't the production site: bookings are REAL. */
+  liveTest?: string;
 }
 
 /** Automatic tries in all (lib/server/backend/courier-booking.ts MAX_AUTO_ATTEMPTS). */
@@ -80,19 +82,21 @@ function weightKgFor(grams: number | null | undefined): string {
 }
 
 /**
- * `weightGrams`, `city` and `service`: the order's parcel weight, delivery city and the courier service it
- * was charged for (courier delivery), which fill the booking form (the courier's city of the same name is
- * chosen once its list has loaded).
+ * `weightGrams`, `city`, `cityId` and `service`: the order's parcel weight, delivery city (and Leopards'
+ * id for it, kept since the list came from Leopards) and the courier service it was charged for, which
+ * fill the booking form (that city is chosen once the courier's list has loaded: by its id, else by name).
  */
 export function CourierCard({
   orderId,
   weightGrams = null,
   city = null,
+  cityId: orderCityId = null,
   service: orderService = null,
 }: {
   orderId: number;
   weightGrams?: number | null;
   city?: string | null;
+  cityId?: string | null;
   service?: CourierServiceCode | null;
 }) {
   const [state, setState] = useState<CourierState | null>(null);
@@ -130,13 +134,15 @@ export function CourierCard({
         if (!response.ok) throw new UserFacingError(await responseErrorMessage(response, { action: "load the courier's cities" }));
         const list = ((await response.json()) as { cities: { id: string; name: string }[] }).cities;
         setCities(list);
-        // The order's own city, when the courier lists it by that name.
+        // The order's own city: Leopards' id kept with the order, else the courier city of that name.
         const wanted = city?.trim().toLowerCase();
-        const match = wanted ? list.find((entry) => entry.name.trim().toLowerCase() === wanted) : undefined;
+        const match =
+          (orderCityId ? list.find((entry) => entry.id === orderCityId) : undefined) ??
+          (wanted ? list.find((entry) => entry.name.trim().toLowerCase() === wanted) : undefined);
         if (match) setCityId((current) => current || match.id);
       })
       .catch((failure) => setError(thrownErrorMessage(failure, { action: "load the courier's cities" })));
-  }, [canBook, cities, city]);
+  }, [canBook, cities, city, orderCityId]);
 
   const run = async (name: string, work: () => Promise<void>) => {
     setError('');
@@ -163,6 +169,12 @@ export function CourierCard({
         Courier
       </h2>
       {error && <Notice tone="error">{error}</Notice>}
+      {state?.liveTest && (
+        <Notice tone="warning">
+          <strong data-testid="live-leopards-warning">{state.liveTest}</strong> Bookings from here say &ldquo;TEST ORDER - DO NOT PICK UP - WILL BE
+          CANCELLED&rdquo;.
+        </Notice>
+      )}
       {!state ? (
         !error && <p className="text-ink-muted">Loading...</p>
       ) : !state.enabled ? (

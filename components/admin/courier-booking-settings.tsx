@@ -20,6 +20,8 @@ interface SettingsResponse {
   shipmentTypes: ShipmentTypeNames;
   courier: string | null;
   suggestions: string[];
+  /** Set while the live Leopards account is used from a build that isn't the production site: the warning to show. */
+  liveTest?: string;
 }
 
 const LOAD = { action: 'load the courier booking settings' };
@@ -120,6 +122,11 @@ export function CourierBookingSettings() {
       ) : (
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
           {!data.courier && <Notice tone="warning">The courier isn&apos;t connected to the site yet, so nothing is booked, whatever is set here.</Notice>}
+          {data.liveTest && (
+            <Notice tone="warning">
+              <strong data-testid="live-leopards-warning">{data.liveTest}</strong> Keep this switch off while testing: book one parcel at a time with Book now.
+            </Notice>
+          )}
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[15px]">
             <input type="checkbox" checked={autoBook} onChange={(event) => setAutoBook(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-brand" />
             <span className="flex flex-col gap-1">
