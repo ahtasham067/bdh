@@ -12,6 +12,7 @@ import {
   type ShipmentUpdate,
 } from './courier-booking';
 import { sendCourierAlert } from '@/lib/server/courier-alert';
+import { sendTrackingMessage } from '@/lib/server/whatsapp';
 import { savedCourierCities } from './courier-cities';
 import { check, db } from './data';
 import { courierBookingSettings } from './settings';
@@ -192,6 +193,8 @@ export function bookingDeps(provider: CourierProvider | null = courierProvider()
     shipments: shipmentStore,
     testBookings: marksTestBookings(provider),
     onAutoFailed: (orderId, reason) => sendCourierAlert({ kind: 'booking_failed', orderId, reason }),
+    // The customer's WhatsApp with the tracking number (never throws; logged on the order).
+    onBooked: async (orderId) => void (await sendTrackingMessage(orderId)),
   };
 }
 

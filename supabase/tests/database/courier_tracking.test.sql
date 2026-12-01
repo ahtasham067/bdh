@@ -3,11 +3,12 @@
 -- removed by the rollback at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(14);
 
 select has_column('public', 'shipments', 'booking_response', 'a shipment keeps Leopards'' booking answer');
 select has_column('public', 'shipments', 'returned_alerted_at', 'and when the shop was told the parcel came back');
 select has_table('public', 'whatsapp_messages', 'the WhatsApp message log exists');
+select has_column('public', 'whatsapp_messages', 'tracking_number', 'with the tracking number each message gave');
 select ok((select relrowsecurity from pg_class where oid = 'public.whatsapp_messages'::regclass), 'it has row level security');
 select ok(not has_table_privilege('anon', 'public.whatsapp_messages', 'select'), 'anon reads nothing');
 select ok(not has_table_privilege('authenticated', 'public.whatsapp_messages', 'select'), 'authenticated reads nothing');

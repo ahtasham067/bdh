@@ -3,6 +3,7 @@ import { parseCourierBookingSettings } from '@/lib/courier-settings';
 import { cronBackendAuthorized } from '@/lib/server/cron-auth';
 import { courierProvider, CourierError, LIVE_TEST_WARNING, liveLeopardsTest, type Tracking } from '@/lib/server/courier';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
+import { sendTrackingMessage, trackingMessageState, whatsappEnabled } from '@/lib/server/whatsapp';
 import { authorize, requireAdmin } from '../auth';
 import { BOOKING_MESSAGES, MAX_AUTO_ATTEMPTS, planBooking, retryAutoBookings, retryBooking, runBooking, STALE_BOOKING_MS } from '../courier-booking';
 import { bookingProblem, codAmountFor, COURIER_MESSAGES, parseBookingFields } from '../courier-rules';
@@ -120,7 +121,8 @@ function courierFailure(error: unknown): Response {
 
 async function shipmentAnswer(orderId: number, status = 200): Promise<Response> {
   const shipment = await latestShipment(orderId);
-  return renderJson({ shipment: shipment ? shipmentJson(shipment) : null }, status);
+  // With the tracking number's WhatsApp message, sent right after a booking (added with order tracking).
+  return renderJson({ shipment: shipment ? shipmentJson(shipment) : null, trackingMessage: await trackingMessageState(orderId) }, status);
 }
 
 // GET /orders/:id/shipment: whether booking is set up, the courier, the order's shipment, the cash to
@@ -143,7 +145,23 @@ export async function show(ctx: ActionContext): Promise<Response> {
     tariff: typeof provider?.tariff === 'function',
     // The live Leopards account from a build that isn't the production site: bookings are REAL parcels.
     ...(liveLeopardsTest() && { liveTest: LIVE_TEST_WARNING }),
+    // Added with order tracking: the tracking number's WhatsApp message (null before one was tried).
+    whatsapp: whatsappEnabled(),
+    trackingMessage: await trackingMessageState(order.id),
   });
+}
+
+// POST /orders/:id/shipment/whatsapp: staff's "Resend WhatsApp": the booked parcel's tracking number to
+// the customer again. 422 with the reason when it can't go (WhatsApp off, not booked); the message's
+// state either way.
+export async function resendTracking(ctx: ActionContext): Promise<Response> {
+  const allowed = await staff(ctx, 'order.update');
+  if (allowed instanceof Response) return allowed;
+  const order = await findOrder(ctx.params.id);
+  const result = await sendTrackingMessage(order.id, { resend: true });
+  const trackingMessage = await trackingMessageState(order.id);
+  if (result.status === 'skipped') return renderJson({ message: result.reason, errors: [result.reason], trackingMessage }, 422);
+  return renderJson({ trackingMessage, ...(result.status === 'failed' && { message: result.error }) });
 }
 
 // GET /courier/cities: the courier's saved list (never fetched here: "Update Leopards cities" saves it).

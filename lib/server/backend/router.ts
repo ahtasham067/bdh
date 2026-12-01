@@ -215,6 +215,7 @@ route('POST', '/orders/:id/shipment/cancel', courier.cancel);
 route('POST', '/orders/:id/shipment/tariff', courier.tariff);
 // Added with automatic courier booking: Retry, and the switch with Leopards' shipment type names.
 route('POST', '/orders/:id/shipment/retry', courier.retry);
+route('POST', '/orders/:id/shipment/whatsapp', courier.resendTracking);
 route('GET', '/courier/settings', courier.settings);
 route('PUT', '/courier/settings', courier.updateSettings);
 

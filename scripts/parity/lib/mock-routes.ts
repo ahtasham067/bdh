@@ -72,6 +72,19 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
                 },
               ],
             },
+            // The tracking number's template (added with order tracking): name, order, tracking number,
+            // and a website button ending with the tracking number.
+            {
+              name: 'order_tracking',
+              language: 'en',
+              status: 'APPROVED',
+              category: 'UTILITY',
+              id: '900002',
+              components: [
+                { type: 'BODY', text: 'Hi {{1}}, your order #{{2}} is on its way with Leopards Courier. Tracking number: {{3}}.' },
+                { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Track your parcel', url: 'https://shop.test/track?cn={{1}}' }] },
+              ],
+            },
           ],
         });
       }

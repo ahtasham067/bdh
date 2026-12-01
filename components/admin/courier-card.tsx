@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Printer, RefreshCw, RotateCw, Truck, X } from 'lucide-react';
+import { MessageCircle, Printer, RefreshCw, RotateCw, Truck, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { inkButton, inkLink } from '@/components/ink/button';
 import { Field, NativeSelect } from '@/components/ink/form';
@@ -62,7 +62,27 @@ interface CourierState {
   tariff: boolean;
   /** Set while the live Leopards account is used from a build that isn't the production site: bookings are REAL. */
   liveTest?: string;
+  /** Whether WhatsApp is set up (the tracking number goes out on it). */
+  whatsapp?: boolean;
+  /** The tracking number's WhatsApp message, null before one was tried. */
+  trackingMessage?: TrackingMessage | null;
 }
+
+interface TrackingMessage {
+  status: 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
+  trackingNumber: string | null;
+  error: string | null;
+  attempts: number;
+  lastAttemptAt: string | null;
+}
+
+const MESSAGE_STATES: Record<TrackingMessage['status'], string> = {
+  pending: 'being sent',
+  sent: 'sent',
+  delivered: 'delivered',
+  read: 'read',
+  failed: 'not sent',
+};
 
 /** Automatic tries in all (lib/server/backend/courier-booking.ts MAX_AUTO_ATTEMPTS). */
 const AUTO_TRIES = 3;
@@ -158,10 +178,19 @@ export function CourierCard({
   const fields = { cityId, weightKg: weight, pieces: Number(pieces), instructions, ...(service && { service }) };
   const retry = () =>
     run('try the booking again', async () =>
-      update((await post<{ shipment: Shipment }>(`/api/admin/orders/${orderId}/shipment/retry`, {}, 'try the booking again')).shipment),
+      update(
+        await post<{ shipment: Shipment; trackingMessage?: TrackingMessage | null }>(
+          `/api/admin/orders/${orderId}/shipment/retry`,
+          {},
+          'try the booking again',
+        ),
+      ),
     );
   const failed = state?.shipment?.status === 'failed' ? state.shipment : null;
-  const update = (shipment: Shipment | null) => setState((current) => (current ? { ...current, shipment } : current));
+  const update = (answer: { shipment: Shipment | null; trackingMessage?: TrackingMessage | null }) =>
+    setState((current) =>
+      current ? { ...current, shipment: answer.shipment, ...(answer.trackingMessage !== undefined && { trackingMessage: answer.trackingMessage }) } : current,
+    );
 
   return (
     <section aria-labelledby="courier-heading" className={card}>
@@ -203,6 +232,16 @@ export function CourierCard({
             {active.codAmount > 0 ? formatCurrency(active.codAmount) : 'nothing (paid online)'}
           </p>
           {active.bookedAt && <p className="text-[14px] text-ink-muted">Booked {formatOrderTime(active.bookedAt)}</p>}
+          {state.whatsapp && (
+            <p className={cn('text-[14px]', state.trackingMessage?.status === 'failed' ? 'text-sale' : 'text-ink-muted')} data-testid="tracking-message">
+              Tracking number on WhatsApp:{' '}
+              {state.trackingMessage
+                ? `${MESSAGE_STATES[state.trackingMessage.status]}${state.trackingMessage.lastAttemptAt ? ` · ${formatOrderTime(state.trackingMessage.lastAttemptAt)}` : ''}${
+                    state.trackingMessage.status === 'failed' && state.trackingMessage.error ? `: ${state.trackingMessage.error}` : ''
+                  }`
+                : 'not sent yet'}
+            </p>
+          )}
           {active.events.length > 1 && (
             <ol aria-label="Tracking" className="flex flex-col gap-1 border-l-2 border-line pl-3 text-[14px]">
               {active.events.map((event, index) => (
@@ -219,7 +258,7 @@ export function CourierCard({
               disabled={busy !== ''}
               onClick={() =>
                 run('refresh the tracking', async () =>
-                  update((await post<{ shipment: Shipment }>(`/api/admin/orders/${orderId}/shipment/refresh`, {}, 'refresh the tracking')).shipment),
+                  update(await post<{ shipment: Shipment }>(`/api/admin/orders/${orderId}/shipment/refresh`, {}, 'refresh the tracking')),
                 )
               }
               className={inkButton({ tone: 'outline', size: 'card', className: 'px-3' })}
@@ -231,13 +270,34 @@ export function CourierCard({
               <Printer size={16} aria-hidden="true" />
               Print label
             </Link>
+            {state.whatsapp && (
+              <button
+                type="button"
+                disabled={busy !== ''}
+                onClick={() =>
+                  run('send the tracking number on WhatsApp', async () => {
+                    const answer = await post<{ trackingMessage: TrackingMessage | null; message?: string }>(
+                      `/api/admin/orders/${orderId}/shipment/whatsapp`,
+                      {},
+                      'send the tracking number on WhatsApp',
+                    );
+                    setState((current) => (current ? { ...current, trackingMessage: answer.trackingMessage } : current));
+                    if (answer.message) setError(answer.message);
+                  })
+                }
+                className={inkButton({ tone: 'control', size: 'card', className: 'px-3' })}
+              >
+                <MessageCircle size={16} aria-hidden="true" />
+                {busy === 'send the tracking number on WhatsApp' ? 'Sending...' : 'Resend WhatsApp'}
+              </button>
+            )}
             {!active.delivered && (
               <button
                 type="button"
                 disabled={busy !== ''}
                 onClick={() =>
                   run('cancel the booking', async () =>
-                    update((await post<{ shipment: Shipment }>(`/api/admin/orders/${orderId}/shipment/cancel`, {}, 'cancel the booking')).shipment),
+                    update(await post<{ shipment: Shipment }>(`/api/admin/orders/${orderId}/shipment/cancel`, {}, 'cancel the booking')),
                   )
                 }
                 className={inkButton({ tone: 'control', size: 'card', className: 'px-3 text-sale' })}
@@ -322,7 +382,13 @@ export function CourierCard({
                   disabled={busy !== ''}
                   onClick={() =>
                     run('book the order', async () =>
-                      update((await post<{ shipment: Shipment }>(`/api/admin/orders/${orderId}/shipment`, fields, 'book the order')).shipment),
+                      update(
+                        await post<{ shipment: Shipment; trackingMessage?: TrackingMessage | null }>(
+                          `/api/admin/orders/${orderId}/shipment`,
+                          fields,
+                          'book the order',
+                        ),
+                      ),
                     )
                   }
                   className={inkButton({ tone: 'solid', size: 'card', className: 'px-3' })}
