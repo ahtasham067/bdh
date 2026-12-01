@@ -8,7 +8,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CLOUDINARY_PORT, NEXT_URL, RECORDINGS_DIR, RESEND_PORT } from './config.ts';
 import { writeAssets } from './lib/assets.ts';
-import { queryJson, resetData } from './lib/db.ts';
+import { clearTestCities, queryJson, resetData, setTestCities, type TestCity } from './lib/db.ts';
 import { viewSql } from './lib/db-views.ts';
 import { send, type RequestContext } from './lib/http.ts';
 import { startMockCloudinary, type MockCloudinary } from './lib/mock-cloudinary.ts';
@@ -58,9 +58,7 @@ async function loginRoles(): Promise<Partial<Record<Role, string>>> {
     const res = await login(
       `${NEXT_URL}${customer ? '/api/auth/user-login' : '/api/admin/login'}`,
       JSON.stringify(
-        customer
-          ? { emailOrPhone: credentials.login, password: credentials.password }
-          : { username: credentials.login, password: credentials.password },
+        customer ? { emailOrPhone: credentials.login, password: credentials.password } : { username: credentials.login, password: credentials.password },
       ),
     );
     const data = (await res.json()) as { token?: string };
@@ -133,8 +131,19 @@ async function recordScenario(suite: Suite, scenario: Scenario, ctx: RequestCont
   return recording;
 }
 
+/**
+ * The cities the scenarios deliver to (Sahiwal and Lahore), as the test stack's courier list: the seed
+ * holds no cities (they come only from the courier), so each suite inserts them after its reset, and the
+ * run removes them when it ends.
+ */
+const PARITY_CITIES: TestCity[] = [
+  { id: '1', name: 'Sahiwal' },
+  { id: '2', name: 'Lahore' },
+];
+
 async function recordSuite(suite: Suite, mocks: Mocks, outDir: string) {
   await resetData();
+  setTestCities(PARITY_CITIES);
   // The synchronous reset blocks the event loop; let fetch notice sockets the servers closed meanwhile.
   await sleep(300);
   const ctx: RequestContext = { tokens: await loginRoles(), vars: {} };
@@ -170,6 +179,11 @@ async function main() {
   const mocks: Mocks = { resend: await startMockResend(RESEND_PORT), cloudinary: await startMockCloudinary(CLOUDINARY_PORT) };
   const shutdown = async () => {
     for (const proc of processes.reverse()) await stopProcess(proc);
+    try {
+      clearTestCities();
+    } catch {
+      // The database is gone already: nothing to remove.
+    }
     await mocks.resend.close();
     await mocks.cloudinary.close();
   };

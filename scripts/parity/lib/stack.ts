@@ -78,8 +78,12 @@ export function nextEnv(): NodeJS.ProcessEnv {
     CRON_SECRET: 'cron-parity-secret-0123456789abcdef', // gitleaks:allow
     // Idempotency-Key replays (the mobile app's safe retries): a throwaway key for each start, never committed.
     IDEMPOTENCY_SECRET: randomBytes(32).toString('base64'),
-    // Courier booking against the in-process mock (lib/server/courier/mock.ts), never Leopards.
+    // Courier booking against the in-process mock (lib/server/courier/mock.ts), never Leopards: the
+    // Leopards variables are blanked too, so a live key in .env.local can never reach the test stack.
     COURIER_PROVIDER: 'mock',
+    LEOPARDS_API_KEY: '',
+    LEOPARDS_API_PASSWORD: '',
+    LEOPARDS_ENV: '',
     CLOUDINARY_URL: `cloudinary://parity-key:parity-secret@${MOCK_CLOUD}?upload_prefix=${encodeURIComponent(CLOUDINARY_URL)}`,
     CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',

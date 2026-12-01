@@ -10,14 +10,17 @@
 // POST /payments/overdue ({"orderId": n} puts an order awaiting its online payment past its deadline),
 // POST /order-requests/hold ({"actor", "key", "requestHash", "scope", "ageHours"?} claims an
 // Idempotency-Key as if its request were still running, or a claim that many hours old) and
-// GET /accounts/<id> (a customer account as the database and Supabase Auth hold it).
+// GET /accounts/<id> (a customer account as the database and Supabase Auth hold it),
+// POST /courier-cities ({"cities": [{"id", "name", "allowAsOrigin"?, "allowAsDestination"?}]} gives the
+// mock courier exactly that city list, the test's own values; the seed has none) and
+// POST /courier-cities/clear (no cities: checkout offers pickup only). Stopping the stack clears them.
 // The PayFast mock (lib/mock-payfast.ts) has its own test controls on PAYFAST_PORT.
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_HOST, NEXT_PORT, NEXT_URL, PAYFAST_PORT, RESEND_PORT, ROUTES_PORT, supabaseStack } from './config.ts';
 import { startMockPayfast } from './lib/mock-payfast.ts';
 import { writeAssets } from './lib/assets.ts';
-import { psql, queryJson, resetData, showBrands, showOnlyCategories } from './lib/db.ts';
+import { clearTestCities, psql, queryJson, resetData, setTestCities, showBrands, showOnlyCategories, type TestCity } from './lib/db.ts';
 import { startMockCloudinary } from './lib/mock-cloudinary.ts';
 import { startMockResend } from './lib/mock-resend.ts';
 import { startMockRoutes } from './lib/mock-routes.ts';
@@ -51,6 +54,26 @@ const control = createServer((req, res) => {
       res.end(JSON.stringify({ reset: true }));
     } else if (req.method === 'GET' && req.url === '/emails') {
       res.end(JSON.stringify(resend.emails));
+    } else if (req.method === 'POST' && req.url === '/courier-cities') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { cities?: unknown };
+      if (!Array.isArray(body.cities) || body.cities.length === 0) {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ error: 'cities: a list of {id, name}' }));
+        return;
+      }
+      try {
+        setTestCities(body.cities as TestCity[]);
+      } catch (error) {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+        return;
+      }
+      res.end(JSON.stringify({ cities: body.cities.length }));
+    } else if (req.method === 'POST' && req.url === '/courier-cities/clear') {
+      clearTestCities();
+      res.end(JSON.stringify({ cleared: true }));
     } else if (req.method === 'POST' && req.url === '/payments/overdue') {
       // An order awaiting its online payment, put past its deadline (as if 30 minutes had gone by).
       const chunks: Buffer[] = [];
@@ -202,6 +225,12 @@ await new Promise<void>((resolve) => control.listen(CONTROL_PORT, '127.0.0.1', r
 
 const shutdown = async () => {
   for (const proc of processes.reverse()) await stopProcess(proc);
+  // The test cities go with the stack: nothing the tests made stays in the local list.
+  try {
+    clearTestCities();
+  } catch {
+    // The database is stopped already.
+  }
   await resend.close();
   await cloudinary.close();
   await routes.close();
