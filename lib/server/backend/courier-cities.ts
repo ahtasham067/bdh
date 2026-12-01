@@ -193,6 +193,15 @@ export async function syncCourierCities(provider: CourierProvider, store: CityLi
   }
 }
 
+/** The scheduled job refreshes the city list only once its last try is this old (it runs every 30 minutes). */
+export const CITY_SYNC_EVERY_MS = 20 * 60 * 60 * 1000;
+
+/** Whether the city list is due its scheduled refresh: never tried, or last tried 20 hours ago or more. */
+export async function citySyncDue(provider: string, store: CityListStore = dbCityStore, now = Date.now()): Promise<boolean> {
+  const record = await store.record(provider);
+  return !record?.attemptedAt || now - record.attemptedAt.getTime() >= CITY_SYNC_EVERY_MS;
+}
+
 export interface CityListStatus {
   /** The cities customers can choose from (delivery cities, one per name). */
   cities: number;

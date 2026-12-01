@@ -7,8 +7,8 @@ import { sendTrackingMessage, trackingMessageState, whatsappEnabled } from '@/li
 import { authorize, requireAdmin } from '../auth';
 import { BOOKING_MESSAGES, MAX_AUTO_ATTEMPTS, planBooking, retryAutoBookings, retryBooking, runBooking, STALE_BOOKING_MS } from '../courier-booking';
 import { bookingProblem, codAmountFor, COURIER_MESSAGES, parseBookingFields } from '../courier-rules';
-import { CITY_SYNC_MESSAGES, courierCityStatus, syncCourierCities } from '../courier-cities';
-import { saveTracking, type ShipmentRow } from '../courier-tracking';
+import { CITY_SYNC_MESSAGES, citySyncDue, courierCityStatus, syncCourierCities } from '../courier-cities';
+import { recordTracking, type ShipmentRow } from '../courier-tracking';
 import { bookingDeps, courierCityList, loadBookingOrder, shipmentStore } from '../courier-store';
 import { check, db } from '../data';
 import { RecordNotFound, renderJson } from '../http';
@@ -234,7 +234,7 @@ export async function refresh(ctx: ActionContext): Promise<Response> {
   const shipment = await bookedShipment((await findOrder(ctx.params.id)).id);
   if (!shipment) return invalid([COURIER_MESSAGES.notBooked]);
   try {
-    await saveTracking(shipment, await provider.track(shipment.tracking_number!));
+    await recordTracking(shipment, await provider.track(shipment.tracking_number!));
   } catch (error) {
     return courierFailure(error);
   }
@@ -295,15 +295,20 @@ export async function syncCities(ctx: ActionContext): Promise<Response> {
   return renderJson({ cities: status });
 }
 
-// POST /courier/sync (Vercel Cron, x-cron-secret): refreshes the courier's city list (a failure keeps
-// the saved one), retries failed automatic bookings that are due (while automatic booking is on), then
-// refreshes booked parcels not yet delivered, the longest unchecked first. A tracking failure is counted
-// on the shipment and tried again next time.
+// POST /courier/sync (the scheduled job: Supabase pg_cron every 30 minutes, and Vercel Cron daily; the
+// cron secret): refreshes the courier's city list once a day (a failure keeps the saved one), retries
+// failed automatic bookings that are due (while automatic booking is on), then refreshes booked parcels
+// not yet delivered and not checked in the last 25 minutes, the longest unchecked first, moving each
+// order with its parcel (On the way, Delivered). A tracking failure is counted on the shipment and tried
+// again next time.
+/** A parcel checked this recently (by /track or staff's Refresh) waits for the next run. */
+const TRACKING_SYNC_GAP_MS = 25 * 60 * 1000;
+
 export async function sync(ctx: ActionContext): Promise<Response> {
   if (!cronBackendAuthorized(ctx.request)) return renderJson({ error: 'Unauthorized' }, 401);
   const provider = courierProvider();
   if (!provider) return renderJson({ synced: 0, failed: 0, courier: null });
-  const cityList = await syncCourierCities(provider);
+  const cityList = (await citySyncDue(provider.name)) ? await syncCourierCities(provider) : null;
   // A failure here (the database, the settings) must not stop the tracking below.
   const bookings = await retryAutoBookings(bookingDeps(provider)).catch((error: unknown) => {
     console.warn(`[courier] sync: automatic booking retries stopped (${error instanceof Error ? error.name : 'error'})`);
@@ -316,6 +321,7 @@ export async function sync(ctx: ActionContext): Promise<Response> {
       .eq('status', 'booked')
       .eq('delivered', false)
       .eq('provider', provider.name)
+      .or(`last_synced_at.is.null,last_synced_at.lt.${new Date(Date.now() - TRACKING_SYNC_GAP_MS).toISOString().replace('Z', '')}`)
       .order('last_synced_at', { ascending: true, nullsFirst: true })
       .limit(50),
   ) as ShipmentRow[];
@@ -323,7 +329,7 @@ export async function sync(ctx: ActionContext): Promise<Response> {
   let failed = 0;
   for (const row of rows) {
     try {
-      await saveTracking(row, await provider.track(row.tracking_number!));
+      await recordTracking(row, await provider.track(row.tracking_number!));
       synced += 1;
     } catch (error) {
       failed += 1;
@@ -339,7 +345,8 @@ export async function sync(ctx: ActionContext): Promise<Response> {
   console.info(
     `[courier] sync: ${synced} refreshed, ${failed} failed; bookings retried ${bookings.retried}, booked ${bookings.booked}, failed ${bookings.failed}`,
   );
-  return renderJson({ synced, failed, courier: provider.name, bookings, cities: cityList.ok ? { ok: true, count: cityList.count } : { ok: false } });
+  const cities = cityList === null ? { skipped: true } : cityList.ok ? { ok: true, count: cityList.count } : { ok: false };
+  return renderJson({ synced, failed, courier: provider.name, bookings, cities });
 }
 
 // GET /courier/settings: automatic booking and Leopards' shipment type names (delivery.update), whether a
