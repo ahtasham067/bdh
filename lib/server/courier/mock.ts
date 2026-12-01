@@ -108,7 +108,7 @@ export class MockCourier implements CourierProvider {
     if (request.instructions.includes('[timeout]') && firstTime('timeout', request.reference)) {
       throw new CourierError('timeout', "Leopards didn't answer in time.");
     }
-    return { trackingNumber, slipUrl: null };
+    return { trackingNumber, slipUrl: null, raw: { status: 1, error: 0, track_number: trackingNumber, slip_link: null } };
   }
 
   async findByReference(reference: string): Promise<ExistingBooking[]> {

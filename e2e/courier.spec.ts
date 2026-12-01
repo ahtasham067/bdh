@@ -56,7 +56,7 @@ test('staff book an order with the courier from its page, then refresh it, print
   // ₨150 for the first kg, ₨80 for the second, plus 1% of the cash collected.
   await expect(card).toContainText(`The courier charges about ₨${230 + Math.round(booked.total * 0.01)}`);
   await card.getByLabel('Instructions for the courier').fill('Call before delivery');
-  await card.getByRole('button', { name: 'Book now' }).click();
+  await card.getByRole('button', { name: 'Book on Leopards' }).click();
 
   await expect(card).toContainText(/CN MK\d{10}/);
   await expect(card).toContainText('To Lahore · 1.5 kg · 2 parcels');
@@ -84,7 +84,7 @@ test('staff book an order with the courier from its page, then refresh it, print
 test('the customer sees the courier, the consignment number and where the parcel is', async ({ page }) => {
   await loginCustomer(page, ACCOUNTS.sara.email, ACCOUNTS.sara.password);
   await page.goto(`/order-confirmation/${booked.id}`);
-  await expect(page.getByText('Your parcel')).toBeVisible();
+  await expect(page.getByText('Your parcel', { exact: true })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Parcel tracking' })).toContainText('Picked up');
   await page.goto('/orders');
   await expect(page.locator('main')).toContainText(/Leopards Courier \(test\) · CN MK\d{10} · Picked up/);
@@ -191,17 +191,21 @@ test('staff without the Orders section, and the stock manager, are refused', asy
   expect((await request.get(`/api/admin/orders/${booked.id}/shipment`)).status()).toBe(401);
 });
 
-test('Vercel Cron refreshes booked parcels, with the cron secret only', async ({ request }) => {
+test('the courier sync refreshes booked parcels not checked lately, with the cron secret only', async ({ request }) => {
   expect((await request.get('/api/cron/courier-sync')).status()).toBe(401);
   expect((await request.get('/api/cron/courier-sync', { headers: bearer('wrong-secret-0123456789') })).status()).toBe(401);
   const response = await request.get('/api/cron/courier-sync', { headers: bearer(CRON_SECRET) });
   expect(response.status(), await response.text()).toBe(200);
   const result = await response.json();
   expect(result).toMatchObject({ courier: 'mock', failed: 0 });
-  expect(result.synced).toBeGreaterThanOrEqual(3);
+  // The parcels booked above and never checked since.
+  expect(result.synced).toBeGreaterThanOrEqual(1);
 
+  // This one was refreshed by staff a moment ago: it waits 25 minutes for the next check.
   const headers = bearer(await adminToken(request));
   const { shipment } = await (await request.get(`/api/admin/orders/${booked.id}/shipment`, { headers })).json();
-  expect(shipment.courierStatus).toBe('In transit');
+  expect(shipment.courierStatus).toBe('Picked up');
   expect(shipment.lastSyncedAt).not.toBeNull();
+  const again = await (await request.get('/api/cron/courier-sync', { headers: bearer(CRON_SECRET) })).json();
+  expect(again.synced).toBe(0);
 });

@@ -15,12 +15,14 @@ import { useBrands } from '@/hooks/use-brands';
 import { BRANDS_PATH } from '@/lib/brands';
 import { parseSearchScope, scopedSearchHref, searchScopeValue, type SearchScope } from '@/lib/listing-query';
 import { ORDER_TUTORIAL_PATH } from '@/lib/order-tutorial';
+import { TRACK_PATH } from '@/lib/tracking-stages';
 import { cn } from '@/lib/utils';
 
 const MENU = [
   { href: '/products', label: 'Shop all products' },
   { href: BRANDS_PATH, label: 'Shop by brand' },
   { href: ORDER_TUTORIAL_PATH, label: 'How to order' },
+  { href: TRACK_PATH, label: 'Track your order' },
   { href: '/contact', label: 'Contact' },
 ];
 

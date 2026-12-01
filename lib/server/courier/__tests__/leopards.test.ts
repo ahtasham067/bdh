@@ -67,7 +67,12 @@ describe('configuration', () => {
 describe('booking (bookPacket)', () => {
   test('a JSON POST to the staging URL with every field the document names; the key and password only in the body', async () => {
     const { calls, provider } = stub({ status: 1, error: 0, track_number: 'LE7512345678', slip_link: 'https://example.com/slip/1' });
-    await expect(provider.book(REQUEST)).resolves.toEqual({ trackingNumber: 'LE7512345678', slipUrl: 'https://example.com/slip/1' });
+    await expect(provider.book(REQUEST)).resolves.toEqual({
+      trackingNumber: 'LE7512345678',
+      slipUrl: 'https://example.com/slip/1',
+      // Leopards' own answer, kept on the shipment for reference.
+      raw: { status: 1, error: 0, track_number: 'LE7512345678', slip_link: 'https://example.com/slip/1' },
+    });
     expect(calls).toHaveLength(1);
     const [call] = calls;
     expect(call.url).toBe('https://merchantapistaging.leopardscourier.com/api/bookPacket/format/json/');

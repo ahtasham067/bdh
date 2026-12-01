@@ -11,6 +11,8 @@ import {
   type ShipmentStore,
   type ShipmentUpdate,
 } from './courier-booking';
+import { sendCourierAlert } from '@/lib/server/courier-alert';
+import { sendTrackingMessage } from '@/lib/server/whatsapp';
 import { savedCourierCities } from './courier-cities';
 import { check, db } from './data';
 import { courierBookingSettings } from './settings';
@@ -98,6 +100,7 @@ function updateColumns(fields: ShipmentUpdate): Record<string, unknown> {
   if (fields.error !== undefined) columns.error = fields.error;
   if (fields.retryAt !== undefined) columns.retry_at = fields.retryAt ? utc(fields.retryAt) : null;
   if (fields.attempts !== undefined) columns.attempts = fields.attempts;
+  if (fields.bookingResponse !== undefined) columns.booking_response = fields.bookingResponse;
   return columns;
 }
 
@@ -189,6 +192,9 @@ export function bookingDeps(provider: CourierProvider | null = courierProvider()
     order: loadBookingOrder,
     shipments: shipmentStore,
     testBookings: marksTestBookings(provider),
+    onAutoFailed: (orderId, reason) => sendCourierAlert({ kind: 'booking_failed', orderId, reason }),
+    // The customer's WhatsApp with the tracking number (never throws; logged on the order).
+    onBooked: async (orderId) => void (await sendTrackingMessage(orderId)),
   };
 }
 

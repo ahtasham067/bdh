@@ -215,7 +215,7 @@ export class LeopardsProvider implements CourierProvider {
     // Booked, but no number came back: a retry finds it by the order's reference.
     if (!trackingNumber) throw new CourierError('unavailable', LEOPARDS_MESSAGES.noNumber);
     const slip = text(data.slip_link);
-    return { trackingNumber, slipUrl: slip || null };
+    return { trackingNumber, slipUrl: slip || null, raw: data };
   }
 
   async findByReference(reference: string): Promise<ExistingBooking[]> {

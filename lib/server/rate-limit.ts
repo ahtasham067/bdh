@@ -35,6 +35,14 @@ export const RATE_RULES = {
   /** Reset and change password, and closing an account (each checks a password). */
   password: { name: 'password-ip', limit: 10, windowSeconds: HOUR, perIp: true },
   contact: { name: 'contact-ip', limit: 5, windowSeconds: HOUR, perIp: true },
+  /** Parcel lookups on /track (by tracking number, or order number and phone), from one address. */
+  trackIp: {
+    name: 'track-ip',
+    limit: 30,
+    windowSeconds: 10 * MINUTE,
+    perIp: true,
+    message: 'Too many tracking lookups. Please wait a few minutes and try again.',
+  },
   orderIp: { name: 'order-ip', limit: 30, windowSeconds: HOUR, perIp: true },
   /** Orders placed with one session. */
   orderSession: { name: 'order-session', limit: 20, windowSeconds: HOUR },

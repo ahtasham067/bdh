@@ -38,4 +38,15 @@ export function liveLeopardsTest(env: Record<string, string | undefined> = proce
   return provider instanceof LeopardsProvider && provider.config.env === 'production' && outsideProduction(env);
 }
 
+/**
+ * The courier's own tracking page for a parcel ("Open on Leopards" on the admin's order page), from
+ * LEOPARDS_TRACKING_URL: an https address holding {cn}, which takes the tracking number. Leopards'
+ * document names no such page, so none is assumed: unset (or without {cn}), there is no link.
+ */
+export function courierTrackingUrl(trackingNumber: string | null | undefined, env: Record<string, string | undefined> = process.env): string | null {
+  const template = env.LEOPARDS_TRACKING_URL?.trim();
+  if (!template || !trackingNumber || !/^https:\/\/[^\s]+$/.test(template) || !template.includes('{cn}')) return null;
+  return template.replace('{cn}', encodeURIComponent(trackingNumber));
+}
+
 export const LIVE_TEST_WARNING = 'Live Leopards: bookings here are REAL, cancel test parcels in the portal.';

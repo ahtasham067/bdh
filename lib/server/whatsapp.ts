@@ -436,13 +436,28 @@ export function statusesIn(body: unknown): WhatsAppStatus[] {
   return found;
 }
 
+/** A delivery report on a logged message (the tracking number): delivered and read only move forward. */
+async function applyMessageStatus(report: WhatsAppStatus): Promise<void> {
+  const update =
+    report.status === 'failed'
+      ? messages().update({ status: 'failed', error: report.error }).eq('message_id', report.messageId)
+      : messages()
+          .update({ status: report.status })
+          .eq('message_id', report.messageId)
+          .in('status', report.status === 'delivered' ? ['sent'] : ['sent', 'delivered']);
+  const { error } = await update;
+  if (error) throw new Error(`${error.code} ${error.message}`);
+}
+
 /**
  * Records a delivery report on the order its message belongs to: delivered and read only move forward;
- * failed marks the confirmation failed with Meta's reason (unless the customer answered already).
+ * failed marks the confirmation failed with Meta's reason (unless the customer answered already). A
+ * report on the tracking number lands on its whatsapp_messages row.
  */
 export async function applyStatus(report: WhatsAppStatus): Promise<void> {
   const orders = () => supabaseAdmin().from('orders');
   if (report.status === 'sent') return;
+  await applyMessageStatus(report);
   if (report.status === 'failed') {
     const { data, error } = await orders()
       .update({ whatsapp_delivery: 'failed', whatsapp_status: 'failed', whatsapp_error: report.error })
@@ -461,9 +476,10 @@ export async function applyStatus(report: WhatsAppStatus): Promise<void> {
 
 /**
  * Applies a tap: Confirm approves a pending order, Cancel marks it declined (it stays pending for the
- * shop to call). Only from the order's own number; a repeat changes nothing. The reply to send, or null.
+ * shop to call). Only from the order's own number; a repeat changes nothing. The reply to send, or null;
+ * `approved` when this tap made the order Approved (it is then booked with the courier).
  */
-export async function applyAnswer(answer: WhatsAppAnswer): Promise<{ to: string; text: string } | null> {
+export async function applyAnswer(answer: WhatsAppAnswer): Promise<{ to: string; text: string; approved?: boolean } | null> {
   const order = await loadOrder(answer.orderId);
   if (!order || contactOf(order).to !== answer.from) return null;
   const now = new Date().toISOString();
@@ -478,7 +494,7 @@ export async function applyAnswer(answer: WhatsAppAnswer): Promise<{ to: string;
     const changed = (data ?? []).length > 0;
     // A repeat tap, or an order the shop approved already: said once more; anything else: nothing.
     if (!changed && order.whatsapp_status !== 'confirmed' && order.status !== 'approved') return null;
-    return { to: answer.from, text: replyText('confirm', answer.orderId, changed) };
+    return { to: answer.from, text: replyText('confirm', answer.orderId, changed), ...(changed && { approved: true }) };
   }
   if (order.status !== 'pending' || order.whatsapp_status === 'declined') return null;
   await markOrder(answer.orderId, { whatsapp_status: 'declined', updated_at: now });
@@ -496,6 +512,170 @@ export async function sendReplies(replies: { to: string; text: string }[]): Prom
     } catch (error) {
       console.error('WhatsApp: a reply was not sent:', error);
     }
+  }
+}
+
+// --- The tracking number (added with order tracking; docs/COURIER.md, "Tracking") -----------------
+// Once the courier books an order (automatically when it is Approved, or by staff), the customer gets a
+// second approved Utility template from the same number: their name, the order number and the tracking
+// number in its body, and a "Track your parcel" button whose address (set in the template,
+// https://<site>/track?cn={{1}}) ends with the tracking number. Utility templates go out even outside
+// the 24-hour window. Each message is logged in whatsapp_messages (one row per order: status, Meta's
+// message id, the tracking number it gave, the error and the tries); Meta's delivery reports update it,
+// and the admin's "Resend WhatsApp" sends it again. A refusal Meta may lift is tried up to 3 times.
+
+/** The tracking template's parts: 3 body variables (name, order, tracking number) and 1 URL button. */
+export const TRACKING_TEMPLATE_SHAPE = { bodyVariables: 3, urlButtons: 1 } as const;
+
+/** The approved tracking template's name (WHATSAPP_TRACKING_TEMPLATE_NAME, default order_tracking). */
+export const trackingTemplateName = () => env('WHATSAPP_TRACKING_TEMPLATE_NAME') || 'order_tracking';
+
+export interface TrackingMessageInput {
+  to: string;
+  name: string;
+  orderId: number;
+  trackingNumber: string;
+}
+
+/** The template message giving the tracking number; the button's address ends with it. */
+export function trackingMessage(config: Pick<WhatsAppConfig, 'templateLanguage'>, input: TrackingMessageInput) {
+  const text = (value: string) => ({ type: 'text', text: value });
+  return {
+    messaging_product: 'whatsapp',
+    to: input.to,
+    type: 'template',
+    template: {
+      name: trackingTemplateName(),
+      language: { code: config.templateLanguage },
+      components: [
+        { type: 'body', parameters: [text(input.name || 'there'), text(String(input.orderId)), text(input.trackingNumber)] },
+        { type: 'button', sub_type: 'url', index: '0', parameters: [text(input.trackingNumber)] },
+      ],
+    },
+  };
+}
+
+/** What became of a tracking message: sent, failed (its reason logged on the order), or not tried (why). */
+export type TrackingMessageResult =
+  | { status: 'sent'; messageId: string | null; attempts: number }
+  | { status: 'failed'; error: string; attempts: number }
+  | { status: 'skipped'; reason: string };
+
+/** The tracking message's log row for the admin: null before one was tried. */
+export interface TrackingMessageState {
+  status: 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
+  trackingNumber: string | null;
+  error: string | null;
+  attempts: number;
+  lastAttemptAt: string | null;
+}
+
+interface TrackingRow {
+  status: TrackingMessageState['status'];
+  tracking_number: string | null;
+  error: string | null;
+  attempts: number;
+  last_attempt_at: string | null;
+}
+
+const messages = () => supabaseAdmin().from('whatsapp_messages');
+
+async function trackingRow(orderId: number): Promise<TrackingRow | null> {
+  const { data, error } = await messages()
+    .select('status, tracking_number, error, attempts, last_attempt_at')
+    .eq('order_id', orderId)
+    .eq('kind', 'tracking')
+    .limit(1);
+  if (error) throw new Error(`${error.code} ${error.message}`);
+  return (data?.[0] as TrackingRow | undefined) ?? null;
+}
+
+async function saveTrackingRow(orderId: number, columns: Record<string, string | number | null>): Promise<void> {
+  const now = new Date().toISOString().replace('Z', '');
+  const { error } = await messages().upsert({ order_id: orderId, kind: 'tracking', ...columns, updated_at: now }, { onConflict: 'order_id,kind' });
+  if (error) throw new Error(`${error.code} ${error.message}`);
+}
+
+/** The order's tracking message as the admin sees it (null before any was tried). */
+export async function trackingMessageState(orderId: number): Promise<TrackingMessageState | null> {
+  const row = await trackingRow(orderId);
+  if (!row) return null;
+  const at = row.last_attempt_at ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(row.last_attempt_at) ? row.last_attempt_at : `${row.last_attempt_at}Z`) : null;
+  return { status: row.status, trackingNumber: row.tracking_number, error: row.error, attempts: row.attempts, lastAttemptAt: at?.toISOString() ?? null };
+}
+
+/** The tracking number of the order's booked parcel, or null. */
+async function bookedTrackingNumber(orderId: number): Promise<string | null> {
+  const { data, error } = await supabaseAdmin()
+    .from('shipments')
+    .select('tracking_number')
+    .eq('order_id', orderId)
+    .eq('status', 'booked')
+    .not('tracking_number', 'is', null)
+    .order('id', { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`${error.code} ${error.message}`);
+  return (data?.[0] as { tracking_number: string } | undefined)?.tracking_number ?? null;
+}
+
+/**
+ * Tells the customer of order `orderId` its parcel's tracking number on WhatsApp. Once per tracking
+ * number (a parcel booked again gets its new one), unless `resend` (the admin's "Resend WhatsApp").
+ * Nothing when WhatsApp isn't set up or the order isn't booked. Never throws: the outcome is logged on
+ * the order's whatsapp_messages row.
+ */
+export async function sendTrackingMessage(orderId: number | string, { resend = false }: { resend?: boolean } = {}): Promise<TrackingMessageResult> {
+  const config = whatsappConfig();
+  const id = Number(orderId);
+  if (!config) return { status: 'skipped', reason: "WhatsApp isn't set up on this site." };
+  if (!Number.isSafeInteger(id) || id <= 0) return { status: 'skipped', reason: 'No such order.' };
+  let attempts = 0;
+  try {
+    const [order, trackingNumber, row] = await Promise.all([loadOrder(id), bookedTrackingNumber(id), trackingRow(id)]);
+    if (!order) return { status: 'skipped', reason: 'No such order.' };
+    if (!trackingNumber) return { status: 'skipped', reason: 'The order is not booked with the courier yet.' };
+    if (!resend && row && row.tracking_number === trackingNumber) return { status: 'skipped', reason: 'The tracking number was sent already.' };
+    attempts = row?.attempts ?? 0;
+    const contact = contactOf(order);
+    const stamp = () => new Date().toISOString().replace('Z', '');
+    if (!contact.to) {
+      const error = "The order's phone number isn't a Pakistani mobile number, so WhatsApp can't reach it.";
+      attempts += 1;
+      await saveTrackingRow(id, { status: 'failed', error, tracking_number: trackingNumber, attempts, last_attempt_at: stamp() });
+      return { status: 'failed', error, attempts };
+    }
+    const message = trackingMessage(config, { to: contact.to, name: contact.name, orderId: id, trackingNumber });
+    let failure: SendFailure | null = null;
+    for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt += 1) {
+      if (attempt > 1) await retryTiming.wait(RETRY_DELAYS[attempt - 2] ?? 3000);
+      attempts += 1;
+      const sent = await sendMessage(config, message);
+      if (!sent.failure) {
+        console.info(`WhatsApp: order ${id} tracking number sent to ${maskedNumber(contact.to)} (message ${sent.id ?? 'without an id'}, try ${attempt}).`);
+        await saveTrackingRow(id, {
+          status: 'sent',
+          message_id: sent.id,
+          tracking_number: trackingNumber,
+          error: null,
+          attempts,
+          last_attempt_at: stamp(),
+        });
+        return { status: 'sent', messageId: sent.id, attempts };
+      }
+      failure = sent.failure;
+      console.error(
+        `WhatsApp: order ${id} tracking number to ${maskedNumber(contact.to)} refused (try ${attempt} of ${SEND_ATTEMPTS}, template ${trackingTemplateName()}): ${failure.message}`,
+      );
+      if (!failure.retryable) break;
+    }
+    const error = failure?.message ?? 'The message was not sent.';
+    await saveTrackingRow(id, { status: 'failed', error, tracking_number: trackingNumber, attempts, last_attempt_at: stamp() });
+    return { status: 'failed', error, attempts };
+  } catch (error) {
+    console.error(`WhatsApp: the tracking number of order ${id} was not sent:`, error);
+    const reason = `The tracking number could not be sent: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500);
+    await saveTrackingRow(id, { status: 'failed', error: reason, attempts }).catch(() => undefined);
+    return { status: 'failed', error: reason, attempts };
   }
 }
 
@@ -566,6 +746,35 @@ export function templateProblems(check: TemplateCheck, name: string): string[] {
   return problems;
 }
 
+/** The problems of the tracking template in Meta's answer: missing, not approved, or not 3 variables and 1 URL button. */
+export function trackingTemplateProblems(data: unknown, name: string, language: string): string[] {
+  const check = templateCheck(data, name, language);
+  if (!check.found) return [`The tracking template "${name}" was not found in the language "${language}". Create it in WhatsApp Manager (docs/WHATSAPP.md).`];
+  const list = (data as { data?: unknown } | null)?.data;
+  const entry = (Array.isArray(list) ? list : []).find(
+    (item) => (item as { name?: unknown }).name === name && (item as { language?: unknown }).language === language,
+  ) as { components?: unknown } | undefined;
+  const components = Array.isArray(entry?.components) ? (entry.components as { type?: unknown; buttons?: unknown }[]) : [];
+  const buttons = components.find((component) => String(component.type).toUpperCase() === 'BUTTONS');
+  const urls = Array.isArray(buttons?.buttons)
+    ? (buttons.buttons as { type?: unknown }[]).filter((button) => String(button.type).toUpperCase() === 'URL').length
+    : 0;
+  const problems: string[] = [];
+  if (check.status !== 'APPROVED')
+    problems.push(`The tracking template "${name}" is ${check.status ?? 'not approved'}: it must be APPROVED before it can be sent.`);
+  if (check.bodyVariables !== TRACKING_TEMPLATE_SHAPE.bodyVariables) {
+    problems.push(
+      `The tracking template's body has ${check.bodyVariables} variables; it needs ${TRACKING_TEMPLATE_SHAPE.bodyVariables} (name, order, tracking number).`,
+    );
+  }
+  if (urls !== TRACKING_TEMPLATE_SHAPE.urlButtons) {
+    problems.push(
+      `The tracking template has ${urls} website buttons; it needs ${TRACKING_TEMPLATE_SHAPE.urlButtons} ("Track your parcel", ending with the tracking number).`,
+    );
+  }
+  return problems;
+}
+
 async function graphGet(config: WhatsAppConfig, path: string): Promise<{ ok: boolean; data: unknown }> {
   try {
     const response = await fetch(`${config.apiBase}/${config.apiVersion}/${path}`, {
@@ -619,6 +828,11 @@ export async function whatsappHealth(): Promise<WhatsAppHealth> {
     } else {
       health.problems.push(`Meta didn't answer for the templates (WHATSAPP_BUSINESS_ACCOUNT_ID): ${graphMessage(templates.data)}.`);
     }
+    // The tracking number's template (added with order tracking).
+    const tracking = trackingTemplateName();
+    const answer = await graphGet(config, `${encodeURIComponent(account)}/message_templates?name=${encodeURIComponent(tracking)}`);
+    if (answer.ok) health.problems.push(...trackingTemplateProblems(answer.data, tracking, config.templateLanguage));
+    else health.problems.push(`Meta didn't answer for the template "${tracking}": ${graphMessage(answer.data)}.`);
   }
   return health;
 }

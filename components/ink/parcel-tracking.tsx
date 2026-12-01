@@ -1,4 +1,7 @@
+import Link from 'next/link';
+import { inkLink } from '@/components/ink/button';
 import { formatOrderTime } from '@/lib/client/orders';
+import { trackHref } from '@/lib/tracking-stages';
 
 // A booked order's parcel, for its customer (`shipment` in the order JSON, only once the shop has booked
 // it with the courier; docs/COURIER.md): the courier, the consignment number and where it is.
@@ -34,6 +37,9 @@ export function ParcelTracking({ shipment }: { shipment: ParcelShipment }) {
       ) : (
         shipment.status && <p className="font-bold">{shipment.status}</p>
       )}
+      <Link href={trackHref(shipment.trackingNumber)} className={`${inkLink} self-start`}>
+        Track your parcel
+      </Link>
     </div>
   );
 }

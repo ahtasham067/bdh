@@ -9,6 +9,7 @@ import { Notice } from '@/components/ink/notice';
 import { PageHead } from '@/components/ink/page-head';
 import { InkPill, OrderStatusPill, PaymentStatusPill } from '@/components/ink/pill';
 import { parcelLine, type ParcelShipment } from '@/components/ink/parcel-tracking';
+import { trackHref } from '@/lib/tracking-stages';
 import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { formatCurrency } from '@/lib/currency';
 import { authFetch, getAccessToken, readSession } from '@/lib/client/auth-session';
@@ -141,7 +142,14 @@ export default function OrdersPage() {
                     {order.items.length} item{order.items.length !== 1 ? 's' : ''}
                     {order.userPhoneNumber && ` · Phone: ${order.userPhoneNumber}`}
                   </p>
-                  {order.shipment && <p className="break-words text-[15px] text-ink-soft">{parcelLine(order.shipment)}</p>}
+                  {order.shipment && (
+                    <p className="break-words text-[15px] text-ink-soft">
+                      {parcelLine(order.shipment)} ·{' '}
+                      <Link href={trackHref(order.shipment.trackingNumber)} className={inkLink}>
+                        Track
+                      </Link>
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-5 md:flex-col md:items-end">

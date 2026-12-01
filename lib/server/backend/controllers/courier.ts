@@ -1,12 +1,14 @@
 import 'server-only';
 import { parseCourierBookingSettings } from '@/lib/courier-settings';
 import { cronBackendAuthorized } from '@/lib/server/cron-auth';
-import { courierProvider, CourierError, LIVE_TEST_WARNING, liveLeopardsTest, type Tracking } from '@/lib/server/courier';
+import { courierProvider, courierTrackingUrl, CourierError, LIVE_TEST_WARNING, liveLeopardsTest } from '@/lib/server/courier';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
+import { sendTrackingMessage, trackingMessageState, whatsappEnabled } from '@/lib/server/whatsapp';
 import { authorize, requireAdmin } from '../auth';
 import { BOOKING_MESSAGES, MAX_AUTO_ATTEMPTS, planBooking, retryAutoBookings, retryBooking, runBooking, STALE_BOOKING_MS } from '../courier-booking';
 import { bookingProblem, codAmountFor, COURIER_MESSAGES, parseBookingFields } from '../courier-rules';
-import { CITY_SYNC_MESSAGES, courierCityStatus, syncCourierCities } from '../courier-cities';
+import { CITY_SYNC_MESSAGES, citySyncDue, courierCityStatus, syncCourierCities } from '../courier-cities';
+import { recordTracking, type ShipmentRow } from '../courier-tracking';
 import { bookingDeps, courierCityList, loadBookingOrder, shipmentStore } from '../courier-store';
 import { check, db } from '../data';
 import { RecordNotFound, renderJson } from '../http';
@@ -21,36 +23,6 @@ import { courierBookingSettings, saveCourierBookingSettings } from '../settings'
 // once paid online), never what a request says. Every booking goes through courier-booking.ts, which
 // claims the order first (one active shipment per order, enforced by the database) and asks the courier
 // for a booking under the order's reference before booking an order tried before.
-
-interface ShipmentRow {
-  id: number;
-  order_id: number;
-  provider: string;
-  status: string;
-  tracking_number: string | null;
-  slip_url: string | null;
-  cod_amount: string | number;
-  weight_grams: number;
-  pieces: number;
-  destination_city_id: string | null;
-  destination_city_name: string | null;
-  special_instructions: string | null;
-  courier_status: string | null;
-  courier_status_at: string | null;
-  tracking_events: { status: string; at: string | null; detail?: string | null }[];
-  delivered: boolean;
-  error: string | null;
-  sync_failures: number;
-  last_synced_at: string | null;
-  booked_at: string | null;
-  cancelled_at: string | null;
-  created_at: string;
-  auto: boolean;
-  attempts: number;
-  retry_at: string | null;
-  service: string | null;
-  shipment_type: string | null;
-}
 
 const utcNow = () => new Date().toISOString().replace('Z', '');
 const iso = (value: string | null) => (value ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`).toISOString() : null);
@@ -120,7 +92,8 @@ function courierFailure(error: unknown): Response {
 
 async function shipmentAnswer(orderId: number, status = 200): Promise<Response> {
   const shipment = await latestShipment(orderId);
-  return renderJson({ shipment: shipment ? shipmentJson(shipment) : null }, status);
+  // With the tracking number's WhatsApp message, sent right after a booking (added with order tracking).
+  return renderJson({ shipment: shipment ? shipmentJson(shipment) : null, trackingMessage: await trackingMessageState(orderId) }, status);
 }
 
 // GET /orders/:id/shipment: whether booking is set up, the courier, the order's shipment, the cash to
@@ -143,7 +116,25 @@ export async function show(ctx: ActionContext): Promise<Response> {
     tariff: typeof provider?.tariff === 'function',
     // The live Leopards account from a build that isn't the production site: bookings are REAL parcels.
     ...(liveLeopardsTest() && { liveTest: LIVE_TEST_WARNING }),
+    // Added with order tracking: the tracking number's WhatsApp message (null before one was tried).
+    whatsapp: whatsappEnabled(),
+    trackingMessage: await trackingMessageState(order.id),
+    // The courier's own page for the parcel, when LEOPARDS_TRACKING_URL is set ("Open on Leopards").
+    courierUrl: shipment?.status === 'booked' ? courierTrackingUrl(shipment.tracking_number) : null,
   });
+}
+
+// POST /orders/:id/shipment/whatsapp: staff's "Resend WhatsApp": the booked parcel's tracking number to
+// the customer again. 422 with the reason when it can't go (WhatsApp off, not booked); the message's
+// state either way.
+export async function resendTracking(ctx: ActionContext): Promise<Response> {
+  const allowed = await staff(ctx, 'order.update');
+  if (allowed instanceof Response) return allowed;
+  const order = await findOrder(ctx.params.id);
+  const result = await sendTrackingMessage(order.id, { resend: true });
+  const trackingMessage = await trackingMessageState(order.id);
+  if (result.status === 'skipped') return renderJson({ message: result.reason, errors: [result.reason], trackingMessage }, 422);
+  return renderJson({ trackingMessage, ...(result.status === 'failed' && { message: result.error }) });
 }
 
 // GET /courier/cities: the courier's saved list (never fetched here: "Update Leopards cities" saves it).
@@ -236,24 +227,6 @@ async function bookedShipment(orderId: number): Promise<ShipmentRow | null> {
   return shipment?.status === 'booked' && shipment.tracking_number ? shipment : null;
 }
 
-/** Saves what the courier says about a parcel. */
-async function saveTracking(shipment: ShipmentRow, tracking: Tracking): Promise<void> {
-  check(
-    await db()
-      .from('shipments')
-      .update({
-        courier_status: tracking.status.slice(0, 100),
-        courier_status_at: tracking.at ? tracking.at.replace('Z', '') : utcNow(),
-        tracking_events: tracking.events.slice(-50),
-        delivered: tracking.delivered,
-        sync_failures: 0,
-        last_synced_at: utcNow(),
-        updated_at: utcNow(),
-      })
-      .eq('id', shipment.id),
-  );
-}
-
 // POST /orders/:id/shipment/refresh: asks the courier where the parcel is now.
 export async function refresh(ctx: ActionContext): Promise<Response> {
   const allowed = await staff(ctx, 'order.update');
@@ -263,7 +236,7 @@ export async function refresh(ctx: ActionContext): Promise<Response> {
   const shipment = await bookedShipment((await findOrder(ctx.params.id)).id);
   if (!shipment) return invalid([COURIER_MESSAGES.notBooked]);
   try {
-    await saveTracking(shipment, await provider.track(shipment.tracking_number!));
+    await recordTracking(shipment, await provider.track(shipment.tracking_number!));
   } catch (error) {
     return courierFailure(error);
   }
@@ -324,15 +297,20 @@ export async function syncCities(ctx: ActionContext): Promise<Response> {
   return renderJson({ cities: status });
 }
 
-// POST /courier/sync (Vercel Cron, x-cron-secret): refreshes the courier's city list (a failure keeps
-// the saved one), retries failed automatic bookings that are due (while automatic booking is on), then
-// refreshes booked parcels not yet delivered, the longest unchecked first. A tracking failure is counted
-// on the shipment and tried again next time.
+// POST /courier/sync (the scheduled job: Supabase pg_cron every 30 minutes, and Vercel Cron daily; the
+// cron secret): refreshes the courier's city list once a day (a failure keeps the saved one), retries
+// failed automatic bookings that are due (while automatic booking is on), then refreshes booked parcels
+// not yet delivered and not checked in the last 25 minutes, the longest unchecked first, moving each
+// order with its parcel (On the way, Delivered). A tracking failure is counted on the shipment and tried
+// again next time.
+/** A parcel checked this recently (by /track or staff's Refresh) waits for the next run. */
+const TRACKING_SYNC_GAP_MS = 25 * 60 * 1000;
+
 export async function sync(ctx: ActionContext): Promise<Response> {
   if (!cronBackendAuthorized(ctx.request)) return renderJson({ error: 'Unauthorized' }, 401);
   const provider = courierProvider();
   if (!provider) return renderJson({ synced: 0, failed: 0, courier: null });
-  const cityList = await syncCourierCities(provider);
+  const cityList = (await citySyncDue(provider.name)) ? await syncCourierCities(provider) : null;
   // A failure here (the database, the settings) must not stop the tracking below.
   const bookings = await retryAutoBookings(bookingDeps(provider)).catch((error: unknown) => {
     console.warn(`[courier] sync: automatic booking retries stopped (${error instanceof Error ? error.name : 'error'})`);
@@ -345,6 +323,7 @@ export async function sync(ctx: ActionContext): Promise<Response> {
       .eq('status', 'booked')
       .eq('delivered', false)
       .eq('provider', provider.name)
+      .or(`last_synced_at.is.null,last_synced_at.lt.${new Date(Date.now() - TRACKING_SYNC_GAP_MS).toISOString().replace('Z', '')}`)
       .order('last_synced_at', { ascending: true, nullsFirst: true })
       .limit(50),
   ) as ShipmentRow[];
@@ -352,7 +331,7 @@ export async function sync(ctx: ActionContext): Promise<Response> {
   let failed = 0;
   for (const row of rows) {
     try {
-      await saveTracking(row, await provider.track(row.tracking_number!));
+      await recordTracking(row, await provider.track(row.tracking_number!));
       synced += 1;
     } catch (error) {
       failed += 1;
@@ -368,7 +347,8 @@ export async function sync(ctx: ActionContext): Promise<Response> {
   console.info(
     `[courier] sync: ${synced} refreshed, ${failed} failed; bookings retried ${bookings.retried}, booked ${bookings.booked}, failed ${bookings.failed}`,
   );
-  return renderJson({ synced, failed, courier: provider.name, bookings, cities: cityList.ok ? { ok: true, count: cityList.count } : { ok: false } });
+  const cities = cityList === null ? { skipped: true } : cityList.ok ? { ok: true, count: cityList.count } : { ok: false };
+  return renderJson({ synced, failed, courier: provider.name, bookings, cities });
 }
 
 // GET /courier/settings: automatic booking and Leopards' shipment type names (delivery.update), whether a

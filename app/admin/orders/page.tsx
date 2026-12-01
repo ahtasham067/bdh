@@ -12,7 +12,8 @@ import { InkPill, OrderStatusPill, PaymentStatusPill } from '@/components/ink/pi
 import { inkPanel, inkTable } from '@/components/ink/table';
 import { authFetch } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage, UserFacingError } from '@/lib/client/errors';
-import { normalizeOrderStatus, ORDER_STATUSES, paymentMethodLabel, saveOrderStatus } from '@/lib/client/orders';
+import { formatOrderTime, normalizeOrderStatus, ORDER_STATUSES, paymentMethodLabel, saveOrderStatus } from '@/lib/client/orders';
+import { stageOf } from '@/lib/tracking-stages';
 import { DELIVERED_FINAL_MESSAGE, isDeliveredStatus } from '@/lib/order-status';
 import { formatCurrency } from '@/lib/currency';
 import { sumMoney } from '@/lib/money';
@@ -43,6 +44,33 @@ interface Order {
   deliveryChargePending?: boolean;
   /** 'pickup': collected from the shop (orders placed since courier delivery). */
   deliveryType?: 'delivery' | 'pickup';
+  /** Booked with the courier: the tracking number, the courier's last words and when (order tracking). */
+  shipment?: { trackingNumber: string; status: string | null; updatedAt?: string };
+  /** The latest courier booking failed (admins only). */
+  courierBooking?: { status: 'failed'; error: string | null; needsAttention: boolean };
+}
+
+/** The order's parcel: its tracking number, Leopards' last status and when; or a failed booking. */
+function courierMark(order: Order) {
+  if (order.courierBooking) {
+    return (
+      <span className="flex" title={order.courierBooking.error ?? undefined}>
+        <InkPill tone="rose">Booking failed</InkPill>
+      </span>
+    );
+  }
+  if (!order.shipment) return null;
+  const returned = stageOf(order.shipment.status) === 'returned';
+  return (
+    <span className="flex flex-col items-start gap-1 text-[14px] text-ink-muted" data-testid="courier-mark">
+      {returned && <InkPill tone="rose">Returned</InkPill>}
+      <span>
+        CN <span className="font-bold text-ink">{order.shipment.trackingNumber}</span>
+        {order.shipment.status ? ` · ${order.shipment.status}` : ''}
+        {order.shipment.updatedAt ? ` · ${formatOrderTime(order.shipment.updatedAt)}` : ''}
+      </span>
+    </span>
+  );
 }
 
 /** The order's payment: its method, an online payment's status, and a delivery charge still to set. */
@@ -387,6 +415,7 @@ export default function AdminOrdersPage() {
                         </Link>
                         {guestMark(order)}
                         {instructionsMark(order)}
+                        {courierMark(order)}
                       </td>
                       <td className={cn(inkTable.td, 'min-w-[200px]')}>{items(order)}</td>
                       <td className={cn(inkTable.td, 'whitespace-nowrap font-bold')}>{formatCurrency(totalOf(order))}</td>
@@ -422,6 +451,7 @@ export default function AdminOrdersPage() {
                     </Link>
                     {guestMark(order)}
                     {instructionsMark(order)}
+                    {courierMark(order)}
                     <span className="text-[14px] text-ink-muted">
                       {new Date(order.createdAt).toLocaleDateString()} · {order.deliverySlot ? formatDeliverySlot(order.deliverySlot) : 'No slot'}
                     </span>
