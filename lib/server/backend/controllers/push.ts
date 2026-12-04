@@ -1,6 +1,7 @@
 import 'server-only';
 import { isAppVersion } from '@/lib/app-version';
-import { maskedPushToken, validPushToken } from '@/lib/server/push';
+import { cronBackendAuthorized } from '@/lib/server/cron-auth';
+import { checkPushReceipts, maskedPushToken, validPushToken } from '@/lib/server/push';
 import { bearerToken, unauthorized } from '../auth';
 import { check, db } from '../data';
 import { guestTokenMatches } from '../guest-token';
@@ -127,4 +128,13 @@ export async function destroy(ctx: ActionContext): Promise<Response> {
     if (removed.length > 0) console.info(`[push] ${maskedPushToken(token)} unsubscribed`);
   }
   return renderJson({});
+}
+
+// POST /push/receipts (the scheduled job: Supabase pg_cron every 30 minutes, and Vercel Cron daily; the
+// cron secret): reads Expo's receipts for pushes sent at least 15 minutes ago and removes the phones
+// Expo no longer knows (DeviceNotRegistered).
+export async function receipts(ctx: ActionContext): Promise<Response> {
+  if (!cronBackendAuthorized(ctx.request)) return renderJson({ error: 'Unauthorized' }, 401);
+  const outcome = await checkPushReceipts();
+  return renderJson(outcome ?? { push: false });
 }
