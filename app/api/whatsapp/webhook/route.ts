@@ -11,6 +11,7 @@ import {
   whatsappConfig,
 } from '@/lib/server/whatsapp';
 import { autoBookOrder } from '@/lib/server/backend/courier-store';
+import { queueOrderPush } from '@/lib/server/push';
 
 // Meta's WhatsApp webhook (added after the port; lib/server/whatsapp.ts): the customers' Confirm and
 // Cancel taps on the order confirmation message, and Meta's delivery reports on it (delivered, read,
@@ -67,6 +68,10 @@ export async function POST(request: NextRequest) {
     }
   }
   if (replies.length > 0) after(() => sendReplies(replies));
-  for (const orderId of approved) after(() => autoBookOrder(orderId));
+  for (const orderId of approved) {
+    // The mobile app's "confirmed" push (docs/PUSH.md; once per phone), then the courier booking.
+    queueOrderPush(orderId, ['confirmed']);
+    after(() => autoBookOrder(orderId));
+  }
   return new NextResponse(null, { status: 200 });
 }
