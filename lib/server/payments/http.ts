@@ -3,6 +3,7 @@ import { after, type NextRequest } from 'next/server';
 import { backendFetch } from '@/lib/server/backend';
 import { autoBookOrder } from '@/lib/server/backend/courier-store';
 import { browserContext, conversionsApiEnabled, sendPurchaseEvent, type BrowserContext } from '@/lib/server/meta-capi';
+import { queueOrderPush } from '@/lib/server/push';
 import { limitRequest, type RateRule } from '@/lib/server/rate-limit';
 import { IDEMPOTENCY_HEADER } from '@/lib/idempotency';
 import { paymentActor, startIdempotent, type IdempotencyClaim } from '@/lib/server/idempotency';
@@ -10,7 +11,7 @@ import { rubyToI } from '@/lib/server/rails-compat/integer';
 
 // The payment route handlers (app/api/payments/*): thin, as every handler. They cap the body, count
 // requests per address, pass the call to the backend (lib/server/backend/controllers/payments.ts), and
-// send Meta's Purchase and book the courier once an order is paid.
+// send Meta's Purchase, the app's pushes and book the courier once an order is paid.
 
 /** The largest body a payment request may carry (a notice's fields, an order id and a token). */
 export const MAX_PAYMENT_BODY = 8 * 1024;
@@ -32,15 +33,16 @@ export async function readJsonBody(request: Request): Promise<Record<string, unk
 }
 
 /**
- * For an order just paid (once: only the call that paid it gets "paid"): Meta's server Purchase, and the
- * automatic courier booking (docs/COURIER.md: paid means Approved, and an Approved order is booked; it
- * never throws).
+ * For an order just paid (once: only the call that paid it gets "paid"): Meta's server Purchase, the
+ * mobile app's pushes (placed, then confirmed: paid means Approved; docs/PUSH.md), and the automatic
+ * courier booking (docs/COURIER.md: an Approved order is booked; it never throws).
  */
 export function whenPaid(data: unknown, context: BrowserContext): void {
   const result = data as { outcome?: string; orderId?: string | null } | null;
   if (result?.outcome !== 'paid' || !result.orderId) return;
   const orderId = result.orderId;
   if (conversionsApiEnabled()) after(() => sendPurchaseEvent(orderId, context));
+  queueOrderPush(orderId, ['placed', 'confirmed']);
   after(() => autoBookOrder(orderId));
 }
 

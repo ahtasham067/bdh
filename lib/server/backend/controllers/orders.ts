@@ -51,6 +51,7 @@ import { closedToday, loadSchedule, storeNow, unavailableSlot, type OrderRefusal
 import { deliverySettings } from '../settings';
 import { deliveryCities } from '../courier-cities';
 import { autoBookOrder } from '../courier-store';
+import { queueOrderPush, type PushEvent } from '@/lib/server/push';
 import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
 import { positiveInt } from './products';
 import { parseDate } from './revenues';
@@ -952,6 +953,9 @@ function isDeliveredFinalError(error: { code?: string; message?: string } | null
 
 const deliveredFinal = () => renderJson({ errors: [DELIVERED_FINAL_MESSAGE] }, 422);
 
+/** The mobile app's push for an order moved by staff (docs/PUSH.md): Approved, On the way, Delivered. */
+const STATUS_PUSH: Record<string, PushEvent> = { approved: 'confirmed', 'on-the-way': 'on_the_way', on_the_way: 'on_the_way', delivered: 'delivered' };
+
 // PATCH/PUT /orders/:id: top-level permitted fields only (the admin UI sends { status }).
 export async function update(ctx: ActionContext): Promise<Response> {
   const denied = await requireAdmin(ctx.auth);
@@ -1016,6 +1020,9 @@ export async function update(ctx: ActionContext): Promise<Response> {
     // Approved by staff (added with order tracking): booked with the courier after answering, when
     // automatic booking is on (docs/COURIER.md; it never throws, and an order tried before is left alone).
     if (changes.status === 'approved') after(() => autoBookOrder(order.id));
+    // The customer's phones hear it, once per event (lib/server/push.ts).
+    const pushed = typeof changes.status === 'string' ? STATUS_PUSH[changes.status] : undefined;
+    if (pushed) queueOrderPush(order.id, [pushed]);
   }
   return renderJson(orderJson(await findOrder(order.id)));
 }

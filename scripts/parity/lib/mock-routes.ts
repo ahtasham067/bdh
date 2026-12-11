@@ -1,4 +1,5 @@
 import { createServer, type Server } from 'node:http';
+import { gunzipSync } from 'node:zlib';
 
 export interface MockRoutes {
   /** The WhatsApp Cloud API messages the app sent (order confirmations and replies), oldest first. */
@@ -8,6 +9,13 @@ export interface MockRoutes {
    * answers with (400 for a template problem, 500 for an outage). Refused sends aren't recorded.
    */
   whatsappFailures: { code: number; status: number }[];
+  /**
+   * The pushes the Expo mock received (POST /--/api/v2/push/send), oldest first, each with the ticket it
+   * answered. A token holding "Unregistered" gets an ok ticket whose receipt says DeviceNotRegistered.
+   */
+  push: { to: string; body: string; data: unknown; ticketId: string }[];
+  /** The receipt ids the Expo mock was asked for (POST /--/api/v2/push/getReceipts). */
+  pushReceiptRequests: string[][];
   close(): Promise<void>;
 }
 
@@ -20,13 +28,19 @@ export const MOCK_WHATSAPP = {
   verifyToken: 'whatsapp-parity-verify',
 } as const;
 
+/** The test stack's Expo settings (scripts/parity/lib/stack.ts): a made-up access token. */
+export const MOCK_PUSH = { accessToken: 'expo-parity-mock' } as const;
+
 /**
  * Stands in for the WhatsApp Graph API (the app honours WHATSAPP_API_BASE): the set-up check's reads and
- * the messages sent. (Google's Routes and Places mocks went with delivery by distance.)
+ * the messages sent; and for the Expo Push Service (PUSH_API_BASE): pushes and their receipts. (Google's
+ * Routes and Places mocks went with delivery by distance.)
  */
 export function startMockRoutes(port: number): Promise<MockRoutes> {
   const whatsapp: MockRoutes['whatsapp'] = [];
   const whatsappFailures: MockRoutes['whatsappFailures'] = [];
+  const pushes: MockRoutes['push'] = [];
+  const pushReceiptRequests: MockRoutes['pushReceiptRequests'] = [];
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -117,12 +131,48 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
           messages: [{ id: `wamid.mock-${whatsapp.length}` }],
         });
       }
+      // The Expo Push Service (the sender's EXPO_BASE_URL, from PUSH_API_BASE): pushes and their receipts,
+      // shaped as Expo's API answers them. The SDK gzips bodies past 1 KB.
+      if (req.method === 'POST' && (req.url === '/--/api/v2/push/send' || req.url === '/--/api/v2/push/getReceipts')) {
+        if (req.headers.authorization !== `Bearer ${MOCK_PUSH.accessToken}`) {
+          return reply(401, { errors: [{ code: 'UNAUTHORIZED', message: 'The bearer token is invalid.' }] });
+        }
+        const raw = Buffer.concat(chunks);
+        const text = (req.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString('utf8');
+        if (req.url === '/--/api/v2/push/send') {
+          const messages = JSON.parse(text || '[]') as { to?: unknown; body?: unknown; data?: unknown }[];
+          const tickets = (Array.isArray(messages) ? messages : [messages]).map((message) => {
+            const ticketId = `ticket-mock-${pushes.length + 1}`;
+            pushes.push({ to: String(message.to), body: String(message.body), data: message.data ?? null, ticketId });
+            return { status: 'ok', id: ticketId };
+          });
+          return reply(200, { data: tickets });
+        }
+        const { ids } = JSON.parse(text || '{}') as { ids?: unknown };
+        const asked = Array.isArray(ids) ? ids.map(String) : [];
+        pushReceiptRequests.push(asked);
+        const receipts: Record<string, unknown> = {};
+        for (const id of asked) {
+          const sent = pushes.find((entry) => entry.ticketId === id);
+          if (!sent) continue;
+          receipts[id] = sent.to.includes('Unregistered')
+            ? {
+                status: 'error',
+                message: `"${sent.to}" is not a registered push notification recipient`,
+                details: { error: 'DeviceNotRegistered', expoPushToken: sent.to },
+              }
+            : { status: 'ok' };
+        }
+        return reply(200, { data: receipts });
+      }
       reply(404, { error: { code: 404, message: `mock has no ${req.method} ${req.url}` } });
     });
   });
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => resolve({ whatsapp, whatsappFailures, close: () => new Promise<void>((done) => server.close(() => done())) }));
+    server.listen(port, '127.0.0.1', () =>
+      resolve({ whatsapp, whatsappFailures, push: pushes, pushReceiptRequests, close: () => new Promise<void>((done) => server.close(() => done())) }),
+    );
   });
 }

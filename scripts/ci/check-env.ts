@@ -27,6 +27,7 @@ const PLATFORM = new Set([
   'ADMIN_PASSWORD', // npm run admin:create reads it for one run (CLAUDE.md)
   'CLOUDINARY_DELIVERY_ORIGIN', // the test stack's Cloudinary mock
   'STORE_CLOCK_TIME', // the test stack's fixed clock
+  'EXPO_BASE_URL', // expo-server-sdk's own address: lib/server/push.ts sets it from PUSH_API_BASE (test stack)
   'BUNDLE_BUDGET_KB', // scripts/ci/bundle-size.ts, CI only
   'BUNDLE_FILE_BUDGET_KB',
   // The pipeline's own scripts (scripts/ci/*.ts), set by deploy.yml, rollback.yml and ci.yml from

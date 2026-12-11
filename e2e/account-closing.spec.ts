@@ -6,7 +6,8 @@ import { adminToken, capturedEmails, loginAdmin, loginCustomer, resetData, ACCOU
 // disable a customer's account and free its email and phone (lib/server/backend/accounts.ts, migration
 // 20261123000003). The tokens, the login and reset links stop, the same email and phone register a new
 // account, and the name, saved addresses and orders stay. Always new accounts: other specs log in with
-// the seeded ones. The control server's GET /accounts/<id> shows the database and Supabase Auth.
+// the seeded ones. The control server's GET /accounts/<id> shows the database and Supabase Auth. Closing
+// also removes the account's push devices (milestone M0d; the control server's GET /push/devices).
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(resetData);
 test.afterAll(resetData);
@@ -85,6 +86,12 @@ test('DELETE /api/account: tokens, login and reset links stop, the email and pho
   });
   expect(placed.status(), await placed.text()).toBe(201);
   orderId = String(((await placed.json()) as { orderId: string | number }).orderId);
+  // The app's phone, registered with the account.
+  const pushToken = 'ExponentPushToken[e2e-closing-phone-01]';
+  const device = await request.post('/api/push/devices', { headers: bearer(session.token), data: { token: pushToken, platform: 'android' } });
+  expect(device.status(), await device.text()).toBe(200);
+  const devices = async () => ((await (await fetch(`${CONTROL_URL}/push/devices`)).json()) as { token: string }[]).map((row) => row.token);
+  expect(await devices()).toContain(pushToken);
 
   // Not without the customer's own token, nor without the right password.
   for (const token of [null, 'not-a-token', await adminToken(request)]) {
@@ -107,6 +114,7 @@ test('DELETE /api/account: tokens, login and reset links stop, the email and pho
   const closed = await close(request, session.token, { password });
   expect(closed.status()).toBe(200);
   expect(await closed.json()).toEqual({ message: ACCOUNT_CLOSED_MESSAGE });
+  expect(await devices(), 'its push devices are gone').not.toContain(pushToken);
 
   // Every token stops at once, the refresh token too, and closing again finds no account.
   for (const path of ['/api/me', '/api/orders', '/api/addresses']) {

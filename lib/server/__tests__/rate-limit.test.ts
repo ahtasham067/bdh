@@ -50,3 +50,8 @@ test("a rule's own 429 message replaces the general one", async () => {
   expect((await response.json()).message).toMatch(/^Too many orders from this phone number or network/);
   expect((await tooManyRequests(RATE_RULES.orderIp).json()).message).toBe('Too many attempts. Please wait a few minutes and try again.');
 });
+
+test("the app's push devices: 60 an hour per address, as the app's contract says (scaled on the test stack)", () => {
+  expect(RATE_RULES.pushDevicesIp).toMatchObject({ name: 'push-devices-ip', limit: 60, windowSeconds: 3600, perIp: true });
+  expect(effectiveLimit(RATE_RULES.pushDevicesIp, { RATE_LIMIT_IP_SCALE: '100' })).toBe(6000);
+});
