@@ -4,6 +4,7 @@ import {
   orderLink,
   pushConfig,
   pushDeps,
+  pushMessage,
   pushText,
   sendOrderPush,
   validPushToken,
@@ -158,6 +159,22 @@ describe('texts', () => {
     expect(orderLink(123, false)).toBe('/orders/123');
     expect(orderLink(123, true)).toBe('/order-confirmation/123');
   });
+
+  test('shown on the order updates channel, one notification per order, no badge or title', () => {
+    const message = pushMessage(ALI.token, 'Order #45 is confirmed.', 45, true);
+    expect(message).toEqual({
+      to: ALI.token,
+      body: 'Order #45 is confirmed.',
+      data: { orderId: '45', url: '/order-confirmation/45' },
+      channelId: 'order-updates',
+      priority: 'high',
+      sound: 'default',
+      tag: 'order-45',
+      threadId: 'order-45',
+    });
+    expect(message).not.toHaveProperty('badge');
+    expect(message).not.toHaveProperty('title');
+  });
 });
 
 describe('sending', () => {
@@ -167,9 +184,10 @@ describe('sending', () => {
     Object.assign(pushDeps, { store, client: async () => client });
 
     await expect(sendOrderPush(123, 'confirmed')).resolves.toEqual({ status: 'sent', sent: 2, failed: 0, removed: 0 });
+    const shown = { channelId: 'order-updates', priority: 'high', sound: 'default', tag: 'order-123', threadId: 'order-123' };
     expect(sent).toEqual([
-      { to: ALI.token, body: 'Order #123 is confirmed.', data: { orderId: '123', url: '/orders/123' } },
-      { to: TABLET.token, body: 'Order #123 is confirmed.', data: { orderId: '123', url: '/orders/123' } },
+      { to: ALI.token, body: 'Order #123 is confirmed.', data: { orderId: '123', url: '/orders/123' }, ...shown },
+      { to: TABLET.token, body: 'Order #123 is confirmed.', data: { orderId: '123', url: '/orders/123' }, ...shown },
     ]);
     expect(store.recorded.tickets).toEqual([
       { deviceId: 1, event: 'confirmed', status: 'sent', ticketId: 't0', error: null },

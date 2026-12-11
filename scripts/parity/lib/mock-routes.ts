@@ -13,7 +13,7 @@ export interface MockRoutes {
    * The pushes the Expo mock received (POST /--/api/v2/push/send), oldest first, each with the ticket it
    * answered. A token holding "Unregistered" gets an ok ticket whose receipt says DeviceNotRegistered.
    */
-  push: { to: string; body: string; data: unknown; ticketId: string }[];
+  push: { to: string; body: string; data: unknown; channelId: unknown; priority: unknown; sound: unknown; tag: unknown; threadId: unknown; ticketId: string }[];
   /** The receipt ids the Expo mock was asked for (POST /--/api/v2/push/getReceipts). */
   pushReceiptRequests: string[][];
   close(): Promise<void>;
@@ -140,10 +140,31 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
         const raw = Buffer.concat(chunks);
         const text = (req.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString('utf8');
         if (req.url === '/--/api/v2/push/send') {
-          const messages = JSON.parse(text || '[]') as { to?: unknown; body?: unknown; data?: unknown }[];
+          type Sent = {
+            to?: unknown;
+            body?: unknown;
+            data?: unknown;
+            channelId?: unknown;
+            priority?: unknown;
+            sound?: unknown;
+            tag?: unknown;
+            threadId?: unknown;
+          };
+          const messages = JSON.parse(text || '[]') as Sent[];
           const tickets = (Array.isArray(messages) ? messages : [messages]).map((message) => {
             const ticketId = `ticket-mock-${pushes.length + 1}`;
-            pushes.push({ to: String(message.to), body: String(message.body), data: message.data ?? null, ticketId });
+            const { channelId = null, priority = null, sound = null, tag = null, threadId = null } = message;
+            pushes.push({
+              to: String(message.to),
+              body: String(message.body),
+              data: message.data ?? null,
+              channelId,
+              priority,
+              sound,
+              tag,
+              threadId,
+              ticketId,
+            });
             return { status: 'ok', id: ticketId };
           });
           return reply(200, { data: tickets });

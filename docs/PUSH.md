@@ -24,6 +24,18 @@ Booking with the courier alone pushes nothing (the order is still Approved until
 Each push carries `data: { orderId, url }`: `/orders/<id>` for a customer's order,
 `/order-confirmation/<id>` for a guest's. Nothing personal beyond the order number and amounts.
 
+**How phones show them** (`pushMessage` in `lib/server/push.ts`; the app must match):
+
+| Field       | Value           | What it does                                                                                     |
+| ----------- | --------------- | ------------------------------------------------------------------------------------------------ |
+| `channelId` | `order-updates` | Android channel; the app creates it as "Order updates", importance high, before asking to notify |
+| `priority`  | `high`          | Delivered at once, also to a phone in Doze                                                       |
+| `sound`     | `default`       | The phone's notification sound                                                                   |
+| `tag`       | `order-<id>`    | Android: one notification per order; a later event replaces the earlier one                      |
+| `threadId`  | `order-<id>`    | iOS: the order's notifications grouped together                                                  |
+
+No `title` (the text is the whole notification) and no `badge`.
+
 **Once per phone.** Each order event goes to a phone once (`push_messages`, unique on order, device and
 event), however often its trigger runs: moving an order back and forth, a second WhatsApp tap, a
 corrected delivery charge. A later correction of the charge is not pushed again.

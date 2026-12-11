@@ -25,6 +25,11 @@ interface Pushed {
   to: string;
   body: string;
   data: { orderId: string; url: string };
+  channelId: string | null;
+  priority: string | null;
+  sound: string | null;
+  tag: string | null;
+  threadId: string | null;
   ticketId: string;
 }
 
@@ -164,6 +169,8 @@ test("a customer's order: placed, delivery charge set, confirmed, on the way, de
   );
   for (const push of (await pushed()).filter((entry) => entry.data.orderId === orderId)) {
     expect(push.data).toEqual({ orderId, url: `/orders/${orderId}` });
+    // The app's "Order updates" channel, one notification per order (docs/PUSH.md).
+    expect(push).toMatchObject({ channelId: 'order-updates', priority: 'high', sound: 'default', tag: `order-${orderId}`, threadId: `order-${orderId}` });
   }
 });
 
