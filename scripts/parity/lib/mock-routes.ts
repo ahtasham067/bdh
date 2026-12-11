@@ -69,6 +69,19 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
         }
         return reply(200, {
           data: [
+            // The confirmation the site sends (milestone M0e): one quick reply, Confirm.
+            {
+              name: 'order_confirmation_v2',
+              language: 'en',
+              status: 'APPROVED',
+              category: 'UTILITY',
+              id: '900003',
+              components: [
+                { type: 'BODY', text: 'Hi {{1}}, thanks for order {{2}}. Delivery: {{3}}. Total: {{4}}. Please tap Confirm.' },
+                { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Confirm' }] },
+              ],
+            },
+            // The older two-button template, kept approved in Meta for a rollback.
             {
               name: 'order_confirmation',
               language: 'en',
@@ -117,7 +130,7 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
               code: failure.code,
               error_data: {
                 messaging_product: 'whatsapp',
-                details: failure.code === 132001 ? 'template name (order_confirmation) does not exist in en' : 'Try again later',
+                details: failure.code === 132001 ? 'template name (order_confirmation_v2) does not exist in en' : 'Try again later',
               },
               fbtrace_id: 'mock-trace',
             },

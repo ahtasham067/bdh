@@ -243,7 +243,8 @@ interface WhatsAppState {
 /** Where the customer's WhatsApp confirmation stands, for the admin. */
 function whatsappLabel(whatsapp: WhatsAppState): string {
   if (whatsapp.status === 'confirmed') return `Confirmed by the customer${whatsapp.confirmedAt ? `, ${formatOrderTime(whatsapp.confirmedAt)}` : ''}`;
-  if (whatsapp.status === 'declined') return 'The customer tapped Cancel: please call them';
+  // Older orders only: the two-button template's Cancel (the confirmation has had only Confirm since M0e).
+  if (whatsapp.status === 'declined') return 'The customer tapped Cancel on an older message: please call them';
   if (whatsapp.status === 'failed') return "Couldn't be sent: please confirm by phone";
   if (whatsapp.delivery === 'read') return 'Read by the customer, waiting for an answer';
   if (whatsapp.delivery === 'delivered') return 'Delivered to the customer, waiting for an answer';

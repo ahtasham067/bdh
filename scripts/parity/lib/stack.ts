@@ -61,7 +61,7 @@ export function nextEnv(): NodeJS.ProcessEnv {
     WHATSAPP_BUSINESS_ACCOUNT_ID: MOCK_WHATSAPP.businessAccountId,
     WHATSAPP_APP_SECRET: MOCK_WHATSAPP.appSecret,
     WHATSAPP_VERIFY_TOKEN: MOCK_WHATSAPP.verifyToken,
-    WHATSAPP_TEMPLATE_NAME: 'order_confirmation',
+    WHATSAPP_TEMPLATE_NAME: 'order_confirmation_v2',
     WHATSAPP_TEMPLATE_LANG: 'en',
     WHATSAPP_API_BASE: ROUTES_URL,
     // Push to the mobile app (docs/PUSH.md): the same mock server stands in for the Expo Push Service.
