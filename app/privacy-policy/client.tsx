@@ -143,11 +143,11 @@ export default function PrivacyPolicyPage() {
               hosting), Resend (password reset emails, and contact form messages to us), Google (the map of our shop on the contact page loads from Google,
               which receives your IP address and browser details as with any Google map), Meta (as above), Expo with Google (Firebase Cloud Messaging) or Apple
               (the push token and the notification’s text, to deliver our app’s order notifications) and, when we confirm orders on WhatsApp, Meta’s WhatsApp
-              (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm or Cancel reply; then your name,
-              order number and the parcel&apos;s tracking number once it is with the courier). When you pay online, PayFast (our payment provider) receives the
-              order number, the amount, and your email address and phone number, and you enter your card, bank or wallet details on PayFast’s own page: we never
-              see or keep them; PayFast tells us only whether the payment went through, its reference and the way you paid. Cloudinary stores our product photos
-              and receives none of your details.
+              (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm reply; then your name, order
+              number and the parcel&apos;s tracking number once it is with the courier). When you pay online, PayFast (our payment provider) receives the order
+              number, the amount, and your email address and phone number, and you enter your card, bank or wallet details on PayFast’s own page: we never see
+              or keep them; PayFast tells us only whether the payment went through, its reference and the way you paid. Cloudinary stores our product photos and
+              receives none of your details.
             </li>
             <li>Anyone the law requires us to give them to.</li>
           </List>

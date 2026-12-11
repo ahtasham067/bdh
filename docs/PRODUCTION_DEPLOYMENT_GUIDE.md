@@ -593,10 +593,10 @@ Set-up (the template with its four variables, where each credential comes from, 
 existing WhatsApp Business app number, and the Settings check): `docs/WHATSAPP.md`.
 
 Migration `20261115000006_whatsapp_confirmation.sql` (expand only). After a customer's or a guest's
-order, the server sends a WhatsApp template message to the order's phone number with **Confirm** and
-**Cancel** buttons. Confirm turns the order from Pending to **Approved**; Cancel keeps it Pending and
-marks it "please call them" on the admin's order page. Staff's phone orders are placed as Approved and
-get no message. Until the four `WHATSAPP_*` variables are set nothing is sent and the admin approves
+order, the server sends a WhatsApp template message to the order's phone number with one **Confirm**
+button (since milestone M0e; the older template also had Cancel). Confirm turns the order from Pending
+to **Approved**; an order nobody confirms stays Pending for staff to call. Staff's phone orders are
+placed as Approved and get no message. Until the four `WHATSAPP_*` variables are set nothing is sent and the admin approves
 orders by hand as before. Migration `20261116000003_whatsapp_send_log.sql` keeps what happened to each
 message on the order (the reason it failed, the tries, Meta's delivery report).
 
@@ -611,11 +611,11 @@ Set-up (once, by the shop's Meta Business account owner):
 2. **Phone number:** add the number that sends the messages (WhatsApp → API Setup) and verify it. A
    number on the Cloud API can't also be used in the normal WhatsApp app unless WhatsApp Business app
    "coexistence" is used; a second number is the simple choice. Note its **Phone number ID**.
-3. **Template:** WhatsApp Manager → Message templates → Create: category **Utility**, name
-   `order_confirmation`, language English. Note the language **code** WhatsApp Manager shows for it
-   (`en` or `en_US`) and set `WHATSAPP_TEMPLATE_LANG` to exactly that. Body, for example: "Hi {{1}}, thank you for your order
-   {{2}} at Bharawan Di Hatti (total {{3}}). Please confirm it so we can prepare it." Add two **Quick
-   reply** buttons in this order: `Confirm`, `Cancel`. Wait for approval.
+3. **Template:** WhatsApp Manager → Message templates → Create, exactly as `docs/WHATSAPP.md` shows it:
+   category **Utility**, name `order_confirmation_v2` (the code's default: leave
+   `WHATSAPP_TEMPLATE_NAME` unset), language English, the body with its four variables, and one **Quick
+   reply** button, `Confirm`. Note the language **code** WhatsApp Manager shows for it (`en` or `en_US`)
+   and set `WHATSAPP_TEMPLATE_LANG` to exactly that. Wait for approval.
 4. **Token:** Business Settings → System users → add an admin system user, assign the app and the
    WhatsApp account, generate a token with `whatsapp_business_messaging` (and
    `whatsapp_business_management`), no expiry. That is `WHATSAPP_TOKEN`.
@@ -634,26 +634,41 @@ Set-up (once, by the shop's Meta Business account owner):
 Notes: Meta charges per template message (utility rates for Pakistan); the replies to a tap are free
 inside the 24-hour window. Each button carries a payload signed with a key derived from the app secret,
 the webhook checks Meta's `X-Hub-Signature-256`, and only a tap from the order's own number counts.
-Admin → Orders → the order shows "WhatsApp confirmation: Sent / Delivered / Read / Confirmed / Cancel
-tapped / Couldn't be sent", Meta's reason when it failed, the number of tries, and **Resend
+Admin → Orders → the order shows "WhatsApp confirmation: Sent / Delivered / Read / Confirmed / Couldn't
+be sent" (older orders may also say Cancel tapped), Meta's reason when it failed, the number of tries, and **Resend
 confirmation** (while the order is pending and the customer hasn't answered). To turn it off, remove
 `WHATSAPP_TOKEN` and redeploy.
 
 **When messages don't arrive**, the order page (and the Vercel logs, lines starting `WhatsApp:`) say why:
 
-| What you see                                   | Cause                                                           | Fix                                                                |
-| ---------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------ |
-| No WhatsApp row; `whatsappConfirmation: false` | the variables aren't set in this deployment                     | set them for Production, redeploy                                  |
-| `Meta error 132001`                            | template name or language code doesn't match an approved one    | fix `WHATSAPP_TEMPLATE_NAME` / `_LANG`, or wait for approval       |
-| `Meta error 132000` / `132012`                 | the template's variables or buttons differ                      | 3 body variables, 2 quick replies (Confirm, Cancel), in that order |
-| `Meta error 190`                               | the token expired (the 24-hour API Setup token) or was revoked  | a System User token with no expiry                                 |
-| `Meta error 131030`                            | the app is in development and the number isn't a test recipient | add it under API Setup → To, or go Live                            |
-| `Meta error 131026` (after "Sent")             | the number isn't on WhatsApp, or can't receive it               | call the customer                                                  |
-| `Meta error 131042`                            | no payment method on the WhatsApp account                       | add one in WhatsApp Manager                                        |
-| Phone isn't a Pakistani mobile                 | the order's number is a landline or foreign                     | call the customer                                                  |
+| What you see                                   | Cause                                                           | Fix                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------- |
+| No WhatsApp row; `whatsappConfirmation: false` | the variables aren't set in this deployment                     | set them for Production, redeploy                                     |
+| `Meta error 132001`                            | template name or language code doesn't match an approved one    | fix `WHATSAPP_TEMPLATE_NAME` / `_LANG`, or wait for approval          |
+| `Meta error 132000` / `132012`                 | the template's variables or buttons differ                      | 4 body variables and 1 quick reply (Confirm): `order_confirmation_v2` |
+| `Meta error 190`                               | the token expired (the 24-hour API Setup token) or was revoked  | a System User token with no expiry                                    |
+| `Meta error 131030`                            | the app is in development and the number isn't a test recipient | add it under API Setup → To, or go Live                               |
+| `Meta error 131026` (after "Sent")             | the number isn't on WhatsApp, or can't receive it               | call the customer                                                     |
+| `Meta error 131042`                            | no payment method on the WhatsApp account                       | add one in WhatsApp Manager                                           |
+| Phone isn't a Pakistani mobile                 | the order's number is a landline or foreign                     | call the customer                                                     |
 
 Meta's own outages and rate limits (HTTP 5xx, codes 1, 2, 4, 130429, 131000, 131016, 131056) are tried
 again up to 3 times; anything else is stored at once and waits for the fix and a resend.
+
+**Switching to the one-button template (milestone M0e)**, once, in this order:
+
+1. Submit `order_confirmation_v2` (docs/WHATSAPP.md) and wait until WhatsApp Manager shows it
+   **APPROVED**. Keep `order_confirmation` (the older two-button template): a rollback sends it.
+2. Check that `WHATSAPP_BUSINESS_ACCOUNT_ID` is set (the Settings check reads the template with it).
+3. In Vercel Production, if `WHATSAPP_TEMPLATE_NAME` is `order_confirmation`, delete it: the code live
+   before M0e uses that name by default, so nothing changes yet, and each deployment then sends the
+   template its code was written for.
+4. Call the customers of pending orders whose confirmation is still unanswered: from the switch on, a
+   Cancel tap on their older message does nothing and gets no reply.
+5. Deploy the M0e change. Then Admin → Store → Settings → WhatsApp confirmations must show Ready with
+   `APPROVED in en · 4 variables · 1 button`; place a test order with your own mobile and tap Confirm.
+6. If anything is wrong, roll back (`rollback.yml`): the older deployment sends `order_confirmation`.
+   Delete that template in WhatsApp Manager only a week or more after the switch.
 
 ## 40. Mobile app support and error reports
 
