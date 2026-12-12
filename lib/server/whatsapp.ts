@@ -2,25 +2,26 @@ import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { formatCurrency } from '@/lib/currency';
 import { normalizePakistaniMobile } from '@/lib/phone';
-import { STORE_CONTACT } from '@/lib/store-contact';
 import { supabaseAdmin } from '@/lib/server/supabase';
 
 // WhatsApp order confirmation (added after the port), on Meta's WhatsApp Cloud API. After a customer's
 // or a guest's order (never staff's phone orders), app/api/orders/route.ts calls
 // sendOrderConfirmation() after answering: an approved template message ("utility") to the order's
-// phone number with the order number, the delivery charge and the total, and two quick-reply buttons,
-// Confirm and Cancel; for an order whose delivery charge the shop still sets, once it is set. Each
-// button carries a payload "confirm:<order id>:<mac>" signed with a key derived from the app secret, so
-// nobody can make one up. The customer's tap comes back to app/api/whatsapp/webhook, signed by Meta
-// (X-Hub-Signature-256): Confirm turns the pending order into Approved, Cancel marks it declined for
-// the shop to call; either way the customer gets a short reply. Only the order's own number counts.
+// phone number with the order number, the delivery charge and the total, and one quick-reply button,
+// Confirm (milestone M0e: the confirmation has no Cancel); for an order whose delivery charge the shop
+// still sets, once it is set. The button carries a payload "confirm:<order id>:<mac>" signed with a key
+// derived from the app secret, so nobody can make one up. The customer's tap comes back to
+// app/api/whatsapp/webhook, signed by Meta (X-Hub-Signature-256): Confirm turns the pending order into
+// Approved and the customer gets a short reply. Only the order's own number counts. A Cancel tap on a
+// message sent before M0e (the older two-button template) is ignored: staff call orders still pending.
 //
 // Server-only settings. Sending needs WHATSAPP_TOKEN (a permanent System User token),
 // WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_APP_SECRET (the Meta app's secret: Meta signs its webhooks with
 // it, and the buttons' payloads are signed with a key derived from it); without all three nothing is
 // sent, orders stay Pending for the admin, and the server log says so once. WHATSAPP_VERIFY_TOKEN (any
 // string) is only for the webhook's set-up check. WHATSAPP_TEMPLATE_NAME / WHATSAPP_TEMPLATE_LANG name
-// the approved template (the language code exactly as WhatsApp Manager shows it: en, en_US…);
+// the approved template (by default order_confirmation_v2, the one-button template this code sends;
+// the language code exactly as WhatsApp Manager shows it: en, en_US…);
 // WHATSAPP_API_VERSION the Graph API version; WHATSAPP_API_BASE points the test stack at a mock.
 //
 // Every send is recorded on the order (whatsapp_status, whatsapp_error, whatsapp_attempts,
@@ -31,6 +32,13 @@ import { supabaseAdmin } from '@/lib/server/supabase';
 
 /** Meta's Graph API version for the messages endpoint, unless WHATSAPP_API_VERSION names another (vNN.N). */
 export const DEFAULT_GRAPH_API_VERSION = 'v26.0';
+
+/**
+ * The approved confirmation template this code sends, unless WHATSAPP_TEMPLATE_NAME names another: the
+ * one-button template (Confirm only). The name follows the code, so a deployment always sends the
+ * template its buttons match (the older two-button `order_confirmation` stays approved for a rollback).
+ */
+export const DEFAULT_TEMPLATE_NAME = 'order_confirmation_v2';
 
 /** The settings sending needs; WHATSAPP_VERIFY_TOKEN is for the webhook's set-up check only. */
 const SEND_SETTINGS = ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET'] as const;
@@ -74,7 +82,7 @@ export function whatsappConfig(): WhatsAppConfig | null {
     phoneNumberId: env('WHATSAPP_PHONE_NUMBER_ID'),
     appSecret: env('WHATSAPP_APP_SECRET'),
     verifyToken: env('WHATSAPP_VERIFY_TOKEN'),
-    templateName: env('WHATSAPP_TEMPLATE_NAME') || 'order_confirmation',
+    templateName: env('WHATSAPP_TEMPLATE_NAME') || DEFAULT_TEMPLATE_NAME,
     templateLanguage: env('WHATSAPP_TEMPLATE_LANG') || 'en',
     apiBase: (env('WHATSAPP_API_BASE') || 'https://graph.facebook.com').replace(/\/+$/, ''),
     apiVersion: /^v\d{1,3}\.\d{1,2}$/.test(version) ? version : DEFAULT_GRAPH_API_VERSION,
@@ -98,7 +106,8 @@ export function whatsappNumber(phone: unknown): string | null {
   return mobile ? `92${mobile.slice(1)}` : null;
 }
 
-export type ConfirmationAction = 'confirm' | 'cancel';
+/** The one answer the confirmation offers (the older template's Cancel is no longer read). */
+export type ConfirmationAction = 'confirm';
 
 /** The key the buttons' payloads are signed with: derived from the app secret, used for nothing else. */
 const payloadKey = (secret: string) => createHmac('sha256', secret).update('bdh-whatsapp-order-confirmation').digest();
@@ -121,7 +130,7 @@ export const sameText = (a: string, b: string) => {
 /** The action and order of a button's payload, when this shop signed it; null otherwise. */
 export function readConfirmationPayload(secret: string, payload: unknown): { action: ConfirmationAction; orderId: number } | null {
   if (typeof payload !== 'string' || payload.length > 100) return null;
-  const match = /^(confirm|cancel):([1-9]\d{0,11}):([A-Za-z0-9_-]{22})$/.exec(payload);
+  const match = /^(confirm):([1-9]\d{0,11}):([A-Za-z0-9_-]{22})$/.exec(payload);
   if (!match) return null;
   const action = match[1] as ConfirmationAction;
   return sameText(payloadMac(secret, action, match[2]), match[3]) ? { action, orderId: Number(match[2]) } : null;
@@ -144,21 +153,20 @@ export interface ConfirmationOrder {
 }
 
 /** The template's body variables and quick replies (docs/WHATSAPP.md has the exact template). */
-export const TEMPLATE_SHAPE = { bodyVariables: 4, quickReplies: 2 } as const;
+export const TEMPLATE_SHAPE = { bodyVariables: 4, quickReplies: 1 } as const;
 
 /**
  * The template message for an order. The template (approved in WhatsApp Manager, category Utility)
  * has four body variables, {{1}} the customer's name, {{2}} the order number, {{3}} the delivery
- * charge ("Free" or the amount), {{4}} the total, and two quick-reply buttons, Confirm and Cancel, in
- * that order.
+ * charge ("Free" or the amount), {{4}} the total, and one quick-reply button, Confirm.
  */
 export function confirmationMessage(config: Pick<WhatsAppConfig, 'appSecret' | 'templateName' | 'templateLanguage'>, order: ConfirmationOrder) {
-  const button = (index: number, action: ConfirmationAction) => ({
+  const confirm = {
     type: 'button',
     sub_type: 'quick_reply',
-    index: String(index),
-    parameters: [{ type: 'payload', payload: confirmationPayload(config.appSecret, action, order.id) }],
-  });
+    index: '0',
+    parameters: [{ type: 'payload', payload: confirmationPayload(config.appSecret, 'confirm', order.id) }],
+  };
   return {
     messaging_product: 'whatsapp',
     to: order.to,
@@ -176,19 +184,15 @@ export function confirmationMessage(config: Pick<WhatsAppConfig, 'appSecret' | '
             { type: 'text', text: formatCurrency(order.total) },
           ],
         },
-        button(0, 'confirm'),
-        button(1, 'cancel'),
+        confirm,
       ],
     },
   };
 }
 
-/** The reply to a tap (inside WhatsApp's 24-hour window, so plain text is allowed). */
-export function replyText(action: ConfirmationAction, orderId: number, changed: boolean): string {
-  if (action === 'confirm') {
-    return changed ? `Thank you! Your order #${orderId} is confirmed. We'll deliver it as planned.` : `Your order #${orderId} is already confirmed. Thank you!`;
-  }
-  return `Your order #${orderId} is on hold. We'll call you shortly; you can also call or WhatsApp us on ${STORE_CONTACT.phoneDisplay}.`;
+/** The reply to a Confirm tap (inside WhatsApp's 24-hour window, so plain text is allowed). */
+export function replyText(orderId: number, changed: boolean): string {
+  return changed ? `Thank you! Your order #${orderId} is confirmed. We'll deliver it as planned.` : `Your order #${orderId} is already confirmed. Thank you!`;
 }
 
 /** Why a message didn't go out, for the order (`message`) and whether trying again may help. */
@@ -475,30 +479,25 @@ export async function applyStatus(report: WhatsAppStatus): Promise<void> {
 }
 
 /**
- * Applies a tap: Confirm approves a pending order, Cancel marks it declined (it stays pending for the
- * shop to call). Only from the order's own number; a repeat changes nothing. The reply to send, or null;
- * `approved` when this tap made the order Approved (it is then booked with the courier).
+ * Applies a Confirm tap: it approves a pending order. Only from the order's own number; a repeat changes
+ * nothing. The reply to send, or null; `approved` when this tap made the order Approved (it is then
+ * booked with the courier).
  */
 export async function applyAnswer(answer: WhatsAppAnswer): Promise<{ to: string; text: string; approved?: boolean } | null> {
   const order = await loadOrder(answer.orderId);
   if (!order || contactOf(order).to !== answer.from) return null;
   const now = new Date().toISOString();
-  if (answer.action === 'confirm') {
-    const { data, error } = await supabaseAdmin()
-      .from('orders')
-      .update({ status: 'approved', whatsapp_status: 'confirmed', whatsapp_confirmed_at: now, updated_at: now })
-      .eq('id', answer.orderId)
-      .eq('status', 'pending')
-      .select('id');
-    if (error) throw new Error(`${error.code} ${error.message}`);
-    const changed = (data ?? []).length > 0;
-    // A repeat tap, or an order the shop approved already: said once more; anything else: nothing.
-    if (!changed && order.whatsapp_status !== 'confirmed' && order.status !== 'approved') return null;
-    return { to: answer.from, text: replyText('confirm', answer.orderId, changed), ...(changed && { approved: true }) };
-  }
-  if (order.status !== 'pending' || order.whatsapp_status === 'declined') return null;
-  await markOrder(answer.orderId, { whatsapp_status: 'declined', updated_at: now });
-  return { to: answer.from, text: replyText('cancel', answer.orderId, true) };
+  const { data, error } = await supabaseAdmin()
+    .from('orders')
+    .update({ status: 'approved', whatsapp_status: 'confirmed', whatsapp_confirmed_at: now, updated_at: now })
+    .eq('id', answer.orderId)
+    .eq('status', 'pending')
+    .select('id');
+  if (error) throw new Error(`${error.code} ${error.message}`);
+  const changed = (data ?? []).length > 0;
+  // A repeat tap, or an order the shop approved already: said once more; anything else: nothing.
+  if (!changed && order.whatsapp_status !== 'confirmed' && order.status !== 'approved') return null;
+  return { to: answer.from, text: replyText(answer.orderId, changed), ...(changed && { approved: true }) };
 }
 
 /** Sends the replies to taps (best effort: a failure is only logged). */
@@ -741,7 +740,7 @@ export function templateProblems(check: TemplateCheck, name: string): string[] {
     problems.push(`The template's body has ${check.bodyVariables} variables; it needs ${TEMPLATE_SHAPE.bodyVariables} (name, order, delivery charge, total).`);
   }
   if (check.quickReplies !== TEMPLATE_SHAPE.quickReplies) {
-    problems.push(`The template has ${check.quickReplies} quick-reply buttons; it needs ${TEMPLATE_SHAPE.quickReplies} (Confirm, then Cancel).`);
+    problems.push(`The template has ${check.quickReplies} quick-reply buttons; it needs ${TEMPLATE_SHAPE.quickReplies} (Confirm).`);
   }
   return problems;
 }

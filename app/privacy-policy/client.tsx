@@ -98,6 +98,13 @@ export default function PrivacyPolicyPage() {
               <span className={strong}>Safe retries:</span> when our app places an order or starts an online payment, we keep our answer for about a day, so
               that trying again after a lost connection gives the same order instead of a second one. A guest’s order link in it is kept only in encrypted form.
             </li>
+            <li>
+              <span className={strong}>Order notifications in our app:</span> if you allow notifications, the app sends us its notification address (a push
+              token), the kind of phone (Android or iPhone) and the app’s version, linked to your account when you are logged in, or to the guest orders placed
+              on that phone. We use them only to tell you about your orders (placed, confirmed, on the way, delivered, the delivery charge); a notification
+              holds only the order number and amounts. We remove the token when you log out, turn notifications off in the app, close your account, or when the
+              app is no longer on the phone.
+            </li>
           </List>
         </Section>
 
@@ -134,12 +141,13 @@ export default function PrivacyPolicyPage() {
             <li>
               <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in Mumbai), Vercel (website
               hosting), Resend (password reset emails, and contact form messages to us), Google (the map of our shop on the contact page loads from Google,
-              which receives your IP address and browser details as with any Google map), Meta (as above) and, when we confirm orders on WhatsApp, Meta’s
-              WhatsApp (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm or Cancel reply; then
-              your name, order number and the parcel&apos;s tracking number once it is with the courier). When you pay online, PayFast (our payment provider)
-              receives the order number, the amount, and your email address and phone number, and you enter your card, bank or wallet details on PayFast’s own
-              page: we never see or keep them; PayFast tells us only whether the payment went through, its reference and the way you paid. Cloudinary stores our
-              product photos and receives none of your details.
+              which receives your IP address and browser details as with any Google map), Meta (as above), Expo with Google (Firebase Cloud Messaging) or Apple
+              (the push token and the notification’s text, to deliver our app’s order notifications) and, when we confirm orders on WhatsApp, Meta’s WhatsApp
+              (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm reply; then your name, order
+              number and the parcel&apos;s tracking number once it is with the courier). When you pay online, PayFast (our payment provider) receives the order
+              number, the amount, and your email address and phone number, and you enter your card, bank or wallet details on PayFast’s own page: we never see
+              or keep them; PayFast tells us only whether the payment went through, its reference and the way you paid. Cloudinary stores our product photos and
+              receives none of your details.
             </li>
             <li>Anyone the law requires us to give them to.</li>
           </List>
@@ -173,6 +181,7 @@ export default function PrivacyPolicyPage() {
             </li>
             <li>Ask us what we hold about you, or to correct it.</li>
             <li>Change your password from your account, or reset it from the login page.</li>
+            <li>Turn our app’s order notifications off, in the app or in your phone’s settings.</li>
             <li>Block or limit Meta’s cookies in your browser settings, and your ad choices in your Facebook settings.</li>
           </List>
         </Section>

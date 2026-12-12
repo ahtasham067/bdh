@@ -12,7 +12,9 @@ import { supabaseAdmin } from '@/lib/server/supabase';
 //   delivered   "Order #123 was delivered. Thank you!"
 //   delivery_charge_set  "Delivery for order #123 is ₨150. Total ₨1,400."
 // Each carries data { orderId, url } (a customer's /orders/<id>, a guest's /order-confirmation/<id>) and
-// nothing personal beyond the order number and amounts. Only these order updates are pushed: no
+// nothing personal beyond the order number and amounts. Phones show them on the app's Android channel
+// "order-updates" (importance high, which the app creates), at high priority with the default sound, one
+// per order (Android tag order-<id>: the latest replaces the earlier; iOS thread order-<id>), no badge. Only these order updates are pushed: no
 // marketing, no quiet hours. A customer's order goes to the devices logged in as that customer; a guest
 // order to the devices that subscribed to it with its guest token.
 //
@@ -108,10 +110,35 @@ export function pushText(event: PushEvent, order: Pick<PushOrder, 'id' | 'total'
 /** Where the app opens the order: a customer's order page, or a guest's confirmation page. */
 export const orderLink = (orderId: number, guest: boolean) => (guest ? `/order-confirmation/${orderId}` : `/orders/${orderId}`);
 
+/** The Android notification channel the app creates for order updates ("Order updates", importance high). */
+export const PUSH_CHANNEL_ID = 'order-updates';
+
 export interface PushMessage {
   to: string;
   body: string;
   data: { orderId: string; url: string };
+  channelId: string;
+  priority: 'high';
+  sound: 'default';
+  /** Android: one notification per order, the latest event replacing the earlier one. */
+  tag: string;
+  /** iOS: the order's notifications grouped together. */
+  threadId: string;
+}
+
+/** The notification for one device: the order's text and link, shown on the order updates channel. */
+export function pushMessage(token: string, body: string, orderId: number, guest: boolean): PushMessage {
+  const thread = `order-${orderId}`;
+  return {
+    to: token,
+    body,
+    data: { orderId: String(orderId), url: orderLink(orderId, guest) },
+    channelId: PUSH_CHANNEL_ID,
+    priority: 'high',
+    sound: 'default',
+    tag: thread,
+    threadId: thread,
+  };
 }
 
 export type PushTicket = { status: 'ok'; id: string } | { status: 'error'; message?: string; details?: { error?: string } };
@@ -333,7 +360,7 @@ export async function sendOrderPush(rawOrderId: number | string, event: PushEven
     if (targets.length === 0) return { status: 'skipped', reason: 'Sent already.' };
 
     const body = pushText(event, order);
-    const messages = targets.map((target) => ({ to: target.token, body, data: { orderId: String(orderId), url: orderLink(orderId, target.guest) } }));
+    const messages = targets.map((target) => pushMessage(target.token, body, orderId, target.guest));
     let tickets: PushTicket[];
     try {
       tickets = await (await pushDeps.client(config)).send(messages);

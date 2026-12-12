@@ -13,7 +13,7 @@ export interface MockRoutes {
    * The pushes the Expo mock received (POST /--/api/v2/push/send), oldest first, each with the ticket it
    * answered. A token holding "Unregistered" gets an ok ticket whose receipt says DeviceNotRegistered.
    */
-  push: { to: string; body: string; data: unknown; ticketId: string }[];
+  push: { to: string; body: string; data: unknown; channelId: unknown; priority: unknown; sound: unknown; tag: unknown; threadId: unknown; ticketId: string }[];
   /** The receipt ids the Expo mock was asked for (POST /--/api/v2/push/getReceipts). */
   pushReceiptRequests: string[][];
   close(): Promise<void>;
@@ -69,6 +69,19 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
         }
         return reply(200, {
           data: [
+            // The confirmation the site sends (milestone M0e): one quick reply, Confirm.
+            {
+              name: 'order_confirmation_v2',
+              language: 'en',
+              status: 'APPROVED',
+              category: 'UTILITY',
+              id: '900003',
+              components: [
+                { type: 'BODY', text: 'Hi {{1}}, thanks for order {{2}}. Delivery: {{3}}. Total: {{4}}. Please tap Confirm.' },
+                { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Confirm' }] },
+              ],
+            },
+            // The older two-button template, kept approved in Meta for a rollback.
             {
               name: 'order_confirmation',
               language: 'en',
@@ -117,7 +130,7 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
               code: failure.code,
               error_data: {
                 messaging_product: 'whatsapp',
-                details: failure.code === 132001 ? 'template name (order_confirmation) does not exist in en' : 'Try again later',
+                details: failure.code === 132001 ? 'template name (order_confirmation_v2) does not exist in en' : 'Try again later',
               },
               fbtrace_id: 'mock-trace',
             },
@@ -140,10 +153,31 @@ export function startMockRoutes(port: number): Promise<MockRoutes> {
         const raw = Buffer.concat(chunks);
         const text = (req.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString('utf8');
         if (req.url === '/--/api/v2/push/send') {
-          const messages = JSON.parse(text || '[]') as { to?: unknown; body?: unknown; data?: unknown }[];
+          type Sent = {
+            to?: unknown;
+            body?: unknown;
+            data?: unknown;
+            channelId?: unknown;
+            priority?: unknown;
+            sound?: unknown;
+            tag?: unknown;
+            threadId?: unknown;
+          };
+          const messages = JSON.parse(text || '[]') as Sent[];
           const tickets = (Array.isArray(messages) ? messages : [messages]).map((message) => {
             const ticketId = `ticket-mock-${pushes.length + 1}`;
-            pushes.push({ to: String(message.to), body: String(message.body), data: message.data ?? null, ticketId });
+            const { channelId = null, priority = null, sound = null, tag = null, threadId = null } = message;
+            pushes.push({
+              to: String(message.to),
+              body: String(message.body),
+              data: message.data ?? null,
+              channelId,
+              priority,
+              sound,
+              tag,
+              threadId,
+              ticketId,
+            });
             return { status: 'ok', id: ticketId };
           });
           return reply(200, { data: tickets });

@@ -673,8 +673,9 @@ export function adminOrderDetailJson(row: OrderDetailRow, products: Map<number, 
     deliveryChargeCalculated: row.delivery_charge_calculated == null ? null : amount(row.delivery_charge_calculated),
     deliveryChargeSource: row.delivery_charge_source ?? null,
     deliveryChargeSetBy: row.charge_setter ? { name: row.charge_setter.name ?? row.charge_setter.username } : null,
-    // The customer's WhatsApp confirmation: sent, failed, confirmed or declined, with why it failed, how
-    // many tries and Meta's delivery report; null when none was tried.
+    // The customer's WhatsApp confirmation: sent, failed, confirmed or (older orders, the two-button
+    // template's Cancel) declined, with why it failed, how many tries and Meta's delivery report; null
+    // when none was tried.
     whatsapp: whatsappJson(row),
     // An online payment: its status and when it was paid (the attempts are added by the controller);
     // null for cash on delivery and phone orders.

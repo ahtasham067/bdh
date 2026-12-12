@@ -1,8 +1,9 @@
 # WhatsApp order confirmation
 
 After a customer's or a guest's order, the site sends an approved WhatsApp template to the order's
-phone with **Confirm** and **Cancel** buttons (`lib/server/whatsapp.ts`). Confirm turns the pending
-order Approved; Cancel marks it declined for the shop to call. Staff's phone orders get nothing. An
+phone with one **Confirm** button (`lib/server/whatsapp.ts`; milestone M0e of the app's plan, before
+which a Cancel button marked the order for a call). Confirm turns the pending order Approved; an order
+nobody confirms stays Pending for staff to call. Staff's phone orders get nothing. An
 order placed outside the delivery area (its delivery charge to be confirmed) gets its message once
 staff set the charge on its page, so the customer confirms the final bill.
 
@@ -13,18 +14,23 @@ Operating it day to day (refusals by Meta's error code, resending): section 39 o
 
 Create it in WhatsApp Manager → Message templates, exactly like this:
 
-|               |                                                                                                                                                                                        |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name          | `order_confirmation` (or set `WHATSAPP_TEMPLATE_NAME`)                                                                                                                                 |
-| Category      | Utility                                                                                                                                                                                |
-| Language      | English (`en`; set `WHATSAPP_TEMPLATE_LANG` to the code WhatsApp Manager shows)                                                                                                        |
-| Body          | `Assalam o Alaikum {{1}}, thank you for your order {{2}} at Bharawan Di Hatti. Delivery: {{3}}. Total to pay: {{4}}. Please confirm your order, or cancel it if you did not place it.` |
-| Sample values | `{{1}}` Ali, `{{2}}` #1024, `{{3}}` ₨150 (or Free, or Pickup from our shop), `{{4}}` ₨1,250                                                                                            |
-| Buttons       | Quick reply **Confirm**, then quick reply **Cancel** (in that order)                                                                                                                   |
+|               |                                                                                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Name          | `order_confirmation_v2` (the code's default; leave `WHATSAPP_TEMPLATE_NAME` unset)                                                                                       |
+| Category      | Utility                                                                                                                                                                  |
+| Language      | English (`en`; set `WHATSAPP_TEMPLATE_LANG` to the code WhatsApp Manager shows)                                                                                          |
+| Body          | `Assalam o Alaikum {{1}}, thank you for your order {{2}} at Bharawan Di Hatti. Delivery: {{3}}. Total to pay: {{4}}. Please tap Confirm and we'll get your order ready.` |
+| Sample values | `{{1}}` Ali, `{{2}}` #1024, `{{3}}` ₨150 (or Free, or Pickup from our shop), `{{4}}` ₨1,250                                                                              |
+| Buttons       | One quick reply: **Confirm**                                                                                                                                             |
 
 The wording may change; the shape may not: four positional body variables in that order (name,
-order number, delivery charge, total) and two quick replies, Confirm first. A template with the older
-three variables is refused by Meta when the site sends four (error 132000, shown on the order page).
+order number, delivery charge, total) and one quick reply, Confirm. A template with another shape is
+refused by Meta when the site sends this one (error 132000 or 132012, shown on the order page).
+
+The older template, `order_confirmation` (Confirm and Cancel), is what the code before M0e sends: keep it
+approved until a week after the switch, so a rollback still sends. A Cancel tap on a message sent with
+it is ignored from the switch on (no reply, the order stays Pending). The switch-over, step by step:
+section 39 of `docs/PRODUCTION_DEPLOYMENT_GUIDE.md`.
 
 ## The tracking number template
 
@@ -64,7 +70,7 @@ the verify token above, and subscribe to **messages**.
 **Check it:** Admin → Store → Settings → **WhatsApp confirmations** (`GET /api/admin/whatsapp/health`)
 lists the missing settings by name, the number as Meta sees it (it must be `CONNECTED`), and, with
 `WHATSAPP_BUSINESS_ACCOUNT_ID`, whether the template is `APPROVED` in the configured language with 4
-variables and 2 quick replies.
+variables and 1 quick reply (`APPROVED in en · 4 variables · 1 button`).
 
 ## Using the shop's existing WhatsApp Business app number ("Coexistence")
 
@@ -99,5 +105,5 @@ added in the app's API Setup.
 
 The test stack mocks the Graph API (`scripts/parity/lib/mock-routes.ts`: messages, the number, the
 templates; `POST /whatsapp/fail` on the control port for Meta's errors). `e2e/whatsapp.spec.ts` covers
-sending, the buttons, refusals, retries, delivery reports, resending, orders waiting for their delivery
-charge, and the Settings check.
+sending, the one button, an older message's Cancel tap (ignored), refusals, retries, delivery reports,
+resending, orders waiting for their delivery charge, and the Settings check.

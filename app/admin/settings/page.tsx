@@ -99,7 +99,7 @@ function WhatsAppSetup() {
                 <dt className="font-bold">Template</dt>
                 <dd className="text-ink-soft">
                   {health.template.found
-                    ? `${health.template.status} in ${health.template.language} · ${health.template.bodyVariables} variables · ${health.template.quickReplies} buttons`
+                    ? `${health.template.status} in ${health.template.language} · ${health.template.bodyVariables} variables · ${health.template.quickReplies} button${health.template.quickReplies === 1 ? '' : 's'}`
                     : `Not found in ${health.template.language}`}
                 </dd>
               </div>

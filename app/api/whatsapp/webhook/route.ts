@@ -13,9 +13,9 @@ import {
 import { autoBookOrder } from '@/lib/server/backend/courier-store';
 import { queueOrderPush } from '@/lib/server/push';
 
-// Meta's WhatsApp webhook (added after the port; lib/server/whatsapp.ts): the customers' Confirm and
-// Cancel taps on the order confirmation message, and Meta's delivery reports on it (delivered, read,
-// failed). A Confirm that approves an order books it with the courier after answering, when automatic
+// Meta's WhatsApp webhook (added after the port; lib/server/whatsapp.ts): the customers' Confirm taps
+// on the order confirmation message (its only button since milestone M0e; a Cancel tap on an older
+// message is ignored), and Meta's delivery reports on it (delivered, read, failed). A Confirm that approves an order books it with the courier after answering, when automatic
 // booking is on (docs/COURIER.md; a repeated tap or event books nothing more). Set its address in the Meta app (WhatsApp → Configuration) as
 // https://<site>/api/whatsapp/webhook, with WHATSAPP_VERIFY_TOKEN as the verify token, and subscribe
 // to "messages" (taps and delivery reports both come on it). Nothing here without WhatsApp set up.
