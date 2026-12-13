@@ -41,7 +41,7 @@ test.describe('GET /api/me', () => {
 });
 
 test.describe('GET /api/app/config', () => {
-  test("iOS: the versions, store page and message from the server's settings; push off until M0d", async ({ request }) => {
+  test("iOS: the versions, store page and message from the server's settings; push on (the stack's Expo mock)", async ({ request }) => {
     const response = await request.get('/api/app/config?platform=ios&version=1.0.0');
     expect(response.status()).toBe(200);
     const config = await response.json();
@@ -50,7 +50,7 @@ test.describe('GET /api/app/config', () => {
       latestVersion: '1.3.0',
       message: 'Please update the app to place an order.',
       storeUrl: 'https://apps.apple.com/app/id0000000000',
-      flags: { push: false, onlinePayments: true, courierTracking: expect.any(Boolean) },
+      flags: { push: true, onlinePayments: true, courierTracking: expect.any(Boolean) },
       contact: { phone: '0324 7888 628', whatsapp: 'https://wa.me/923247888628' },
     });
     const pages = {
@@ -70,7 +70,7 @@ test.describe('GET /api/app/config', () => {
     expect(config).not.toHaveProperty('minimumVersion');
     expect(config).not.toHaveProperty('latestVersion');
     expect(config).not.toHaveProperty('storeUrl');
-    expect(config.flags.push).toBe(false);
+    expect(config.flags.push).toBe(true);
   });
 
   test('a platform or version the app never sends: 422 with a message', async ({ request }) => {

@@ -15,6 +15,7 @@ import * as schedule from './controllers/schedule';
 import * as brands from './controllers/brands';
 import * as addresses from './controllers/addresses';
 import * as payments from './controllers/payments';
+import * as push from './controllers/push';
 import * as sizes from './controllers/sizes';
 import * as staff from './controllers/staff';
 import * as store from './controllers/store';
@@ -224,6 +225,11 @@ route('PUT', '/courier/settings', courier.updateSettings);
 
 // Added after the port: a guest's own order, with the token of its link in the body.
 route('POST', '/orders/:id/guest', orders.guestShow);
+
+// Added for the mobile app (milestone M0d): its push devices, and the scheduled read of Expo's receipts.
+route('POST', '/push/devices', push.register);
+route('DELETE', '/push/devices/:token', push.destroy);
+route('POST', '/push/receipts', push.receipts);
 
 // Added after the port: online payments (PayFast hosted checkout; docs/PAYMENTS.md).
 route('POST', '/payments/start', payments.start);

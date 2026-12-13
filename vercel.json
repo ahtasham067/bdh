@@ -19,6 +19,10 @@
     {
       "path": "/api/cron/idempotency-expire",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/push-receipts",
+      "schedule": "30 4 * * *"
     }
   ]
 }

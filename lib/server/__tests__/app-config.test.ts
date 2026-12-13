@@ -1,7 +1,7 @@
 import { isAppVersion } from '@/lib/app-version';
 import { appConfig } from '../app-config';
 
-const flags = { onlinePayments: false, courierTracking: true };
+const flags = { push: false, onlinePayments: false, courierTracking: true };
 const site = { NEXT_PUBLIC_SITE_URL: 'https://shop.example.com' };
 
 beforeAll(() => {
@@ -39,14 +39,14 @@ test("each platform reads its own versions and store page; the shop's details an
       accountDeletion: 'https://shop.example.com/account/delete',
     },
   });
-  const android = appConfig('android', { onlinePayments: true, courierTracking: false }, env);
+  const android = appConfig('android', { push: true, onlinePayments: true, courierTracking: false }, env);
   expect(android).toMatchObject({ latestVersion: '1.2.0', message: 'Please update for safer checkout.' });
   expect(android).not.toHaveProperty('minimumVersion');
   expect(android).not.toHaveProperty('storeUrl');
-  expect(android.flags).toEqual({ push: false, onlinePayments: true, courierTracking: false });
+  expect(android.flags).toEqual({ push: true, onlinePayments: true, courierTracking: false });
 });
 
-test('nothing set: no prompt, no store page, no message; push stays off until push exists (M0d)', () => {
+test('nothing set: no prompt, no store page, no message; push only while sending is set up (M0d)', () => {
   const config = appConfig('ios', flags, {});
   expect(Object.keys(config)).toEqual(['message', 'flags', 'contact', 'pages']);
   expect(config.message).toBeNull();

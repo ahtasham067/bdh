@@ -5,6 +5,8 @@ import {
   templateProblems,
   answersIn,
   DEFAULT_GRAPH_API_VERSION,
+  DEFAULT_TEMPLATE_NAME,
+  TEMPLATE_SHAPE,
   graphFailure,
   maskedNumber,
   statusesIn,
@@ -18,13 +20,26 @@ import {
 } from '../whatsapp';
 
 const SECRET = 'app-secret';
+
+/** A payload signed the way the older two-button template's Cancel was (before milestone M0e). */
+const olderCancelPayload = (secret: string, orderId: number) => {
+  const key = createHmac('sha256', secret).update('bdh-whatsapp-order-confirmation').digest();
+  return `cancel:${orderId}:${createHmac('sha256', key).update(`cancel:${orderId}`).digest('base64url').slice(0, 22)}`;
+};
 const saved = { ...process.env };
 afterEach(() => {
   process.env = { ...saved };
 });
 
 describe('set-up', () => {
-  const NAMES = ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_API_VERSION'];
+  const NAMES = [
+    'WHATSAPP_TOKEN',
+    'WHATSAPP_PHONE_NUMBER_ID',
+    'WHATSAPP_APP_SECRET',
+    'WHATSAPP_VERIFY_TOKEN',
+    'WHATSAPP_API_VERSION',
+    'WHATSAPP_TEMPLATE_NAME',
+  ];
   it('sends once the token, phone number id and app secret are set; the verify token is for the webhook only', () => {
     for (const name of NAMES) delete process.env[name];
     const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
@@ -32,8 +47,9 @@ describe('set-up', () => {
     Object.assign(process.env, { WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_NUMBER_ID: '123' });
     expect(whatsappConfig()).toBeNull();
     process.env.WHATSAPP_APP_SECRET = SECRET;
+    expect(DEFAULT_TEMPLATE_NAME).toBe('order_confirmation_v2');
     expect(whatsappConfig()).toMatchObject({
-      templateName: 'order_confirmation',
+      templateName: 'order_confirmation_v2',
       templateLanguage: 'en',
       apiBase: 'https://graph.facebook.com',
       apiVersion: DEFAULT_GRAPH_API_VERSION,
@@ -111,7 +127,11 @@ describe('phone numbers', () => {
 describe('button payloads', () => {
   it('reads back what it signed', () => {
     expect(readConfirmationPayload(SECRET, confirmationPayload(SECRET, 'confirm', 42))).toEqual({ action: 'confirm', orderId: 42 });
-    expect(readConfirmationPayload(SECRET, confirmationPayload(SECRET, 'cancel', '7'))).toEqual({ action: 'cancel', orderId: 7 });
+    expect(readConfirmationPayload(SECRET, confirmationPayload(SECRET, 'confirm', '7'))).toEqual({ action: 'confirm', orderId: 7 });
+  });
+  it("no longer reads the older template's Cancel, even signed", () => {
+    expect(olderCancelPayload(SECRET, 42)).toMatch(/^cancel:42:[A-Za-z0-9_-]{22}$/);
+    expect(readConfirmationPayload(SECRET, olderCancelPayload(SECRET, 42))).toBeNull();
   });
   it('refuses a changed order, a changed action, another secret and junk', () => {
     const signed = confirmationPayload(SECRET, 'confirm', 42);
@@ -141,26 +161,27 @@ describe("Meta's signature", () => {
 });
 
 describe('the template message', () => {
-  it('names the customer, the order, the delivery charge and the total, with signed Confirm and Cancel buttons', () => {
+  it('names the customer, the order, the delivery charge and the total, with one signed Confirm button', () => {
     const message = confirmationMessage(
-      { appSecret: SECRET, templateName: 'order_confirmation', templateLanguage: 'en' },
+      { appSecret: SECRET, templateName: 'order_confirmation_v2', templateLanguage: 'en' },
       { id: 42, name: 'Ali', deliveryCharges: 120.7, total: 1251, to: '923001234567' },
     );
     expect(message).toMatchObject({
       messaging_product: 'whatsapp',
       to: '923001234567',
       type: 'template',
-      template: { name: 'order_confirmation', language: { code: 'en' } },
+      template: { name: 'order_confirmation_v2', language: { code: 'en' } },
     });
-    const [body, confirm, cancel] = message.template.components;
+    expect(message.template.components).toHaveLength(2);
+    const [body, confirm] = message.template.components;
     expect(body.parameters.map((parameter) => (parameter as { text: string }).text)).toEqual(['Ali', '#42', '₨120.70', '₨1,251']);
+    expect(confirm).toMatchObject({ type: 'button', sub_type: 'quick_reply', index: '0' });
     expect(readConfirmationPayload(SECRET, (confirm.parameters[0] as { payload: string }).payload)).toEqual({ action: 'confirm', orderId: 42 });
-    expect(readConfirmationPayload(SECRET, (cancel.parameters[0] as { payload: string }).payload)).toEqual({ action: 'cancel', orderId: 42 });
   });
 
   it('says "Free" when delivery is free', () => {
     const message = confirmationMessage(
-      { appSecret: SECRET, templateName: 'order_confirmation', templateLanguage: 'en' },
+      { appSecret: SECRET, templateName: 'order_confirmation_v2', templateLanguage: 'en' },
       { id: 7, name: '', deliveryCharges: 0, total: 4000, to: '923001234567' },
     );
     expect(message.template.components[0].parameters.map((parameter) => (parameter as { text: string }).text)).toEqual(['there', '#7', 'Free', '₨4,000']);
@@ -184,9 +205,13 @@ describe('webhook events', () => {
   });
   it('reads quick-reply and interactive taps this shop signed', () => {
     expect(answersIn(SECRET, tap(confirmationPayload(SECRET, 'confirm', 5)))).toEqual([{ action: 'confirm', orderId: 5, from: '923001234567' }]);
-    expect(answersIn(SECRET, tap(confirmationPayload(SECRET, 'cancel', 5), '923001234567', 'interactive'))).toEqual([
-      { action: 'cancel', orderId: 5, from: '923001234567' },
+    expect(answersIn(SECRET, tap(confirmationPayload(SECRET, 'confirm', 5), '923001234567', 'interactive'))).toEqual([
+      { action: 'confirm', orderId: 5, from: '923001234567' },
     ]);
+  });
+  it('ignores a Cancel tap on a message sent with the older two-button template', () => {
+    expect(answersIn(SECRET, tap(olderCancelPayload(SECRET, 5)))).toEqual([]);
+    expect(answersIn(SECRET, tap(olderCancelPayload(SECRET, 5), '923001234567', 'interactive'))).toEqual([]);
   });
   it('ignores unsigned taps, text messages, statuses and junk', () => {
     expect(answersIn(SECRET, tap('confirm:5:aaaaaaaaaaaaaaaaaaaaaa'))).toEqual([]);
@@ -198,27 +223,20 @@ describe('webhook events', () => {
 });
 
 it('replies in plain words', () => {
-  expect(replyText('confirm', 9, true)).toBe("Thank you! Your order #9 is confirmed. We'll deliver it as planned.");
-  expect(replyText('confirm', 9, false)).toBe('Your order #9 is already confirmed. Thank you!');
-  expect(replyText('cancel', 9, true)).toContain('0324 7888 628');
+  expect(replyText(9, true)).toBe("Thank you! Your order #9 is confirmed. We'll deliver it as planned.");
+  expect(replyText(9, false)).toBe('Your order #9 is already confirmed. Thank you!');
 });
 
 describe('the set-up check', () => {
   const template = (overrides: Record<string, unknown> = {}) => ({
     data: [
       {
-        name: 'order_confirmation',
+        name: 'order_confirmation_v2',
         language: 'en',
         status: 'APPROVED',
         components: [
           { type: 'BODY', text: 'Hi {{1}}, order {{2}}: delivery {{3}}, total {{4}}. Again {{1}}.' },
-          {
-            type: 'BUTTONS',
-            buttons: [
-              { type: 'QUICK_REPLY', text: 'Confirm' },
-              { type: 'QUICK_REPLY', text: 'Cancel' },
-            ],
-          },
+          { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Confirm' }] },
         ],
         ...overrides,
       },
@@ -231,27 +249,37 @@ describe('the set-up check', () => {
   });
 
   it('finds the template in the configured language and checks its shape', () => {
-    const check = templateCheck(template(), 'order_confirmation', 'en');
-    expect(check).toEqual({ found: true, status: 'APPROVED', language: 'en', bodyVariables: 4, quickReplies: 2 });
-    expect(templateProblems(check, 'order_confirmation')).toEqual([]);
+    expect(TEMPLATE_SHAPE).toEqual({ bodyVariables: 4, quickReplies: 1 });
+    const check = templateCheck(template(), 'order_confirmation_v2', 'en');
+    expect(check).toEqual({ found: true, status: 'APPROVED', language: 'en', bodyVariables: 4, quickReplies: 1 });
+    expect(templateProblems(check, 'order_confirmation_v2')).toEqual([]);
   });
 
-  it('names what is wrong: another language, not approved, the old three variables, one button', () => {
-    expect(templateProblems(templateCheck(template(), 'order_confirmation', 'en_US'), 'order_confirmation')[0]).toContain(
+  it('names what is wrong: another language, not approved, the old three variables, the older two buttons', () => {
+    expect(templateProblems(templateCheck(template(), 'order_confirmation_v2', 'en_US'), 'order_confirmation_v2')[0]).toContain(
       'was not found in the language "en_US"',
     );
-    const pending = templateCheck(template({ status: 'PENDING' }), 'order_confirmation', 'en');
-    expect(templateProblems(pending, 'order_confirmation')).toEqual([expect.stringContaining('is PENDING')]);
+    const pending = templateCheck(template({ status: 'PENDING' }), 'order_confirmation_v2', 'en');
+    expect(templateProblems(pending, 'order_confirmation_v2')).toEqual([expect.stringContaining('is PENDING')]);
     const old = templateCheck(
       template({
         components: [
           { type: 'BODY', text: '{{1}} {{2}} {{3}}' },
-          { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'OK' }] },
+          {
+            type: 'BUTTONS',
+            buttons: [
+              { type: 'QUICK_REPLY', text: 'Confirm' },
+              { type: 'QUICK_REPLY', text: 'Cancel' },
+            ],
+          },
         ],
       }),
-      'order_confirmation',
+      'order_confirmation_v2',
       'en',
     );
-    expect(templateProblems(old, 'order_confirmation')).toEqual([expect.stringContaining('has 3 variables'), expect.stringContaining('has 1 quick-reply')]);
+    expect(templateProblems(old, 'order_confirmation_v2')).toEqual([
+      expect.stringContaining('has 3 variables'),
+      'The template has 2 quick-reply buttons; it needs 1 (Confirm).',
+    ]);
   });
 });

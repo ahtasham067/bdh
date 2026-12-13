@@ -14,6 +14,9 @@
 // POST /courier-cities ({"cities": [{"id", "name", "allowAsOrigin"?, "allowAsDestination"?}]} gives the
 // mock courier exactly that city list, the test's own values; the seed has none) and
 // POST /courier-cities/clear (no cities: checkout offers pickup only). Stopping the stack clears them.
+// Push (docs/PUSH.md): GET /push (the pushes the Expo mock received), GET /push/devices (the phones
+// registered, with the guest orders each follows) and POST /push/overdue (every push sent so far made
+// 20 minutes old, so the receipt check reads it).
 // The PayFast mock (lib/mock-payfast.ts) has its own test controls on PAYFAST_PORT.
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
@@ -51,6 +54,8 @@ const control = createServer((req, res) => {
       payfast.notices.length = 0;
       payfast.options = { skipNotice: false, statusAmount: null };
       routes.whatsappFailures.length = 0;
+      routes.push.length = 0;
+      routes.pushReceiptRequests.length = 0;
       res.end(JSON.stringify({ reset: true }));
     } else if (req.method === 'GET' && req.url === '/emails') {
       res.end(JSON.stringify(resend.emails));
@@ -171,6 +176,21 @@ const control = createServer((req, res) => {
         return;
       }
       res.end(JSON.stringify(account));
+    } else if (req.method === 'GET' && req.url === '/push') {
+      res.end(JSON.stringify(routes.push));
+    } else if (req.method === 'GET' && req.url === '/push/devices') {
+      res.end(
+        JSON.stringify(
+          queryJson(
+            `select d.expo_token as token, d.platform, d.user_id as "userId", d.app_version as "appVersion",
+                    coalesce((select json_agg(s.order_id order by s.order_id) from public.push_order_subscriptions s where s.device_id = d.id), '[]'::json) as orders
+             from public.push_devices d order by d.id`,
+          ),
+        ),
+      );
+    } else if (req.method === 'POST' && req.url === '/push/overdue') {
+      psql(supabaseStack().DB_URL, `update public.push_messages set created_at = created_at - interval '20 minutes' where receipt_checked_at is null`);
+      res.end(JSON.stringify({ overdue: true }));
     } else if (req.method === 'GET' && req.url === '/whatsapp') {
       res.end(JSON.stringify(routes.whatsapp));
     } else if (req.method === 'POST' && req.url === '/whatsapp/fail') {

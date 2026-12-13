@@ -8,7 +8,7 @@ import { CLOUDINARY_URL, LOG_DIR, NEXT_HOST, NEXT_PORT, NEXT_URL, PAYFAST_URL, R
 import { MOCK_PAYFAST } from './mock-payfast.ts';
 import { run } from './exec.ts';
 import { MOCK_CLOUD } from './mock-cloudinary.ts';
-import { MOCK_WHATSAPP } from './mock-routes.ts';
+import { MOCK_PUSH, MOCK_WHATSAPP } from './mock-routes.ts';
 
 export interface ManagedProcess {
   name: string;
@@ -61,9 +61,12 @@ export function nextEnv(): NodeJS.ProcessEnv {
     WHATSAPP_BUSINESS_ACCOUNT_ID: MOCK_WHATSAPP.businessAccountId,
     WHATSAPP_APP_SECRET: MOCK_WHATSAPP.appSecret,
     WHATSAPP_VERIFY_TOKEN: MOCK_WHATSAPP.verifyToken,
-    WHATSAPP_TEMPLATE_NAME: 'order_confirmation',
+    WHATSAPP_TEMPLATE_NAME: 'order_confirmation_v2',
     WHATSAPP_TEMPLATE_LANG: 'en',
     WHATSAPP_API_BASE: ROUTES_URL,
+    // Push to the mobile app (docs/PUSH.md): the same mock server stands in for the Expo Push Service.
+    EXPO_ACCESS_TOKEN: MOCK_PUSH.accessToken,
+    PUSH_API_BASE: ROUTES_URL,
     // Online payment: PayFast's sandbox, played by a mock (lib/mock-payfast.ts), with its fake keys. Its
     // origin is also the CSP's form-action, so the build must see it too.
     PAYFAST_ENABLED: 'true',

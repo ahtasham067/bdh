@@ -5,6 +5,7 @@ import { normalizePakistaniMobile } from '@/lib/phone';
 import { browserContext, conversionsApiEnabled, sendPurchaseEvent } from '@/lib/server/meta-capi';
 import { hitRate, isRateBlocked, limitRequest, RATE_RULES, tooManyRequests } from '@/lib/server/rate-limit';
 import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
+import { queueOrderPush } from '@/lib/server/push';
 import { isOnlineMethod } from '@/lib/payments';
 import { IDEMPOTENCY_HEADER } from '@/lib/idempotency';
 import { orderActor, startIdempotent, type IdempotencyClaim } from '@/lib/server/idempotency';
@@ -145,6 +146,9 @@ export async function POST(request: NextRequest) {
     if (!online && whatsappEnabled() && body?.adminCreated !== true && data?.orderId) {
       after(() => sendOrderConfirmation(String(data.orderId)));
     }
+    // The mobile app's "placed" push (lib/server/push.ts, docs/PUSH.md): a cash on delivery checkout order
+    // now; an online one once paid (lib/server/payments/http.ts); never staff's phone orders.
+    if (!online && body?.adminCreated !== true && data?.orderId) queueOrderPush(String(data.orderId), ['placed']);
     // Not booked with the courier yet: an order is booked once it is Approved (docs/COURIER.md: confirmed on
     // WhatsApp, paid online, or approved by staff); staff's phone orders, placed Approved, are booked from
     // their page ("Book on Leopards").

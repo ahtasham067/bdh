@@ -1,6 +1,7 @@
 import 'server-only';
 import { sendCourierAlert } from '@/lib/server/courier-alert';
 import { courierProvider, type CourierProvider, type Tracking } from '@/lib/server/courier';
+import { queueOrderPush } from '@/lib/server/push';
 import { orderStatusFor, stageOf } from '@/lib/tracking-stages';
 import { check, db } from './data';
 
@@ -8,7 +9,8 @@ import { check, db } from './data';
 // shipment by staff's Refresh, the courier-sync job (every 30 minutes) and the public /track page, which
 // asks the courier at most every few minutes (REFRESH_AFTER_MS). The order follows its parcel: picked up,
 // in transit or out for delivery makes it On the way, delivered makes it Delivered (final); a parcel
-// coming back leaves the order as it is and emails the shop once.
+// coming back leaves the order as it is and emails the shop once. Each move pushes the mobile app's
+// "on the way" (with the tracking number) or "delivered" (lib/server/push.ts, once per phone).
 
 /** A shipments row as the courier pages read it. */
 export interface ShipmentRow {
@@ -98,6 +100,7 @@ export async function followCourier(row: Pick<ShipmentRow, 'id' | 'order_id'>, t
   ) as { id: number }[];
   if (moved.length === 0) return null;
   console.info(`[courier] order ${row.order_id}: ${next} (the courier says ${stage.replace(/_/g, ' ')})`);
+  queueOrderPush(row.order_id, [next === 'delivered' ? 'delivered' : 'on_the_way']);
   return next;
 }
 

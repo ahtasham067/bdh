@@ -47,7 +47,7 @@ async function confirmationFor(orderId: string): Promise<SentMessage> {
   await expect
     .poll(async () => {
       found = (await sentMessages()).find(
-        (message) => message.body.template?.name === 'order_confirmation' && message.body.template.components[0].parameters[1].text === `#${orderId}`,
+        (message) => message.body.template?.name === 'order_confirmation_v2' && message.body.template.components[0].parameters[1].text === `#${orderId}`,
       );
       return Boolean(found);
     })

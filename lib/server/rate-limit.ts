@@ -63,6 +63,8 @@ export const RATE_RULES = {
   paymentNotifyIp: { name: 'payment-notify-ip', limit: 600, windowSeconds: HOUR, perIp: true },
   /** A customer's saved addresses: added and removed. */
   addressesIp: { name: 'addresses-ip', limit: 60, windowSeconds: HOUR, perIp: true },
+  /** The mobile app's push devices: registered, refreshed and removed (POST and DELETE /api/push/devices). */
+  pushDevicesIp: { name: 'push-devices-ip', limit: 60, windowSeconds: HOUR, perIp: true },
 } satisfies Record<string, RateRule>;
 
 export const TOO_MANY_MESSAGE = 'Too many attempts. Please wait a few minutes and try again.';

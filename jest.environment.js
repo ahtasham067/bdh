@@ -23,6 +23,8 @@ const WEB_GLOBALS = [
 // No unit test may reach Leopards (its live account books real parcels, and CI has no keys): a request to
 // any leopardscourier.com host fails at once. Tests of the Leopards adapter pass their own stub fetch.
 const LEOPARDS_HOST = /(^|\.)leopardscourier\.com$/i;
+// Nor Expo's Push Service (milestone M0d): the push tests pass a fake client (lib/server/push.ts pushDeps).
+const EXPO_HOST = /(^|\.)(exp\.host|expo\.dev|expo\.io)$/i;
 
 function requestUrl(input) {
   if (typeof input === 'string') return input;
@@ -46,6 +48,7 @@ class WebGlobalsEnvironment extends NodeEnvironment {
           host = '';
         }
         if (LEOPARDS_HOST.test(host)) return Promise.reject(new Error(`Unit tests never call Leopards (${host}): pass a stub fetch.`));
+        if (EXPO_HOST.test(host)) return Promise.reject(new Error(`Unit tests never call Expo (${host}): pass a fake push client.`));
         return realFetch(input, init);
       };
     }

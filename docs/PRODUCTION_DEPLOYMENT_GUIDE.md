@@ -54,36 +54,37 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 
 ## 3. Required environment variables
 
-| Variable                                                  | Scope                        | Production value                           | Where it comes from                                                                                                                                                                                          |
-| --------------------------------------------------------- | ---------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_SITE_URL`                                    | public                       | `https://www.example.com`                  | the domain                                                                                                                                                                                                   |
-| `SUPABASE_URL`                                            | server                       | `https://<project-ref>.supabase.co`        | Supabase → Project Settings → Data API                                                                                                                                                                       |
-| `SUPABASE_PUBLISHABLE_KEY`                                | server                       | `sb_publishable_…`                         | Supabase → Project Settings → API Keys                                                                                                                                                                       |
-| `SUPABASE_SECRET_KEY`                                     | server, **secret**           | `sb_secret_…`                              | Supabase → Project Settings → API Keys (the eye icon shows the whole key; from the CLI, `supabase projects api-keys --reveal`, since without `--reveal` it prints a masked value that the API refuses)       |
-| `CLOUDINARY_CLOUD_NAME`                                   | server                       | the cloud name                             | Cloudinary console → Settings → API Keys                                                                                                                                                                     |
-| `CLOUDINARY_API_KEY`                                      | server                       | the key                                    | same                                                                                                                                                                                                         |
-| `CLOUDINARY_API_SECRET`                                   | server, **secret**           | the secret                                 | same                                                                                                                                                                                                         |
-| `CLOUDINARY_FOLDER`                                       | server                       | `bdh/production`                           | fixed                                                                                                                                                                                                        |
-| `RESEND_API_KEY`                                          | server, **secret**           | `re_…`                                     | Resend → API Keys                                                                                                                                                                                            |
-| `EMAIL_FROM`                                              | server                       | `Bharawan Di Hatti <no-reply@example.com>` | a sender on the domain verified in Resend                                                                                                                                                                    |
-| `CONTACT_EMAIL_TO`                                        | server                       | the shop's inbox                           | the owner                                                                                                                                                                                                    |
-| `AUTH_INTERNAL_EMAIL_DOMAIN`                              | server, optional             | `accounts.example.com` (default)           | –                                                                                                                                                                                                            |
-| `NEXT_PUBLIC_META_PIXEL_ID`                               | public, optional             | the Pixel ID (digits)                      | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the Deploy workflow. Unset = no Meta Pixel                                                         |
-| `META_CAPI_TOKEN`                                         | server, **secret**, optional | the Conversions API token                  | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase                                                                                             |
-| `META_CAPI_TEST_EVENT_CODE`                               | server, optional             | unset                                      | Events Manager → Test Events, only while testing the Conversions API; remove afterwards                                                                                                                      |
-| `WHATSAPP_TOKEN`                                          | server, **secret**, optional | a permanent System User token              | Meta Business Settings → System users. Section 39                                                                                                                                                            |
-| `WHATSAPP_PHONE_NUMBER_ID`                                | server, optional             | digits                                     | Meta app → WhatsApp → API Setup                                                                                                                                                                              |
-| `WHATSAPP_APP_SECRET`                                     | server, **secret**, optional | the app secret                             | Meta app → App settings → Basic                                                                                                                                                                              |
-| `WHATSAPP_VERIFY_TOKEN`                                   | server, **secret**, optional | any long random string                     | you choose it; the same in the webhook set-up                                                                                                                                                                |
-| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG`       | server, optional             | `order_confirmation` / `en`                | the approved template's name and language code, exactly as WhatsApp Manager shows them (`en` and `en_US` are different)                                                                                      |
-| `WHATSAPP_API_VERSION`                                    | server, optional             | `v26.0`                                    | Meta's Graph API version; only when Meta retires the default                                                                                                                                                 |
-| `APP_IOS_LATEST_VERSION` / `APP_ANDROID_LATEST_VERSION`   | server, optional             | the newest store version (`1.2.0`)         | the mobile app's releases: below it the app suggests an update (section 40)                                                                                                                                  |
-| `APP_IOS_MINIMUM_VERSION` / `APP_ANDROID_MINIMUM_VERSION` | server, optional             | unset                                      | below it the app blocks checkout; only for a critical security fix or a breaking API change (section 40)                                                                                                     |
-| `APP_UPDATE_MESSAGE`                                      | server, optional             | unset                                      | text the app shows with a forced update                                                                                                                                                                      |
-| `APP_IOS_STORE_URL` / `APP_ANDROID_STORE_URL`             | server, optional             | the App Store / Google Play page (https)   | App Store Connect, Play Console                                                                                                                                                                              |
-| `SENTRY_DSN`                                              | server, optional             | the DSN                                    | sentry.io → the website's project → Project settings → Client Keys. Unset = no error reports (section 40)                                                                                                    |
-| `IDEMPOTENCY_SECRET`                                      | server, **secret**           | 32 random bytes, base64                    | `openssl rand -base64 32`, made once for production (never the local one). Encrypts a guest's order link kept a day for the app's safe retries. Unset = the `Idempotency-Key` header is ignored (section 40) |
-| `APPLE_TEAM_ID`                                           | server, optional             | the Team ID (`ABCDE12345`)                 | Apple Developer → Membership details. Public (it is in the file). Links open the iOS app through `/.well-known/apple-app-site-association`; unset = that file answers 404 (section 40)                       |
+| Variable                                                  | Scope                        | Production value                           | Where it comes from                                                                                                                                                                                                               |
+| --------------------------------------------------------- | ---------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SITE_URL`                                    | public                       | `https://www.example.com`                  | the domain                                                                                                                                                                                                                        |
+| `SUPABASE_URL`                                            | server                       | `https://<project-ref>.supabase.co`        | Supabase → Project Settings → Data API                                                                                                                                                                                            |
+| `SUPABASE_PUBLISHABLE_KEY`                                | server                       | `sb_publishable_…`                         | Supabase → Project Settings → API Keys                                                                                                                                                                                            |
+| `SUPABASE_SECRET_KEY`                                     | server, **secret**           | `sb_secret_…`                              | Supabase → Project Settings → API Keys (the eye icon shows the whole key; from the CLI, `supabase projects api-keys --reveal`, since without `--reveal` it prints a masked value that the API refuses)                            |
+| `CLOUDINARY_CLOUD_NAME`                                   | server                       | the cloud name                             | Cloudinary console → Settings → API Keys                                                                                                                                                                                          |
+| `CLOUDINARY_API_KEY`                                      | server                       | the key                                    | same                                                                                                                                                                                                                              |
+| `CLOUDINARY_API_SECRET`                                   | server, **secret**           | the secret                                 | same                                                                                                                                                                                                                              |
+| `CLOUDINARY_FOLDER`                                       | server                       | `bdh/production`                           | fixed                                                                                                                                                                                                                             |
+| `RESEND_API_KEY`                                          | server, **secret**           | `re_…`                                     | Resend → API Keys                                                                                                                                                                                                                 |
+| `EMAIL_FROM`                                              | server                       | `Bharawan Di Hatti <no-reply@example.com>` | a sender on the domain verified in Resend                                                                                                                                                                                         |
+| `CONTACT_EMAIL_TO`                                        | server                       | the shop's inbox                           | the owner                                                                                                                                                                                                                         |
+| `AUTH_INTERNAL_EMAIL_DOMAIN`                              | server, optional             | `accounts.example.com` (default)           | –                                                                                                                                                                                                                                 |
+| `NEXT_PUBLIC_META_PIXEL_ID`                               | public, optional             | the Pixel ID (digits)                      | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the Deploy workflow. Unset = no Meta Pixel                                                                              |
+| `META_CAPI_TOKEN`                                         | server, **secret**, optional | the Conversions API token                  | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase                                                                                                                  |
+| `META_CAPI_TEST_EVENT_CODE`                               | server, optional             | unset                                      | Events Manager → Test Events, only while testing the Conversions API; remove afterwards                                                                                                                                           |
+| `WHATSAPP_TOKEN`                                          | server, **secret**, optional | a permanent System User token              | Meta Business Settings → System users. Section 39                                                                                                                                                                                 |
+| `WHATSAPP_PHONE_NUMBER_ID`                                | server, optional             | digits                                     | Meta app → WhatsApp → API Setup                                                                                                                                                                                                   |
+| `WHATSAPP_APP_SECRET`                                     | server, **secret**, optional | the app secret                             | Meta app → App settings → Basic                                                                                                                                                                                                   |
+| `WHATSAPP_VERIFY_TOKEN`                                   | server, **secret**, optional | any long random string                     | you choose it; the same in the webhook set-up                                                                                                                                                                                     |
+| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG`       | server, optional             | `order_confirmation` / `en`                | the approved template's name and language code, exactly as WhatsApp Manager shows them (`en` and `en_US` are different)                                                                                                           |
+| `WHATSAPP_API_VERSION`                                    | server, optional             | `v26.0`                                    | Meta's Graph API version; only when Meta retires the default                                                                                                                                                                      |
+| `APP_IOS_LATEST_VERSION` / `APP_ANDROID_LATEST_VERSION`   | server, optional             | the newest store version (`1.2.0`)         | the mobile app's releases: below it the app suggests an update (section 40)                                                                                                                                                       |
+| `APP_IOS_MINIMUM_VERSION` / `APP_ANDROID_MINIMUM_VERSION` | server, optional             | unset                                      | below it the app blocks checkout; only for a critical security fix or a breaking API change (section 40)                                                                                                                          |
+| `APP_UPDATE_MESSAGE`                                      | server, optional             | unset                                      | text the app shows with a forced update                                                                                                                                                                                           |
+| `APP_IOS_STORE_URL` / `APP_ANDROID_STORE_URL`             | server, optional             | the App Store / Google Play page (https)   | App Store Connect, Play Console                                                                                                                                                                                                   |
+| `SENTRY_DSN`                                              | server, optional             | the DSN                                    | sentry.io → the website's project → Project settings → Client Keys. Unset = no error reports (section 40)                                                                                                                         |
+| `IDEMPOTENCY_SECRET`                                      | server, **secret**           | 32 random bytes, base64                    | `openssl rand -base64 32`, made once for production (never the local one). Encrypts a guest's order link kept a day for the app's safe retries. Unset = the `Idempotency-Key` header is ignored (section 40)                      |
+| `APPLE_TEAM_ID`                                           | server, optional             | the Team ID (`ABCDE12345`)                 | Apple Developer → Membership details. Public (it is in the file). Links open the iOS app through `/.well-known/apple-app-site-association`; unset = that file answers 404 (section 40)                                            |
+| `EXPO_ACCESS_TOKEN`                                       | server, **secret**, optional | an Expo access token                       | expo.dev → the account (or a robot user) → Access tokens → Create token, with push permission. Production only. Order notifications to the mobile app; unset = none are sent and `flags.push` is false (section 40, docs/PUSH.md) |
 
 Never set in production: `RATE_LIMIT_IP_SCALE` (tests only), `FRONTEND_URL` (retired). Vercel provides
 `VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` itself. A production server logs the names of missing
@@ -425,6 +426,7 @@ curl -s -X POST "https://<ref>.supabase.co/rest/v1/rpc/create_order" -H "apikey:
 | Vercel token                                                          | Vercel → Account Settings → Tokens                                                                                                           | GitHub secret `VERCEL_TOKEN`                       |
 | Admin passwords                                                       | the Change password page, or Supabase → Authentication → Users                                                                               | –                                                  |
 | `IDEMPOTENCY_SECRET`                                                  | `openssl rand -base64 32` (quiet hours: a guest's retry within the day before loses its link, the order stays)                               | Vercel `IDEMPOTENCY_SECRET` → redeploy             |
+| `EXPO_ACCESS_TOKEN`                                                   | expo.dev → Access tokens → create a new one, set it, redeploy, then revoke the old                                                           | Vercel `EXPO_ACCESS_TOKEN` → redeploy              |
 
 Rotate immediately if a secret may have leaked (a commit, a log, a screenshot, someone leaving). CI's
 gitleaks scan fails a PR that contains a secret.
@@ -591,10 +593,10 @@ Set-up (the template with its four variables, where each credential comes from, 
 existing WhatsApp Business app number, and the Settings check): `docs/WHATSAPP.md`.
 
 Migration `20261115000006_whatsapp_confirmation.sql` (expand only). After a customer's or a guest's
-order, the server sends a WhatsApp template message to the order's phone number with **Confirm** and
-**Cancel** buttons. Confirm turns the order from Pending to **Approved**; Cancel keeps it Pending and
-marks it "please call them" on the admin's order page. Staff's phone orders are placed as Approved and
-get no message. Until the four `WHATSAPP_*` variables are set nothing is sent and the admin approves
+order, the server sends a WhatsApp template message to the order's phone number with one **Confirm**
+button (since milestone M0e; the older template also had Cancel). Confirm turns the order from Pending
+to **Approved**; an order nobody confirms stays Pending for staff to call. Staff's phone orders are
+placed as Approved and get no message. Until the four `WHATSAPP_*` variables are set nothing is sent and the admin approves
 orders by hand as before. Migration `20261116000003_whatsapp_send_log.sql` keeps what happened to each
 message on the order (the reason it failed, the tries, Meta's delivery report).
 
@@ -609,11 +611,11 @@ Set-up (once, by the shop's Meta Business account owner):
 2. **Phone number:** add the number that sends the messages (WhatsApp → API Setup) and verify it. A
    number on the Cloud API can't also be used in the normal WhatsApp app unless WhatsApp Business app
    "coexistence" is used; a second number is the simple choice. Note its **Phone number ID**.
-3. **Template:** WhatsApp Manager → Message templates → Create: category **Utility**, name
-   `order_confirmation`, language English. Note the language **code** WhatsApp Manager shows for it
-   (`en` or `en_US`) and set `WHATSAPP_TEMPLATE_LANG` to exactly that. Body, for example: "Hi {{1}}, thank you for your order
-   {{2}} at Bharawan Di Hatti (total {{3}}). Please confirm it so we can prepare it." Add two **Quick
-   reply** buttons in this order: `Confirm`, `Cancel`. Wait for approval.
+3. **Template:** WhatsApp Manager → Message templates → Create, exactly as `docs/WHATSAPP.md` shows it:
+   category **Utility**, name `order_confirmation_v2` (the code's default: leave
+   `WHATSAPP_TEMPLATE_NAME` unset), language English, the body with its four variables, and one **Quick
+   reply** button, `Confirm`. Note the language **code** WhatsApp Manager shows for it (`en` or `en_US`)
+   and set `WHATSAPP_TEMPLATE_LANG` to exactly that. Wait for approval.
 4. **Token:** Business Settings → System users → add an admin system user, assign the app and the
    WhatsApp account, generate a token with `whatsapp_business_messaging` (and
    `whatsapp_business_management`), no expiry. That is `WHATSAPP_TOKEN`.
@@ -632,26 +634,41 @@ Set-up (once, by the shop's Meta Business account owner):
 Notes: Meta charges per template message (utility rates for Pakistan); the replies to a tap are free
 inside the 24-hour window. Each button carries a payload signed with a key derived from the app secret,
 the webhook checks Meta's `X-Hub-Signature-256`, and only a tap from the order's own number counts.
-Admin → Orders → the order shows "WhatsApp confirmation: Sent / Delivered / Read / Confirmed / Cancel
-tapped / Couldn't be sent", Meta's reason when it failed, the number of tries, and **Resend
+Admin → Orders → the order shows "WhatsApp confirmation: Sent / Delivered / Read / Confirmed / Couldn't
+be sent" (older orders may also say Cancel tapped), Meta's reason when it failed, the number of tries, and **Resend
 confirmation** (while the order is pending and the customer hasn't answered). To turn it off, remove
 `WHATSAPP_TOKEN` and redeploy.
 
 **When messages don't arrive**, the order page (and the Vercel logs, lines starting `WhatsApp:`) say why:
 
-| What you see                                   | Cause                                                           | Fix                                                                |
-| ---------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------ |
-| No WhatsApp row; `whatsappConfirmation: false` | the variables aren't set in this deployment                     | set them for Production, redeploy                                  |
-| `Meta error 132001`                            | template name or language code doesn't match an approved one    | fix `WHATSAPP_TEMPLATE_NAME` / `_LANG`, or wait for approval       |
-| `Meta error 132000` / `132012`                 | the template's variables or buttons differ                      | 3 body variables, 2 quick replies (Confirm, Cancel), in that order |
-| `Meta error 190`                               | the token expired (the 24-hour API Setup token) or was revoked  | a System User token with no expiry                                 |
-| `Meta error 131030`                            | the app is in development and the number isn't a test recipient | add it under API Setup → To, or go Live                            |
-| `Meta error 131026` (after "Sent")             | the number isn't on WhatsApp, or can't receive it               | call the customer                                                  |
-| `Meta error 131042`                            | no payment method on the WhatsApp account                       | add one in WhatsApp Manager                                        |
-| Phone isn't a Pakistani mobile                 | the order's number is a landline or foreign                     | call the customer                                                  |
+| What you see                                   | Cause                                                           | Fix                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------- |
+| No WhatsApp row; `whatsappConfirmation: false` | the variables aren't set in this deployment                     | set them for Production, redeploy                                     |
+| `Meta error 132001`                            | template name or language code doesn't match an approved one    | fix `WHATSAPP_TEMPLATE_NAME` / `_LANG`, or wait for approval          |
+| `Meta error 132000` / `132012`                 | the template's variables or buttons differ                      | 4 body variables and 1 quick reply (Confirm): `order_confirmation_v2` |
+| `Meta error 190`                               | the token expired (the 24-hour API Setup token) or was revoked  | a System User token with no expiry                                    |
+| `Meta error 131030`                            | the app is in development and the number isn't a test recipient | add it under API Setup → To, or go Live                               |
+| `Meta error 131026` (after "Sent")             | the number isn't on WhatsApp, or can't receive it               | call the customer                                                     |
+| `Meta error 131042`                            | no payment method on the WhatsApp account                       | add one in WhatsApp Manager                                           |
+| Phone isn't a Pakistani mobile                 | the order's number is a landline or foreign                     | call the customer                                                     |
 
 Meta's own outages and rate limits (HTTP 5xx, codes 1, 2, 4, 130429, 131000, 131016, 131056) are tried
 again up to 3 times; anything else is stored at once and waits for the fix and a resend.
+
+**Switching to the one-button template (milestone M0e)**, once, in this order:
+
+1. Submit `order_confirmation_v2` (docs/WHATSAPP.md) and wait until WhatsApp Manager shows it
+   **APPROVED**. Keep `order_confirmation` (the older two-button template): a rollback sends it.
+2. Check that `WHATSAPP_BUSINESS_ACCOUNT_ID` is set (the Settings check reads the template with it).
+3. In Vercel Production, if `WHATSAPP_TEMPLATE_NAME` is `order_confirmation`, delete it: the code live
+   before M0e uses that name by default, so nothing changes yet, and each deployment then sends the
+   template its code was written for.
+4. Call the customers of pending orders whose confirmation is still unanswered: from the switch on, a
+   Cancel tap on their older message does nothing and gets no reply.
+5. Deploy the M0e change. Then Admin → Store → Settings → WhatsApp confirmations must show Ready with
+   `APPROVED in en · 4 variables · 1 button`; place a test order with your own mobile and tap Confirm.
+6. If anything is wrong, roll back (`rollback.yml`): the older deployment sends `order_confirmation`.
+   Delete that template in WhatsApp Manager only a week or more after the switch.
 
 ## 40. Mobile app support and error reports
 
@@ -661,7 +678,7 @@ also has (the app's contract, milestone M0a):
 - **`GET /api/me`**: the logged-in customer's profile, as the login answers it (401 otherwise).
 - **`GET /api/app/config?platform=ios|android&version=1.2.0`**: the update prompts from the `APP_*`
   variables (section 3), and switches the app reads: `flags.onlinePayments` (PayFast on),
-  `flags.courierTracking` (a courier set up), `flags.push` (false until push notifications ship), the
+  `flags.courierTracking` (a courier set up), `flags.push` (push notifications set up: `EXPO_ACCESS_TOKEN`), the
   shop's phone and WhatsApp, and the help pages' addresses. A platform or version the app never sends is
   a 422.
 - **At most 100 per page** on `/api/products` and `/api/orders` without an admin token; the admin pages
@@ -723,6 +740,23 @@ SDK isn't loaded.
 disabled_at is not null order by disabled_at desc;`. If the ban or the Auth email change failed, the
   log says `[accounts] the login of a closed account could not be freed and banned`; the account is
   closed anyway (its row refuses every token and login).
+
+**Push notifications (milestone M0d; docs/PUSH.md):**
+
+- **What is sent.** The app registers its Expo push token (`POST /api/push/devices`; `DELETE
+/api/push/devices/{token}` stops it). Five order updates reach the customer's phones, each once: placed
+  (cash on delivery at once, online orders once paid), confirmed, on the way (with the tracking number
+  once booked), delivered, and the delivery charge set by staff. Guests get theirs for the orders the app
+  proved with the guest token. No marketing, no quiet hours. Closing an account removes its phones.
+- **Set-up.** `EXPO_ACCESS_TOKEN` (an Expo access token with push permission; section 3 lists it) in
+  Vercel Production, then redeploy. Without it nothing is sent, the log says `Push: order notifications are
+off (EXPO_ACCESS_TOKEN is not set).` once, and `flags.push` stays false. `PUSH_API_BASE` is the test
+  stack's mock only and turns push off on production.
+- **Receipts.** `/api/cron/push-receipts` (Supabase `pg_cron` every 30 minutes through `run_push_receipts`,
+  migration 20261204000002, with the same Vault secrets as the courier sync; Vercel Cron daily) reads
+  Expo's receipts and deletes the phones Expo reports as `DeviceNotRegistered`.
+- **Checking it** (SQL editor, read only): `select event, status, error, created_at from
+public.push_messages order by id desc limit 50;`. Tokens are logged masked (`ExponentPushToken[abcd…]`).
 
 **Links that open the app (milestone M0f):**
 

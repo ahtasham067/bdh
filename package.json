@@ -72,6 +72,7 @@
     "date-fns": "4.1.0",
     "embla-carousel-react": "8.5.1",
     "exceljs": "^4.4.0",
+    "expo-server-sdk": "8.0.0",
     "input-otp": "1.4.1",
     "jszip": "^3.10.2",
     "lucide-react": "^0.454.0",
@@ -114,8 +115,8 @@
   },
   "overrides": {
     "exceljs": {
-      "glob": "^14.0.3",
-      "minimatch": "^11.0.4",
+      "glob": "^14.0.9",
+      "minimatch": "^11.0.12",
       "unzipper": "^0.12.5",
       "uuid": "^11.1.1"
     }
