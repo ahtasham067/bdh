@@ -23,6 +23,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# turborepo (turbo.json, Vercel CI)
+.turbo
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "tasks": {
+    "lint": {
+      "tags": ["ci"]
+    },
+    "typecheck": {
+      "tags": ["ci"]
+    },
+    "parity:typecheck": {
+      "tags": ["ci"]
+    },
+    "test": {
+      "tags": ["ci"]
+    },
+    "parity:test": {
+      "tags": ["ci"]
+    },
+    "ci:test": {
+      "tags": ["ci"]
+    }
+  }
+}

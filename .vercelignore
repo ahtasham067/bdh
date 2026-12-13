@@ -8,6 +8,7 @@ Ink-Paper-html/
 e2e/
 scripts/parity/golden/
 *.tsbuildinfo
+.turbo/
 .agents/
 .cursor/
 .windsurf/
