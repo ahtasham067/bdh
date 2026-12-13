@@ -305,6 +305,10 @@ public repository.
 - **Your GitHub notifications:** Settings → Notifications → Actions → "Only notify for failed workflows" (email). **Watch** the repository (at least Issues) so the "Production deploy failed" issue reaches you.
 - **Labels** (Issues → Labels → New label): `run-e2e` (runs the full end-to-end suite on a pull request, section 1) and, optionally, `allow-destructive-migration`.
 
+### 3.14 Vercel CI (optional) **[YOU]**
+
+Vercel CI (beta) runs the quick checks again on Vercel's machines on every push (`docs/CI.md`, "Vercel CI"). It is switched on per repository at team level, from a checkout of this repository: `vercel ci enable --scope <team>` (Vercel CLI 64.3.1 or later), and off with `vercel ci disable --scope <team>`. It replaces no required check, so the pipeline works without it.
+
 ---
 
 ## 4. Vercel previews for pull requests
@@ -556,7 +560,7 @@ The next deploy from `main` goes live as usual: it promotes its own deployment, 
 7. [ ] Backup passphrase generated and saved (3.9).
 8. [ ] GitHub environment `production`, limited to `main`, with the 8 secrets (3.10).
 9. [ ] GitHub repository variables `SITE_URL`, `NOTIFY_EMAIL_FROM` and `NOTIFY_EMAIL_TO`, with the old variables removed (3.11).
-10. [ ] Actions settings and notifications (3.13).
+10. [ ] Actions settings and notifications (3.13), and optionally Vercel CI for the repository (3.14).
 11. [ ] Push `ci/auto-deploy` and open its pull request, then add the ruleset with the five checks (3.12, section 6 step 1).
 12. [ ] Merge, watch the first deploy, then create the first admin (section 5).
 13. [ ] A harmless merge, then one deliberate rollback, then go forward again (section 6, steps 2 and 3).

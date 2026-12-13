@@ -62,7 +62,7 @@ Details per check:
 
 [Vercel CI](https://vercel.com/docs/ci) (beta) runs the quick checks again on Vercel's machines, on every push to any branch (not only pull requests), and posts its result on the commit. It replaces nothing: the required checks stay the `CI / …` jobs above, and the workflows are unchanged.
 
-It runs the `turbo.json` tasks tagged `ci`, each the package script of the same name, each on its own machine (2 CPUs and 4 GB by default, Node.js 24):
+It runs the `turbo.json` tasks tagged `ci` (its commit status reads "6 tasks passed"), each the package script of the same name, each on its own machine (2 CPUs and 4 GB by default). Its Node.js version is Vercel CI's own (24 by default, per Vercel's documentation; this repository doesn't set it), while production and the GitHub workflows use Node 22 (`engines`): a failure that only Vercel CI shows can be that difference.
 
 | Task               | Script                                     |
 | ------------------ | ------------------------------------------ |
@@ -74,10 +74,11 @@ It runs the `turbo.json` tasks tagged `ci`, each the package script of the same 
 | `ci:test`          | `node --test scripts/ci/*.test.ts`         |
 
 - **Left out:** `build` (the costliest task, and `ci.yml` builds every pull request already), Prettier (`format-check.sh` compares with a pull request's base, which a push doesn't have), `check-env.ts`, `check-migrations.ts` and the bundle size (scripts, not package tasks), the database, smoke, parity and end-to-end jobs (they need the local Supabase stack), and the audits.
-- **No secrets.** Turborepo's strict mode hands a task only the variables `turbo.json` lists, plus Next.js's `NEXT_PUBLIC_*` (none is set there). None of these tasks reads one; add a variable to a task's `env` only when its check needs it.
-- **Cost:** billed in CPU minutes (installing takes 4 CPUs, each task 2), on the Vercel team's plan; a task whose inputs haven't changed is a cache hit and costs nothing.
-- **Locally:** `npx turbo run lint typecheck parity:typecheck test parity:test ci:test` (results cached in `.turbo/`, ignored by Git). The `npm run …` commands below are unchanged.
-- **Turning it off:** `vercel ci disable --scope <team>` (Vercel CLI 64.3.1 or later). `turbo.json` can stay; nothing else reads its tags. Vercel's production and preview builds keep running `next build`: `turbo.json` has no `build` task, and a root `turbo.json` changes their commands only for a monorepo project with a root directory.
+- **No secrets.** Turborepo's strict mode hands a task the variables `turbo.json` lists (none), Next.js's `NEXT_PUBLIC_*`, and Turborepo's built-in pass-through list (`PATH`, `HOME`, `TZ`, `VERCEL_*`, `NEXT_*`, `TURBO_*`, `GITHUB_*`, `RUNNER_*`, `COREPACK_*` and a few more), which is not part of the cache key. So never give a secret a name with one of those prefixes. The tests that read `VERCEL_ENV` or `VERCEL_PROJECT_PRODUCTION_URL` (`lib/site.ts`) set or clear them themselves. Add a variable to a task's `env` only when its check needs it.
+- **Cost:** billed in CPU minutes (installing takes 4 CPUs, each task 2), on the Vercel team's plan. The tasks set no `inputs`, so each one's cache key is the whole tree (every tracked file, `package.json`, the lockfile and `turbo.json`): nearly every push runs all six, and only a re-run of an identical tree is a cache hit.
+- **Locally:** `npx turbo run lint typecheck parity:typecheck test parity:test ci:test` (results cached in `.turbo/`, ignored by Git and by `.vercelignore`). Turborepo sends anonymous usage data unless you run `npx turbo telemetry disable` once or set `TURBO_TELEMETRY_DISABLED=1`. The `npm run …` commands below are unchanged.
+- **Switched on outside this repository:** Vercel CI is a team-level setting for this repository (`docs/CICD.md` 3.14). Turning it off: `vercel ci disable --scope <team>`, run from a checkout (Vercel CLI 64.3.1 or later; it finds the repository from the checkout's `origin`). A commit without `turbo.json` gets no Vercel CI status (the `main` commits before it have none). `turbo.json` can stay; nothing else reads its tags.
+- **Production and preview builds** keep running `next build`: `turbo.json` has no `build` task, and a root `turbo.json` changes their commands only for a monorepo project with a root directory. Before ever adding a `build` task, pin `buildCommand` and `installCommand` in `vercel.json`: otherwise Vercel's detection would switch a re-imported project to `turbo run build`.
 
 ## Run the checks locally
 
