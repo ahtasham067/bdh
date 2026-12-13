@@ -167,7 +167,7 @@ Counters live in `public.rate_limits` and are shared by every serverless instanc
 
 ## Privacy
 
-- **Collected by the app**, on top of the website (`lib/privacy-policy.ts` must be updated):
+- **Collected by the app**, on top of the website (the policy, `lib/privacy-policy.ts` and `app/privacy-policy/client.tsx`, already covers the first two; crash reports and "the app does no tracking" are still to be added):
   - the push token and platform
   - the app version
   - crash reports in Sentry (no names, phone numbers, emails, addresses or tokens)

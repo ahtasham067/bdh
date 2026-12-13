@@ -15,10 +15,10 @@ Because of that, the app repository pins its contract (`bdh-app/openapi/PINNED_C
 
 1. A new branch from `main`, `docs/app-spec-pack`, with `docs/app-readiness-pack` merged into it.
    - It is a merge commit, so the 40 commits keep their history and nothing is rewritten.
-   - It adds 138 files, all under `docs/APP`: about 47 MB, the largest file a 14.7 MB PDF, all under GitHub's 100 MB limit.
+   - It adds 138 files, all under `docs/APP` (plus this plan): about 47 MB, the largest file a 14.7 MB PDF, all under GitHub's 100 MB limit.
 2. `docs/APP/YOU_MUST_DO.md`:
    - The developer-account lines named the owner. `scripts/ci/check-env.ts` refuses the old shop's name, which is also the owner's surname, so the lines now say "your own name". The check stays as it is.
-   - The privacy-policy row is brought up to date. The website's policy already covers push, the app version, Firebase/Expo, location (never asked) and deletion; only crash reports are still missing. "Location on request" was out of date: nothing reads the location.
+   - The privacy-policy row is brought up to date. The website's policy already covers push, the app version, Firebase/Expo, location (never asked) and deletion. Still missing: crash reports, and a statement that the app itself does no tracking (the Meta Pixel and analytics it describes are the website's). "Location on request" was out of date: nothing reads the location. `DATA_AND_SECURITY.md` says the same.
 3. `docs/APP/STACK_AND_PLAN.md`: a status line. App milestones M1–M6 and server milestones M0a–M0f are merged, and the parity work is tracked in `bdh-app/docs/AUTOPILOT_STATE.md`.
 
 Nothing outside `docs/APP` and `docs/plans` changes: no code, no migrations, no environment variables.
