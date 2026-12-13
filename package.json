@@ -108,7 +108,7 @@
     "postcss": "^8.5",
     "prettier": "3.9.10",
     "tailwindcss": "^4.1.9",
-    "ts-jest": "^27.1.5",
+    "ts-jest": "^29.4.15",
     "turbo": "2.11.13",
     "tw-animate-css": "1.3.3",
     "typescript": "^5"
