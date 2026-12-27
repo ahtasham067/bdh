@@ -170,7 +170,7 @@ Counters live in `public.rate_limits` and are shared by every serverless instanc
 - **Collected by the app**, on top of the website (the policy, `lib/privacy-policy.ts` and `app/privacy-policy/client.tsx`, covers all three, and that the app does no tracking, since 28 December 2026):
   - the push token and platform
   - the app version
-  - crash reports in Sentry (no names, phone numbers, emails, addresses or tokens)
+  - crash reports in Sentry: no phone numbers, emails or tokens; names and addresses only removed under their keys (`src/observability/sentry.ts`), not from free text; a random per-installation id from Sentry; a session note per use (crash-free rate); timing data for 1 in 10 uses; IP addresses not stored (the Sentry project setting)
 - **Account "deletion" (decided: disabling).** The privacy policy, the deletion page and the store forms must say, honestly:
   - the account is disabled: no login and no notifications
   - its **email address and phone number are removed** from it (decided 20 Nov 2026), so they can be used for a new account

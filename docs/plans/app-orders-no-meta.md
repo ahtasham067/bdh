@@ -140,3 +140,30 @@ An independent review found 4 must-fix and 6 should-fix items, plus nits. All ar
   - one `isAppRequest`;
   - the old cash-only line;
   - the date is the deploy day.
+
+## After the code review
+
+An independent review of the diff found 1 must-fix, 7 should-fix and some nits. All are fixed.
+
+- **Must-fix: the customer number.** The app never calls `setReportedCustomer`, so Sentry's own random
+  installation id goes with every app report (the React Native SDK copies the native user, and the app's
+  scrubber keeps `user.id`). The policy now says a report can carry "a random number that Sentry gives
+  that installation of the app, never your name or customer number". The app's follow-up corrects
+  bdh-app `docs/release/PRIVACY_ANSWERS.md` (a per-installation id, not "the customer id"), and either
+  removes the unused `setReportedCustomer` or keeps the policy in step if it is ever wired.
+- **Should-fix:**
+  - **Sessions:** the app doesn't turn off Sentry's automatic sessions (on by default), which the release
+    plan's crash-free gate needs. The policy now says the app tells Sentry each time it is used whether it
+    crashed.
+  - **"Not reported to Meta"** now says "for its ads": Meta's WhatsApp still delivers the order message.
+  - **The IP setting** is the owner's. docs/APP/YOU_MUST_DO.md §6 says it must be on before the app's
+    `EXPO_PUBLIC_SENTRY_DSN` is set, and the deployment guide says the policy relies on it. The website's
+    own reports carry no visitor IP (no headers, no user).
+  - API_CONTRACT.md's website Sentry section described the app's scrubber; it now says what
+    `lib/server/sentry.ts` does. Its headers line no longer repeats itself.
+  - The deployment guide's `META_CAPI_TOKEN` row got its missing full stop.
+  - `lib/server/meta-capi.ts`'s header comment names the app's orders.
+- **Nits:**
+  - CLAUDE.md's Meta line names the app's orders in the existing sentence;
+  - DATA_AND_SECURITY.md's crash report line is accurate;
+  - "to find what is slow" (the app times no screens).

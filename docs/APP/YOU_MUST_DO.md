@@ -138,7 +138,7 @@ Decided: sign-up stays exactly as on the website, and no production Supabase set
 3. **Privacy:** in each project, open **Settings → Security & Privacy** and set:
    - **Data Scrubber** on
    - **Use Default Scrubbers** on
-   - **Prevent Storing of IP Addresses** on
+   - **Prevent Storing of IP Addresses** on (before the app's `EXPO_PUBLIC_SENTRY_DSN` is set: the privacy policy says Sentry is set not to store the app's IP addresses)
    - **Additional Sensitive Fields:** `token`, `refreshToken`, `guestToken`, `password`, `phone`, `phone_number`, `email`, `name`, `address`, `authorization`
 4. **Email alerts:** in each project, open **Alerts → Create Alert → Issues** and use:
    - **When:** "A new issue is created" **or** "The issue changes state from resolved to unresolved"

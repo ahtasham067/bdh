@@ -28,7 +28,7 @@ So nothing has to be exposed for parity. The NEW endpoints below exist only for 
 - **Headers:**
   - Send `Accept: application/json` exactly. With a list that holds `*/*` (fetch's default), a 404 or 500 from the backend comes back as an empty HTML body (`lib/server/backend/http.ts`, `acceptsJson`).
   - Send `Content-Type: application/json` on bodies.
-  - NEW: send `X-App-Platform: ios|android` and `X-App-Version: 1.2.0` on every call. The server logs them and uses them for versioning ([below](#api-versioning-and-the-90-day-support-window)). The server logs them, and an order placed with `X-App-Platform` sends Meta no Conversions API Purchase (the app does no tracking, [DATA_AND_SECURITY.md](DATA_AND_SECURITY.md#privacy)); nothing else changes.
+  - NEW: send `X-App-Platform: ios|android` and `X-App-Version: 1.2.0` on every call. The server logs them, uses them for versioning ([below](#api-versioning-and-the-90-day-support-window)), and an order placed with `X-App-Platform` sends Meta no Conversions API Purchase (the app does no tracking, [DATA_AND_SECURITY.md](DATA_AND_SECURITY.md#privacy)); nothing else changes.
 - **Auth:** `Authorization: Bearer <token>` for a logged-in customer.
   - Guest orders prove themselves with `guestToken` in the request **body**, never in a URL.
   - **Refresh:** refresh 60 s before `expiresAt` with `POST /api/auth/refresh`, the way `lib/client/auth-session.ts` does. On a 401, refresh once and retry once; after that, send the customer to log in.
@@ -336,7 +336,7 @@ Decided (20 November 2026): **100 for requests without an admin token**, as prop
 Decided: Sentry, on the free plan.
 
 - **What:** `@sentry/nextjs`, **server only**, initialised in `instrumentation.ts`. No browser script, so the CSP is unchanged.
-- **Privacy:** `sendDefaultPii: false`, plus a `beforeSend` that removes headers and bodies, the values under name, address, token and password keys, and the emails, phone numbers and tokens written in any text. Names and addresses written into free text are not detected; Sentry's "Prevent Storing of IP Addresses" setting keeps IP addresses out.
+- **Privacy:** no personal data: the SDK collects no user, cookies, headers, bodies or query strings (`dataCollection`), and every event has emails, phone numbers and tokens blanked (`lib/server/sentry.ts`). Names and addresses written into an error's text are not detected. In Sentry, Data Scrubber and "Prevent Storing of IP Addresses" are on too.
 - **Email alerts:** a new issue, or one that comes back, emails the owner (setup in [YOU_MUST_DO.md](YOU_MUST_DO.md#6-sentry-and-error-emails)).
 - **Keys:** the DSN is server-only (`SENTRY_DSN`), and `SENTRY_AUTH_TOKEN` is only for uploading source maps at build.
 
