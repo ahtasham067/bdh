@@ -41,6 +41,10 @@ export function whenPaid(data: unknown, context: BrowserContext): void {
   const result = data as { outcome?: string; orderId?: string | null } | null;
   if (result?.outcome !== 'paid' || !result.orderId) return;
   const orderId = result.orderId;
+  // The mobile app's orders get no Purchase (app/api/orders/route.ts), but none gets here: the app takes
+  // cash on delivery only and never calls /api/payments. If it ever pays online, orders first need to
+  // record that they came from the app: this request is PayFast's or the browser's, without the app's
+  // header (docs/PAYMENTS.md).
   if (conversionsApiEnabled()) after(() => sendPurchaseEvent(orderId, context));
   queueOrderPush(orderId, ['placed', 'confirmed']);
   after(() => autoBookOrder(orderId));

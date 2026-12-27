@@ -10,7 +10,8 @@ import { absoluteUrl } from '@/lib/site';
 // Meta's Conversions API: the server's copy of each checkout Purchase, so the ads still learn of an
 // order when the browser's Pixel was blocked. It carries the browser event's id (order-<id>), so Meta
 // counts the order once. app/api/orders/route.ts sends it after answering (`after()`), for customers'
-// and guests' orders only (never staff's phone orders), and only with META_CAPI_TOKEN set (server-only).
+// and guests' website orders only (never staff's phone orders nor the mobile app's, X-App-Platform), and
+// only with META_CAPI_TOKEN set (server-only).
 // The customer's email and phone number leave only as SHA-256 hashes, as Meta asks.
 
 /** Meta's Graph API version for the events endpoint; Meta keeps each version for about two years. */

@@ -118,6 +118,7 @@ The admin's order page lists the attempts with PayFast's references. `payment_ev
 - A paid online order is Approved at once.
 - It gets **no** WhatsApp Confirm / Cancel message, because cancelling a paid order needs a refund. The WhatsApp flow is unchanged for cash on delivery.
 - Meta's Purchase (Pixel and Conversions API) is sent when the payment is confirmed, not when the order is placed.
+- The mobile app pays cash on delivery only and its orders send Meta nothing. If it ever pays online, orders must first record that they came from the app: the payment's confirmation (PayFast's notify call, the customer's return) carries no app header (`lib/server/payments/http.ts` `whenPaid`).
 - The rider message says "paid online", or "NOT PAID YET: do not deliver".
 
 **Failures, retries and the deadline:**

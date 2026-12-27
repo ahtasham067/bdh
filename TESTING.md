@@ -14,8 +14,8 @@ and pgTAP when the local Supabase is running. The pre-commit hook (`.husky/pre-c
 
 ## Unit tests (Jest)
 
-`jest.config.js` picks up `lib/**/__tests__/*.test.ts(x)` and `__tests__/*.test.ts` in a Node
-environment (`jest.environment.js` adds Node's `fetch`/`Request`/`FormData`/`File` globals, which
+`jest.config.js` picks up `lib/**/__tests__/*.test.ts(x)` and `__tests__/*.test.ts` (route handlers too,
+with their server modules mocked: `__tests__/orders-route.test.ts`) in a Node environment (`jest.environment.js` adds Node's `fetch`/`Request`/`FormData`/`File` globals, which
 Jest 27 lacks). `server-only` is mapped to an empty module so server code can be imported.
 
 ```bash

@@ -69,7 +69,7 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 | `CONTACT_EMAIL_TO`                                        | server                       | the shop's inbox                           | the owner                                                                                                                                                                                                                         |
 | `AUTH_INTERNAL_EMAIL_DOMAIN`                              | server, optional             | `accounts.example.com` (default)           | –                                                                                                                                                                                                                                 |
 | `NEXT_PUBLIC_META_PIXEL_ID`                               | public, optional             | the Pixel ID (digits)                      | Meta Events Manager → Data sources → the pixel. Built into the pages: after setting or changing it, rerun the Deploy workflow. Unset = no Meta Pixel                                                                              |
-| `META_CAPI_TOKEN`                                         | server, **secret**, optional | the Conversions API token                  | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase                                                                                                                  |
+| `META_CAPI_TOKEN`                                         | server, **secret**, optional | the Conversions API token                  | Events Manager → the pixel → Settings → Conversions API → Generate access token. Unset = no server-side Purchase. Sent for website checkout orders only: never for the mobile app's (`X-App-Platform`).                           |
 | `META_CAPI_TEST_EVENT_CODE`                               | server, optional             | unset                                      | Events Manager → Test Events, only while testing the Conversions API; remove afterwards                                                                                                                                           |
 | `WHATSAPP_TOKEN`                                          | server, **secret**, optional | a permanent System User token              | Meta Business Settings → System users. Section 39                                                                                                                                                                                 |
 | `WHATSAPP_PHONE_NUMBER_ID`                                | server, optional             | digits                                     | Meta app → WhatsApp → API Setup                                                                                                                                                                                                   |
@@ -686,7 +686,7 @@ also has (the app's contract, milestone M0a):
 - **App request logs:** every API request carrying `X-App-Platform` logs one line
   `[app] {"platform":"ios","version":"1.2.0","method":"GET","path":"/api/orders/:id"}` (`proxy.ts`; no
   query, token or address). Before an old route is retired, check in the Vercel logs that no supported
-  app version still calls it.
+  app version still calls it. An order placed with the header sends Meta no Conversions API Purchase.
 
 **Releasing an app version:** set `APP_<IOS|ANDROID>_LATEST_VERSION` to it once it is live in the store
 (the app then suggests the update). Raise `APP_<IOS|ANDROID>_MINIMUM_VERSION` only for a critical security
@@ -697,7 +697,8 @@ A redeploy is needed after changing them (Vercel reads variables at deploy).
 (`lib/server/sentry.ts`, loaded by `instrumentation.ts`). Server only: no browser script, so the CSP is
 unchanged, and no source maps are uploaded (stack traces point at the built files). No personal data:
 the SDK collects no user, cookies, headers, bodies or query strings, and every event has emails, phone
-numbers and tokens blanked. In Sentry, also turn on Data Scrubber and "Prevent Storing of IP Addresses",
+numbers and tokens blanked. In Sentry, also turn on Data Scrubber and "Prevent Storing of IP Addresses"
+(the privacy policy says Sentry is set not to store the app's IP addresses, so keep it on),
 and an alert that emails the owner for new and regressed issues. Without the DSN nothing is sent and the
 SDK isn't loaded.
 

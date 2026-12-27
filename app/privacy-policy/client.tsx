@@ -26,8 +26,8 @@ export default function PrivacyPolicyPage() {
       <PolicyArticle updated={PRIVACY_POLICY_UPDATED}>
         <Section title="Who we are">
           <p>
-            {BRAND.name}, a shop in Sahiwal, Punjab, Pakistan, with three outlets. This policy covers our website and the {APP_NAME} app for Android, which
-            shows the same website.
+            {BRAND.name}, a shop in Sahiwal, Punjab, Pakistan, with three outlets. This policy covers our website (which you can also install from your browser)
+            and our {APP_NAME} app for Android and iPhone, from Google Play and the App Store.
           </p>
           <List>
             {STORE_OUTLETS.map((outlet) => (
@@ -75,7 +75,7 @@ export default function PrivacyPolicyPage() {
               <span className={strong}>When you call or message us on WhatsApp:</span> what you tell us there.
             </li>
           </List>
-          <p>We only take cash on delivery, so we never ask for card or bank details.</p>
+          <p>When you pay cash on delivery or at pickup, we never ask for card or bank details.</p>
         </Section>
 
         <Section title="What we collect automatically">
@@ -85,10 +85,13 @@ export default function PrivacyPolicyPage() {
               cookies and without identifying you.
             </li>
             <li>
-              <span className={strong}>Meta Pixel:</span> to measure our ads on Facebook and Instagram, Meta’s pixel records the shop pages you view and what
-              you do there (viewing or searching for products, adding to the cart, starting checkout, placing an order, contacting us). Meta may set its cookies
-              (_fbp, _fbc). When you place an order, our server also tells Meta about the order (its value and products), with your email address and phone
-              number in a one-way scrambled form (hashed), your IP address and your browser type, so Meta can match the order to an ad.
+              <span className={strong}>Meta Pixel:</span> to measure our ads on Facebook and Instagram, Meta’s pixel records the pages of our website you view
+              and what you do there (viewing or searching for products, adding to the cart, starting checkout, placing an order, contacting us). Meta may set
+              its cookies (_fbp, _fbc). When you place an order on our website, our server also tells Meta about the order (its value and products), with your
+              email address and phone number in a one-way scrambled form (hashed), your IP address and your browser type, so Meta can match the order to an ad.
+              Orders placed in our app from Google Play or the App Store are not reported to Meta for its ads, and the app itself has no ads, advertising ID or
+              analytics. When the app opens a page of our website in your phone’s browser (help, order tracking, this policy), that page is our website, and the
+              pixel runs there as on any visit.
             </li>
             <li>
               <span className={strong}>Security:</span> to stop password guessing and spam, we count recent attempts to log in, register, order or send a
@@ -97,6 +100,14 @@ export default function PrivacyPolicyPage() {
             <li>
               <span className={strong}>Safe retries:</span> when our app places an order or starts an online payment, we keep our answer for about a day, so
               that trying again after a lost connection gives the same order instead of a second one. A guest’s order link in it is kept only in encrypted form.
+            </li>
+            <li>
+              <span className={strong}>Crash reports:</span> when our app or our server runs into an error, Sentry, our error-reporting service, receives a
+              report of what went wrong: the screen or page and, from the app, its version and the kind of phone. Email addresses, phone numbers, passwords and
+              login tokens are removed from it, and so is what the request carried (its contents, headers and query). A report from the app can carry a random
+              number that Sentry gives that installation of the app, never your name or customer number. The app also tells Sentry each time it is used whether
+              it crashed, so we can count how often it does, and sends timing data for about 1 in 10 uses, to find what is slow. Our server’s reports never
+              carry your IP address, and Sentry is set not to store the app’s.
             </li>
             <li>
               <span className={strong}>Order notifications in our app:</span> if you allow notifications, the app sends us its notification address (a push
@@ -142,12 +153,12 @@ export default function PrivacyPolicyPage() {
               <span className={strong}>The services that run the shop for us:</span> Supabase (our database and logins, on servers in Mumbai), Vercel (website
               hosting), Resend (password reset emails, and contact form messages to us), Google (the map of our shop on the contact page loads from Google,
               which receives your IP address and browser details as with any Google map), Meta (as above), Expo with Google (Firebase Cloud Messaging) or Apple
-              (the push token and the notification’s text, to deliver our app’s order notifications) and, when we confirm orders on WhatsApp, Meta’s WhatsApp
-              (your phone number, name, order number and total, so we can send you the confirmation message, and your Confirm reply; then your name, order
-              number and the parcel&apos;s tracking number once it is with the courier). When you pay online, PayFast (our payment provider) receives the order
-              number, the amount, and your email address and phone number, and you enter your card, bank or wallet details on PayFast’s own page: we never see
-              or keep them; PayFast tells us only whether the payment went through, its reference and the way you paid. Cloudinary stores our product photos and
-              receives none of your details.
+              (the push token and the notification’s text, to deliver our app’s order notifications), Sentry (error reports, as above) and, when we confirm
+              orders on WhatsApp, Meta’s WhatsApp (your phone number, name, order number and total, so we can send you the confirmation message, and your
+              Confirm reply; then your name, order number and the parcel&apos;s tracking number once it is with the courier). When you pay online, PayFast (our
+              payment provider) receives the order number, the amount, and your email address and phone number, and you enter your card, bank or wallet details
+              on PayFast’s own page: we never see or keep them; PayFast tells us only whether the payment went through, its reference and the way you paid.
+              Cloudinary stores our product photos and receives none of your details.
             </li>
             <li>Anyone the law requires us to give them to.</li>
           </List>
