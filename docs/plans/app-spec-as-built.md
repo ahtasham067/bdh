@@ -196,3 +196,34 @@ items, plus nits. All are folded in; where this section and "Changes" differ, th
   - every `docs/APP` link anchor resolves (a script over the headings);
   - the stale words grepped again: the remaining "today" lines are still true (follow-ups not done, the
     shop's hours, sign-up).
+
+## After the code review
+
+An independent review of the diff found 2 must-fix, 6 should-fix and some nits. All are fixed.
+
+- **Must-fix:**
+  - **The shop's contact is in `GET /api/app/config`** (`lib/server/app-config.ts`, `contact: { phone,
+whatsapp }`, since November). The plan review's "never built" was wrong. The app doesn't use it: it shows
+    the contact from its vendored `lib/store-contact.ts`. The note and FEATURES say so, and it is no longer
+    listed as the owner's.
+  - **More settings gate built work:** the server ignores `Idempotency-Key` until `IDEMPOTENCY_SECRET` is
+    set, and the update prompts need the `APP_IOS_*` and `APP_ANDROID_*` variables. The note lists them with
+    push and app links, and DATA_AND_SECURITY's risk 2 says so.
+- **Should-fix:**
+  - **DATA_AND_SECURITY's risk table:** the old directions no longer follow "Done", and the column reads
+    "Suggested direction (done where marked)".
+  - **YOU_MUST_DO:**
+    - the phone rule's "needs NEW work" is built (M0b);
+    - the WhatsApp template `order_confirmation_v2` is approved by Meta, as API_CONTRACT says.
+  - **TEST_PLAN's flows:** some have names that differ from the table.
+  - **STACK_AND_PLAN:** a missing full stop.
+- **Nits:**
+  - "Delivered is final" is built in the API, the database and the admin pages (API_CONTRACT,
+    BUSINESS_RULES, FEATURES);
+  - `npm run api:lan` runs in its own terminal;
+  - the `e2e` profile's address in `eas.json`;
+  - the note says the app's AUTOPILOT_STATE is brought up to date by A10;
+  - the load-failure warning's tags;
+  - CI "would need a read-only token", not "can't".
+- **Left as it is:** the website's `TESTING.md` still mentions `adb reverse` for the app. It is outside
+  `docs/APP`, and A10's report lists it.
