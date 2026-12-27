@@ -92,3 +92,58 @@ Documentation only. `docs/APP/openapi.yaml` is not touched (the app pins it; W4 
   - lint and the build: no code changes, but the pre-commit hook runs them.
 - **Links:** every link anchor in the changed files resolves (a small script over the headings).
 - **The PR:** the `run-e2e` label (the rule for website PRs); then the deploy is watched to the end.
+
+## Plan review
+
+An independent review checked the corrections in the code (all hold) and found 3 must-fix and 7 should-fix
+items, plus nits. All are folded in; where this section and "Changes" differ, this section wins.
+
+- **Must-fix:**
+  - **The status note can't say every "NEW" item works.** Built is not working:
+    - push sends nothing until `EXPO_ACCESS_TOKEN` is set;
+    - app links need the domain, `APPLE_TEAM_ID` and the Play SHA-256 (`public/.well-known/assetlinks.json`
+      is `[]`);
+    - FEATURES' "NEW GET /api/app/config" for the shop's contact was never built (it returns versions and
+      flags only).
+
+    The note names these exceptions. The lines that contradict it are fixed inline too:
+    - FEATURES' "not enforced today";
+    - DATA_AND_SECURITY's "Nothing here is fixed by this pack" and "Suggested direction (not done)";
+    - the risks that are closed (2, 6, 9, 11, 15, 16).
+
+  - **CI is GitHub Actions** (lint, format, typecheck, Jest, `api:check`), not EAS Workflows. The EAS
+    Maestro smoke workflow exists but needs a paid Expo plan and has never run. STACK_AND_PLAN and TEST_PLAN
+    say so.
+  - **The environment table's "Where" column:**
+    - `eas.json` sets only `EXPO_PUBLIC_APP_ENV` (and the e2e profile's API address);
+    - preview and production take `EXPO_PUBLIC_API_BASE_URL` (and `EXPO_PUBLIC_SITE_URL`,
+      `APP_LINKS_HOST`) from the EAS environment variables, which `eas update` also reads;
+    - `APP_LINKS_HOST` gets a row.
+- **Should-fix:**
+  - **PayFast:** FEATURES' flag row and the SCREENS_AND_FLOWS sitemap line too.
+  - **DATA_AND_SECURITY's "API base URL (the site's address)":** allows `api.`.
+  - **Source maps:** for an EAS Update, they are uploaded by hand (`sentry-expo-upload-sourcemaps`).
+  - **The unreachable notice:** in SCREENS_AND_FLOWS "App-wide states" too.
+  - **Rule: every heading and section number stays.** The app links to `docs/spec` anchors and quotes
+    section names.
+  - **The env vars aren't claimed as set:** the owner's list is pointed to instead.
+  - **The app's AUTOPILOT_STATE is stale** (A9b): the app's A10 updates it. The note points to the app's
+    README and AUTOPILOT_STATE as the record.
+- **Nits:**
+  - Maestro: the flows not written are "to write", not "covered by Jest";
+  - the contract checks use Ajv;
+  - `PARITY_NEXT_HOST` exists;
+  - "no cable, no `adb reverse`" (Maestro on a phone uses `adb` over Wireless debugging);
+  - the old status paragraphs (STACK_AND_PLAN, API_CONTRACT) merge into the new note;
+  - the project tree pointer names `app/products/[slug].tsx`;
+  - NON_FUNCTIONAL's scrubbed fields add cookie and set-cookie.
+- **Checks added:**
+  - no heading changed: `git diff main -- docs/APP | grep '^[-+]#'` prints nothing;
+  - `openapi.yaml` and `design/` unchanged: `git diff --quiet main -- docs/APP/openapi.yaml docs/APP/design`;
+  - the stale words grepped again after editing;
+  - the pre-commit hook runs `run-tests.sh` and ESLint, not the build: the build runs by hand.
+- **For A10 (the app):**
+  - take the snapshot from `bdh` main's merge commit, and update SOURCE.md's source row and its
+    "Refreshing" command;
+  - the Wi-Fi local decision can go once "Start the build" and the environment table say Wi-Fi;
+  - the re-snapshot breaks no test: only `tokens.test.ts` reads `docs/spec`, and its file is unchanged.
