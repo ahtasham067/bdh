@@ -89,9 +89,9 @@ export default function PrivacyPolicyPage() {
               and what you do there (viewing or searching for products, adding to the cart, starting checkout, placing an order, contacting us). Meta may set
               its cookies (_fbp, _fbc). When you place an order on our website, our server also tells Meta about the order (its value and products), with your
               email address and phone number in a one-way scrambled form (hashed), your IP address and your browser type, so Meta can match the order to an ad.
-              Orders placed in our app from Google Play or the App Store are not reported to Meta, and the app itself has no ads, advertising ID or analytics.
-              When the app opens a page of our website in your phone’s browser (help, order tracking, this policy), that page is our website, and the pixel runs
-              there as on any visit.
+              Orders placed in our app from Google Play or the App Store are not reported to Meta for its ads, and the app itself has no ads, advertising ID or
+              analytics. When the app opens a page of our website in your phone’s browser (help, order tracking, this policy), that page is our website, and the
+              pixel runs there as on any visit.
             </li>
             <li>
               <span className={strong}>Security:</span> to stop password guessing and spam, we count recent attempts to log in, register, order or send a
@@ -104,9 +104,10 @@ export default function PrivacyPolicyPage() {
             <li>
               <span className={strong}>Crash reports:</span> when our app or our server runs into an error, Sentry, our error-reporting service, receives a
               report of what went wrong: the screen or page and, from the app, its version and the kind of phone. Email addresses, phone numbers, passwords and
-              login tokens are removed from it, and so is what the request carried (its contents, headers and query). If you are logged in to the app, its
-              report carries your customer number. The app also sends Sentry timing data for about 1 in 10 uses, to find slow screens. Sentry is set not to
-              store IP addresses.
+              login tokens are removed from it, and so is what the request carried (its contents, headers and query). A report from the app can carry a random
+              number that Sentry gives that installation of the app, never your name or customer number. The app also tells Sentry each time it is used whether
+              it crashed, so we can count how often it does, and sends timing data for about 1 in 10 uses, to find what is slow. Our server’s reports never
+              carry your IP address, and Sentry is set not to store the app’s.
             </li>
             <li>
               <span className={strong}>Order notifications in our app:</span> if you allow notifications, the app sends us its notification address (a push

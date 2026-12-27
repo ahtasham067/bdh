@@ -134,7 +134,7 @@ test('the privacy policy is linked from the footer and names what is collected',
   }
   await expect(page.getByRole('main')).toContainText('cash on delivery');
   // The mobile app's orders aren't reported to Meta, and crash reports go to Sentry (docs/plans/app-orders-no-meta.md).
-  await expect(page.getByRole('main')).toContainText('Orders placed in our app from Google Play or the App Store are not reported to Meta');
+  await expect(page.getByRole('main')).toContainText('Orders placed in our app from Google Play or the App Store are not reported to Meta for its ads');
   await expect(page.getByRole('main')).toContainText('Crash reports:');
-  await expect(page.getByRole('main')).toContainText('Sentry is set not to store IP addresses');
+  await expect(page.getByRole('main')).toContainText('Our server’s reports never carry your IP address, and Sentry is set not to store the app’s');
 });
