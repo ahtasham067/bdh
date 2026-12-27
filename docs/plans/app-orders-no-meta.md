@@ -34,61 +34,109 @@ say:
 The app's release notes (bdh-app `docs/release/PRIVACY_ANSWERS.md`, "The website's privacy policy:
 what it still needs") have a draft.
 
-## Changes
+## Changes (after the plan review)
 
-1. **`lib/server/meta-capi.ts`:** `fromMobileApp(request)`, true when the request carries
-   `X-App-Platform` (any value; it is the app's header, and a browser that sends it only opts itself
-   out). The doc comment gives the reason.
-2. **`app/api/orders/route.ts`:** no `sendPurchaseEvent` when `fromMobileApp(request)`.
+1. **`lib/server/app-request-log.ts`:** `isAppRequest(headers)`, true when the request carries
+   `X-App-Platform` (any value, an empty one too). `appRequestEntry` uses it, and so does the orders route.
+   The header can only switch the Purchase off, so trusting it is safe.
+2. **`app/api/orders/route.ts`:** no `sendPurchaseEvent` when `isAppRequest(request.headers)`.
    - Everything else is unchanged: the WhatsApp confirmation, the push, the order.
-   - The comment says why, and why `whenPaid` needs no check.
-3. **`lib/server/payments/http.ts` `whenPaid`:** a comment only (app orders never pay online).
-4. **The privacy policy:**
-   - **"What we collect automatically" gets a Crash reports item.** When the app or the server runs into
-     an error, Sentry receives a report: the screen or page, the app's version and the kind of phone.
-     Before it leaves the phone or the server, names, phone numbers, email addresses, addresses,
-     passwords, tokens and links with personal details are removed. A logged-in customer's report in the
-     app carries only their customer number. The IP address is not sent with the app's reports, which
-     needs the app's change below.
-   - **The Meta Pixel item** says it runs on the website only. Orders placed in the app are not reported
-     to Meta, and the app itself has no ads, advertising ID, analytics or tracking.
-   - **"The services that run the shop for us"** adds Sentry (error reports, as above).
-   - `PRIVACY_POLICY_UPDATED` becomes 27 December 2026.
+   - The comment says why.
+3. **`lib/server/payments/http.ts` `whenPaid`:** a comment. App orders never pay online today: the app
+   sends `paymentMethod: 'cod'` and never calls `/api/payments/*`. If the app ever pays online, orders
+   first need to record where they came from, as PayFast's notify call carries no app header.
+   `docs/PAYMENTS.md` records it.
+4. **The privacy policy** (`app/privacy-policy/client.tsx`):
+   - **"Who we are":** the website (which can also be installed from the browser), and the BDH app for
+     Android and iPhone from Google Play and the App Store. The old "the app for Android, which shows the
+     same website" was the never-published Trusted Web Activity.
+   - **The Meta Pixel item:**
+     - it runs on our website's pages;
+     - orders placed in our app from Google Play or the App Store are not reported to Meta;
+     - the app itself has no ads, advertising ID or analytics.
+     - Website pages the app opens in your phone's browser (help pages, order tracking, this policy) are our
+       website, and the Pixel runs there as on any visit. That is the honest state today. Whether the
+       app should open them without the Pixel is an owner decision, recorded in bdh-app's YOU_MUST_DO.
+   - **Crash reports** (new item in "What we collect automatically"):
+     - when the app or our server runs into an error, Sentry receives a report of what went wrong (the
+       screen or page, the app's version, the kind of phone);
+     - email addresses, phone numbers, passwords and tokens are removed, and so are the request's body,
+       headers and query;
+     - in the app, a logged-in customer's report carries their customer number;
+     - the app also sends Sentry timing data for about 1 in 10 uses, to find slow screens;
+     - Sentry is set not to store IP addresses (its "Prevent Storing of IP Addresses", which
+       docs/APP/YOU_MUST_DO.md and docs/PRODUCTION_DEPLOYMENT_GUIDE.md already require).
+     - No code override of the IP: the app's scrubber keeps only `user.id`, guests have no user, and traces
+       skip `beforeSend`. The project setting covers all of them.
+   - **"The services that run the shop for us"** adds Sentry.
+   - **"What you give us"** loses the old "We only take cash on delivery" line, which contradicted the
+     online payments item. The new sentence keeps "cash on delivery" for `e2e/pwa.spec.ts`.
+   - **`PRIVACY_POLICY_UPDATED`** is the deploy day. `lib/privacy-policy.ts`'s comment covers both apps.
 5. **Docs:**
-   - the CLAUDE.md Meta Pixel / Conversions API line;
-   - `docs/APP/DATA_AND_SECURITY.md` "Privacy": the policy now covers crash reports and no tracking, and
-     app orders send nothing to Meta;
-   - `docs/APP/YOU_MUST_DO.md`'s "Privacy policy URL" row.
+   - **CLAUDE.md:**
+     - line 99: the header now also turns off Meta's server Purchase;
+     - the Meta line: not for app orders;
+     - the Jest roots line, for the new route test.
+   - **docs/PRODUCTION_DEPLOYMENT_GUIDE.md:** the `META_CAPI_TOKEN` row and the app request logs.
+   - **docs/APP:**
+     - API_CONTRACT.md: the headers line, and the Sentry scrubbing claim (no names or addresses in free
+       text);
+     - DATA_AND_SECURITY.md "Privacy";
+     - YOU_MUST_DO.md's "Privacy policy URL" row.
+   - **TESTING.md:** the Jest row. `docs/APP/openapi.yaml` is left alone (the app pins it).
 
-**The app's side** comes in a separate bdh-app change, after this one: its Sentry events get
-`user.ip_address` overridden. Sentry's React Native docs say the backend infers the IP by default unless
-`setUser` gives another value ("Users' IP Addresses"). The policy's "not sent" holds once that change is
-merged. No app build exists, and the app's Sentry DSN isn't set yet, so no report goes out before then.
+**The app's follow-up** (bdh-app, after this merges and deploys):
+
+- **PRIVACY_ANSWERS.md:**
+  - the policy's date;
+  - the Meta decision section marked done;
+  - "what it still needs" replaced by what the live policy says;
+  - the Pixel in opened pages as an owner decision.
+- **YOU_MUST_DO:** that decision.
 
 ## Tests
 
-- **Jest** (`lib/server/__tests__/meta-capi.test.ts`), `fromMobileApp`:
-  - a browser request (no header) gets the Purchase;
-  - `X-App-Platform: ios`, `android`, an unknown value and an empty value don't.
-- **Jest, a new route test** (`app/api/orders/__tests__/route.test.ts`):
-  - `POST` with the backend, rate limits, idempotency and `after` mocked;
-  - a website checkout order queues `sendPurchaseEvent` once;
-  - the same order with `X-App-Platform: android` doesn't, but still queues the WhatsApp confirmation and
-    the push;
-  - staff's phone order (adminCreated) still gets no Purchase.
-
-  If mocking the route's modules proves too heavy, the decision moves into one exported function
-  (`purchaseOnOrder(request, body, data)`) tested on its own, and the route calls it.
-
-- **Playwright:** `e2e/` checks the policy's new words on `/privacy-policy` (Crash reports, Sentry, the
-  app's orders and Meta). The full suite runs through the `run-e2e` label.
+- **Jest, a route test (`__tests__/orders-route.test.ts`, the root Jest reads).** It imports
+  `@/app/api/orders/route` with these mocked: `next/server`'s `after` (its callbacks collected), the
+  backend, rate limits, idempotency, WhatsApp, push, and `meta-capi`'s `conversionsApiEnabled` (the
+  pixel id is empty in tests).
+  - a website checkout order queues one Purchase, the WhatsApp confirmation and the push;
+  - the same order with `X-App-Platform: android`, `ios` or an empty value: no Purchase, the rest
+    unchanged;
+  - staff's phone order (adminCreated): no Purchase, as before;
+  - an online payment order: no Purchase at order time, as before.
+- **Jest:** `isAppRequest` and `appRequestEntry` (`lib/server/__tests__/app-request-log.test.ts`).
+- **Playwright:** `e2e/pwa.spec.ts`'s privacy test also checks Crash reports, Sentry, and that app orders
+  are not reported to Meta. The full suite runs through the `run-e2e` label.
 - **The rest:**
   - `./run-tests.sh` (both type checks, Jest, the parity harness's units, pgTAP);
-  - `npm run lint`, `npm run build`, `npm run parity:check`.
-  - No migration, so the migration safety checks don't apply. `supabase db lint` runs anyway.
+  - `npm run lint`, the format check on changed files (`scripts/ci/format-check.sh`), `npm run build`,
+    `npm run parity:check`, `supabase db lint`;
+  - no migration.
 
 ## Not changed
 
 - The Pixel on the website, and the Purchase for website orders.
 - The WhatsApp confirmation for app orders. It is the shop's own order message (Meta only delivers it,
   as for website orders) and is described in the policy already.
+
+## Plan review
+
+An independent review found 4 must-fix and 6 should-fix items, plus nits. All are folded in above.
+
+- **Must-fix:**
+  - the route test's place: Jest's roots are `lib/` and `__tests__/`;
+  - "the app" was ambiguous: the never-published Trusted Web Activity versus the native app;
+  - the Pixel runs in the website pages the app opens;
+  - an IP override in the app couldn't cover guests or traces. The project setting does.
+- **Should-fix:**
+  - the scrubbing claim (names and addresses in free text aren't removed);
+  - performance traces;
+  - the docs list;
+  - the app's follow-up;
+  - future online payments need an order-origin marker;
+  - the format check.
+- **Nits:**
+  - one `isAppRequest`;
+  - the old cash-only line;
+  - the date is the deploy day.
