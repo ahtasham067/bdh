@@ -39,7 +39,7 @@ test('the service worker, the offline page and the asset links are served as wha
   expect(worker.status()).toBe(200);
   expect(worker.headers()['content-type']).toContain('application/javascript');
   expect(worker.headers()['cache-control']).toContain('no-store');
-  expect(worker.headers()['content-security-policy']).toContain('connect-src \'self\' https://res.cloudinary.com');
+  expect(worker.headers()['content-security-policy']).toContain("connect-src 'self' https://res.cloudinary.com");
 
   const offline = await request.get('/offline');
   expect(offline.status()).toBe(200);
@@ -133,4 +133,8 @@ test('the privacy policy is linked from the footer and names what is collected',
     await expect(page.getByRole('heading', { name: section })).toBeVisible();
   }
   await expect(page.getByRole('main')).toContainText('cash on delivery');
+  // The mobile app's orders aren't reported to Meta, and crash reports go to Sentry (docs/plans/app-orders-no-meta.md).
+  await expect(page.getByRole('main')).toContainText('Orders placed in our app from Google Play or the App Store are not reported to Meta');
+  await expect(page.getByRole('main')).toContainText('Crash reports:');
+  await expect(page.getByRole('main')).toContainText('Sentry is set not to store IP addresses');
 });
