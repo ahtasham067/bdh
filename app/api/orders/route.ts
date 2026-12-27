@@ -3,6 +3,7 @@ import { backendFetch } from '@/lib/server/backend';
 import { capPerPage } from '@/lib/server/page-size';
 import { normalizePakistaniMobile } from '@/lib/phone';
 import { browserContext, conversionsApiEnabled, sendPurchaseEvent } from '@/lib/server/meta-capi';
+import { isAppRequest } from '@/lib/server/app-request-log';
 import { hitRate, isRateBlocked, limitRequest, RATE_RULES, tooManyRequests } from '@/lib/server/rate-limit';
 import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
 import { queueOrderPush } from '@/lib/server/push';
@@ -136,8 +137,10 @@ export async function POST(request: NextRequest) {
     // An order paid online (docs/PAYMENTS.md) is confirmed by its payment: its Purchase goes once PayFast
     // confirms it (app/api/payments/...), and it gets no WhatsApp Confirm / Cancel (it is Approved when paid).
     const online = isOnlineMethod(body?.paymentMethod) && body?.adminCreated !== true;
-    // Meta's server copy of the Purchase, after answering: checkout orders only, not staff's phone orders.
-    if (!online && conversionsApiEnabled() && body?.adminCreated !== true && data?.orderId) {
+    // Meta's server copy of the Purchase, after answering: the website's checkout orders only, not staff's
+    // phone orders, and not the mobile app's (`X-App-Platform`): the app does no tracking (no Meta events,
+    // no tracking prompt; docs/APP/DATA_AND_SECURITY.md "Privacy"), and the Pixel never runs in it.
+    if (!online && conversionsApiEnabled() && body?.adminCreated !== true && data?.orderId && !isAppRequest(request.headers)) {
       const context = browserContext(request);
       after(() => sendPurchaseEvent(String(data.orderId), context));
     }

@@ -31,10 +31,17 @@ export function loggedPath(pathname: string): string {
     .slice(0, 200);
 }
 
+/**
+ * Whether a request comes from the mobile app: it carries `X-App-Platform`, whatever its value (an empty
+ * one too). The website never sends it. Besides the log line, it keeps app orders from Meta's Conversions
+ * API (app/api/orders/route.ts); a browser sending it only turns that off for itself.
+ */
+export const isAppRequest = (headers: Headers) => headers.get('x-app-platform') !== null;
+
 /** What to log for a request, or null when it isn't the app's (no `X-App-Platform`). */
 export function appRequestEntry(headers: Headers, method: string, pathname: string): AppRequestEntry | null {
-  const rawPlatform = headers.get('x-app-platform');
-  if (rawPlatform === null) return null;
+  if (!isAppRequest(headers)) return null;
+  const rawPlatform = headers.get('x-app-platform') ?? '';
   const platform = rawPlatform.trim().toLowerCase();
   const rawVersion = headers.get('x-app-version')?.trim() ?? '';
   return {

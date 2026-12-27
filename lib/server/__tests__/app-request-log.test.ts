@@ -1,4 +1,4 @@
-import { appRequestEntry, appRequestLine, loggedPath } from '../app-request-log';
+import { appRequestEntry, appRequestLine, isAppRequest, loggedPath } from '../app-request-log';
 
 const headers = (values: Record<string, string>) => new Headers(values);
 
@@ -30,4 +30,10 @@ test('one JSON line, so a value can never start a new log line', () => {
   const line = appRequestLine({ platform: 'other', version: 'invalid', method: 'GET', path: '/api/me' });
   expect(line).toBe('[app] {"platform":"other","version":"invalid","method":"GET","path":"/api/me"}');
   expect(line).not.toContain('\n');
+});
+
+test("isAppRequest: the app's header, whatever its value; never the website's requests", () => {
+  expect(isAppRequest(new Headers())).toBe(false);
+  expect(isAppRequest(new Headers({ 'x-app-version': '1.0.0' }))).toBe(false);
+  for (const platform of ['ios', 'android', 'Android', 'windows phone', '']) expect(isAppRequest(new Headers({ 'X-App-Platform': platform }))).toBe(true);
 });
