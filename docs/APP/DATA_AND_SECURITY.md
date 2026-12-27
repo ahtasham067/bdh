@@ -167,7 +167,7 @@ Counters live in `public.rate_limits` and are shared by every serverless instanc
 
 ## Privacy
 
-- **Collected by the app**, on top of the website (the policy, `lib/privacy-policy.ts` and `app/privacy-policy/client.tsx`, already covers the first two; crash reports and "the app does no tracking" are still to be added):
+- **Collected by the app**, on top of the website (the policy, `lib/privacy-policy.ts` and `app/privacy-policy/client.tsx`, covers all three, and that the app does no tracking, since 28 December 2026):
   - the push token and platform
   - the app version
   - crash reports in Sentry (no names, phone numbers, emails, addresses or tokens)
@@ -178,7 +178,7 @@ Counters live in `public.rate_limits` and are shared by every serverless instanc
   - there is no retention period
   - the Google Play Data safety answers about deletion must match exactly this: the email and phone are deleted, the rest is kept
 - **Guests:** no account. Their order data stays; a guest can ask the shop by phone or email to remove something.
-- **Not collected (decided):** contacts, photos, advertising ID or tracking. **No third-party tracking:** no Meta app events, no ads, no analytics SDKs, so there is no iOS tracking (ATT) prompt. App Store label: "Data Not Used to Track You". Tracking can be added later only if the client asks.
+- **Not collected (decided):** contacts, photos, advertising ID or tracking. **No third-party tracking:** no Meta app events, no ads, no analytics SDKs, so there is no iOS tracking (ATT) prompt. The website's server sends Meta no Conversions API Purchase for the app's orders (`X-App-Platform`, `app/api/orders/route.ts`). Website pages the app opens in the phone's browser are the website, with its Meta Pixel. App Store label: "Data Not Used to Track You". Tracking can be added later only if the client asks.
 - **Firebase** delivers Android pushes (FCM) only. It receives the push token and the notification text, holds no business data, and no other Firebase product is used.
 - **Supabase** is the only database, shared by the website and the app.
 - **Store forms:** App Store privacy labels and the Google Play Data safety form must match this list.
