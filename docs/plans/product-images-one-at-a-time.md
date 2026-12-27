@@ -31,7 +31,7 @@ time (`uploadPendingImages`), so only the existing-product path is affected.
    Because every answer then reads the list after every earlier insert, the last answer to arrive is the
    newest list. A refused file (wrong type) is shown with its error and not sent, as before. A send
    never rejects the chain (its failures are shown on its tile, as before).
-2. **`e2e/product-images.spec.ts`:** the same desktop test records the upload requests' start and end
+2. **`e2e/product-images.spec.ts`** (superseded by the plan review below, which counts in the page): the same desktop test records the upload requests' start and end
    (`request`, `requestfinished` and `requestfailed` for `POST /api/products/7/images`) and expects them to
    alternate: no upload starts before the one before it has finished. Without the fix this fails every
    time, as two files chosen together start together; it doesn't depend on which answer is faster. The
@@ -114,3 +114,37 @@ Its other findings, all taken:
   - starting every upload at once fails at "Waiting to upload eraser-5.png";
   - calling the upload before its tile exists fails at eraser-4's progress bar.
 - **`lib/client/__tests__/upload.test.ts`:** 3 of 3 passed.
+- **Checks:**
+  - `./run-tests.sh` PASS: both type checks, Jest 1148 tests, the parity harness, the CI scripts, pgTAP
+    and ESLint;
+  - `npm run build` passes.
+
+## After the code review
+
+An independent review of the diff found no must-fix. Its should-fix items are fixed:
+
+- **A new product's two messages.** When a choice holds a refused file and also more good files than
+  there is room for, both messages show. The room message no longer gets lost.
+- **The test reads the upload count with a poll.** `send()` follows a token read that could, near the
+  token's expiry, wait for a refresh.
+- **Only a POST takes the hold.** A GET of the list would no longer clear it.
+
+Nits fixed: the `active` field typed in the test, the header comment (a new product uploads cover first),
+and the plan's first test idea marked superseded.
+
+Left as they are:
+
+- **The time limit covers the whole request,** not idle time. A 4 MB picture would need a link under
+  about 180 kbit/s to fail. The function's own 60 seconds is the tighter limit there, if Vercel doesn't
+  buffer the body first (not checked).
+- **Older behaviour, unchanged:** refused and failed tiles keep the alt text "Uploading …". Their previews
+  are revoked only when the page goes.
+- **Rare edges, unchanged:** opening the same product again while an old queue still runs gives two
+  queues (the server still refuses a sixth picture, shown on its tile). Deleting the product while
+  uploads wait leaves the rest failing quietly in the background.
+
+Re-run after the fixes, on a rebuilt stack:
+
+- `e2e/product-images.spec.ts` with `--repeat-each=8`: 88 of 88 passed;
+- the other specs that upload files (`admin`, `audit-fixes`, `brands`, `bulk-products`,
+  `category-import-export`, `import-export`): 45 of 45 passed.

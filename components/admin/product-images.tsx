@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
 // /api/products/:id/images; on a new product the chosen files wait (with their previews) and are
 // uploaded, cover first, right after the product is created (uploadPendingImages).
 //
-// Pictures go up one at a time, in the order chosen, on an edit as on a new product. Each answer lists
+// Pictures go up one at a time, on an edit (in the order chosen) as on a new product (cover first). Each answer lists
 // every picture stored so far, which replaces the list shown: with two uploads at once, an answer could
 // already hold the other one's picture while it still counted as uploading (the count too high, a file
 // refused for want of room), or an older answer could arrive last and hide a stored picture. For the
@@ -147,20 +147,21 @@ export function ProductImagesField({
   const uploadsPending = inFlight > 0;
 
   const addFiles = (files: File[]) => {
-    setProblem('');
     // A refused file (its type or size) takes no room: only the files that can be added are counted.
     const room = MAX_PRODUCT_IMAGES - count;
     const valid = files.filter((file) => !productImageProblem(file));
-    if (valid.length > room)
-      setProblem(`A product can have at most ${MAX_PRODUCT_IMAGES} pictures: ${room === 0 ? 'none' : `only ${room}`} more can be added.`);
+    const roomProblem =
+      valid.length > room ? `A product can have at most ${MAX_PRODUCT_IMAGES} pictures: ${room === 0 ? 'none' : `only ${room}`} more can be added.` : '';
     const kept = valid.slice(0, Math.max(room, 0));
     if (productId === null) {
-      const refused = files.map((file) => productImageProblem(file)).find(Boolean);
-      if (refused) setProblem(refused);
+      // Both said when both apply: a refused file, and good ones left out for want of room.
+      const refused = files.map((file) => productImageProblem(file)).find(Boolean) ?? '';
+      setProblem([roomProblem, refused].filter(Boolean).join(' '));
       const added = kept.map((file, index) => ({ key: nextKey(), file, preview: URL.createObjectURL(file), isCover: pending.length === 0 && index === 0 }));
       onPendingChange([...pending, ...added]);
       return;
     }
+    setProblem(roomProblem);
     // Every file shows at once, in the order chosen (a refused one with why); the others go up in turn.
     const accepted = new Set(kept);
     const entries: Upload[] = [];

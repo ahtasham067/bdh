@@ -214,13 +214,15 @@ test.describe('the browser', () => {
         return send.call(this, body);
       };
     });
-    const uploads = () => page.evaluate(() => (window as unknown as { pictureUploads: { sent: number; most: number } }).pictureUploads);
+    const uploads = () => page.evaluate(() => (window as unknown as { pictureUploads: { sent: number; active: number; most: number } }).pictureUploads);
     // An upload can be held back, to see the ones after it wait.
     let hold: Promise<void> | null = null;
     await page.route('**/api/products/7/images', async (route) => {
-      const waitFor = route.request().method() === 'POST' ? hold : null;
-      hold = null;
-      if (waitFor) await waitFor;
+      if (route.request().method() === 'POST' && hold) {
+        const waitFor = hold;
+        hold = null;
+        await waitFor;
+      }
       await route.continue();
     });
     await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
@@ -257,7 +259,7 @@ test.describe('the browser', () => {
     await expect(section.getByRole('progressbar', { name: 'Uploading eraser-4.png' })).toBeVisible();
     await expect(section.getByRole('button', { name: 'Set as cover: picture 2' })).toBeDisabled();
     await expect(section.getByRole('button', { name: 'Delete picture 1' })).toBeDisabled();
-    expect((await uploads()).sent).toBe(4);
+    await expect.poll(async () => (await uploads()).sent).toBe(4);
     release();
     await expect(onTheirWay).toHaveCount(0);
     await expect(section.getByText('5 of 5 pictures')).toBeVisible();
