@@ -24,6 +24,12 @@ import { cn } from '@/lib/utils';
 // orders show), the others in upload order. On an edit every change is saved at once through
 // /api/products/:id/images; on a new product the chosen files wait (with their previews) and are
 // uploaded, cover first, right after the product is created (uploadPendingImages).
+//
+// Pictures go up one at a time, in the order chosen, on an edit as on a new product. Each answer lists
+// every picture stored so far, which replaces the list shown: with two uploads at once, an answer could
+// already hold the other one's picture while it still counted as uploading (the count too high, a file
+// refused for want of room), or an older answer could arrive last and hide a stored picture. For the
+// same reason the cover and delete buttons wait while pictures upload, and adding waits for a change.
 
 /** A file chosen on a new product, waiting for the product to exist. */
 export interface PendingImage {
@@ -38,6 +44,8 @@ interface Upload {
   key: string;
   name: string;
   preview: string;
+  /** False while it waits for the uploads chosen before it. */
+  started: boolean;
   progress: number;
   error: string | null;
 }
@@ -105,6 +113,8 @@ export function ProductImagesField({
   const [loading, setLoading] = useState(productId !== null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState<number | null>(null);
+  // The uploads waiting their turn: each starts when the one before has answered (or failed).
+  const queue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     if (productId === null) return;
@@ -134,34 +144,41 @@ export function ProductImagesField({
   const shownLegacy = images.length === 0 ? legacy : null;
   const count = productId === null ? pending.length : images.length + inFlight + (shownLegacy ? 1 : 0);
   const full = count >= MAX_PRODUCT_IMAGES;
+  const uploadsPending = inFlight > 0;
 
   const addFiles = (files: File[]) => {
     setProblem('');
+    // A refused file (its type or size) takes no room: only the files that can be added are counted.
     const room = MAX_PRODUCT_IMAGES - count;
-    if (files.length > room)
+    const valid = files.filter((file) => !productImageProblem(file));
+    if (valid.length > room)
       setProblem(`A product can have at most ${MAX_PRODUCT_IMAGES} pictures: ${room === 0 ? 'none' : `only ${room}`} more can be added.`);
-    const accepted = files.slice(0, Math.max(room, 0));
+    const kept = valid.slice(0, Math.max(room, 0));
     if (productId === null) {
-      const refused = accepted.map((file) => productImageProblem(file)).find(Boolean);
+      const refused = files.map((file) => productImageProblem(file)).find(Boolean);
       if (refused) setProblem(refused);
-      const added = accepted
-        .filter((file) => !productImageProblem(file))
-        .map((file, index) => ({ key: nextKey(), file, preview: URL.createObjectURL(file), isCover: pending.length === 0 && index === 0 }));
+      const added = kept.map((file, index) => ({ key: nextKey(), file, preview: URL.createObjectURL(file), isCover: pending.length === 0 && index === 0 }));
       onPendingChange([...pending, ...added]);
       return;
     }
-    for (const file of accepted) void upload(file);
+    // Every file shows at once, in the order chosen (a refused one with why); the others go up in turn.
+    const accepted = new Set(kept);
+    const entries: Upload[] = [];
+    for (const file of files) {
+      const refused = productImageProblem(file);
+      if (!refused && !accepted.has(file)) continue;
+      const entry = { key: nextKey(), name: file.name, preview: URL.createObjectURL(file), started: false, progress: 0, error: refused };
+      entries.push(entry);
+      if (!refused) queue.current = queue.current.then(() => upload(file, entry.key, entry.preview)).catch(() => undefined);
+    }
+    setUploads((list) => [...list, ...entries]);
   };
 
-  const upload = async (file: File) => {
-    const key = nextKey();
-    const preview = URL.createObjectURL(file);
-    const refused = productImageProblem(file);
-    setUploads((list) => [...list, { key, name: file.name, preview, progress: 0, error: refused }]);
-    if (refused) return;
+  const upload = async (file: File, key: string, preview: string) => {
     const body = new FormData();
     body.append('image', file);
     const progress = (fraction: number) => setUploads((list) => list.map((entry) => (entry.key === key ? { ...entry, progress: fraction } : entry)));
+    setUploads((list) => list.map((entry) => (entry.key === key ? { ...entry, started: true } : entry)));
     try {
       const result = await uploadWithProgress('admin', `/api/products/${productId}/images`, body, progress);
       const data = result.data as { images?: ProductImage[] } | null;
@@ -263,12 +280,12 @@ export function ProductImagesField({
           {productId !== null &&
             images.map((image, index) => (
               <Tile key={image.id} src={cloudinaryUrl(image.url, 320)} alt={`Picture ${index + 1}${image.isCover ? ', the cover' : ''}`} cover={image.isCover}>
-                {!image.isCover && coverButton(() => change(image, 'PUT'), busy !== null, index + 1)}
+                {!image.isCover && coverButton(() => change(image, 'PUT'), busy !== null || uploadsPending, index + 1)}
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <button
                       type="button"
-                      disabled={busy !== null}
+                      disabled={busy !== null || uploadsPending}
                       aria-label={`Delete picture ${index + 1}`}
                       className={inkButton({ tone: 'control', size: 'card', className: 'px-3 text-sale' })}
                     >
@@ -292,7 +309,7 @@ export function ProductImagesField({
               </Tile>
             ))}
           {uploads.map((entry) => (
-            <Tile key={entry.key} src={entry.preview} alt={`Uploading ${entry.name}`} cover={false}>
+            <Tile key={entry.key} src={entry.preview} alt={`${entry.started || entry.error ? 'Uploading' : 'Waiting to upload'} ${entry.name}`} cover={false}>
               {entry.error ? (
                 <>
                   <p role="alert" className="text-[13px] font-bold text-sale">
@@ -306,8 +323,10 @@ export function ProductImagesField({
                     Dismiss
                   </button>
                 </>
-              ) : (
+              ) : entry.started ? (
                 <UploadBar fraction={entry.progress} name={entry.name} />
+              ) : (
+                <p className="text-[12px] text-ink-muted">Waiting to upload</p>
               )}
             </Tile>
           ))}
@@ -320,7 +339,7 @@ export function ProductImagesField({
           type="file"
           multiple
           accept={PRODUCT_IMAGE_ACCEPT}
-          disabled={full || loading}
+          disabled={full || loading || busy !== null}
           onChange={(event) => {
             addFiles(Array.from(event.target.files ?? []));
             event.target.value = '';
@@ -329,8 +348,12 @@ export function ProductImagesField({
         />
         <label
           htmlFor={inputId}
-          aria-disabled={full || loading}
-          className={inkButton({ tone: 'outline', size: 'card', className: cn('cursor-pointer', (full || loading) && 'pointer-events-none opacity-50') })}
+          aria-disabled={full || loading || busy !== null}
+          className={inkButton({
+            tone: 'outline',
+            size: 'card',
+            className: cn('cursor-pointer', (full || loading || busy !== null) && 'pointer-events-none opacity-50'),
+          })}
         >
           <ImagePlus size={18} aria-hidden="true" />
           {full ? 'Five pictures: delete one to add another' : 'Add pictures'}

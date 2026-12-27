@@ -189,10 +189,45 @@ test.describe('the browser', () => {
     const problems = watchConsole(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await servePhotos(page);
+    // The pictures go up one at a time (each answer lists every picture stored so far, so two at once
+    // could count one twice or hide one): counted in the page, as the browser sends and ends them.
+    await page.addInitScript(() => {
+      const uploads = { sent: 0, active: 0, most: 0 };
+      (window as unknown as { pictureUploads: typeof uploads }).pictureUploads = uploads;
+      const open = XMLHttpRequest.prototype.open;
+      const send = XMLHttpRequest.prototype.send;
+      const picked = new WeakSet<XMLHttpRequest>();
+      XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
+        if (method === 'POST' && /\/api\/products\/7\/images$/.test(String(url))) picked.add(this);
+        return (open as (...args: unknown[]) => void).call(this, method, url, ...rest);
+      } as typeof XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
+        if (picked.has(this)) {
+          uploads.sent += 1;
+          uploads.active += 1;
+          uploads.most = Math.max(uploads.most, uploads.active);
+          // readyState 4 comes before load, so before the page can start the next one.
+          this.addEventListener('readystatechange', () => {
+            if (this.readyState === 4) uploads.active -= 1;
+          });
+        }
+        return send.call(this, body);
+      };
+    });
+    const uploads = () => page.evaluate(() => (window as unknown as { pictureUploads: { sent: number; most: number } }).pictureUploads);
+    // An upload can be held back, to see the ones after it wait.
+    let hold: Promise<void> | null = null;
+    await page.route('**/api/products/7/images', async (route) => {
+      const waitFor = route.request().method() === 'POST' ? hold : null;
+      hold = null;
+      if (waitFor) await waitFor;
+      await route.continue();
+    });
     await loginAdmin(page, ACCOUNTS.admin.username, ACCOUNTS.admin.password);
     await page.goto('/admin/products/7');
     const section = page.getByRole('region', { name: 'Pictures', exact: true });
     const tiles = section.getByRole('list', { name: 'Product pictures' }).getByRole('listitem');
+    const onTheirWay = section.getByRole('img', { name: /^(Uploading|Waiting to upload) / });
     await expect(section.getByText('0 of 5 pictures')).toBeVisible();
 
     const input = page.locator('#product-images');
@@ -200,15 +235,41 @@ test.describe('the browser', () => {
     await expect(section.getByText('1 of 5 pictures')).toBeVisible();
     await expect(tiles).toHaveCount(1);
     await expect(tiles.first().getByText('Cover', { exact: true })).toBeVisible();
+    await expect(onTheirWay).toHaveCount(0);
 
-    await input.setInputFiles([picture('eraser-2.png'), picture('eraser-3.png')]);
+    // A file that isn't a picture, between two: shown with why, taking no room; the other two go up.
+    await input.setInputFiles([picture('eraser-2.png'), picture('notes.txt', Buffer.from('not a picture'), 'text/plain'), picture('eraser-3.png')]);
     await expect(section.getByText('3 of 5 pictures')).toBeVisible();
+    await expect(section.getByRole('alert').filter({ hasText: 'notes.txt' })).toBeVisible();
+    await expect.poll(async () => (await uploads()).sent).toBe(3);
+    await expect(section.getByRole('progressbar')).toHaveCount(0);
+    await section.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(onTheirWay).toHaveCount(0);
+    await expect(tiles).toHaveCount(3);
+
+    // While eraser-4 is held back, eraser-5 waits its turn, the count already says five, and the cover
+    // and delete buttons wait too.
+    let release!: () => void;
+    hold = new Promise<void>((resolve) => (release = resolve));
     await input.setInputFiles([picture('eraser-4.png'), picture('eraser-5.png')]);
     await expect(section.getByText('5 of 5 pictures')).toBeVisible();
+    await expect(section.getByRole('img', { name: 'Waiting to upload eraser-5.png' })).toBeVisible();
+    await expect(section.getByRole('progressbar', { name: 'Uploading eraser-4.png' })).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Set as cover: picture 2' })).toBeDisabled();
+    await expect(section.getByRole('button', { name: 'Delete picture 1' })).toBeDisabled();
+    expect((await uploads()).sent).toBe(4);
+    release();
+    await expect(onTheirWay).toHaveCount(0);
+    await expect(section.getByText('5 of 5 pictures')).toBeVisible();
     await expect(tiles).toHaveCount(5);
+    await expect(section.getByRole('alert')).toHaveCount(0);
+    expect(await uploads()).toEqual({ sent: 5, active: 0, most: 1 });
     await expect(input).toBeDisabled();
     await expect(section.getByText('Five pictures: delete one to add another')).toBeVisible();
     await expect(section.getByText('Cover', { exact: true })).toHaveCount(1);
+    await expect(section.getByRole('button', { name: 'Set as cover: picture 2' })).toBeEnabled();
+    const stored = await pictures(request, await adminToken(request), 7);
+    expect(stored.map((image) => image.position)).toEqual([1, 2, 3, 4, 5]);
 
     // The third becomes the cover: it moves first, with the badge.
     const token = await adminToken(request);

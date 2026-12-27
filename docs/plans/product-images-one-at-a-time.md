@@ -46,3 +46,71 @@ pictures at once (each picture is under 4 MB, and the shop adds at most five).
 - The changed spec locally, repeated (`--repeat-each`), and the whole spec file.
 - The pull request runs the full end-to-end suite (`run-e2e`); once merged, the Deploy workflow runs it
   again before deploying both W5 and this change.
+
+## Plan review
+
+An independent read-only review read the failed run's artifact (`error-context.md` and the trace of Deploy
+run 52179730446) and found that the cause above is not the one that happened:
+
+- **What failed.** The page showed "4 of 5 pictures" with the alert "A product can have at most 5
+  pictures: only 1 more can be added", and only four uploads were sent: eraser-5 was dropped in the
+  browser. The answers for eraser-2 and eraser-3 came back in order.
+- **The cause: a picture counted twice.** The count is `images.length + inFlight`. When eraser-2's answer
+  already listed eraser-3's row (stored meanwhile) while eraser-3 still counted as uploading, the count
+  said four. The test chose eraser-4 and eraser-5 in that window, so `addFiles` saw room for one.
+- **The stale answer is real too, but didn't happen here.** A local probe that held the second upload
+  until the first answer was read, then delivered that first answer last, showed "1 of 5 pictures" with
+  two stored on the old code, and "2 of 5" with the fix.
+- One at a time fixes both, because no answer can then hold the row of another upload still on its way.
+  The alternatives fall short: merging the lists by id can't represent a delete, a refetch at the end
+  leaves the double count, and "ignore older answers" assumes the order sent is the order stored.
+
+Its other findings, all taken:
+
+- **A cover or delete change while uploads are queued** could cross their answers. The cover and delete
+  buttons are disabled while any upload is pending, and the file input while a change runs, so the two
+  never overlap.
+- **One upload that never ends would hold back the rest.** `uploadWithProgress` gets a time limit
+  (3 minutes: a 4 MB picture over a slow connection) and fails with the usual message when it passes.
+  Each queued send catches its own failure, so the chain always goes on.
+- **The test's request events can't prove the order.** Chromium doesn't promise the order of one
+  request's end and the next one's start. The test counts in the page instead (`addInitScript` wraps
+  `XMLHttpRequest`; a request ends at `readyState` 4, before `load`, so before the next one can start).
+- **"5 of 5" now shows at once** (queued files count), so the test waits for every upload tile to go
+  before it reads the API or sets the cover.
+- **A refused file took room.** `addFiles` sliced the chosen files before leaving out the refused ones,
+  so a valid file could be dropped with a misleading alert. Only the files that can be added count now,
+  on a new product and on an edit.
+- **Queued tiles said "Uploading" at 0%.** They say "Waiting to upload" until their turn.
+- **Leaving the page.** Save goes to the list while files may still be queued. The queue goes on after
+  the form is gone, as uploads already in flight did before; closing the tab stops it, as it stopped
+  those. Recorded here, not changed.
+
+## As built
+
+- **`components/admin/product-images.tsx`:**
+  - every chosen file shows at once, in order (a refused one with why); the others go up one at a time
+    through a promise chain in a ref;
+  - the cover and delete buttons wait for the uploads, and adding waits for a change;
+  - queued tiles say "Waiting to upload";
+  - refused files take no room;
+  - the header comment says why.
+- **`lib/client/upload.ts`:** `UPLOAD_TIMEOUT_MS` (180 seconds) and `ontimeout`. New
+  `lib/client/__tests__/upload.test.ts` (a fake `XMLHttpRequest`): the token, the time limit, the progress
+  and the answer; a timeout, an unreachable server and a stopped upload each fail.
+- **`e2e/product-images.spec.ts`, the desktop test:**
+  - the uploads counted in the page: five sent, never two at once;
+  - a text file between two pictures shows its error, takes no room, and the other two are sent;
+  - eraser-4 held back by a route: eraser-5 waits ("Waiting to upload"), the count already says five, and
+    the cover and delete buttons are disabled;
+  - after it, no alert, and the API lists five pictures in positions 1 to 5.
+
+## Run
+
+- **The cause shown first:** on the old code the probe (held answers, not committed) showed "1 of 5
+  pictures" with two stored; with the fix, "2 of 5".
+- **`e2e/product-images.spec.ts`:** 11 of 11 passed, then 220 of 220 with `--repeat-each=20`.
+- **The test catches the bug.** Two mutations of the fix, each on a rebuilt stack:
+  - starting every upload at once fails at "Waiting to upload eraser-5.png";
+  - calling the upload before its tile exists fails at eraser-4's progress bar.
+- **`lib/client/__tests__/upload.test.ts`:** 3 of 3 passed.
