@@ -1,8 +1,10 @@
 # BDH customer app: API contract
 
+> **As built (28 December 2026).** This specification was written before the app was built (November 2026). The app is now built and merged in `bdh-app` (M1 to M6, then the parity work A1 to A9b), and so are the server milestones in this repository (M0a to M0f, then W1 to W5). **"NEW"** marks what was new when the spec was written: every such server change is built, but three need the owner before they work: push sends nothing until `EXPO_ACCESS_TOKEN` is set; app links open the app only once the domain, `APPLE_TEAM_ID` and the Play SHA-256 are set (`public/.well-known/assetlinks.json` is `[]`); and the shop's contact was never added to `GET /api/app/config` (the app shows it from its vendored `lib/store-contact.ts`). **Nothing has run on a phone yet:** the device matrix, the Maestro flows and the release gate ([TEST_PLAN.md](TEST_PLAN.md#release-gate)) are still to do. What was built and decided: `bdh-app`'s README and `docs/AUTOPILOT_STATE.md`; the owner's current steps, in order: `bdh-app/docs/YOU_MUST_DO.md`. Where a sentence below says "as built", it describes the app as it is.
+
 The app calls the website's own route handlers (`/api/*`, `app/api/**/route.ts`). These run the same server logic (`lib/server/backend/`) on the same Supabase database. The app never talks to Supabase directly and ships no Supabase key ([DATA_AND_SECURITY.md](DATA_AND_SECURITY.md)).
 
-The machine-readable contract is [openapi.yaml](openapi.yaml) (OpenAPI 3.1). It covers 39 operations, all existing: none is marked `x-status: proposed` any more. The server milestones M0a to M0f are merged (December 2026): push (M0d) sends once `EXPO_ACCESS_TOKEN` is set, the WhatsApp confirmation has one Confirm button (M0e), and links open the app once the domain, `APPLE_TEAM_ID` and the Play SHA-256 are set (M0f). Delivery follows the website's courier delivery (December 2026): a city from `GET /api/cities`, or pickup from the shop; the place search, the delivery pin and urgent delivery are gone. The `bdh-app` repo generates its types from it ([STACK_AND_PLAN.md](STACK_AND_PLAN.md)).
+The machine-readable contract is [openapi.yaml](openapi.yaml) (OpenAPI 3.1). It covers 39 operations, all existing: none is marked `x-status: proposed` any more. The server milestones are built (see the note above). Delivery follows the website's courier delivery (December 2026): a city from `GET /api/cities`, or pickup from the shop; the place search, the delivery pin and urgent delivery are gone. The `bdh-app` repo generates its types from it ([STACK_AND_PLAN.md](STACK_AND_PLAN.md)).
 
 ## Server actions
 
@@ -24,7 +26,7 @@ So nothing has to be exposed for parity. The NEW endpoints below exist only for 
 
 ## Rules for every call
 
-- **Base URL:** the site's address (`NEXT_PUBLIC_SITE_URL`, set per build profile). The test stack is `http://127.0.0.1:3100`.
+- **Base URL:** the site's address (`NEXT_PUBLIC_SITE_URL`, set per build profile). The test stack is `http://127.0.0.1:3100`. As built, `EXPO_PUBLIC_API_BASE_URL` may also be `https://api.<domain>`, a second domain of the same deployment; the app then takes the website's own address for its pages and shared links from `EXPO_PUBLIC_SITE_URL`. App links stay on the website's host.
 - **Headers:**
   - Send `Accept: application/json` exactly. With a list that holds `*/*` (fetch's default), a 404 or 500 from the backend comes back as an empty HTML body (`lib/server/backend/http.ts`, `acceptsJson`).
   - Send `Content-Type: application/json` on bodies.
@@ -53,7 +55,7 @@ So nothing has to be exposed for parity. The NEW endpoints below exist only for 
 - **Money.** All calculation stays on the server. Product prices are decimal **strings** (`"150.0"`). Quote and order totals are numbers.
   - The app never adds up a bill: it shows the numbers from `POST /api/cart/quote` before the order and from the order afterwards.
   - Money is formatted as `lib/currency.ts` does: ₨, thousands separators, and paisa shown only when there are some.
-- **Paging:** `page` from 1. Send `perPage=20` for products and `perPage=10` for orders. The server has no maximum today. A cap is decided: see [NEW server work 9](#9-a-perpage-cap).
+- **Paging:** `page` from 1. Send `perPage=20` for products and `perPage=10` for orders. The server caps it at 100 without an admin token (built in M0a, `lib/server/page-size.ts`; [server work 9](#9-a-perpage-cap)).
 - **Compatibility:**
   - Responses only ever gain optional fields. Many appear only when they apply (`brand`, `colors`, `sellPack`, `roundingAdjustment`, `paymentStatus`, `shipment`…), so decode them leniently.
   - Ignore unknown fields.
@@ -293,7 +295,7 @@ Body `{ password }`. This is the "Delete my account" button. Decided: it **disab
 
 Decided: orders can't be cancelled, by staff or by customers. The statuses stay Pending, Approved, On the way and Delivered.
 
-**Not enforced today:** `PATCH /orders/{id}` changes a delivered order's status and amounts, and no database trigger stops it. NEW:
+**Built in M0b:** a database trigger freezes a delivered order (`supabase/migrations/20261123000001_delivered_final.sql`), and the admin's status select is disabled on one. The plan as it was written:
 
 - **API:** `controllers/orders.ts` `update` refuses any change to a delivered order with 422 `{ errors: ["This order is delivered, so it can't be changed."] }`.
 - **Database:** a `before update` trigger on `public.orders` raises the same error when `old.status = 'delivered'` and a business column changes (status, amounts, payment method, delivery slot, delivery charge and pin). `updated_at`, the `whatsapp_*` columns and the courier sync's fields stay writable.
@@ -306,7 +308,7 @@ Decided, on the website and in the app: an order needs a phone number but not an
 
 - The checkout page marks the email optional and validates the phone with `normalizePakistaniMobile` (`lib/phone.ts`).
 - `POST /api/orders` (customer) requires `shippingAddress.name`, `.phone` (a valid Pakistani mobile, stored normalised as `03XXXXXXXXX`) and `.address`; `.email` is optional.
-- A missing or invalid phone is a 422 with "Please enter a valid Pakistani mobile number, like 0300 1234567." Today it silently stores no address.
+- A missing or invalid phone is a 422 with "Please enter a valid Pakistani mobile number, like 0300 1234567." Built in M0b: the address is always stored (`lib/server/backend/controllers/orders.ts` `create`).
 - The parity scenarios for customer orders are checked; any change is recorded as an expected difference.
 
 ### 9. A `perPage` cap

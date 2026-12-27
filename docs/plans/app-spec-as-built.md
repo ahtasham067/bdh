@@ -147,3 +147,52 @@ items, plus nits. All are folded in; where this section and "Changes" differ, th
     "Refreshing" command;
   - the Wi-Fi local decision can go once "Start the build" and the environment table say Wi-Fi;
   - the re-snapshot breaks no test: only `tokens.test.ts` reads `docs/spec`, and its file is unchanged.
+
+## As built
+
+- **A status note at the top of nine files** ("As built, 28 December 2026"): what is built, the three items
+  that need the owner before they work, nothing run on a phone yet, and where the record is.
+  `READINESS_AUDIT.md` is marked historical. The old status lines in STACK_AND_PLAN and API_CONTRACT point to
+  the note.
+- **Inline fixes:**
+  - **NON_FUNCTIONAL:** the unreachable notice, the picture cache cap as built, the Idempotency-Key in
+    memory, the expensive-connection signal, Sentry (no user, three hooks, taps never sent, once per
+    launch, no trace headers, source maps for an EAS Update, load failures as warnings).
+  - **FEATURES:** "Delivered is final" and the phone rule built (M0b), Sentry's scope and no Meta for app
+    orders, PayFast needing an app change, the shop's contact from the vendored `lib/store-contact.ts`.
+  - **SCREENS_AND_FLOWS:** PayFast (the sitemap and Checkout) and the unreachable notice in "App-wide
+    states".
+  - **STACK_AND_PLAN:**
+    - CI (GitHub Actions; `api:check` against the pinned contract; `shared:check` by hand);
+    - the tests and build rows;
+    - the project tree's pointer;
+    - the environment table: `.env.local` and the EAS environments, `api.`, `EXPO_PUBLIC_SITE_URL`,
+      `APP_LINKS_HOST`, Wi-Fi;
+    - "Start the build" over Wi-Fi.
+  - **TEST_PLAN:**
+    - Maestro written, never run;
+    - the contract checks by hand with Ajv;
+    - a phone over Wi-Fi;
+    - the flows that exist;
+    - the EAS Update host and the Pixel in pages opened from the app;
+    - the matrix and release gate not run.
+  - **API_CONTRACT:** the `api.` address, the page-size cap, "Delivered is final" and the stored address,
+    as built.
+  - **BUSINESS_RULES:** the same rules, as built.
+  - **DATA_AND_SECURITY:**
+    - the intro;
+    - the `api.` address in the bundle table;
+    - risks 2, 6, 9, 11, 15 and 16 marked done.
+  - **YOU_MUST_DO:**
+    - the WhatsApp template built (M0e);
+    - the SDKs in the code;
+    - `/account/delete` built;
+    - the milestone variables to set now;
+    - "Delivered is final" enforced;
+    - a pointer to bdh-app's ordered list and what it adds.
+- **Checks run:**
+  - no heading changed (the only `#` lines in the diff are shell comments in code blocks);
+  - `openapi.yaml` and `design/` unchanged;
+  - every `docs/APP` link anchor resolves (a script over the headings);
+  - the stale words grepped again: the remaining "today" lines are still true (follow-ups not done, the
+    shop's hours, sign-up).
