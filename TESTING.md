@@ -66,13 +66,14 @@ read the emails the app sent. They use the system Chrome (`E2E_CHANNEL=` for Pla
 
 Both the parity suite and the browser tests reset the local database to `supabase/seed.sql`.
 
-**A phone on the stack** (the mobile app's development builds): Next listens on `127.0.0.1` only. An
-Android emulator reaches it at `10.0.2.2`. A physical phone, Android or iPhone, uses Wi-Fi (no USB cable and
-no `adb reverse` since 21 November 2026): bdh-app's `npm run lan:env` writes the phone's API address
-(`http://<LAN IP>:3100`) into its `.env.local`, then the stack is reached in one of two ways:
+**A phone on the stack** (the mobile app's development builds): by default Next listens on `127.0.0.1`
+only. An Android emulator reaches it at `10.0.2.2`. A physical phone, Android or iPhone, uses Wi-Fi (no USB
+cable and no `adb reverse` since 21 November 2026): bdh-app's `npm run lan:env` writes the phone's API
+address (`http://<LAN IP>:3100`) into its `.env.local`, then the stack is reached in one of two ways:
 
-- keep the default and run bdh-app's `npm run api:lan` in its own terminal (this computer's LAN port 3100
-  forwarded to the stack on `127.0.0.1:3100`);
+- start the stack as usual (`PARITY_NEXT_PORT=3100 npm run parity:serve`) and run bdh-app's
+  `npm run api:lan` in its own terminal (this computer's LAN port 3100 forwarded to the stack on
+  `127.0.0.1:3100`);
 - or start the stack with `PARITY_NEXT_HOST=0.0.0.0 PARITY_NEXT_PORT=3100 npm run parity:serve`, so it
   answers on this computer's network address itself (printed at start). Then `api:lan` isn't needed, and
   can't run: both want the port.

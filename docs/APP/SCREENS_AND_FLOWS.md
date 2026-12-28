@@ -92,11 +92,11 @@ A product has 0 to 5 pictures, one of them the cover ([BUSINESS_RULES.md](BUSINE
   - **Error or missing file:** a picture that fails to load (the file was deleted, Cloudinary answers 404, or the network dropped) leaves the placeholder showing. There is no error text, no broken-image icon, no retry button and no crash report; the next visit tries again.
   - **Offline:** a picture saved on the device shows; any other shows the placeholder.
 
-Each screen lists its data, its actions and its states. "Offline" means no internet: cached data with the banner "You are offline, showing saved items" ([NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#offline-and-cache)).
-
 ### Words on screen (as built)
 
-Where the designs' words differ from the website's, the app uses the website's (the parity work, `bdh-app/docs/plans/catalog-text.md`). The exception is the screens' headers: they keep the screen names the designs and the website's breadcrumbs use ("Products", "Categories", "Brands", a category's or brand's name), because the website's page headings ("Stationery & School Supplies in Sahiwal", "All categories", "Shop by brand") are written for search engines. The website's leads show under the headers.
+On the catalog screens (Home, Categories, Brands and the lists), where the designs' words differ from the website's, the app uses the website's (the parity work, `bdh-app/docs/plans/catalog-text.md`). The exception is the screens' headers: they keep the screen names the designs and the website's breadcrumbs use ("Products", "Categories", "Brands", a category's or brand's name), because the website's page headings ("Stationery & School Supplies in Sahiwal", "All categories", "Shop by brand") are written for search engines. The website's leads show under the headers.
+
+Each screen lists its data, its actions and its states. "Offline" means no internet: cached data with the banner "You are offline, showing saved items" ([NON_FUNCTIONAL.md](NON_FUNCTIONAL.md#offline-and-cache)).
 
 ### Home
 
@@ -156,8 +156,8 @@ Where the designs' words differ from the website's, the app uses the website's (
 - **Filters:**
   - category chips, brand chips, Sort, Price
   - behind a **Filters** button that shows a count badge and has `accessibilityState.expanded`, on every device (phone layout)
-  - the sheet's words are the website's: "Filter by category" (the first chip "All products") and "Filter by brand" with an **All brands** link to Brands
-  - **A category chosen in the sheet filters this list in place** (as built, `bdh-app/docs/plans/catalog-filters.md`): on all products and on a brand's page; on a category's page it opens the chosen category's page instead. The website's `/products` category pills open the category's page, and its `/products?category=` redirects there; the products listed are the same.
+  - the sheet's words are the website's: "Filter by category" (the first chip "All products") and "Filter by brand" with an **All brands** link to Brands (not on a brand's page, whose sheet has neither: its categories are the "{brand} by category" chips)
+  - **A category chosen in the sheet on all products filters this list in place**, in the Search tab (as built, `bdh-app/docs/plans/catalog-filters.md`); on a category's page it opens the chosen category's page instead. The website's `/products` category pills open the category's page, and its `/products?category=` redirects there; the products listed are the same. A brand's "{brand} by category" chips filter in place, as on the website.
 - **Active filters:**
   - removable chips "Category: Pens ✕", "Brand: Dollar ✕", "Search: pen ✕", each with the accessible name "Remove filter Category: Pens"
   - **Clear filters** resets category, brand and search (and sort and price) to the all-products list

@@ -63,7 +63,7 @@ Not changed: `openapi.yaml` and `design/`; no heading is renamed, so every ancho
 
 - `./run-tests.sh` (Jest, pgTAP, ESLint, the parity harness, the CI scripts), `npm run build`, the format
   check on the changed files, gitleaks.
-- Every relative link and anchor in `docs/APP` resolves (the app's link checker, run on this repo); no heading
+- Every relative link and anchor in `docs/APP` resolves (the scratchpad `linkcheck.mjs` A10 used); no heading
   changed (`grep '^#'` before and after).
 - Each new statement has its source in the app's code (the plan's item, a file and line).
 - The full end-to-end suite (label `run-e2e`) and every required check on the pull request; the Deploy watched
@@ -111,3 +111,28 @@ reverse`.
      of the app.
 
 Approved with these changes.
+
+## Run
+
+- `./run-tests.sh`: the first run failed two pgTAP assertions ("older orders have none", "older orders count
+  no attempts"), which expect the seeded orders only. The local database held orders that bdh-app's `npm run
+push:check` had placed and never reset (bdh-app's `e2e:api` resets at its end; `push:check` doesn't). After
+  `supabase db reset` (the local test database, back to `supabase/seed.sql`) every step passed: TypeScript,
+  Jest 1148, the parity harness, the CI scripts, pgTAP, ESLint. CI always starts from a fresh database. The
+  root cause is fixed in bdh-app's next change: `push:check` resets the stack at its end.
+- `npm run build`: passes.
+
+## After the code review
+
+An independent review of the whole diff checked every new sentence against the app's code and the website's
+(the quoted strings, the footer, the leads, the redirect, the guest details, the cache row, the banners,
+`TESTING.md`, the anchors, the commits). No blocker. Fixed:
+
+1. **A brand's page** has no category or brand chips in its Filters sheet; its categories are the "{brand} by
+   category" chips, which filter in place as on the website. The in-place sentence is about all products.
+2. "Words on screen" moved above the paragraph that leads into the screens, and scoped to the catalog screens.
+3. DATA_AND_SECURITY's Logout also keeps the wishlist and the guest order tokens; the uninstall note cites the
+   plan that says it.
+4. TEST_PLAN marks the two additions "Jest today, not yet in the flow" (the Maestro flows don't check them).
+5. `TESTING.md`: "by default" on `127.0.0.1`, and the first way names the port (`PARITY_NEXT_PORT=3100`).
+6. This plan's Tests section names the link check it used.

@@ -118,14 +118,14 @@ How sign-up works on the website today, which the app copies:
   - Never in AsyncStorage or MMKV, and never in logs or crash reports.
   - The profile (name, email, phone) may live in the normal cache.
 - **Guest order tokens** are stored in secure-store too, keyed by order id, and sent only in request bodies.
-- **A guest's remembered details** (as built, as the website's `localStorage`): after an order, the name, phone, email, address and the delivery city last chosen, in secure-store (key `guestCheckout`, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`), never in the cache. They fill the next checkout and go only to the shop's API, with an order (the city also with its price quote; a pickup order sends neither address nor city). "Not you? Clear saved details" deletes them. On iOS, secure-store data can outlive an uninstall (`bdh-app/src/checkout/guestDetails.ts`).
+- **A guest's remembered details** (as built, as the website's `localStorage`): after an order, the name, phone, email, address and the delivery city last chosen, in secure-store (key `guestCheckout`, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`), never in the cache. They fill the next checkout and go only to the shop's API, with an order (the city also with its price quote; a pickup order sends neither address nor city). "Not you? Clear saved details" deletes them. On iOS, secure-store data can outlive an uninstall (`bdh-app/src/checkout/guestDetails.ts`, `bdh-app/docs/plans/cart-checkout-parity.md`).
 - **Refresh:**
   - `POST /api/auth/refresh` 60 s before expiry (tokens last 1 h).
   - Refresh tokens rotate (`enable_refresh_token_rotation`, reuse interval 10 s), so a single in-flight refresh is shared by every request.
   - A failed refresh logs the customer out locally.
 - **Logout:**
   - `DELETE /api/push/devices/{token}` (NEW), then `POST /api/auth/logout` with the bearer token. This ends that session in Supabase Auth: the refresh token stops working at once.
-  - Then the app clears the session from secure-store and the cached orders and addresses. The catalog cache, the cart and a guest's remembered details stay (as built).
+  - Then the app clears the session from secure-store and the cached orders and addresses. The catalog cache, the cart, the wishlist, guest order tokens and a guest's remembered details stay (as built).
 - **Password reset:** the email link `<site>/reset-password?token=…` opens the app through universal or App Links (NEW). It falls back to the website.
 - **No biometrics or PIN** for login is required. An optional "unlock with Face ID / fingerprint" (`expo-local-authentication`) can gate the stored session later.
 - **Transport:** HTTPS only (ATS default on iOS; `usesCleartextTraffic=false` on Android, except the debug build for the local test stack). Certificate pinning is not recommended, because Vercel rotates certificates.
