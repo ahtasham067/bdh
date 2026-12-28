@@ -144,14 +144,17 @@ The owner made the repository public the same day. On this pull request two chec
 1. **Dependency review**: "Dependency review is not supported on this repository. Please ensure that
    Dependency graph is enabled". The workflow picks GitHub's own review for a public repository, and that
    review needs the dependency graph, which is off (a repository setting, the owner's; `docs/CI.md` already
-   lists it). The job now asks first whether the graph is on (the SBOM export answers 404 while it is off). If
+   lists it). The job now asks first whether the graph is on, with the comparison GitHub's review itself makes (`dependency-graph/compare/<base>...<head>`, 403 while the graph is off; another failure gets its own warning). If
    it is off, the job runs `scripts/ci/check-dependencies.ts` with a warning. Those are the same two rules, and
    that script was the check this repository always ran while it was private. So nothing is weaker than before;
-   GitHub's review comes back by itself once the graph is on. Tried locally with the step's own script: allowed
-   and graph off gives the fallback with the warning; not allowed gives the fallback; a public repository with
-   the graph on (`cli/cli`) gives GitHub's review.
+   GitHub's review comes back by itself once the graph is on. The comparison was tried by hand: this repository answers 403, a
+   public repository with the graph on (`cli/cli`) answers 200. (A first version asked the SBOM export, which
+   GitHub retired on 13 November 2026; the review caught it.)
 2. **Full end-to-end tests**: `supabase start` failed with "failed to bind host port 0.0.0.0:56422/tcp:
-   address already in use", on the new `ubuntu-26.04` image, although the job had reserved 56420–56429 first
-   (`2fa7f8c`), and the other jobs on the same image bound the same ports. The cause is not known; it has not
-   been seen before. The push of this fix runs the suite again (attempt 1). If it comes back, it is diagnosed
-   before anything else.
+   address already in use", although the job reserves 56420–56429 first (`fe9cfb8`; `ci.yml` since
+   `2fa7f8c`). It is the error the reservation exists for, and the first since it (one in the last 60 runs; the
+   same runner image passed the full suite the night before). The likely cause: a connection the runner opened
+   before the reservation step (it downloads the actions first) already held 56422, and a reservation does not
+   take back a port in use. The push of this fix runs the suite again (attempt 1). The lasting fix, ports
+   outside Linux's ephemeral range (32768–60999), is the next change (W8), so nothing the kernel hands out can
+   hold them.
