@@ -11,7 +11,7 @@ The backend used to be a separate Rails 8 API in `backend/`. It was ported to Ty
 ## Running it
 
 ```bash
-supabase start          # local Supabase in Docker (API 56421, DB 56422)
+supabase start          # local Supabase in Docker (API 26421, DB 26422)
 npm install
 npm run db:reset        # fresh database: migrations, supabase/seed.sql, and the seeded logins
 npm run dev             # http://localhost:3000 (admin at /admin/login)

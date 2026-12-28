@@ -13,7 +13,7 @@ the database state after writes.
 ## Running it
 
 ```bash
-supabase start                 # the local stack (API 56421, DB 56422)
+supabase start                 # the local stack (API 26421, DB 26422)
 npm run parity:check           # build Next, record every suite, compare with the golden master
 ```
 

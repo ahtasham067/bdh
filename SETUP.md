@@ -21,14 +21,14 @@ npm run db:reset                # migrations + seed data + login accounts (print
 npm run dev                     # http://localhost:3000
 ```
 
-This project's Supabase uses its own ports (API 56421, DB 56422, see `supabase/config.toml`), so it
+This project's Supabase uses its own ports (API 26421, DB 26422, see `supabase/config.toml`), so it
 can run next to another project's local Supabase.
 
 ### `.env.local`
 
 | Variable                                                               | Value                                                                                                                                   |
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `SUPABASE_URL`                                                         | `API_URL` from `supabase status -o env` (`http://127.0.0.1:56421`)                                                                      |
+| `SUPABASE_URL`                                                         | `API_URL` from `supabase status -o env` (`http://127.0.0.1:26421`)                                                                      |
 | `SUPABASE_PUBLISHABLE_KEY`                                             | `PUBLISHABLE_KEY` from `supabase status -o env`                                                                                         |
 | `SUPABASE_SECRET_KEY`                                                  | `SECRET_KEY` from `supabase status -o env`. It bypasses row level security: keep it server-side                                         |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | the Cloudinary account for images. Without them, everything works except uploading an image                                             |
@@ -68,7 +68,7 @@ npm run admin:create -- --username ayesha --email ayesha@bdh.local --password se
 | `npm run db:reset`                                             | recreate the database from the migrations and `supabase/seed.sql`, then the logins              |
 | `npm run db:seed`                                              | create the logins of seeded accounts that have none (after `supabase start` on a fresh machine) |
 | `supabase migration new <name>`                                | a new schema migration in `supabase/migrations/`; apply it with `npm run db:reset`              |
-| `psql postgresql://postgres:postgres@127.0.0.1:56422/postgres` | a SQL shell on the local database                                                               |
+| `psql postgresql://postgres:postgres@127.0.0.1:26422/postgres` | a SQL shell on the local database                                                               |
 | `npm run dev`                                                  | the app at http://localhost:3000                                                                |
 | `./run-tests.sh`                                               | type checks, unit tests and database tests; see `TESTING.md`                                    |
 
@@ -80,4 +80,4 @@ The API parity suite and the browser tests reset the local database to the seed 
 - **`SUPABASE_URL is not set`** in the dev server log: `.env.local` is missing the Supabase variables; restart `npm run dev` after adding them.
 - **Login fails right after `supabase db reset`**: the logins are recreated by `npm run db:seed` (`npm run db:reset` runs both).
 - **Image upload fails with `Must supply api_key`**: the Cloudinary variables are missing.
-- **Port already allocated** on `supabase start`: another stack uses 56420–56429; change the ports in `supabase/config.toml`.
+- **Port already allocated** on `supabase start`: another stack uses 26420–26429; change the ports in `supabase/config.toml`.

@@ -42,7 +42,7 @@ Prerequisites: Node 22, Docker, the Supabase CLI.
 git clone <the BDH repository> bdh && cd bdh   # TODO(BDH): the new private repository
 npm ci
 cp .env.example .env.local      # then fill it in (section 3)
-supabase start                  # local Supabase (API :56421, DB :56422)
+supabase start                  # local Supabase (API :26421, DB :26422)
 supabase status -o env          # copy API_URL / PUBLISHABLE_KEY / SECRET_KEY into .env.local
 npm run db:reset                # migrations + supabase/seed.sql + the seeded logins
 npm run dev                     # http://localhost:3000, admin at /admin/login
