@@ -136,3 +136,22 @@ An independent review of the whole diff checked every new sentence against the a
 4. TEST_PLAN marks the two additions "Jest today, not yet in the flow" (the Maestro flows don't check them).
 5. `TESTING.md`: "by default" on `127.0.0.1`, and the first way names the port (`PARITY_NEXT_PORT=3100`).
 6. This plan's Tests section names the link check it used.
+
+## After the repositories went public (28 December 2026)
+
+The owner made the repository public the same day. On this pull request two checks then failed:
+
+1. **Dependency review**: "Dependency review is not supported on this repository. Please ensure that
+   Dependency graph is enabled". The workflow picks GitHub's own review for a public repository, and that
+   review needs the dependency graph, which is off (a repository setting, the owner's; `docs/CI.md` already
+   lists it). The job now asks first whether the graph is on (the SBOM export answers 404 while it is off). If
+   it is off, the job runs `scripts/ci/check-dependencies.ts` with a warning. Those are the same two rules, and
+   that script was the check this repository always ran while it was private. So nothing is weaker than before;
+   GitHub's review comes back by itself once the graph is on. Tried locally with the step's own script: allowed
+   and graph off gives the fallback with the warning; not allowed gives the fallback; a public repository with
+   the graph on (`cli/cli`) gives GitHub's review.
+2. **Full end-to-end tests**: `supabase start` failed with "failed to bind host port 0.0.0.0:56422/tcp:
+   address already in use", on the new `ubuntu-26.04` image, although the job had reserved 56420–56429 first
+   (`2fa7f8c`), and the other jobs on the same image bound the same ports. The cause is not known; it has not
+   been seen before. The push of this fix runs the suite again (attempt 1). If it comes back, it is diagnosed
+   before anything else.

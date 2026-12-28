@@ -2,9 +2,10 @@
 # Critical vulnerability, or a license the shop can't use (GPL / AGPL). GitHub's own review
 # (actions/dependency-review-action, which also covers the workflows' actions) runs where GitHub allows
 # it: a public repository, or a private one with GitHub Code Security, after setting the repository
-# variable CODE_SECURITY to true. Otherwise the same two rules run on the lockfile, npm audit and the npm
-# registry (scripts/ci/check-dependencies.ts). Same check name either way, so branch protection keeps
-# working. docs/CI.md, "Dependency review".
+# variable CODE_SECURITY to true, and in either case only with the dependency graph on (Settings, Code
+# security). Otherwise the same two rules run on the lockfile, npm audit and the npm registry
+# (scripts/ci/check-dependencies.ts), with a warning when the dependency graph is what is missing. Same
+# check name either way, so branch protection keeps working. docs/CI.md, "Dependency review".
 name: Dependency review
 
 on:
@@ -20,15 +21,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      GITHUB_REVIEW: ${{ !github.event.repository.private || vars.CODE_SECURITY == 'true' }}
+      GITHUB_REVIEW_ALLOWED: ${{ !github.event.repository.private || vars.CODE_SECURITY == 'true' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The base branch's lockfile, for the comparison without GitHub Code Security.
           fetch-depth: 0
           persist-credentials: false
+      # GitHub's review refuses to run while the dependency graph is off ("Dependency review is not
+      # supported on this repository"); its SBOM export answers 404 then.
+      - name: Is GitHub's dependency review available?
+        id: github
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REVIEW_ALLOWED" != 'true' ]; then
+            echo 'review=false' >> "$GITHUB_OUTPUT"
+          elif gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --silent; then
+            echo 'review=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Dependency graph off::GitHub's dependency review needs the dependency graph (Settings, Code security), or its SBOM export could not be read; the same rules run on the lockfile instead."
+            echo 'review=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: GitHub dependency review
-        if: env.GITHUB_REVIEW == 'true'
+        if: steps.github.outputs.review == 'true'
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
         with:
           fail-on-severity: high
@@ -36,12 +52,12 @@ jobs:
           deny-licenses: AGPL-1.0-only, AGPL-1.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later, GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later
           # The summary is in the job's log; no write access is needed to comment.
           comment-summary-in-pr: never
-      - if: env.GITHUB_REVIEW != 'true'
+      - if: steps.github.outputs.review != 'true'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - name: Dependency review (private repository, without GitHub Code Security)
-        if: env.GITHUB_REVIEW != 'true'
+      - name: Dependency review (without GitHub's review)
+        if: steps.github.outputs.review != 'true'
         env:
           BASE: origin/${{ github.base_ref }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/check-dependencies.ts --base "$BASE"
