@@ -1,5 +1,6 @@
 // CI check (docs/CI.md, "Dependency review"), run on pull requests into main when GitHub's own dependency
-// review can't run: a private repository without GitHub Code Security (.github/workflows/dependency-review.yml).
+// review can't run: a private repository without GitHub Code Security, or the dependency graph off
+// (.github/workflows/dependency-review.yml).
 //   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/check-dependencies.ts --base origin/main
 //
 // Like actions/dependency-review-action, it looks only at what the pull request brings in: a package in
