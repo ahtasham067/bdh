@@ -1,10 +1,10 @@
 import 'server-only';
-import { after, type NextRequest } from 'next/server';
+import type { NextRequest } from 'next/server';
 import { backendFetch } from '@/lib/server/backend';
-import { autoBookOrder } from '@/lib/server/backend/courier-store';
-import { browserContext, conversionsApiEnabled, sendPurchaseEvent, type BrowserContext } from '@/lib/server/meta-capi';
-import { queueOrderPush } from '@/lib/server/push';
-import { limitRequest, type RateRule } from '@/lib/server/rate-limit';
+import { browserContext } from '@/lib/server/meta-capi';
+import { clientIp, limitRequest, type RateRule } from '@/lib/server/rate-limit';
+import { whenPaid } from './paid';
+import { CUSTOMER_IP_HEADER, SITE_ORIGIN_HEADER } from './types';
 import { IDEMPOTENCY_HEADER } from '@/lib/idempotency';
 import { paymentActor, startIdempotent, type IdempotencyClaim } from '@/lib/server/idempotency';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
@@ -32,25 +32,23 @@ export async function readJsonBody(request: Request): Promise<Record<string, unk
   }
 }
 
-/**
- * For an order just paid (once: only the call that paid it gets "paid"): Meta's server Purchase, the
- * mobile app's pushes (placed, then confirmed: paid means Approved; docs/PUSH.md), and the automatic
- * courier booking (docs/COURIER.md: an Approved order is booked; it never throws).
- */
-export function whenPaid(data: unknown, context: BrowserContext): void {
-  const result = data as { outcome?: string; orderId?: string | null } | null;
-  if (result?.outcome !== 'paid' || !result.orderId) return;
-  const orderId = result.orderId;
-  // The mobile app's orders get no Purchase (app/api/orders/route.ts), but none gets here: the app takes
-  // cash on delivery only and never calls /api/payments. If it ever pays online, orders first need to
-  // record that they came from the app: this request is PayFast's or the browser's, without the app's
-  // header (docs/PAYMENTS.md).
-  if (conversionsApiEnabled()) after(() => sendPurchaseEvent(orderId, context));
-  queueOrderPush(orderId, ['placed', 'confirmed']);
-  after(() => autoBookOrder(orderId));
-}
+export { whenPaid } from './paid';
 
 const NO_STORE = { 'cache-control': 'no-store' };
+
+/**
+ * The session, the customer's address for PayFast's status API (its customer_ip), and the origin they are
+ * on (a Vercel Preview sends PayFast's return there: lib/server/backend/controllers/payments.ts).
+ */
+function backendHeaders(request: NextRequest): Record<string, string> {
+  const ip = clientIp(request);
+  return {
+    'content-type': 'application/json',
+    authorization: request.headers.get('authorization') ?? '',
+    [SITE_ORIGIN_HEADER]: request.nextUrl.origin,
+    ...(ip !== 'unknown' ? { [CUSTOMER_IP_HEADER]: ip } : {}),
+  };
+}
 
 /**
  * POST /payments/start with the mobile app's Idempotency-Key (M0b; lib/server/idempotency.ts): the key is
@@ -71,7 +69,7 @@ async function startPaymentOnce(request: NextRequest, rule: RateRule): Promise<R
     }
     const response = await backendFetch('/payments/start', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: request.headers.get('authorization') ?? '' },
+      headers: backendHeaders(request),
       body: JSON.stringify(body),
     });
     const data: unknown = await response.json().catch(() => ({}));
@@ -98,7 +96,7 @@ export async function forwardPaymentCall(request: NextRequest, path: string, rul
   if (!body) return json({ message: 'The request could not be read.' }, 400);
   const response = await backendFetch(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: request.headers.get('authorization') ?? '' },
+    headers: backendHeaders(request),
     body: JSON.stringify(body),
   });
   const data: unknown = await response.json().catch(() => ({}));

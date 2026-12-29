@@ -20,6 +20,7 @@ const PLATFORM = new Set([
   'VERCEL',
   'VERCEL_ENV',
   'VERCEL_URL',
+  'VERCEL_BRANCH_URL', // a Preview's branch address (lib/server/backend/controllers/payments.ts)
   'VERCEL_GIT_COMMIT_SHA',
   'VERCEL_PROJECT_PRODUCTION_URL',
   'GITHUB_SHA',

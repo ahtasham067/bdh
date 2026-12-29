@@ -4,7 +4,7 @@ import { payfastConfig, PayfastProvider } from './payfast';
 import type { PaymentProvider } from './types';
 
 // The payment providers (docs/PAYMENTS.md). One today: PayFast, on when switched on
-// (PAYFAST_ENABLED=true) and its keys are set (PAYFAST_MODE, PAYFAST_MERCHANT_ID, PAYFAST_SECURED_KEY).
+// (PAYFAST_ENABLED=true) and set up (PAYFAST_ENV, PAYFAST_MERCHANT_ID, PAYFAST_SECURED_KEY; docs/PAYFAST.md).
 // Otherwise checkout offers cash on delivery only and every payment route answers that online payment
 // is off. PAYFAST_METHODS (card, easypaisa, jazzcash; comma-separated) narrows the ways offered.
 

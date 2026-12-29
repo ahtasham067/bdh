@@ -222,7 +222,7 @@ you, in the places below, never into Git or a chat.
 
 | Variable                  | Secret? | Vercel Production                                                             | Vercel Preview          | Local `.env.local`      | GitHub |
 | ------------------------- | ------- | ----------------------------------------------------------------------------- | ----------------------- | ----------------------- | ------ |
-| `PAYFAST_MODE`            | No      | `live`                                                                        | `sandbox`               | `sandbox`               | No     |
+| `PAYFAST_ENV`             | No      | `live`                                                                        | `sandbox`               | `sandbox`               | No     |
 | `PAYFAST_MERCHANT_ID`     | No      | the live Merchant ID                                                          | the sandbox Merchant ID | the sandbox Merchant ID | No     |
 | `PAYFAST_SECURED_KEY`     | **Yes** | the live Secured Key                                                          | the sandbox Secured Key | the sandbox Secured Key | No     |
 | `PAYFAST_MERCHANT_NAME`   | No      | optional                                                                      | optional                | optional                | No     |
@@ -236,7 +236,7 @@ you, in the places below, never into Git or a chat.
   The server refuses live keys outside Production, and sandbox keys inside it.
 - **GitHub needs none of them.** CI runs against the PayFast mock with fake keys. `deploy.yml` gets
   Production's variables from Vercel itself (`vercel pull` before `vercel build`). That matters because
-  `next.config.mjs` reads `PAYFAST_MODE` and `PAYFAST_API_BASE` at build time for the CSP's
+  `next.config.mjs` reads `PAYFAST_ENV` and `PAYFAST_API_BASE` at build time for the CSP's
   `form-action`.
 - **Possibly more, UNVERIFIED:** if PayFast's hosted checkout needs the separate hash key, Claude adds
   one more secret variable (for example `PAYFAST_HASH_KEY`), documents it in `.env.example`, and you
@@ -297,7 +297,7 @@ order, the admin's order page and PayFast's portal show.
 11. **[CLAUDE]** Run the automated suites again with the mock updated to PayFast's real fields: `npm
    test`, `supabase test db`, `npm run test:e2e`.
 
-**Going live [YOU]:** switch Production to the live keys and `PAYFAST_MODE=live`, then redeploy. Make
+**Going live [YOU]:** switch Production to the live keys and `PAYFAST_ENV=live`, then redeploy (steps: `docs/PAYFAST.md`). Make
 one small real payment by card and one by wallet, refund one, and watch the admin's orders for
 `paid_duplicate` / `paid_late` attempts in the first weeks.
 
@@ -315,15 +315,15 @@ one small real payment by card and one by wallet, refund one, and watch the admi
 
    Update the mock (`scripts/parity/lib/mock-payfast.ts`) and the tests to match.
 
-3. **[CLAUDE]** Status by basket ID (`/transaction/basket_id/<basket_id>`, official):
+3. **Done** (branch `fix/leopards-errors-payfast-env`). Status by basket ID (`/transaction/basket_id/<basket_id>`, official):
    - use it when a return or notification has no transaction ID;
    - use it before an expired order is released, so a paid order whose notification was lost is never
      cancelled.
-4. **[CLAUDE]** Codes per the official table:
+4. **Done for `001`, `002` and `79`** (open, `79` flagged for review; `000` still accepted until the guide says otherwise). Codes per the official table:
    - treat `79` as paid only if PayFast confirms it applies to the hosted checkout, and drop `000`
      unless the guide lists it;
    - keep `001` (pending) and `002` (time out) as "not yet", not failed.
-5. **[CLAUDE]** Add `customer_ip` to the status API's `/token` call, as the official reference requires.
+5. **Done:** the customer's address on their own calls, the server's otherwise. Add `customer_ip` to the status API's `/token` call, as the official reference requires.
    Which IP to send for a server-side check (the customer's, stored at start, or the server's) is a
    question for PayFast.
 6. **[CLAUDE]** The method choice: if PayFast's page can open on one method, send the customer's choice.

@@ -3,7 +3,7 @@ import { hashMatches, payfastAmount, payfastConfig, PayfastProvider, validationH
 import { methodOffered, offeredMethods, onlinePaymentsEnabled, paymentTimeoutMinutes } from '../payments';
 
 // Test values only: never a real merchant's.
-const SANDBOX = { PAYFAST_ENABLED: 'true', PAYFAST_MODE: 'sandbox', PAYFAST_MERCHANT_ID: '102', PAYFAST_SECURED_KEY: 'test-secured-key' };
+const SANDBOX = { PAYFAST_ENABLED: 'true', PAYFAST_ENV: 'sandbox', PAYFAST_MERCHANT_ID: '102', PAYFAST_SECURED_KEY: 'test-secured-key' };
 
 const config = (overrides: Partial<PayfastConfig> = {}): PayfastConfig => ({
   mode: 'sandbox',
@@ -30,23 +30,50 @@ describe('payfastConfig', () => {
 
   it('is off without the mode, the merchant id or the secured key', () => {
     expect(payfastConfig({})).toBeNull();
-    expect(payfastConfig({ ...SANDBOX, PAYFAST_MODE: 'test' })).toBeNull();
+    expect(payfastConfig({ ...SANDBOX, PAYFAST_ENV: 'test' })).toBeNull();
     expect(payfastConfig({ ...SANDBOX, PAYFAST_SECURED_KEY: ' ' })).toBeNull();
     expect(payfastConfig({ ...SANDBOX, PAYFAST_MERCHANT_ID: '' })).toBeNull();
   });
 
   it('uses the sandbox or live host of its mode, with the status API on port 8443', () => {
     expect(payfastConfig(SANDBOX)).toMatchObject({ mode: 'sandbox', apiBase: 'https://ipguat.apps.net.pk', statusBase: 'https://ipguat.apps.net.pk:8443' });
-    expect(payfastConfig({ ...SANDBOX, PAYFAST_MODE: 'live' })).toMatchObject({
+    expect(payfastConfig({ ...SANDBOX, PAYFAST_ENV: 'live' })).toMatchObject({
       mode: 'live',
       apiBase: 'https://ipg1.apps.net.pk',
       statusBase: 'https://ipg1.apps.net.pk:8443',
     });
   });
 
+  it('reads values cleaned of pasted spaces, line breaks and surrounding quotes; the environment in any case', () => {
+    expect(
+      payfastConfig({ PAYFAST_ENABLED: '"true"', PAYFAST_ENV: ' Sandbox\n', PAYFAST_MERCHANT_ID: "'102'", PAYFAST_SECURED_KEY: ' "test-secured-key"\r\n' }),
+    ).toMatchObject({ mode: 'sandbox', merchantId: '102', securedKey: 'test-secured-key' });
+    expect(payfastConfig({ ...SANDBOX, PAYFAST_SECURED_KEY: '""' })).toBeNull();
+  });
+
+  it('no longer reads PAYFAST_MODE: off until it is renamed, said once in the log by name only', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { PAYFAST_ENV: _unused, ...old } = { ...SANDBOX, PAYFAST_MODE: 'sandbox' };
+    void _unused;
+    expect(payfastConfig(old)).toBeNull();
+    expect(payfastConfig(old)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('PAYFAST_ENV');
+    expect(String(warn.mock.calls[0][0])).not.toContain('test-secured-key');
+  });
+
+  it('never mixes sandbox and live: a host override of the other environment turns payment off', () => {
+    expect(payfastConfig({ ...SANDBOX, PAYFAST_API_BASE: 'https://ipg1.apps.net.pk' })).toBeNull();
+    expect(payfastConfig({ ...SANDBOX, PAYFAST_STATUS_API_BASE: 'https://ipg1.apps.net.pk:8443' })).toBeNull();
+    const live = { ...SANDBOX, PAYFAST_ENV: 'live', VERCEL_ENV: 'production' };
+    expect(payfastConfig({ ...live, PAYFAST_API_BASE: 'https://ipguat.apps.net.pk' })).toBeNull();
+    expect(payfastConfig({ ...live, PAYFAST_STATUS_API_BASE: 'https://ipguat.apps.net.pk:8443' })).toBeNull();
+    expect(payfastConfig(live)).toMatchObject({ apiBase: 'https://ipg1.apps.net.pk' });
+  });
+
   it('refuses live keys outside Vercel production, and sandbox keys inside it', () => {
-    expect(payfastConfig({ ...SANDBOX, PAYFAST_MODE: 'live', VERCEL_ENV: 'preview' })).toBeNull();
-    expect(payfastConfig({ ...SANDBOX, PAYFAST_MODE: 'live', VERCEL_ENV: 'production' })).not.toBeNull();
+    expect(payfastConfig({ ...SANDBOX, PAYFAST_ENV: 'live', VERCEL_ENV: 'preview' })).toBeNull();
+    expect(payfastConfig({ ...SANDBOX, PAYFAST_ENV: 'live', VERCEL_ENV: 'production' })).not.toBeNull();
     expect(payfastConfig({ ...SANDBOX, VERCEL_ENV: 'production' })).toBeNull();
     expect(payfastConfig({ ...SANDBOX, VERCEL_ENV: 'preview' })).not.toBeNull();
   });
@@ -99,7 +126,15 @@ describe('PayfastProvider.readNotice', () => {
         PaymentName: 'Card',
       }),
     );
-    expect(notice).toEqual({ reference: 'BDH-1-AB12CD34EF', transactionId: 'TX9', code: '000', paymentName: 'Card', signed: true, saysPaid: true });
+    expect(notice).toEqual({
+      reference: 'BDH-1-AB12CD34EF',
+      transactionId: 'TX9',
+      code: '000',
+      paymentName: 'Card',
+      signed: true,
+      saysPaid: true,
+      open: false,
+    });
   });
 
   it('refuses a forged, tampered or unsigned notice', () => {
@@ -119,7 +154,16 @@ describe('PayfastProvider.readNotice', () => {
     const notice = provider.readNotice(
       new URLSearchParams({ basket_id: 'BDH-1-AB12CD34EF', err_code: '97', validation_hash: signed('BDH-1-AB12CD34EF', '97') }),
     );
-    expect(notice).toMatchObject({ signed: true, saysPaid: false, code: '97' });
+    expect(notice).toMatchObject({ signed: true, saysPaid: false, open: false, code: '97' });
+  });
+
+  it('reads 001 (pending), 002 (time out) and 79 (alternate success) as not finished: neither paid nor failed', () => {
+    for (const code of ['001', '002', '79']) {
+      const notice = provider.readNotice(
+        new URLSearchParams({ basket_id: 'BDH-1-AB12CD34EF', err_code: code, validation_hash: signed('BDH-1-AB12CD34EF', code) }),
+      );
+      expect(notice).toMatchObject({ signed: true, saysPaid: false, open: true, code });
+    }
   });
 });
 
@@ -204,6 +248,7 @@ describe('PayfastProvider.fetchTransaction', () => {
       reference: 'BDH-7-0A1B2C3D4E',
       transactionId: 'TX1',
       paid: true,
+      open: false,
       amount: 1250,
       currency: null,
       code: '000',
@@ -211,7 +256,13 @@ describe('PayfastProvider.fetchTransaction', () => {
     });
     const [tokenUrl, tokenInit] = fetched.mock.calls[0] as [string, RequestInit];
     expect(tokenUrl).toBe('https://ipguat.apps.net.pk:8443/api/token');
-    expect(new URLSearchParams(tokenInit.body as URLSearchParams).get('grant_type')).toBe('client_credentials');
+    // PayFast's reference: merchant_id, secured_key, grant_type and customer_ip (required), here the server's.
+    expect(Object.fromEntries(new URLSearchParams(tokenInit.body as URLSearchParams))).toEqual({
+      merchant_id: '102',
+      secured_key: 'test-secured-key',
+      grant_type: 'client_credentials',
+      customer_ip: '127.0.0.1',
+    });
     const [statusUrl, statusInit] = fetched.mock.calls[1] as [string, RequestInit & { headers: Record<string, string> }];
     expect(statusUrl).toBe('https://ipguat.apps.net.pk:8443/api/transaction/TX1');
     expect(statusInit.headers.authorization).toBe('Bearer status-token');
@@ -232,6 +283,78 @@ describe('PayfastProvider.fetchTransaction', () => {
       .mockResolvedValueOnce(json({}) as never);
     await new PayfastProvider(config()).fetchTransaction('../../admin?x=1');
     expect((fetched.mock.calls[1] as [string])[0]).toBe('https://ipguat.apps.net.pk:8443/api/transaction/..%2F..%2Fadmin%3Fx%3D1');
+  });
+});
+
+describe('PayFast status API: customer_ip, pending codes, the basket lookup', () => {
+  it('sends the customer’s address as customer_ip; anything that isn’t an IP becomes the server’s', async () => {
+    const fetched = jest.spyOn(global, 'fetch').mockImplementation(async () => json({ token: 't', basket_id: 'B', status_code: '000' }) as never);
+    const provider = new PayfastProvider(config());
+    await provider.fetchTransaction('TX1', { customerIp: '203.0.113.7' });
+    await provider.fetchTransaction('TX1', { customerIp: 'not-an-ip; drop' });
+    await provider.fetchTransaction('TX1', { customerIp: '2001:db8::1' });
+    const ips = fetched.mock.calls
+      .filter(([url]) => String(url).endsWith('/api/token'))
+      .map(([, init]) => new URLSearchParams((init as RequestInit).body as URLSearchParams).get('customer_ip'));
+    expect(ips).toEqual(['203.0.113.7', '127.0.0.1', '2001:db8::1']);
+  });
+
+  it('a pending or timed-out record is open, not paid', async () => {
+    for (const code of ['001', '002', '79']) {
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(json({ token: 't' }) as never)
+        .mockResolvedValueOnce(json({ basket_id: 'BDH-7-0A1B2C3D4E', status_code: code, transaction_amount: '100' }) as never);
+      expect(await new PayfastProvider(config()).fetchTransaction('TX1')).toMatchObject({ found: true, paid: false, open: true, code });
+    }
+  });
+
+  it('looks a basket up when no transaction id is known: the paid record, else the last; none is not found', async () => {
+    const fetched = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(json({ token: 't' }) as never)
+      .mockResolvedValueOnce(
+        json([
+          { basket_id: 'BDH-7-0A1B2C3D4E', status_code: '97', transaction_id: 'T1', transaction_amount: '100' },
+          { basket_id: 'BDH-7-0A1B2C3D4E', status_code: '00', transaction_id: 'T2', transaction_amount: '100' },
+          { basket_id: 'BDH-8-0A1B2C3D4E', status_code: '00', transaction_id: 'T3', transaction_amount: '100' },
+        ]) as never,
+      );
+    const provider = new PayfastProvider(config());
+    expect(await provider.fetchTransactionByReference('BDH-7-0A1B2C3D4E', { customerIp: '203.0.113.7' })).toMatchObject({
+      found: true,
+      paid: true,
+      transactionId: 'T2',
+      amount: 100,
+    });
+    expect((fetched.mock.calls[1] as [string])[0]).toBe('https://ipguat.apps.net.pk:8443/api/transaction/basket_id/BDH-7-0A1B2C3D4E');
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(json({ token: 't' }) as never)
+      .mockResolvedValueOnce(json({ status_code: '404', status_msg: 'Transaction not found' }) as never);
+    expect(await provider.fetchTransactionByReference('BDH-9-0A1B2C3D4E')).toMatchObject({ found: false, paid: false, open: false });
+
+    // Another basket's record never answers for this one.
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(json({ token: 't' }) as never)
+      .mockResolvedValueOnce(json({ basket_id: 'BDH-8-0A1B2C3D4E', status_code: '00' }) as never);
+    expect(await provider.fetchTransactionByReference('BDH-7-0A1B2C3D4E')).toMatchObject({ found: false, paid: false });
+  });
+
+  it('keeps PayFast’s code and message of a refusal for the log, never the key, the merchant id or a token', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(json({ code: '97', message: 'Invalid merchant 102 with key test-secured-key' }, 400) as never);
+    const error = await new PayfastProvider(config()).fetchTransaction('TX1').catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ reason: 'status_token_refused', detail: 'code 97: Invalid merchant [hidden] with key [hidden]' });
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(json({ token: 'secret-status-token' }) as never)
+      .mockResolvedValueOnce(json({ status_code: '401', status_msg: 'Unauthorized' }, 401) as never);
+    const refused = await new PayfastProvider(config()).fetchTransaction('TX1').catch((failure: unknown) => failure);
+    expect(refused).toMatchObject({ reason: 'status_refused', detail: 'code 401: Unauthorized' });
+    expect(JSON.stringify(refused)).not.toContain('secret-status-token');
   });
 });
 
