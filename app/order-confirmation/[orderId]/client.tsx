@@ -10,6 +10,7 @@ import { Notice } from '@/components/ink/notice';
 import { OrderStatusPill, PaymentStatusPill } from '@/components/ink/pill';
 import { goToPayment } from '@/lib/client/payments';
 import { paymentMethodLabel } from '@/lib/client/orders';
+import { orderNextSteps } from '@/lib/order-next-steps';
 import { RELEASED_PAYMENT_STATUSES } from '@/lib/payments';
 
 const RELEASED: readonly string[] = RELEASED_PAYMENT_STATUSES;
@@ -399,16 +400,7 @@ export default function OrderConfirmationPage() {
           <div className="flex flex-col gap-3 rounded-card bg-surface shadow-(--shadow-card) p-6">
             <h2 className="font-display text-[18px] font-black">What happens next?</h2>
             <ul className="flex flex-col gap-2.5 text-[16px] text-ink-soft">
-              {[
-                order.guest ? "Keep this page's link: it is how you can see your order again" : 'You will receive a confirmation email shortly',
-                'Our team will prepare your order for delivery',
-                "You'll receive delivery updates via SMS or email",
-                order.paymentStatus === 'paid'
-                  ? 'Your payment was received online: nothing to pay on delivery'
-                  : order.paymentStatus
-                    ? 'Pay online to confirm the order'
-                    : `Pay via ${paymentMethodLabel(order.paymentMethod).toLowerCase()} when your order arrives`,
-              ].map((step) => (
+              {orderNextSteps(order).map((step) => (
                 <li key={step} className="flex items-start gap-3">
                   <span className="mt-0.5 flex size-[22px] shrink-0 items-center justify-center rounded-full bg-pastel-butter text-pastel-navy">
                     <CheckIcon size={14} />

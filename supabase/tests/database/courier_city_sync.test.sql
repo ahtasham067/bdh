@@ -1,7 +1,9 @@
 -- Leopards' city list (20261201000001_courier_city_sync): replace_courier_cities swaps a courier's saved
 -- cities for its new list in one go and never empties or guts it; record_courier_city_sync_failure keeps
 -- the list and notes why a refresh failed; both server-only. The test makes its own rows inside this
--- transaction (the seed has no cities), and the rollback at the end removes them.
+-- transaction (the seed has no cities), and the rollback at the end removes them. A local database may
+-- already hold Leopards' real list (Store -> Delivery charges -> Update Leopards cities): the checks
+-- below hold either way.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(28);
@@ -14,8 +16,12 @@ select ok(not has_function_privilege('anon', 'public.replace_courier_cities(char
 select ok(not has_function_privilege('authenticated', 'public.record_courier_city_sync_failure(character varying, text)', 'execute'), 'authenticated cannot record a failure');
 select ok(has_function_privilege('service_role', 'public.replace_courier_cities(character varying, jsonb)', 'execute'), 'the server replaces the list');
 
-select is((select count(*)::int from public.courier_cities), 0, 'a fresh database has no cities: they come only from the courier');
-select is((select count(*)::int from public.courier_city_syncs), 0, 'and no refresh yet');
+select is(
+  (select count(*)::int from public.courier_cities c where not exists (select 1 from public.courier_city_syncs s where s.provider = c.provider and s.synced_at is not null)),
+  0,
+  'no cities without a refresh from their courier: they come only from the courier'
+);
+select is((select count(*)::int from public.courier_city_syncs where provider = 'mock'), 0, 'and no refresh of this test''s courier yet');
 
 set local role service_role;
 -- This test's own list of 6 cities (ids and names are only test values).
@@ -82,7 +88,8 @@ select is(
 );
 select is((select count(*)::int from public.courier_cities where provider = 'mock'), 5, 'and the saved cities');
 
--- Each courier has its own list.
+-- Each courier has its own list. Leopards starts from none here (a synced local list is back after the rollback).
+delete from public.courier_cities where provider = 'leopards';
 select is(public.replace_courier_cities('leopards', '[{"id": "475", "name": "Alpha"}]'), 1, 'another courier''s first list saves');
 reset role;
 

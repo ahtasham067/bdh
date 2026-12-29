@@ -346,15 +346,49 @@ describe('PayFast status API: customer_ip, pending codes, the basket lookup', ()
   it('keeps PayFast’s code and message of a refusal for the log, never the key, the merchant id or a token', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(json({ code: '97', message: 'Invalid merchant 102 with key test-secured-key' }, 400) as never);
     const error = await new PayfastProvider(config()).fetchTransaction('TX1').catch((failure: unknown) => failure);
-    expect(error).toMatchObject({ reason: 'status_token_refused', detail: 'code 97: Invalid merchant [hidden] with key [hidden]' });
+    expect(error).toMatchObject({ reason: 'status_token_refused', detail: 'HTTP 400: code 97: Invalid merchant [hidden] with key [hidden]' });
 
     jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(json({ token: 'secret-status-token' }) as never)
       .mockResolvedValueOnce(json({ status_code: '401', status_msg: 'Unauthorized' }, 401) as never);
     const refused = await new PayfastProvider(config()).fetchTransaction('TX1').catch((failure: unknown) => failure);
-    expect(refused).toMatchObject({ reason: 'status_refused', detail: 'code 401: Unauthorized' });
+    expect(refused).toMatchObject({ reason: 'status_refused', detail: 'HTTP 401: code 401: Unauthorized' });
     expect(JSON.stringify(refused)).not.toContain('secret-status-token');
+  });
+});
+
+describe('a PayFast server that is down', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('logs the HTTP status and Cloudflare’s words when the sandbox origin is unreachable', async () => {
+    // What ipguat.apps.net.pk answered on 29 Dec 2026 while PayFast's sandbox server was offline.
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(
+        json(
+          { title: 'Error 523: Origin is unreachable', status: 523, error_code: 523, error_name: 'origin_unreachable', cloudflare_error: true },
+          523,
+        ) as never,
+      );
+    const request = {
+      reference: 'BDH-7-0A1B2C3D4E',
+      amount: 100,
+      description: 'x',
+      method: 'card' as const,
+      customer: { email: null, phone: null },
+      urls: { success: 's', failure: 'f', notify: 'n' },
+    };
+    await expect(new PayfastProvider(config()).start(request)).rejects.toMatchObject({
+      reason: 'token_refused',
+      detail: 'HTTP 523: code 523: Error 523: Origin is unreachable',
+    });
+  });
+
+  it('logs the HTTP status when the answer is not JSON', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } }) as never);
+    const error = await new PayfastProvider(config()).fetchTransaction('TX1').catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ reason: 'status_token_refused', detail: 'HTTP 502: no JSON answer' });
   });
 });
 
