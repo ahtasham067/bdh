@@ -149,14 +149,16 @@ function field(source: URLSearchParams | Record<string, unknown>, names: string[
 }
 
 /**
- * PayFast's own words for a refusal (its code and message fields only), for the payment's event log, so a
- * sandbox run shows what to fix. Never the token, and the merchant's id and key are blanked if echoed.
+ * A refusal for the payment's event log, so a sandbox run shows what to fix: the HTTP status, then
+ * PayFast's own code and message fields (or those of the Cloudflare page in front of it, such as
+ * "Error 523: Origin is unreachable" while PayFast's server is down). Never the token, and the
+ * merchant's id and key are blanked if echoed.
  */
-function refusalDetail(data: Record<string, unknown> | null, scrub: readonly string[]): string | undefined {
-  if (!data || typeof data !== 'object') return undefined;
-  const code = field(data, ['code', 'status_code', 'err_code', 'ERR_CODE', 'errorCode']);
-  const message = field(data, ['message', 'status_msg', 'err_msg', 'ERR_MSG', 'Message', 'error', 'error_description']);
-  let detail = [code && `code ${code}`, message].filter(Boolean).join(': ');
+function refusalDetail(status: number, data: Record<string, unknown> | null, scrub: readonly string[]): string | undefined {
+  const body = data && typeof data === 'object' ? data : null;
+  const code = body ? field(body, ['code', 'status_code', 'err_code', 'ERR_CODE', 'errorCode', 'error_code']) : null;
+  const message = body ? field(body, ['message', 'status_msg', 'err_msg', 'ERR_MSG', 'Message', 'error', 'error_description', 'title']) : null;
+  let detail = [`HTTP ${status}`, code && `code ${code}`, message ?? (body ? null : 'no JSON answer')].filter(Boolean).join(': ');
   for (const secret of scrub) if (secret) detail = detail.split(secret).join('[hidden]');
   detail = detail.replace(/[^\x20-\x7e]/g, '').slice(0, 120);
   return detail || undefined;
@@ -184,7 +186,7 @@ async function postForm(
   // The body may hold a token: it is parsed, never logged.
   const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok || !data || typeof data !== 'object')
-    throw new PaymentProviderError(`PayFast refused the request (${response.status})`, `${reason}_refused`, refusalDetail(data, scrub));
+    throw new PaymentProviderError(`PayFast refused the request (${response.status})`, `${reason}_refused`, refusalDetail(response.status, data, scrub));
   return data;
 }
 
@@ -323,7 +325,11 @@ export class PayfastProvider implements PaymentProvider {
     }
     const data = (await response.json().catch(() => null)) as unknown;
     if (!response.ok || !data || typeof data !== 'object') {
-      const detail = data && typeof data === 'object' && !Array.isArray(data) ? refusalDetail(data as Record<string, unknown>, this.scrub) : undefined;
+      const detail = refusalDetail(
+        response.status,
+        data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null,
+        this.scrub,
+      );
       throw new PaymentProviderError(`PayFast refused the status query (${response.status})`, 'status_refused', detail);
     }
     return data;
