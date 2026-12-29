@@ -2,6 +2,7 @@ import { CourierError, type CourierCity, type CourierProvider } from '@/lib/serv
 import {
   CITY_SYNC_MESSAGES,
   CityListRefused,
+  citySyncOffMessage,
   courierCityStatus,
   deliveryCities,
   forgetDeliveryCities,
@@ -215,5 +216,18 @@ describe('the customer city list', () => {
     );
     expect(await courierCityStatus('leopards', store)).toMatchObject({ cities: 3, saved: 4, error: CITY_SYNC_MESSAGES.empty });
     expect(await courierCityStatus('mock', store)).toEqual({ cities: 0, saved: 0, syncedAt: null, attemptedAt: null, error: null });
+  });
+});
+
+describe('"Update Leopards cities" with no courier connected', () => {
+  test('says which Leopards setting is missing or wrong, by name only', () => {
+    expect(citySyncOffMessage({ LEOPARDS_API_KEY: 'k', LEOPARDS_API_PASSWORD: 'p', LEOPARDS_ENV: 'live' })).toMatch(
+      /^No courier is connected\. Wrong environment: LEOPARDS_ENV must be production or staging\./,
+    );
+    expect(citySyncOffMessage({ LEOPARDS_ENV: 'production' })).toMatch(
+      /^No courier is connected\. Missing credentials: LEOPARDS_API_KEY and LEOPARDS_API_PASSWORD are not set\./,
+    );
+    // The mock refused on Vercel production: the general sentence.
+    expect(citySyncOffMessage({ COURIER_PROVIDER: 'mock', VERCEL_ENV: 'production' })).toBe(CITY_SYNC_MESSAGES.off);
   });
 });

@@ -1,4 +1,5 @@
 import 'server-only';
+import { envValue } from '@/lib/server/env-value';
 import {
   CourierError,
   courierLabel,
@@ -27,12 +28,29 @@ export interface LeopardsConfig {
   env: 'staging' | 'production';
 }
 
+/** The settings, or why Leopards isn't connected (names only, never a value). */
+export type LeopardsSetup = { ok: true; config: LeopardsConfig } | { ok: false; kind: 'missing' | 'environment'; message: string };
+
+/**
+ * Reads LEOPARDS_API_KEY, LEOPARDS_API_PASSWORD and LEOPARDS_ENV, cleaned of pasted spaces, line breaks
+ * and surrounding quotes (envValue); LEOPARDS_ENV in any case. Missing credentials come first, then a
+ * missing or unknown environment.
+ */
+export function leopardsSetup(env: Record<string, string | undefined> = process.env): LeopardsSetup {
+  const apiKey = envValue(env.LEOPARDS_API_KEY);
+  const apiPassword = envValue(env.LEOPARDS_API_PASSWORD);
+  const mode = envValue(env.LEOPARDS_ENV)?.toLowerCase();
+  const missing = [!apiKey && 'LEOPARDS_API_KEY', !apiPassword && 'LEOPARDS_API_PASSWORD', !mode && 'LEOPARDS_ENV'].filter(
+    (name): name is string => typeof name === 'string',
+  );
+  if (!apiKey || !apiPassword) return { ok: false, kind: 'missing', message: LEOPARDS_MESSAGES.missing(missing) };
+  if (mode !== 'staging' && mode !== 'production') return { ok: false, kind: 'environment', message: LEOPARDS_MESSAGES.environment(!mode) };
+  return { ok: true, config: { apiKey, apiPassword, env: mode } };
+}
+
 export function leopardsConfig(env: Record<string, string | undefined> = process.env): LeopardsConfig | null {
-  const apiKey = env.LEOPARDS_API_KEY?.trim();
-  const apiPassword = env.LEOPARDS_API_PASSWORD?.trim();
-  const mode = env.LEOPARDS_ENV?.trim();
-  if (!apiKey || !apiPassword || (mode !== 'staging' && mode !== 'production')) return null;
-  return { apiKey, apiPassword, env: mode };
+  const setup = leopardsSetup(env);
+  return setup.ok ? setup.config : null;
 }
 
 /** The document's base URLs. */
@@ -44,11 +62,22 @@ export const LEOPARDS_BASE_URLS = {
 /** How long each call may take (the document gives none): booking a little longer. */
 export const LEOPARDS_TIMEOUT_MS = { book: 15_000, other: 10_000 } as const;
 
-// For the admin (lib/client/errors.ts shows them as they are, so no technical words in them).
+const nameList = (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+// For the admin (lib/client/errors.ts shows them as they are). The three setup problems say which one it
+// is (missing credentials, wrong environment, rejected credentials) and name the variables to fix, never
+// a value: they are set in Vercel (Settings, Environment Variables) or .env.local, not in the admin.
 export const LEOPARDS_MESSAGES = {
   timeout: "Leopards didn't answer in time.",
   unavailable: "Leopards couldn't be reached or gave an answer the site couldn't read.",
-  auth: "Leopards didn't accept the site's Leopards key and password. Check them in the site's settings.",
+  missing: (names: readonly string[]) =>
+    `Missing credentials: ${nameList(names)} ${names.length === 1 ? 'is' : 'are'} not set. Add ${names.length === 1 ? 'it' : 'them'} in Vercel (Settings, Environment Variables) or in .env.local, then redeploy.`,
+  environment: (unset: boolean) =>
+    `Wrong environment: LEOPARDS_ENV ${unset ? 'is not set' : 'must be production or staging'}. Use production for a live key, staging for a test key, then redeploy.`,
+  auth: (env: LeopardsConfig['env']) =>
+    env === 'production'
+      ? "Rejected credentials: Leopards' live server didn't accept LEOPARDS_API_KEY and LEOPARDS_API_PASSWORD. Copy both again from Leopards' portal (API settings, API management), without quotes, then redeploy. A staging (test) key works only with LEOPARDS_ENV=staging."
+      : "Wrong environment or rejected credentials: Leopards' staging (test) server didn't accept the key and password. A live key works only with LEOPARDS_ENV=production: set it, then redeploy.",
   noNumber: "Leopards didn't send a consignment number back.",
   unknownParcel: (cn: string) => `Leopards has no consignment ${cn}.`,
 } as const;
@@ -99,10 +128,10 @@ function refusalKind(message: string): CourierErrorKind {
   return 'refused';
 }
 
-function refusal(error: unknown, lead: string): CourierError {
+function refusal(error: unknown, lead: string, env: LeopardsConfig['env']): CourierError {
   const message = cleanLeopardsError(error);
   const kind = refusalKind(message);
-  return new CourierError(kind, kind === 'auth' ? LEOPARDS_MESSAGES.auth : `${lead}: ${message}`);
+  return new CourierError(kind, kind === 'auth' ? LEOPARDS_MESSAGES.auth(env) : `${lead}: ${message}`);
 }
 
 function timedOut(error: unknown): boolean {
@@ -156,7 +185,7 @@ export class LeopardsProvider implements CourierProvider {
         signal: AbortSignal.timeout(timeoutMs),
         cache: 'no-store',
       });
-      if (response.status === 401 || response.status === 403) throw new CourierError('auth', LEOPARDS_MESSAGES.auth);
+      if (response.status === 401 || response.status === 403) throw new CourierError('auth', LEOPARDS_MESSAGES.auth(this.config.env));
       if (response.status >= 500) throw new CourierError('unavailable', LEOPARDS_MESSAGES.unavailable);
       ok = response.ok;
       data = await response.json().catch((error: unknown) => {
@@ -168,13 +197,13 @@ export class LeopardsProvider implements CourierProvider {
       throw new CourierError(timedOut(error) ? 'timeout' : 'unavailable', timedOut(error) ? LEOPARDS_MESSAGES.timeout : LEOPARDS_MESSAGES.unavailable);
     }
     if (!isObject(data)) throw new CourierError('unavailable', LEOPARDS_MESSAGES.unavailable);
-    if (!ok && !succeeded(data)) throw refusal(data.error, 'Leopards refused it');
+    if (!ok && !succeeded(data)) throw refusal(data.error, 'Leopards refused it', this.config.env);
     return data;
   }
 
   async cities(): Promise<CourierCity[]> {
     const data = await this.call('getAllCities', {}, LEOPARDS_TIMEOUT_MS.other);
-    if (!succeeded(data)) throw refusal(data.error, "Leopards didn't send its city list");
+    if (!succeeded(data)) throw refusal(data.error, "Leopards didn't send its city list", this.config.env);
     const list = Array.isArray(data.city_list) ? data.city_list : [];
     return list.flatMap((item): CourierCity[] => {
       if (!isObject(item)) return [];
@@ -210,7 +239,7 @@ export class LeopardsProvider implements CourierProvider {
       },
       LEOPARDS_TIMEOUT_MS.book,
     );
-    if (!succeeded(data)) throw refusal(data.error, 'Leopards refused the booking');
+    if (!succeeded(data)) throw refusal(data.error, 'Leopards refused the booking', this.config.env);
     const trackingNumber = text(data.track_number);
     // Booked, but no number came back: a retry finds it by the order's reference.
     if (!trackingNumber) throw new CourierError('unavailable', LEOPARDS_MESSAGES.noNumber);
@@ -237,7 +266,7 @@ export class LeopardsProvider implements CourierProvider {
 
   async track(trackingNumber: string): Promise<Tracking> {
     const data = await this.call('trackBookedPacket', { track_numbers: trackingNumber }, LEOPARDS_TIMEOUT_MS.other);
-    if (!succeeded(data)) throw refusal(data.error, "Leopards didn't send the tracking");
+    if (!succeeded(data)) throw refusal(data.error, "Leopards didn't send the tracking", this.config.env);
     const list = (Array.isArray(data.packet_list) ? data.packet_list : Array.isArray(data.packetList) ? data.packetList : []).filter(isObject);
     const packet = list.find((entry) => text(entry.track_number) === trackingNumber) ?? list[0];
     if (!packet) throw new CourierError('refused', LEOPARDS_MESSAGES.unknownParcel(trackingNumber));
@@ -267,7 +296,7 @@ export class LeopardsProvider implements CourierProvider {
     const message = cleanLeopardsError(data.error);
     throw new CourierError(
       refusalKind(message) === 'auth' ? 'auth' : 'not_cancellable',
-      refusalKind(message) === 'auth' ? LEOPARDS_MESSAGES.auth : `Leopards didn't cancel it: ${message}`,
+      refusalKind(message) === 'auth' ? LEOPARDS_MESSAGES.auth(this.config.env) : `Leopards didn't cancel it: ${message}`,
     );
   }
 }

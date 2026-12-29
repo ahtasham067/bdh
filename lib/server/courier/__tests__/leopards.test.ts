@@ -1,4 +1,15 @@
-import { cleanLeopardsError, leopardsConfig, leopardsDelivered, leopardsTime, LeopardsProvider, LEOPARDS_BASE_URLS, type LeopardsConfig } from '../leopards';
+import {
+  cleanLeopardsError,
+  leopardsConfig,
+  leopardsDelivered,
+  leopardsSetup,
+  leopardsTime,
+  LeopardsProvider,
+  LEOPARDS_BASE_URLS,
+  LEOPARDS_MESSAGES,
+  type LeopardsConfig,
+} from '../leopards';
+import { courierSetupProblem } from '../index';
 import { CourierError, type BookingRequest } from '../types';
 
 // The Leopards adapter against Leopards' eCom Merchant API document v2.0, with `fetch` stubbed: the URLs,
@@ -54,6 +65,49 @@ describe('configuration', () => {
     });
     expect(leopardsConfig({ LEOPARDS_API_KEY: 'k', LEOPARDS_API_PASSWORD: 'p', LEOPARDS_ENV: 'live' })).toBeNull();
     expect(leopardsConfig({ LEOPARDS_API_KEY: 'k', LEOPARDS_ENV: 'production' })).toBeNull();
+  });
+
+  test('values cleaned of pasted spaces, line breaks and surrounding quotes; the environment in any case', () => {
+    expect(leopardsConfig({ LEOPARDS_API_KEY: '  "k1"\n', LEOPARDS_API_PASSWORD: "'p1'\r\n", LEOPARDS_ENV: ' Production\n' })).toEqual({
+      apiKey: 'k1',
+      apiPassword: 'p1',
+      env: 'production',
+    });
+    expect(leopardsConfig({ LEOPARDS_API_KEY: '\u201Ck2\u201D', LEOPARDS_API_PASSWORD: '\u200Bp2', LEOPARDS_ENV: 'STAGING' })).toEqual({
+      apiKey: 'k2',
+      apiPassword: 'p2',
+      env: 'staging',
+    });
+    // Only a matching pair around the whole value goes: quotes inside stay.
+    expect(leopardsConfig({ LEOPARDS_API_KEY: 'a"b', LEOPARDS_API_PASSWORD: '"p', LEOPARDS_ENV: 'staging' })).toMatchObject({
+      apiKey: 'a"b',
+      apiPassword: '"p',
+    });
+    expect(leopardsConfig({ LEOPARDS_API_KEY: '""', LEOPARDS_API_PASSWORD: 'p', LEOPARDS_ENV: 'staging' })).toBeNull();
+  });
+
+  test('says which setting is missing or wrong, by name only', () => {
+    const missing = leopardsSetup({ LEOPARDS_API_KEY: 'secret-key-value', LEOPARDS_ENV: 'production' });
+    expect(missing).toEqual({ ok: false, kind: 'missing', message: LEOPARDS_MESSAGES.missing(['LEOPARDS_API_PASSWORD']) });
+    expect(LEOPARDS_MESSAGES.missing(['LEOPARDS_API_PASSWORD'])).toMatch(/^Missing credentials: LEOPARDS_API_PASSWORD is not set\./);
+    expect(leopardsSetup({})).toMatchObject({
+      kind: 'missing',
+      message: expect.stringMatching(/^Missing credentials: LEOPARDS_API_KEY, LEOPARDS_API_PASSWORD and LEOPARDS_ENV are not set\./),
+    });
+    expect(leopardsSetup({ LEOPARDS_API_KEY: 'k', LEOPARDS_API_PASSWORD: 'p' })).toMatchObject({
+      kind: 'environment',
+      message: expect.stringMatching(/^Wrong environment: LEOPARDS_ENV is not set\./),
+    });
+    const wrong = leopardsSetup({ LEOPARDS_API_KEY: 'k', LEOPARDS_API_PASSWORD: 'p', LEOPARDS_ENV: 'prod-typo' });
+    expect(wrong).toMatchObject({ kind: 'environment', message: expect.stringMatching(/^Wrong environment: LEOPARDS_ENV must be production or staging\./) });
+    // Never a value, not even the wrong environment's.
+    expect(JSON.stringify([missing, wrong])).not.toMatch(/secret-key-value|prod-typo/);
+  });
+
+  test('the admin learns why no courier is connected; nothing for the mock or a connected courier', () => {
+    expect(courierSetupProblem({ LEOPARDS_API_KEY: 'k', LEOPARDS_ENV: 'production' })).toMatch(/^Missing credentials: LEOPARDS_API_PASSWORD/);
+    expect(courierSetupProblem({ COURIER_PROVIDER: 'mock' })).toBeNull();
+    expect(courierSetupProblem({ LEOPARDS_API_KEY: 'k', LEOPARDS_API_PASSWORD: 'p', LEOPARDS_ENV: 'production' })).toBeNull();
   });
 
   test("the document's base URLs", () => {
@@ -144,6 +198,21 @@ describe('booking (bookPacket)', () => {
     expect((await failure(stub(new TypeError('fetch failed')).provider.book(REQUEST))).kind).toBe('unavailable');
     expect((await failure(stub({ status: 1 }, 502).provider.book(REQUEST))).kind).toBe('unavailable');
     expect((await failure(stub('<html>maintenance</html>').provider.book(REQUEST))).kind).toBe('unavailable');
+  });
+
+  test('rejected credentials name the server tried: the live one, or staging (a live key needs production)', async () => {
+    const staging = await failure(stub({ status: 0, error: 'Invalid API Key or Password' }).provider.cities());
+    expect(staging).toMatchObject({ kind: 'auth', message: LEOPARDS_MESSAGES.auth('staging') });
+    expect(staging.message).toMatch(/^Wrong environment or rejected credentials: Leopards' staging \(test\) server/);
+    expect(staging.message).toContain('LEOPARDS_ENV=production');
+
+    const live = new LeopardsProvider({ ...CONFIG, env: 'production' }, async () => new Response('{}', { status: 401 }));
+    const rejected = await failure(live.cities());
+    expect(rejected).toMatchObject({ kind: 'auth', message: LEOPARDS_MESSAGES.auth('production') });
+    expect(rejected.message).toMatch(/^Rejected credentials: Leopards' live server didn't accept LEOPARDS_API_KEY and LEOPARDS_API_PASSWORD/);
+
+    const cancel = await failure(stub({ status: 0, error: 'Unauthorized' }).provider.cancel('LE1'));
+    expect(cancel).toMatchObject({ kind: 'auth', message: LEOPARDS_MESSAGES.auth('staging') });
   });
 
   test('no message names the key or the password', async () => {

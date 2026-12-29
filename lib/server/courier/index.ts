@@ -1,5 +1,5 @@
 import 'server-only';
-import { LeopardsProvider, leopardsConfig } from './leopards';
+import { LeopardsProvider, leopardsConfig, leopardsSetup } from './leopards';
 import { MockCourier } from './mock';
 import type { CourierProvider } from './types';
 
@@ -16,6 +16,16 @@ export function courierProvider(env: Record<string, string | undefined> = proces
 }
 
 export const courierEnabled = (env: Record<string, string | undefined> = process.env) => courierProvider(env) !== null;
+
+/**
+ * Why no courier is connected, for the admin: Leopards' missing credentials or wrong environment, by
+ * variable name only (lib/server/courier/leopards.ts). Null when a courier is connected, or for the mock.
+ */
+export function courierSetupProblem(env: Record<string, string | undefined> = process.env): string | null {
+  if (env.COURIER_PROVIDER?.trim() === 'mock') return null;
+  const setup = leopardsSetup(env);
+  return setup.ok ? null : setup.message;
+}
 
 /** A build that isn't the production site: your computer, or a Vercel preview (VERCEL_ENV is "production" only there). */
 export const outsideProduction = (env: Record<string, string | undefined> = process.env) => env.VERCEL_ENV !== 'production';
