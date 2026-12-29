@@ -35,6 +35,8 @@ export interface PaymentNotice {
   signed: boolean;
   /** The provider says the payment went through (only believed once fetchTransaction agrees). */
   saysPaid: boolean;
+  /** The provider says it isn't finished yet (pending, timed out at the bank): neither paid nor failed. */
+  open: boolean;
 }
 
 /** The provider's own record of a transaction (its status API), the only source a payment is believed from. */
@@ -43,10 +45,24 @@ export interface ProviderTransaction {
   reference: string | null;
   transactionId: string | null;
   paid: boolean;
+  /** Not finished at the provider (pending): the attempt stays open. */
+  open: boolean;
   amount: number | null;
   currency: string | null;
   code: string | null;
   paymentName: string | null;
+}
+
+/** The header a payment route handler passes the customer's address on in (to the in-process backend only). */
+export const CUSTOMER_IP_HEADER = 'x-bdh-customer-ip';
+/** The origin the customer is on, passed the same way (a Vercel Preview's PayFast return comes back to it). */
+export const SITE_ORIGIN_HEADER = 'x-bdh-site-origin';
+
+/** Who a status query is for: the customer's IP when a customer is behind it (PayFast asks for one). */
+export interface StatusContext {
+  customerIp?: string | null;
+  /** A shorter wait than usual (the deadline check, while a customer may be waiting). */
+  timeoutMs?: number;
 }
 
 export interface PaymentProvider {
@@ -58,13 +74,17 @@ export interface PaymentProvider {
   start(request: PaymentRequest): Promise<HostedPaymentForm>;
   /** Reads a notice's parameters; null when it isn't one (no reference). */
   readNotice(params: URLSearchParams): PaymentNotice | null;
-  fetchTransaction(transactionId: string): Promise<ProviderTransaction>;
+  fetchTransaction(transactionId: string, context?: StatusContext): Promise<ProviderTransaction>;
+  /** The provider's record for one of BDH's attempt references, when no transaction id is known. */
+  fetchTransactionByReference(reference: string, context?: StatusContext): Promise<ProviderTransaction>;
 }
 
 export class PaymentProviderError extends Error {
   constructor(
     message: string,
     readonly reason: string,
+    /** The provider's own code and message for a refusal, cleaned of keys and tokens (for the event log). */
+    readonly detail?: string,
   ) {
     super(message);
   }

@@ -437,8 +437,9 @@ const PAYMENT_MESSAGE = 'Please choose a payment method we offer: cash on delive
 async function onlinePaymentColumns(method: unknown): Promise<{ payment_status?: string; payment_expires_at?: string } | null> {
   if (method === COD) return {};
   if (!isOnlineMethod(method) || !methodOffered(method)) return null;
-  // Orders left unpaid past their deadline give their stock back before this one takes some.
-  await releaseOverdue(10);
+  // Orders left unpaid past their deadline give their stock back before this one takes some (PayFast
+  // asked about one of them at most, so the checkout never waits long).
+  await releaseOverdue(10, { checks: 1 });
   const deadline = new Date(Date.now() + paymentTimeoutMinutes() * 60_000).toISOString().replace('Z', '');
   return { payment_status: 'pending_payment', payment_expires_at: deadline };
 }

@@ -54,11 +54,11 @@ BDH never sees, collects, logs or stores a card number, a CVV or a wallet PIN: t
      A way left out disappears from checkout and is refused by order create and `/payments/start`.
    - **Preview** (and locally, in `.env.local`):
      - `PAYFAST_ENABLED=true` once the sandbox keys are in
-     - `PAYFAST_MODE=sandbox`
+     - `PAYFAST_ENV=sandbox` (it was `PAYFAST_MODE`, which is no longer read)
      - `PAYFAST_MERCHANT_ID` and `PAYFAST_SECURED_KEY`: the sandbox ones.
    - **Production**:
      - `PAYFAST_ENABLED=true` only once PayFast has approved the shop and the live checklist below is done
-     - `PAYFAST_MODE=live`
+     - `PAYFAST_ENV=live`
      - `PAYFAST_MERCHANT_ID` and `PAYFAST_SECURED_KEY`: the live ones.
      - `CRON_SECRET`: `openssl rand -hex 32`.
    - Optional: `PAYFAST_MERCHANT_NAME` (shown on PayFast's page) and `PAYMENT_TIMEOUT_MINUTES` (default 30).
@@ -89,6 +89,13 @@ Checkout ──POST /api/orders (paymentMethod payfast_*)──▶ order: paymen
                amount == the attempt's amount == orders.total, currency PKR
             4. mark_payment_paid (row lock): order paid, status Approved; replay = no-op
 ```
+
+The step-by-step set-up, the sandbox test and going live are in `docs/PAYFAST.md`.
+
+- **Not finished yet** (PayFast's codes `001` pending, `002` time out, and `79`, logged `code_79_needs_review`): a signed notice with one of them leaves the attempt open, neither paid nor failed. The result page says "Payment still processing" and offers no second payment.
+- **At the deadline**, each attempt nothing was heard about is looked up at PayFast by its basket (`/transaction/basket_id/<basket>`) before the order is released: a lost notice and a closed tab still pay the order when PayFast confirms the full amount. Not paid, not found or PayFast unreachable: the order is released as before, and a later notice is flagged `paid_late`.
+- **The status API's token** carries `customer_ip`, which PayFast's reference requires: the customer's address on their own calls, the server's on PayFast's notice and the deadline check.
+- **PayFast's refusals** (its code and message, never a key or a token) are kept in `payment_events.detail`, so a failed sandbox start shows what to fix.
 
 - **The amount** always comes from the database: `orders.total` is the bill's total (`lib/bill.ts`), with discounts, bulk, delivery and the rounding adjustment, rounded to whole rupees. The browser never sends an amount for a payment. TXNAMT is exactly that total.
 - **A return address alone never pays.** The result page hands PayFast's fields to the server, which believes them only once PayFast's status API confirms them. This also covers a lost notice.
@@ -157,7 +164,7 @@ The admin's order page lists the attempts with PayFast's references. `payment_ev
 
 - [ ] Merchant account approved; Card, Bank account, Easypaisa and JazzCash enabled on the live merchant ID.
 - [ ] Sandbox tests above all passed. PayFast's real field names, codes and status API confirmed, and `payfast.ts` adjusted if they differ.
-- [ ] Production env: `PAYFAST_MODE=live`, live `PAYFAST_MERCHANT_ID`, `PAYFAST_SECURED_KEY`, and `CRON_SECRET`. Preview env: sandbox keys only.
+- [ ] Production env: `PAYFAST_ENV=live`, live `PAYFAST_MERCHANT_ID`, `PAYFAST_SECURED_KEY`, and `CRON_SECRET`. Preview env: sandbox keys only.
 - [ ] Notice and return URLs registered with PayFast (if required), on the https production domain.
 - [ ] One small real payment, then a refund, from the PayFast portal.
 - [ ] Privacy policy and FAQ reviewed (both updated in this branch).
@@ -186,7 +193,7 @@ section (`order.update`): `POST /orders/:id/payments/:reference/refund`.
    - from which IP addresses does it come?
 3. The transaction status API:
    - URL and port (8443?), and the token request;
-   - is there an endpoint **by basket id** (needed when a notice is lost and the customer closed the tab)?
+   - the lookup **by basket id** (used when a notice is lost and the customer closed the tab): its answer's fields, one record or a list?
    - the full list of status and error codes, including "cancelled by the customer";
    - does it need an IP whitelist?
 4. Can the hosted page open directly on Card, Easypaisa or JazzCash (a field to pre-select the method), or does it always list every method enabled?

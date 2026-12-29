@@ -117,6 +117,21 @@ Steps: `supabase start`, `npm run db:reset`, `npm run dev`; Store → Delivery c
 
 Tests: `lib/server/courier/__tests__/leopards.test.ts` (the calls, `fetch` stubbed), `no-live-calls.test.ts`, `live-test.test.ts`, `lib/server/backend/__tests__/courier-booking.test.ts` (the mock and an in-memory table), `courier-cities.test.ts`, `courier-follow.test.ts`, `track.test.ts`, `admin-courier-json.test.ts`, `courier-rules.test.ts`, `lib/server/__tests__/courier-alert.test.ts`, `whatsapp-tracking.test.ts`, `lib/__tests__/tracking-stages.test.ts`, `lib/__tests__/courier-settings.test.ts`, `delivery-cities.test.ts` (Jest); `supabase/tests/database/courier_shipments.test.sql`, `courier_auto_booking.test.sql`, `courier_city_sync.test.sql`, `courier_tracking.test.sql`, `courier_sync_schedule.test.sql` (pgTAP); `e2e/courier.spec.ts`, `e2e/courier-auto.spec.ts`, `e2e/leopards-cities.spec.ts`, `e2e/order-tracking.spec.ts` (Playwright on the mock).
 
+## When Leopards isn't connected or refuses the key
+
+The admin (the order page's courier card, and Store → Delivery charges → **Update Leopards cities**) says which of three problems it is, by variable name, never a value:
+
+| The admin says                                                                                | Cause                                                                                                  | Fix                                                                                                     |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| **Missing credentials:** `LEOPARDS_API_KEY` / `LEOPARDS_API_PASSWORD` … not set               | The variable is absent or empty where the site runs                                                    | Add it (Vercel → Settings → Environment Variables, for the environment that showed it; or `.env.local`) |
+| **Wrong environment:** `LEOPARDS_ENV` is not set, or must be production or staging            | `LEOPARDS_ENV` is missing or holds another word (`live`, `prod`...)                                    | `production` for a live key, `staging` for a test key                                                   |
+| **Wrong environment or rejected credentials:** Leopards' staging (test) server didn't accept… | `LEOPARDS_ENV=staging` with a live key (a live key works only on the live server), or a wrong test key | `LEOPARDS_ENV=production` for a live key                                                                |
+| **Rejected credentials:** Leopards' live server didn't accept…                                | The key or password is wrong, old (regenerated in the portal) or swapped                               | Copy both again from Leopards' portal (API settings → API management)                                   |
+
+- The site trims spaces and line breaks, drops one pair of quotes around a value (Vercel keeps quotes typed into its value box) and reads `LEOPARDS_ENV` in any case.
+- **Vercel reads a changed variable only in a new deployment:** redeploy after any change, then press **Update Leopards cities**. The "Last try failed" line stays until a refresh works.
+- On your computer, `.env.local` is read when `npm run dev` starts (and on change).
+
 ## Setting it live
 
 1. Owner: Leopards account, key and password (portal → API settings → API management), and the names of the shipment types for Express, Economy and Overland.

@@ -1,13 +1,13 @@
 import 'server-only';
 import { parseCourierBookingSettings } from '@/lib/courier-settings';
 import { cronBackendAuthorized } from '@/lib/server/cron-auth';
-import { courierProvider, courierTrackingUrl, CourierError, LIVE_TEST_WARNING, liveLeopardsTest } from '@/lib/server/courier';
+import { courierProvider, courierSetupProblem, courierTrackingUrl, CourierError, LIVE_TEST_WARNING, liveLeopardsTest } from '@/lib/server/courier';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
 import { sendTrackingMessage, trackingMessageState, whatsappEnabled } from '@/lib/server/whatsapp';
 import { authorize, requireAdmin } from '../auth';
 import { BOOKING_MESSAGES, MAX_AUTO_ATTEMPTS, planBooking, retryAutoBookings, retryBooking, runBooking, STALE_BOOKING_MS } from '../courier-booking';
 import { bookingProblem, codAmountFor, COURIER_MESSAGES, parseBookingFields } from '../courier-rules';
-import { CITY_SYNC_MESSAGES, citySyncDue, courierCityStatus, syncCourierCities } from '../courier-cities';
+import { citySyncDue, citySyncOffMessage, courierCityStatus, syncCourierCities } from '../courier-cities';
 import { recordTracking, type ShipmentRow } from '../courier-tracking';
 import { bookingDeps, courierCityList, loadBookingOrder, shipmentStore } from '../courier-store';
 import { check, db } from '../data';
@@ -57,6 +57,12 @@ export function shipmentJson(row: ShipmentRow) {
     service: row.service,
     shipmentType: row.shipment_type,
   };
+}
+
+/** No courier connected: the general sentence, plus which Leopards setting is missing or wrong (names only). */
+function offMessage(): string {
+  const problem = courierSetupProblem();
+  return problem ? `${COURIER_MESSAGES.off} ${problem}` : COURIER_MESSAGES.off;
 }
 
 const invalid = (problems: string[], code?: string) => renderJson({ message: problems.join(' '), errors: problems, ...(code && { code }) }, 422);
@@ -110,7 +116,7 @@ export async function show(ctx: ActionContext): Promise<Response> {
     enabled: provider !== null,
     courier: provider?.label ?? null,
     codAmount: codAmountFor(order),
-    problem: provider ? bookingProblem(order) : COURIER_MESSAGES.off,
+    problem: provider ? bookingProblem(order) : offMessage(),
     shipment: shipment ? shipmentJson(shipment) : null,
     autoBook: provider ? (await courierBookingSettings()).autoBook : false,
     tariff: typeof provider?.tariff === 'function',
@@ -142,7 +148,7 @@ export async function cities(ctx: ActionContext): Promise<Response> {
   const allowed = await staff(ctx, 'order.update');
   if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
-  if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
+  if (!provider) return invalid([offMessage()], 'off');
   try {
     const list = await courierCityList(provider);
     // Only the cities the courier delivers to.
@@ -157,7 +163,7 @@ export async function book(ctx: ActionContext): Promise<Response> {
   const allowed = await staff(ctx, 'order.update');
   if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
-  if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
+  if (!provider) return invalid([offMessage()], 'off');
   const order = await findOrder(ctx.params.id);
   const problem = bookingProblem(order);
   if (problem) return invalid([problem], 'not_bookable');
@@ -204,7 +210,7 @@ export async function retry(ctx: ActionContext): Promise<Response> {
   const allowed = await staff(ctx, 'order.update');
   if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
-  if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
+  if (!provider) return invalid([offMessage()], 'off');
   const order = await findOrder(ctx.params.id);
   const problem = bookingProblem(order);
   if (problem) return invalid([problem], 'not_bookable');
@@ -232,7 +238,7 @@ export async function refresh(ctx: ActionContext): Promise<Response> {
   const allowed = await staff(ctx, 'order.update');
   if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
-  if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
+  if (!provider) return invalid([offMessage()], 'off');
   const shipment = await bookedShipment((await findOrder(ctx.params.id)).id);
   if (!shipment) return invalid([COURIER_MESSAGES.notBooked]);
   try {
@@ -248,7 +254,7 @@ export async function cancel(ctx: ActionContext): Promise<Response> {
   const allowed = await staff(ctx, 'order.update');
   if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
-  if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
+  if (!provider) return invalid([offMessage()], 'off');
   const shipment = await bookedShipment((await findOrder(ctx.params.id)).id);
   if (!shipment) return invalid([COURIER_MESSAGES.notBooked]);
   try {
@@ -271,7 +277,7 @@ export async function tariff(ctx: ActionContext): Promise<Response> {
   const allowed = await staff(ctx, 'order.update');
   if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
-  if (!provider) return invalid([COURIER_MESSAGES.off], 'off');
+  if (!provider) return invalid([offMessage()], 'off');
   if (!provider.tariff) return invalid([COURIER_MESSAGES.noTariff], 'no_tariff');
   const order = await findOrder(ctx.params.id);
   const { fields, problems } = parseBookingFields(ctx.params as Record<string, unknown>);
@@ -290,7 +296,10 @@ export async function syncCities(ctx: ActionContext): Promise<Response> {
   const allowed = await staff(ctx, 'delivery.update');
   if (allowed instanceof Response) return allowed;
   const provider = courierProvider();
-  if (!provider) return renderJson({ message: CITY_SYNC_MESSAGES.off, errors: [CITY_SYNC_MESSAGES.off], code: 'off' }, 422);
+  if (!provider) {
+    const message = citySyncOffMessage();
+    return renderJson({ message, errors: [message], code: 'off' }, 422);
+  }
   const result = await syncCourierCities(provider);
   const status = await courierCityStatus(provider.name);
   if (!result.ok) return renderJson({ message: result.error, errors: [result.error], cities: status }, 502);

@@ -69,6 +69,8 @@ export default function PaymentResultPage({ result }: { result: Result }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(true);
+  // PayFast said the bank hasn't finished this attempt (pending): no second payment is asked for.
+  const [bankPending, setBankPending] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -80,8 +82,14 @@ export default function PaymentResultPage({ result }: { result: Result }) {
     if (window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname);
 
     let polls = 0;
+    // PayFast said "not finished yet" (pending at the bank): waited for whichever page it came back to.
+    let open = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const show = (next: PaymentState) => {
+      if (next.outcome === 'open') {
+        open = true;
+        setBankPending(true);
+      }
       setState(next);
       if (next.paymentStatus === 'paid') {
         sendPurchaseOnce(pending, next);
@@ -91,7 +99,7 @@ export default function PaymentResultPage({ result }: { result: Result }) {
       // Still awaiting payment and no failure reported: PayFast's confirmation may still be on its way.
       // A notice the server refused (it doesn't match PayFast's own record) is not waited for.
       const waiting =
-        next.paymentStatus === 'pending_payment' && next.lastAttempt?.status === 'initiated' && result === 'success' && next.outcome !== 'rejected';
+        next.paymentStatus === 'pending_payment' && next.lastAttempt?.status === 'initiated' && (result === 'success' || open) && next.outcome !== 'rejected';
       if (waiting && pending && polls < POLLS) {
         polls += 1;
         timer = setTimeout(() => {
@@ -141,6 +149,7 @@ export default function PaymentResultPage({ result }: { result: Result }) {
   };
 
   const status = state?.paymentStatus ?? null;
+  const stillProcessing = bankPending && state?.lastAttempt?.status === 'initiated';
   const released = status !== null && RELEASED_PAYMENT_STATUSES.includes(status);
   const view: 'checking' | 'paid' | 'retry' | 'released' | 'unknown' = checking
     ? 'checking'
@@ -157,8 +166,12 @@ export default function PaymentResultPage({ result }: { result: Result }) {
     paid: { box: 'bg-pastel-pink', icon: <CheckIcon size={28} />, title: 'Payment received' },
     retry: {
       box: 'bg-pastel-butter',
-      icon: <CloseIcon size={28} />,
-      title: result === 'cancelled' || state?.lastAttempt?.status === 'cancelled' ? 'Payment cancelled' : 'Payment not completed',
+      icon: stillProcessing ? <ClockIcon size={28} /> : <CloseIcon size={28} />,
+      title: stillProcessing
+        ? 'Payment still processing'
+        : result === 'cancelled' || state?.lastAttempt?.status === 'cancelled'
+          ? 'Payment cancelled'
+          : 'Payment not completed',
     },
     released: { box: 'bg-tint-blue', icon: <CloseIcon size={28} />, title: status === 'cancelled' ? 'Order cancelled' : 'Payment not received' },
     unknown: { box: 'bg-tint-blue', icon: <ClockIcon size={28} />, title: 'We could not find this payment' },
@@ -215,16 +228,23 @@ export default function PaymentResultPage({ result }: { result: Result }) {
                 We could not confirm this payment with PayFast. If money left your account, contact us with your order number before paying again.
               </Notice>
             )}
-            <p className="text-[17px] text-ink-soft">
-              {state.outcome === 'rejected' ? 'Nothing is recorded as paid for this order yet.' : 'No money was taken for this attempt.'} Your order is still
-              held for you
-              {state.expiresAt
-                ? ` until ${new Date(state.expiresAt).toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Karachi' })}`
-                : ''}
-              : try again, or cancel it.
-            </p>
+            {stillProcessing ? (
+              <p className="text-[17px] text-ink-soft">
+                PayFast says your bank hasn&apos;t finished this payment yet, so please don&apos;t pay again. Your order is approved once PayFast confirms the
+                payment; if it doesn&apos;t go through, the order is cancelled after its deadline.
+              </p>
+            ) : (
+              <p className="text-[17px] text-ink-soft">
+                {state.outcome === 'rejected' ? 'Nothing is recorded as paid for this order yet.' : 'No money was taken for this attempt.'} Your order is still
+                held for you
+                {state.expiresAt
+                  ? ` until ${new Date(state.expiresAt).toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Karachi' })}`
+                  : ''}
+                : try again, or cancel it.
+              </p>
+            )}
             <div className="flex flex-col gap-3 sm:flex-row">
-              {state.canRetry && payment ? (
+              {stillProcessing ? null : state.canRetry && payment ? (
                 <button type="button" onClick={retry} disabled={busy} className={inkButton({ tone: 'solid', size: 'lg' })}>
                   {busy ? 'Opening PayFast…' : 'Try paying again'}
                 </button>

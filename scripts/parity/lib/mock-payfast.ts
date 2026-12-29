@@ -7,16 +7,26 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 //   POST /Ecommerce/api/Transaction/PostTransaction  the browser's form: a "hosted page" with Pay / Decline / Cancel
 //   POST /mock/decide                                 the hosted page's buttons: notice to CHECKOUT_URL, then the
 //                                                     browser back to SUCCESS_URL / FAILURE_URL
-//   POST /status/api/token, GET /status/api/transaction/:id   the transaction status API
+//   POST /status/api/token (customer_ip required, as PayFast's reference says), GET /status/api/transaction/:id
+//   and GET /status/api/transaction/basket_id/:basket                the transaction status API
 // and, for the tests: GET /mock/state (what it saw), POST /mock/options (skip the notice, report another
-// amount), POST /mock/reset, POST /mock/notify (send a notice of the test's own making to the app).
+// amount), POST /mock/reset, POST /mock/notify (send a notice of the test's own making to the app),
+// POST /mock/settle { basket, code? } (a pending transaction finishes at the bank: 000 unless told).
 // The URLs the app gives (NEXT_PUBLIC_SITE_URL, localhost:3000 on the test stack) are sent to the
 // server under test instead (appOrigin), so the browser stays on the tests' origin.
 
 export const MOCK_PAYFAST = { merchantId: '9999', securedKey: 'payfast-parity-secured-key' } as const;
 
-/** The mock's codes: PayFast's success code, and two failures of the mock's own choosing. */
-export const MOCK_PAYFAST_CODES = { paid: '000', declined: '97', cancelled: '98' } as const;
+/** The mock's codes: PayFast's success code, its "pending" code, and two failures of the mock's own choosing. */
+export const MOCK_PAYFAST_CODES = { paid: '000', pending: '001', declined: '97', cancelled: '98' } as const;
+
+const BUTTONS: Record<keyof typeof MOCK_PAYFAST_CODES, string> = { paid: 'Pay', pending: 'Pending', declined: 'Decline', cancelled: 'Cancel' };
+const MESSAGES: Record<keyof typeof MOCK_PAYFAST_CODES, string> = {
+  paid: 'Processed OK',
+  pending: 'Transaction pending',
+  declined: 'Transaction declined',
+  cancelled: 'Cancelled by user',
+};
 
 interface Basket {
   amount: string;
@@ -37,6 +47,8 @@ export interface MockPayfast {
   baskets: Map<string, Basket>;
   transactions: Transaction[];
   notices: { url: string; status: number; params: Record<string, string> }[];
+  /** The customer_ip of each status token asked for (PayFast requires one). */
+  statusIps: string[];
   options: { skipNotice: boolean; statusAmount: string | null };
   close(): Promise<void>;
 }
@@ -66,13 +78,13 @@ function onApp(url: string, appOrigin: string): string {
 function hostedPage(fields: Record<string, string>): string {
   const hidden = (outcome: string) =>
     `<form method="post" action="/mock/decide"><input type="hidden" name="basket" value="${escape(fields.BASKET_ID ?? '')}">` +
-    `<input type="hidden" name="outcome" value="${outcome}"><button type="submit">${outcome === 'paid' ? 'Pay' : outcome === 'declined' ? 'Decline' : 'Cancel'}</button></form>`;
+    `<input type="hidden" name="outcome" value="${outcome}"><button type="submit">${BUTTONS[outcome as keyof typeof BUTTONS]}</button></form>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PayFast sandbox (mock)</title></head><body>
 <h1>PayFast sandbox (mock)</h1>
 <p>Merchant: ${escape(fields.MERCHANT_NAME ?? '')}</p>
 <p id="amount">Amount: PKR ${escape(fields.TXNAMT ?? '')}</p>
 <p id="basket">Basket: ${escape(fields.BASKET_ID ?? '')}</p>
-${hidden('paid')}${hidden('declined')}${hidden('cancelled')}
+${hidden('paid')}${hidden('pending')}${hidden('declined')}${hidden('cancelled')}
 </body></html>`;
 }
 
@@ -81,6 +93,7 @@ export async function startMockPayfast(port: number, appOrigin: string): Promise
     baskets: new Map(),
     transactions: [],
     notices: [],
+    statusIps: [],
     options: { skipNotice: false, statusAmount: null },
     close: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -144,7 +157,7 @@ export async function startMockPayfast(port: number, appOrigin: string): Promise
         const params = {
           basket_id: basketId,
           err_code: code,
-          err_msg: outcome === 'paid' ? 'Processed OK' : outcome === 'declined' ? 'Transaction declined' : 'Cancelled by user',
+          err_msg: MESSAGES[outcome],
           transaction_id: transaction.id,
           validation_hash: payfastHash(basketId, code),
           PaymentName: 'Mock wallet',
@@ -160,9 +173,28 @@ export async function startMockPayfast(port: number, appOrigin: string): Promise
         const form = new URLSearchParams(await readBody(req));
         if (form.get('merchant_id') !== MOCK_PAYFAST.merchantId || form.get('secured_key') !== MOCK_PAYFAST.securedKey)
           return json(401, { message: 'Invalid merchant' });
+        if (form.get('grant_type') !== 'client_credentials' || !form.get('customer_ip')) return json(400, { code: '400', message: 'customer_ip is required' });
+        state.statusIps.push(form.get('customer_ip') ?? '');
         const token = randomBytes(12).toString('hex');
         statusTokens.add(token);
         return json(200, { token, expiry: 3600 });
+      }
+
+      const transactionJson = (transaction: Transaction) => ({
+        transaction_id: transaction.id,
+        basket_id: transaction.basketId,
+        status_code: transaction.code,
+        transaction_amount: state.options.statusAmount ?? transaction.amount,
+        PaymentName: 'Mock wallet',
+      });
+      const byBasket = /^\/status\/api\/transaction\/basket_id\/([^/]+)$/.exec(url.pathname);
+      if (req.method === 'GET' && byBasket) {
+        const bearer = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+        if (!statusTokens.has(bearer)) return json(401, { message: 'Invalid token' });
+        const basketId = decodeURIComponent(byBasket[1]);
+        const transaction = state.transactions.filter((entry) => entry.basketId === basketId).at(-1);
+        if (!transaction) return json(200, { status_code: '404', status_msg: 'Transaction not found' });
+        return json(200, transactionJson(transaction));
       }
 
       const status = /^\/status\/api\/transaction\/([^/]+)$/.exec(url.pathname);
@@ -172,18 +204,12 @@ export async function startMockPayfast(port: number, appOrigin: string): Promise
         const transaction = state.transactions.find((entry) => entry.id === decodeURIComponent(status[1]));
         // PayFast answers 200 for an unknown transaction too.
         if (!transaction) return json(200, { status_code: '404', status_msg: 'Transaction not found' });
-        return json(200, {
-          transaction_id: transaction.id,
-          basket_id: transaction.basketId,
-          status_code: transaction.code,
-          transaction_amount: state.options.statusAmount ?? transaction.amount,
-          PaymentName: 'Mock wallet',
-        });
+        return json(200, transactionJson(transaction));
       }
 
       // --- Test controls ---
       if (req.method === 'GET' && url.pathname === '/mock/state') {
-        return json(200, { transactions: state.transactions, notices: state.notices, options: state.options });
+        return json(200, { transactions: state.transactions, notices: state.notices, statusIps: state.statusIps, options: state.options });
       }
       if (req.method === 'POST' && url.pathname === '/mock/options') {
         const body = JSON.parse((await readBody(req)) || '{}') as { skipNotice?: unknown; statusAmount?: unknown };
@@ -194,8 +220,17 @@ export async function startMockPayfast(port: number, appOrigin: string): Promise
         state.baskets.clear();
         state.transactions.length = 0;
         state.notices.length = 0;
+        state.statusIps.length = 0;
         state.options = { skipNotice: false, statusAmount: null };
         return json(200, { reset: true });
+      }
+      // A pending transaction finishes at the bank (no notice: PayFast's record changes, nothing is sent).
+      if (req.method === 'POST' && url.pathname === '/mock/settle') {
+        const body = JSON.parse((await readBody(req)) || '{}') as { basket?: unknown; code?: unknown };
+        const transaction = state.transactions.filter((entry) => entry.basketId === body.basket).at(-1);
+        if (!transaction) return json(404, { message: 'Unknown basket' });
+        transaction.code = typeof body.code === 'string' ? body.code : MOCK_PAYFAST_CODES.paid;
+        return json(200, transaction);
       }
       // A notice of the test's own making (forged, replayed...), sent to the app as PayFast would.
       if (req.method === 'POST' && url.pathname === '/mock/notify') {

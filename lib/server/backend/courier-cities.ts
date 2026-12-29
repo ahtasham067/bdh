@@ -1,6 +1,6 @@
 import 'server-only';
 import { deliveryCityList, type DeliveryCity } from '@/lib/delivery-cities';
-import { courierProvider, CourierError, type CourierCity, type CourierProvider } from '@/lib/server/courier';
+import { courierProvider, courierSetupProblem, CourierError, type CourierCity, type CourierProvider } from '@/lib/server/courier';
 import { check, db, fetchRange } from './data';
 
 // The courier's city list (docs/COURIER.md, "Cities"): saved in courier_cities from the courier's own
@@ -40,6 +40,12 @@ export const CITY_SYNC_MESSAGES = {
   unreachable: "Leopards' city list couldn't be fetched. The saved list was kept.",
   off: 'No courier is connected: set the Leopards key, password and environment first.',
 } as const;
+
+/** "Update Leopards cities" with no courier connected: which Leopards setting is missing or wrong, when known. */
+export function citySyncOffMessage(env: Record<string, string | undefined> = process.env): string {
+  const problem = courierSetupProblem(env);
+  return problem ? `No courier is connected. ${problem}` : CITY_SYNC_MESSAGES.off;
+}
 
 const fromUtc = (value: string | null) => (value ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`) : null);
 

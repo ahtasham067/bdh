@@ -27,6 +27,7 @@ async function payfastOptions(options: { skipNotice?: boolean; statusAmount?: st
 async function payfastState(): Promise<{
   transactions: { id: string; basketId: string; amount: string; code: string }[];
   notices: { status: number; params: Record<string, string> }[];
+  statusIps: string[];
 }> {
   return (await fetch(`${PAYFAST}/mock/state`)).json();
 }
@@ -190,6 +191,72 @@ test('a closed tab: the order is released at its deadline, and a late notice is 
   expect(details.payment.status).toBe('expired');
   expect(details.payment.attempts[0].status).toBe('paid_late');
   await payfastOptions({});
+});
+
+/** The cron at the deadline (the test stack's fake CRON_SECRET, scripts/parity/lib/stack.ts). */
+async function runExpiryCron(request: APIRequestContext, orderId: string) {
+  await fetch(`${CONTROL}/payments/overdue`, { method: 'POST', body: JSON.stringify({ orderId }) });
+  const cron = await request.get('/api/cron/payments-expire', { headers: { Authorization: 'Bearer cron-parity-secret-0123456789abcdef' } }); // gitleaks:allow
+  expect(cron.status()).toBe(200);
+  return (await cron.json()) as { released: number; paid: number };
+}
+
+test('a pending payment stays open (no second payment asked), and is paid at the deadline once PayFast says so', async ({ page, request }) => {
+  const before = await stockOf(request, 3);
+  await guestCheckout(page, 'JazzCash');
+  const basket = (await page.locator('#basket').textContent())!.replace('Basket: ', '');
+  const orderId = basket.split('-')[1];
+  // PayFast: 001, the bank hasn't finished. Signed, so believed: neither paid nor failed.
+  await page.getByRole('button', { name: 'Pending' }).click();
+  await expect(page.getByRole('heading', { name: 'Payment still processing' })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("please don't pay again")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try paying again' })).toHaveCount(0);
+  expect((await payfastState()).notices.find((notice) => notice.params.basket_id === basket)?.status).toBe(200);
+  const admin = { Authorization: `Bearer ${await adminToken(request)}` };
+  let details = await (await request.get(`/api/admin/orders/${orderId}`, { headers: admin })).json();
+  expect(details.payment.status).toBe('pending_payment');
+  expect(details.payment.attempts[0].status).toBe('initiated');
+  expect(await stockOf(request, 3)).toBe(before - 1);
+
+  // The bank finishes it, and no notice comes: at the deadline PayFast's record of the basket pays it.
+  await fetch(`${PAYFAST}/mock/settle`, { method: 'POST', body: JSON.stringify({ basket }) });
+  expect((await runExpiryCron(request, orderId)).paid).toBeGreaterThanOrEqual(1);
+  details = await (await request.get(`/api/admin/orders/${orderId}`, { headers: admin })).json();
+  expect(details.payment.status).toBe('paid');
+  expect(details.payment.attempts[0].status).toBe('paid');
+  expect(details.status).toBe('approved');
+  expect(await stockOf(request, 3)).toBe(before - 1);
+  // Every status token named a customer_ip (PayFast requires one).
+  expect((await payfastState()).statusIps.every((ip) => ip.length > 0)).toBe(true);
+});
+
+test('a lost notice and a closed tab: PayFast’s record of the basket pays the order at its deadline', async ({ request }) => {
+  const token = await customerToken(request, ACCOUNTS.ali);
+  const orderId = await apiOrder(request, token, 'payfast_card');
+  const started = await request.post('/api/payments/start', { headers: { Authorization: `Bearer ${token}` }, data: { orderId } });
+  expect(started.status()).toBe(200);
+  const form = (await started.json()) as { action: string; fields: Record<string, string> };
+  const basket = form.fields.BASKET_ID;
+  // The customer pays on PayFast's page; its notice is lost and the browser never comes back.
+  await payfastOptions({ skipNotice: true });
+  expect((await request.post(form.action, { form: form.fields })).ok()).toBe(true);
+  await request.post(`${PAYFAST}/mock/decide`, { form: { basket, outcome: 'paid' }, maxRedirects: 0 });
+  await payfastOptions({});
+  const status = async () =>
+    (
+      (await (await request.post('/api/payments/status', { headers: { Authorization: `Bearer ${token}` }, data: { orderId } })).json()) as {
+        paymentStatus: string;
+      }
+    ).paymentStatus;
+  expect(await status()).toBe('pending_payment');
+
+  const cron = await runExpiryCron(request, orderId);
+  expect(cron.paid).toBeGreaterThanOrEqual(1);
+  expect(await status()).toBe('paid');
+  const admin = { Authorization: `Bearer ${await adminToken(request)}` };
+  const details = await (await request.get(`/api/admin/orders/${orderId}`, { headers: admin })).json();
+  expect(details.payment.attempts.filter((attempt: { status: string }) => attempt.status === 'paid')).toHaveLength(1);
+  expect(details.status).toBe('approved');
 });
 
 test('security: forged, unsigned, tampered and replayed notices change nothing', async ({ page, request }) => {

@@ -10,17 +10,24 @@
 // sends events to www.facebook.com (an image, or a beacon / fetch).
 const development = process.env.NODE_ENV !== 'production';
 
-// Online payment (docs/PAYMENTS.md): checkout posts a form to PayFast's hosted page, so form-action
+// Online payment (docs/PAYFAST.md): checkout posts a form to PayFast's hosted page, so form-action
 // allows that one origin, and only while PayFast is configured (lib/server/payments/payfast.ts picks the
-// same host: PAYFAST_API_BASE, else the sandbox or live host of PAYFAST_MODE).
+// same host: PAYFAST_API_BASE, else the sandbox or live host of PAYFAST_ENV, never the other one's).
+const PAYFAST_HOSTS = { sandbox: 'https://ipguat.apps.net.pk', live: 'https://ipg1.apps.net.pk' };
+/** A setting as lib/server/env-value.ts reads it: trimmed, one pair of surrounding quotes dropped. */
+function envSetting(name) {
+  const value = (process.env[name] ?? '').replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim();
+  return /^(["'`]).*\1$/s.test(value) && value.length >= 2 ? value.slice(1, -1).trim() : value;
+}
 function paymentFormOrigin() {
   // Online payment is off unless switched on (lib/server/payments/payfast.ts).
-  if (process.env.PAYFAST_ENABLED?.trim() !== 'true') return '';
-  const mode = process.env.PAYFAST_MODE?.trim();
+  if (envSetting('PAYFAST_ENABLED') !== 'true') return '';
+  const mode = envSetting('PAYFAST_ENV').toLowerCase();
   if (mode !== 'sandbox' && mode !== 'live') return '';
-  const base = process.env.PAYFAST_API_BASE?.trim() || (mode === 'live' ? 'https://ipg1.apps.net.pk' : 'https://ipguat.apps.net.pk');
   try {
-    return new URL(base).origin;
+    const origin = new URL(envSetting('PAYFAST_API_BASE') || PAYFAST_HOSTS[mode]).origin;
+    // Sandbox and live never mix: the other environment's host is never allowed.
+    return origin === PAYFAST_HOSTS[mode === 'live' ? 'sandbox' : 'live'] ? '' : origin;
   } catch {
     return '';
   }
