@@ -54,6 +54,29 @@ export function saveSession(kind: SessionKind, session: StoredSession): void {
   announce();
 }
 
+/** Calls `onChange` whenever a session is saved or cleared, in this tab or another; returns the unsubscribe. */
+export function subscribeSession(onChange: () => void): () => void {
+  window.addEventListener(SESSION_CHANGED_EVENT, onChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    window.removeEventListener(SESSION_CHANGED_EVENT, onChange);
+    window.removeEventListener('storage', onChange);
+  };
+}
+
+/**
+ * The account a customer session belongs to, as they log in with it: the email, else the phone ('' with
+ * no session). Password forms without a login field carry it hidden, so the browser knows whose
+ * password it is (`autoComplete="username"`).
+ */
+export function sessionAccount(session: StoredSession | null): string {
+  for (const field of ['email', 'phone'] as const) {
+    const value = session?.[field];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
 export function clearSession(kind: SessionKind): void {
   window.localStorage.removeItem(STORAGE_KEYS[kind]);
   announce();
