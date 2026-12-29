@@ -166,7 +166,7 @@ export default function PaymentResultPage({ result }: { result: Result }) {
     paid: { box: 'bg-pastel-pink', icon: <CheckIcon size={28} />, title: 'Payment received' },
     retry: {
       box: 'bg-pastel-butter',
-      icon: <CloseIcon size={28} />,
+      icon: stillProcessing ? <ClockIcon size={28} /> : <CloseIcon size={28} />,
       title: stillProcessing
         ? 'Payment still processing'
         : result === 'cancelled' || state?.lastAttempt?.status === 'cancelled'
