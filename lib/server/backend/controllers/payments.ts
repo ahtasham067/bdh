@@ -1,10 +1,12 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
-import { MAX_PAYMENT_ATTEMPTS, onlineMethodOf, type PaymentStatus } from '@/lib/payments';
+import { MAX_PAYMENT_ATTEMPTS, onlineMethodOf, PAYMENT_RESULT_PATH, type PaymentStatus } from '@/lib/payments';
 import { cronBackendAuthorized } from '@/lib/server/cron-auth';
 import { methodOffered, paymentProvider, type PaymentProvider } from '@/lib/server/payments';
+import { APP_PAYMENT_OPEN_PATH, APP_PAYMENT_RETURN_PATH, FROM_APP, sealForm } from '@/lib/server/payments/app';
 import { NO_BROWSER, whenPaid } from '@/lib/server/payments/paid';
 import {
+  APP_PAYMENT_HEADER,
   CUSTOMER_IP_HEADER,
   PaymentProviderError,
   SITE_ORIGIN_HEADER,
@@ -22,10 +24,13 @@ import type { ActionContext } from '../router';
 
 // Online payments (added after the port; docs/PAYMENTS.md). The order is created first (POST /orders,
 // with payment_status pending_payment and its stock reserved); then:
-//   POST /payments/start   { orderId, guestToken? }  a new attempt: the form for PayFast's hosted page
+//   POST /payments/start   { orderId, guestToken? }  a new attempt: the form for PayFast's hosted page (the
+//                                                    mobile app: a link that opens it, payments/app.ts)
 //   POST /payments/notify  { params }                PayFast's server-to-server notice (CHECKOUT_URL)
 //   POST /payments/return  { params, guestToken? }   the customer back from PayFast (the result page)
-//   POST /payments/status  { orderId, guestToken? }  where the order's payment stands
+//   POST /payments/app-return { params }             the app's customer back from PayFast, in a browser
+//   POST /payments/status  { orderId, guestToken?, check? }  where the order's payment stands (check: PayFast
+//                                                    is asked about an attempt still open first)
 //   POST /payments/cancel  { orderId, guestToken? }  the customer gives up: the order is released
 //   POST /payments/expire  (the cron; x-cron-secret) orders past their deadline are released
 // An order is paid only once PayFast's own status API confirms the transaction, its basket, its full
@@ -71,8 +76,8 @@ const MESSAGES = {
   methodOff: "This way to pay isn't offered right now. Please call or WhatsApp us, or place the order again with cash on delivery.",
 } as const;
 
-/** The wait for PayFast at a deadline check (someone may be waiting on the answer). */
-const DEADLINE_CHECK_MS = 5_000;
+/** The wait for PayFast when an attempt is looked up (someone may be waiting on the answer). */
+const LOOKUP_MS = 5_000;
 
 /** A timestamp without time zone, stored in UTC, as a Date. */
 const utc = (value: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`);
@@ -211,37 +216,41 @@ async function markPaid(
 }
 
 /**
- * Before an order is released at its deadline: PayFast's record of each attempt nothing was heard about
- * (a lost notice, a closed tab), by its basket. A payment PayFast confirms in full is recorded like any
- * other, and its follow-ups (Purchase, pushes, courier) run; anything else (not paid, not found, PayFast
- * unreachable) lets the release go ahead, and a later notice is still flagged paid_late.
+ * PayFast's record of an attempt nothing final was heard about (a lost notice, a closed tab), by its
+ * basket. A payment PayFast confirms in full is recorded like any other, and its follow-ups (Purchase,
+ * pushes, courier) run. Returns what came of it: paid, open (not finished), unpaid, or error.
  */
-async function paidAtDeadline(order: PayableOrder, attempts: PaymentRow[], context: StatusContext): Promise<boolean> {
+async function lookUp(provider: PaymentProvider, attempt: PaymentRow, context: StatusContext): Promise<string> {
+  const base = { paymentId: attempt.id, orderId: attempt.order_id, source: 'check', reference: attempt.basket_id };
+  let transaction: ProviderTransaction;
+  try {
+    transaction = await provider.fetchTransactionByReference(attempt.basket_id, { ...context, timeoutMs: LOOKUP_MS });
+  } catch (error) {
+    await recordEvent({ ...base, outcome: 'error', detail: providerErrorDetail(error) });
+    return 'error';
+  }
+  const problem = transactionProblem(transaction, attempt);
+  if (problem) {
+    const outcome = problem === 'open' ? 'open' : 'unpaid';
+    const detail = problem === 'open' ? openDetail(transaction.code) : problem.slice(0, 40);
+    await recordEvent({ ...base, outcome, detail, providerRef: transaction.transactionId });
+    return outcome;
+  }
+  const outcome = await markPaid(attempt, transaction, { transactionId: null, paymentName: null }, 'check');
+  whenPaid({ outcome, orderId: String(attempt.order_id) }, NO_BROWSER);
+  return outcome;
+}
+
+/**
+ * Before an order is released at its deadline: each attempt nothing was heard about is looked up. Unless
+ * PayFast confirms one in full (not paid, not found, PayFast unreachable), the release goes ahead, and a
+ * later notice is still flagged paid_late.
+ */
+async function paidAtDeadline(attempts: PaymentRow[], context: StatusContext): Promise<boolean> {
   const provider = paymentProvider();
   if (!provider) return false;
   for (const attempt of attempts.filter((entry) => entry.status === 'initiated').reverse()) {
-    const base = { paymentId: attempt.id, orderId: order.id, source: 'check', reference: attempt.basket_id };
-    let transaction: ProviderTransaction;
-    try {
-      transaction = await provider.fetchTransactionByReference(attempt.basket_id, { ...context, timeoutMs: DEADLINE_CHECK_MS });
-    } catch (error) {
-      await recordEvent({ ...base, outcome: 'error', detail: providerErrorDetail(error) });
-      continue;
-    }
-    const problem = transactionProblem(transaction, attempt);
-    if (problem) {
-      await recordEvent({
-        ...base,
-        outcome: 'unpaid',
-        detail: problem === 'open' ? openDetail(transaction.code) : problem.slice(0, 40),
-        providerRef: transaction.transactionId,
-      });
-      continue;
-    }
-    if ((await markPaid(attempt, transaction, { transactionId: null, paymentName: null }, 'check')) === 'paid') {
-      whenPaid({ outcome: 'paid', orderId: String(order.id) }, NO_BROWSER);
-      return true;
-    }
+    if ((await lookUp(provider, attempt, context)) === 'paid') return true;
   }
   return false;
 }
@@ -262,8 +271,7 @@ async function expireIfOverdue(
   const checked = attempts.some((entry) => entry.status === 'initiated');
   if (checked) {
     if (options.check === false) return { order, paid: false, released: false, checked: false };
-    if (await paidAtDeadline(order, attempts, options.context ?? {}))
-      return { order: (await loadOrder(order.id)) ?? order, paid: true, released: false, checked };
+    if (await paidAtDeadline(attempts, options.context ?? {})) return { order: (await loadOrder(order.id)) ?? order, paid: true, released: false, checked };
   }
   const outcome = attempts.at(-1)?.status === 'failed' ? 'failed' : 'expired';
   check(await db().rpc('release_unpaid_order', { p_order_id: order.id, p_outcome: outcome, p_source: 'expire' }));
@@ -271,18 +279,36 @@ async function expireIfOverdue(
   return { order: (await loadOrder(order.id)) ?? order, paid: false, released: true, checked };
 }
 
-/** Where an order's payment stands, for the checkout and the result pages. */
+/** Whether PayFast's last word on an attempt was that it isn't finished (its notice, the customer's return or a lookup). */
+async function unfinished(paymentId: number): Promise<boolean> {
+  const rows = check(
+    await db()
+      .from('payment_events')
+      .select('outcome, detail')
+      .eq('payment_id', paymentId)
+      .in('outcome', ['open', 'unpaid'])
+      .order('id', { ascending: false })
+      .limit(10),
+  ) as { outcome: string; detail: string | null }[];
+  // PayFast knowing nothing of the basket (yet) takes back nothing it said before.
+  return rows.find((row) => row.detail !== 'transaction_not_found')?.outcome === 'open';
+}
+
+/** Where an order's payment stands, for the checkout, the result pages and the mobile app. */
 async function statusJson(order: PayableOrder) {
   const attempts = await attemptsOf(order.id);
   const last = attempts.at(-1);
+  const awaiting = order.payment_status === 'pending_payment';
   return {
     orderId: String(order.id),
     paymentMethod: order.payment_method,
     paymentStatus: order.payment_status,
     total: Number(order.total),
-    expiresAt: order.payment_status === 'pending_payment' && order.payment_expires_at ? utc(order.payment_expires_at).toISOString() : null,
-    canRetry: order.payment_status === 'pending_payment' && attempts.length < MAX_PAYMENT_ATTEMPTS,
+    expiresAt: awaiting && order.payment_expires_at ? utc(order.payment_expires_at).toISOString() : null,
+    canRetry: awaiting && attempts.length < MAX_PAYMENT_ATTEMPTS,
     lastAttempt: last ? { status: last.status } : null,
+    // The bank hasn't finished the last attempt: a second payment isn't offered meanwhile.
+    processing: awaiting && last?.status === 'initiated' && (await unfinished(last.id)),
   };
 }
 
@@ -377,6 +403,9 @@ export async function start(ctx: ActionContext): Promise<Response> {
   ) as { id: number };
   const contact = order.shipping_addresses[0] ?? { email: null, phone: null };
   const site = paymentSite(ctx);
+  // The mobile app: a link opens PayFast's page, and a page of its own takes the customer back (payments/app.ts).
+  const app = ctx.request.headers.has(APP_PAYMENT_HEADER);
+  const back = `${site}${app ? APP_PAYMENT_RETURN_PATH : PAYMENT_RESULT_PATH}`;
   try {
     const form = await provider.start({
       reference,
@@ -385,12 +414,13 @@ export async function start(ctx: ActionContext): Promise<Response> {
       method,
       customer: { email: contact.email, phone: contact.phone?.replace(/\D/g, '') || null },
       urls: {
-        success: `${site}/payment/success`,
-        failure: `${site}/payment/failed`,
+        success: `${back}/success`,
+        failure: `${back}/failed`,
         notify: `${site}/api/payments/payfast/notify`,
       },
     });
-    await recordEvent({ paymentId: payment.id, orderId: order.id, source: 'start', outcome: 'initiated', reference });
+    await recordEvent({ paymentId: payment.id, orderId: order.id, source: 'start', outcome: 'initiated', detail: app ? FROM_APP : null, reference });
+    if (app) return renderJson({ reference, redirectUrl: `${site}${APP_PAYMENT_OPEN_PATH}?s=${sealForm(form, provider)}` });
     return renderJson({ action: form.action, fields: form.fields, reference });
   } catch (error) {
     const reason = error instanceof PaymentProviderError ? error.reason : 'start_failed';
@@ -445,9 +475,32 @@ export async function returned(ctx: ActionContext): Promise<Response> {
   return renderJson({ ...(await statusJson(order)), outcome });
 }
 
-// POST /payments/status { orderId, guestToken? }
+// POST /payments/app-return { params }: the app's customer, back from PayFast in a browser that has no
+// session. Handled like PayFast's own notice; only the order's number goes back, for the link that opens the
+// app, which then asks for the status itself.
+export async function appReturned(ctx: ActionContext): Promise<Response> {
+  const provider = paymentProvider();
+  const notice = provider?.readNotice(noticeParams(ctx.params.params));
+  if (!provider || !notice) return renderJson({ outcome: 'none', orderId: null });
+  const { outcome, orderId } = await processNotice(provider, notice, 'return', statusContext(ctx));
+  return renderJson({ outcome, orderId: orderId === null ? null : String(orderId) });
+}
+
+// POST /payments/status { orderId, guestToken?, check? }. With `check: true` (the app, back from PayFast's
+// page or opened again) PayFast is asked about the last attempt while it is open, so the answer doesn't
+// wait for its notice; `outcome` then says what PayFast answered.
 export async function status(ctx: ActionContext): Promise<Response> {
-  const { order } = await expireIfOverdue(await payerOrder(ctx, ctx.params.orderId, ctx.params.guestToken), { context: statusContext(ctx) });
+  const context = statusContext(ctx);
+  let { order } = await expireIfOverdue(await payerOrder(ctx, ctx.params.orderId, ctx.params.guestToken), { context });
+  const provider = paymentProvider();
+  if (ctx.params.check === true && provider && order.payment_status === 'pending_payment') {
+    const last = (await attemptsOf(order.id)).at(-1);
+    if (last?.status === 'initiated') {
+      const outcome = await lookUp(provider, last, context);
+      order = (await loadOrder(order.id)) ?? order;
+      return renderJson({ ...(await statusJson(order)), outcome });
+    }
+  }
   return renderJson(await statusJson(order));
 }
 

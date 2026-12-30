@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { envValue } from '@/lib/server/env-value';
 import {
@@ -235,6 +235,10 @@ export class PayfastProvider implements PaymentProvider {
   constructor(private readonly config: PayfastConfig) {
     this.mode = config.mode;
     this.formOrigin = new URL(config.apiBase).origin;
+  }
+
+  linkKey(): Buffer {
+    return Buffer.from(hkdfSync('sha256', this.config.securedKey, Buffer.alloc(0), 'bdh app payment link v1', 32));
   }
 
   private get scrub(): readonly string[] {

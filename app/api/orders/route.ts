@@ -8,6 +8,7 @@ import { hitRate, isRateBlocked, limitRequest, RATE_RULES, tooManyRequests } fro
 import { sendOrderConfirmation, whatsappEnabled } from '@/lib/server/whatsapp';
 import { queueOrderPush } from '@/lib/server/push';
 import { isOnlineMethod } from '@/lib/payments';
+import { recordAppOrder } from '@/lib/server/payments/app';
 import { IDEMPOTENCY_HEADER } from '@/lib/idempotency';
 import { orderActor, startIdempotent, type IdempotencyClaim } from '@/lib/server/idempotency';
 
@@ -137,6 +138,8 @@ export async function POST(request: NextRequest) {
     // An order paid online (docs/PAYMENTS.md) is confirmed by its payment: its Purchase goes once PayFast
     // confirms it (app/api/payments/...), and it gets no WhatsApp Confirm / Cancel (it is Approved when paid).
     const online = isOnlineMethod(body?.paymentMethod) && body?.adminCreated !== true;
+    // The app's: marked before it can be paid, so that no Purchase is sent then either (lib/server/payments/app.ts).
+    if (online && data?.orderId && isAppRequest(request.headers)) await recordAppOrder(String(data.orderId));
     // Meta's server copy of the Purchase, after answering: the website's checkout orders only, not staff's
     // phone orders, and not the mobile app's (`X-App-Platform`): the app does no tracking (no Meta events,
     // no tracking prompt; docs/APP/DATA_AND_SECURITY.md "Privacy"), and the Pixel never runs in it.

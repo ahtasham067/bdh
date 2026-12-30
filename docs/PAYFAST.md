@@ -23,7 +23,9 @@ guide as built, and are checked by the sandbox payment below.
    (`/payment/failed`) and `CHECKOUT_URL`, PayFast's notice (`/api/payments/payfast/notify`).
 3. **Return URL.** PayFast sends the customer back to the success or failure page. The page passes
    PayFast's fields to the server, removes them from the address, and shows the server's answer. The
-   return address alone never pays anything.
+   return address alone never pays anything. The mobile app's customers come back to
+   `/payment/app/success` or `/payment/app/failed` instead, pages that check the fields themselves and
+   open the app again (`docs/PAYMENTS.md`, "The mobile app").
 4. **The notice (IPN).** PayFast's server calls `/api/payments/payfast/notify` (GET or POST). An order
    is paid only when all of these hold:
    - `validation_hash` = SHA-256 of `basket_id|secured_key|merchant_id|err_code`, compared in constant time;
@@ -136,4 +138,4 @@ Automated tests never call PayFast: Jest stubs `fetch` (`lib/server/__tests__/pa
 Playwright and parity run against the mock (`scripts/parity/lib/mock-payfast.ts`: Pay, Pending,
 Decline and Cancel buttons, the status API by transaction and by basket, `POST /mock/settle`).
 `e2e/payments.spec.ts` covers each method, declines, cancels, the deadline, a pending payment, a lost
-notice with a closed tab, and forged, tampered and replayed notices.
+notice with a closed tab, forged, tampered and replayed notices, and the mobile app's payment.

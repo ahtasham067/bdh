@@ -14,6 +14,7 @@ import { ShellMessage, StoreShell } from '@/components/ink/store-shell';
 import { formatCurrency } from '@/lib/currency';
 import { authFetch, getAccessToken, readSession } from '@/lib/client/auth-session';
 import { responseErrorMessage, thrownErrorMessage } from '@/lib/client/errors';
+import { paymentMethodLabel } from '@/lib/client/orders';
 
 const LOAD_ORDERS = { action: 'load your orders' };
 
@@ -126,7 +127,7 @@ export default function OrdersPage() {
                     <h2 className="font-display text-[18px] font-black">Order #{String(order.id).substring(0, 8)}</h2>
                     <OrderStatusPill status={order.status} />
                     <PaymentStatusPill status={order.paymentStatus} />
-                    <InkPill tone="stone">COD</InkPill>
+                    <InkPill tone="stone">{!order.paymentMethod || order.paymentMethod === 'cod' ? 'COD' : paymentMethodLabel(order.paymentMethod)}</InkPill>
                     {order.deliveryType === 'pickup' && <InkPill tone="violet">Pickup</InkPill>}
                   </div>
                   <p className="text-[15px] text-ink-soft">

@@ -2,10 +2,11 @@ import 'server-only';
 import type { NextRequest } from 'next/server';
 import { backendFetch } from '@/lib/server/backend';
 import { browserContext } from '@/lib/server/meta-capi';
-import { clientIp, limitRequest, type RateRule } from '@/lib/server/rate-limit';
-import { whenPaid } from './paid';
-import { CUSTOMER_IP_HEADER, SITE_ORIGIN_HEADER } from './types';
+import { clientIp, limitRequest, RATE_RULES, type RateRule } from '@/lib/server/rate-limit';
+import { NO_BROWSER, whenPaid } from './paid';
+import { APP_PAYMENT_HEADER, CUSTOMER_IP_HEADER, SITE_ORIGIN_HEADER } from './types';
 import { IDEMPOTENCY_HEADER } from '@/lib/idempotency';
+import { isAppRequest } from '@/lib/server/app-request-log';
 import { paymentActor, startIdempotent, type IdempotencyClaim } from '@/lib/server/idempotency';
 import { rubyToI } from '@/lib/server/rails-compat/integer';
 
@@ -32,13 +33,37 @@ export async function readJsonBody(request: Request): Promise<Record<string, unk
   }
 }
 
+/** The fields PayFast sends (its notice, the customer's return): in the address, a form or JSON. Null when too large or unreadable. */
+export async function noticeFields(request: NextRequest): Promise<Record<string, string> | null> {
+  const fields: Record<string, string> = Object.fromEntries(request.nextUrl.searchParams);
+  if (request.method === 'POST') {
+    if (Number(request.headers.get('content-length') ?? 0) > MAX_PAYMENT_BODY) return null;
+    const text = await request.text();
+    if (text.length > MAX_PAYMENT_BODY) return null;
+    const type = request.headers.get('content-type') ?? '';
+    if (type.includes('application/json')) {
+      try {
+        const value: unknown = JSON.parse(text || '{}');
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+        for (const [key, entry] of Object.entries(value as Record<string, unknown>)) if (typeof entry === 'string') fields[key] = entry;
+      } catch {
+        return null;
+      }
+    } else {
+      for (const [key, entry] of new URLSearchParams(text)) fields[key] = entry;
+    }
+  }
+  return fields;
+}
+
 export { whenPaid } from './paid';
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
 /**
- * The session, the customer's address for PayFast's status API (its customer_ip), and the origin they are
- * on (a Vercel Preview sends PayFast's return there: lib/server/backend/controllers/payments.ts).
+ * The session, the customer's address for PayFast's status API (its customer_ip), the origin they are on
+ * (a Vercel Preview sends PayFast's return there: lib/server/backend/controllers/payments.ts), and whether
+ * it is the mobile app.
  */
 function backendHeaders(request: NextRequest): Record<string, string> {
   const ip = clientIp(request);
@@ -47,6 +72,7 @@ function backendHeaders(request: NextRequest): Record<string, string> {
     authorization: request.headers.get('authorization') ?? '',
     [SITE_ORIGIN_HEADER]: request.nextUrl.origin,
     ...(ip !== 'unknown' ? { [CUSTOMER_IP_HEADER]: ip } : {}),
+    ...(isAppRequest(request.headers) ? { [APP_PAYMENT_HEADER]: '1' } : {}),
   };
 }
 
@@ -102,4 +128,29 @@ export async function forwardPaymentCall(request: NextRequest, path: string, rul
   const data: unknown = await response.json().catch(() => ({}));
   if (path === '/payments/return' && response.ok) whenPaid(data, browserContext(request));
   return json(data, response.status);
+}
+
+/**
+ * The app's customer back from PayFast (app/payment/app/[result]/route.ts). Their browser has no session,
+ * so the fields it brings are taken like PayFast's own notice: believed only when signed, and the payment
+ * only once PayFast's status API confirms it. So an order is paid even when the notice is late or lost and
+ * the app was closed meanwhile. Gives the order's number for the link back to the app; null when there is
+ * none to give (the app knows which payment it was waiting for, and asks for its status itself).
+ */
+export async function confirmAppReturn(request: NextRequest): Promise<string | null> {
+  try {
+    const fields = await noticeFields(request);
+    if (!fields || (await limitRequest(request, RATE_RULES.paymentIp))) return null;
+    const response = await backendFetch('/payments/app-return', {
+      method: 'POST',
+      headers: backendHeaders(request),
+      body: JSON.stringify({ params: fields }),
+    });
+    const data = (await response.json()) as { orderId?: unknown } | null;
+    if (response.ok) whenPaid(data, NO_BROWSER);
+    return typeof data?.orderId === 'string' ? data.orderId : null;
+  } catch (error) {
+    console.error("[payments] the app customer's return could not be checked:", error);
+    return null;
+  }
 }
