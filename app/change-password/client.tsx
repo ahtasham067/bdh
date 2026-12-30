@@ -1,17 +1,20 @@
 'use client';
 
 import { MIN_PASSWORD_LENGTH, passwordTooShort } from '@/lib/password-policy';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { inkButton } from '@/components/ink/button';
 import { FormCard } from '@/components/ink/form-card';
 import { Field, PasswordInput } from '@/components/ink/form';
 import { Notice } from '@/components/ink/notice';
 import { StoreShell } from '@/components/ink/store-shell';
-import { getAccessToken, readSession } from '@/lib/client/auth-session';
+import { getAccessToken, readSession, sessionAccount, subscribeSession } from '@/lib/client/auth-session';
 import { errorMessage, thrownErrorMessage } from '@/lib/client/errors';
 
 const CHANGE_PASSWORD = { action: 'change your password' };
+
+const customerAccount = () => sessionAccount(readSession('customer'));
+const noAccountOnServer = () => '';
 
 export default function ChangePasswordPage() {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -21,6 +24,9 @@ export default function ChangePasswordPage() {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  // Whose password this is: the browser asks for a login field in a password form (it says so in the
+  // console otherwise) and its password manager updates that account's saved password.
+  const account = useSyncExternalStore(subscribeSession, customerAccount, noAccountOnServer);
 
   useEffect(() => {
     // Redirect to login if user is not logged in
@@ -100,6 +106,7 @@ export default function ChangePasswordPage() {
         {success && <Notice tone="success">{success}</Notice>}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+          <input type="text" name="username" autoComplete="username" value={account} readOnly hidden />
           <Field label="Current password" htmlFor="current-password">
             <PasswordInput
               id="current-password"

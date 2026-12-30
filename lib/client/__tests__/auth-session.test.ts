@@ -1,4 +1,15 @@
-import { authFetch, clearSession, getAccessToken, logOut, readSession, safeRedirectPath, saveSession, SESSION_CHANGED_EVENT } from '../auth-session';
+import {
+  authFetch,
+  clearSession,
+  getAccessToken,
+  logOut,
+  readSession,
+  safeRedirectPath,
+  saveSession,
+  sessionAccount,
+  SESSION_CHANGED_EVENT,
+  subscribeSession,
+} from '../auth-session';
 
 class MemoryStorage {
   private items = new Map<string, string>();
@@ -193,4 +204,28 @@ test('after logging in, only paths on this site are followed', () => {
   for (const value of ['https://evil.example', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '', null]) {
     expect(safeRedirectPath(value)).toBeNull();
   }
+});
+
+describe('sessionAccount', () => {
+  it('is the email, else the phone, else empty', () => {
+    expect(sessionAccount({ token: 't', email: 'ali@example.com', phone: '03001234567' })).toBe('ali@example.com');
+    expect(sessionAccount({ token: 't', email: '  ', phone: '03001234567' })).toBe('03001234567');
+    expect(sessionAccount({ token: 't' })).toBe('');
+    expect(sessionAccount(null)).toBe('');
+  });
+});
+
+describe('subscribeSession', () => {
+  it('hears saves and clears, in this tab and others, until unsubscribed', () => {
+    const heard = jest.fn();
+    const unsubscribe = subscribeSession(heard);
+    saveSession('customer', { token: 't', email: 'ali@example.com' });
+    window.dispatchEvent(new Event('storage'));
+    clearSession('customer');
+    expect(heard).toHaveBeenCalledTimes(3);
+    unsubscribe();
+    saveSession('customer', { token: 't' });
+    window.dispatchEvent(new Event('storage'));
+    expect(heard).toHaveBeenCalledTimes(3);
+  });
 });

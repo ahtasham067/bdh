@@ -6,28 +6,16 @@ import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ProductImage } from '@/components/ink/product-image';
-import { listingPrice, listingUnitText, type ProductJson } from '@/lib/client/purchase';
+import { listingPrice, listingUnitText } from '@/lib/client/purchase';
+import { fetchSuggestions, type BrandSuggestion, type SearchSuggestion } from '@/lib/client/search-suggestions';
 import { formatCurrency } from '@/lib/currency';
 import { brandCategoryPath, brandPath } from '@/lib/brands';
 import { scopedSearchHref, searchScopeQuery, type SearchScope } from '@/lib/listing-query';
-
-interface SearchSuggestion extends ProductJson {
-  category?: string;
-  priceRange?: string | null;
-}
 
 /** "₨20", "From ₨45", "₨170 / pack of 10" */
 function priceLabel(suggestion: SearchSuggestion): string {
   const display = listingPrice(suggestion);
   return `${display.from ? 'From ' : ''}${formatCurrency(display.price)}${listingUnitText(display)}`;
-}
-
-/** A brand whose name holds the search, with (up to four of) the categories that hold its products. */
-interface BrandSuggestion {
-  name: string;
-  slug: string;
-  productCount: number;
-  categories: string[];
 }
 
 interface SearchAutocompleteProps {
@@ -61,48 +49,39 @@ export function SearchAutocomplete({
   const inputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
 
-  // Fetch suggestions from API
-  const fetchSuggestions = async (query: string) => {
-    if (query.length < 1) {
-      setSuggestions([]);
-      setBrandSuggestions([]);
-      setIsOpen(false);
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const response = await fetch(`/api/products/search?q=${encodeURIComponent(query)}&limit=8${scopeQuery}`);
-      const data = await response.json();
-
-      if (data.success && data.products) {
-        const brands: BrandSuggestion[] = Array.isArray(data.brands) ? data.brands : [];
-        setSuggestions(data.products);
-        setBrandSuggestions(brands);
-        setIsOpen(data.products.length > 0 || brands.length > 0);
-      } else {
+  // The suggestions for what was typed, once typing rests for 300 ms (again when the scope changes).
+  // Each search cancels the one before it, so an earlier, slower answer never replaces a newer one.
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(async () => {
+      if (searchTerm.length < 1) {
         setSuggestions([]);
         setBrandSuggestions([]);
         setIsOpen(false);
+        setIsLoading(false);
+        return;
       }
-    } catch (error) {
-      console.error('Search suggestions error:', error);
-      setSuggestions([]);
-      setBrandSuggestions([]);
-      setIsOpen(false);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Debounced search (again when the scope changes)
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      fetchSuggestions(searchTerm);
+      setIsLoading(true);
+      try {
+        const found = await fetchSuggestions(searchTerm, scopeQuery, controller.signal);
+        if (!found) return;
+        setSuggestions(found.products);
+        setBrandSuggestions(found.brands);
+        setIsOpen(found.products.length > 0 || found.brands.length > 0);
+      } catch (error) {
+        console.error('Search suggestions error:', error);
+        setSuggestions([]);
+        setBrandSuggestions([]);
+        setIsOpen(false);
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
+      }
     }, 300);
 
-    return () => clearTimeout(timeoutId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [searchTerm, scopeQuery]);
 
   // Handle input change
