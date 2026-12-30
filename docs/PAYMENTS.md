@@ -44,6 +44,7 @@ BDH never sees, collects, logs or stores a card number, a CVV or a wallet PIN: t
    - Notice (IPN, server to server): `https://<your domain>/api/payments/payfast/notify`
    - Success return: `https://<your domain>/payment/success`
    - Failure return: `https://<your domain>/payment/failed`
+   - The mobile app's returns: `https://<your domain>/payment/app/success` and `https://<your domain>/payment/app/failed`
    - Whitelist IP / domain: your Vercel domain. Ask whether the status API needs an IP whitelist: Vercel has no fixed outgoing IP on standard plans. That is a question for PayFast.
 3. In Vercel → Settings → Environment Variables (never in Git):
    - **The switch:** online payment stays off, whatever keys are set, until `PAYFAST_ENABLED=true`. Set it per
@@ -101,6 +102,25 @@ The step-by-step set-up, the sandbox test and going live are in `docs/PAYFAST.md
 - **A return address alone never pays.** The result page hands PayFast's fields to the server, which believes them only once PayFast's status API confirms them. This also covers a lost notice.
 - **Idempotent.** A replayed notice finds the attempt already paid and changes nothing. One PayFast transaction can belong to one attempt only, and one paid payment per order is a unique index.
 
+## The mobile app
+
+The customer app (`bdh-app`) offers the same ways to pay, behind the same switch. PayFast's page opens from a form the browser posts, and the app's in-app browser can only open an address, so two pages of the website stand between them (`lib/server/payments/app.ts`):
+
+```
+App ──POST /api/orders (paymentMethod payfast_*)──▶ order as above, marked in payment_events as the app's
+ ├─POST /api/payments/start (X-App-Platform) ─▶ { reference, redirectUrl }
+ └─in-app browser ─▶ /payment/open?s=…  posts the form ─▶ PayFast hosted page
+                          customer's return ─▶ /payment/app/success|failed  steps 1 to 4 above, on the server
+                                                  └─▶ bdh://payment/<order>  opens the app again
+App ──POST /api/payments/status { check: true }──▶ the order's payment status: the only answer the app believes
+```
+
+- **The link** (`redirectUrl`) carries PayFast's form encrypted (AES-256-GCM; its key is derived from the secured key), because the form holds the customer's email and phone and PayFast's one-time token, and addresses end up in logs and histories. It works for 10 minutes and posts to the configured PayFast host only. Changed or old, it answers "This payment link has expired".
+- **The way back:** `/payment/app/<result>` checks PayFast's fields itself, then opens `bdh://payment/<order>` in the app, with a "Back to the BDH app" button for browsers that ask for a tap first. The app gets the order's number, never PayFast's fields and never a result.
+- **Nothing the browser says is believed**, as on the website: any app can open `bdh://`, and a customer can close the browser at any moment. The app asks `POST /api/payments/status`. With `check: true` the server first looks an open attempt up at PayFast by its basket, as it does at the deadline, so a lost notice and a closed browser don't keep a paid order waiting. `processing: true` in the answer means that the bank hasn't finished (PayFast's `001`, `002`, `79`): no second payment is offered.
+- Both pages load nothing else: no Meta Pixel, no script from elsewhere. They are never cached or indexed.
+- **For PayFast:** if they register return addresses, the app's are `https://<your domain>/payment/app/success` and `https://<your domain>/payment/app/failed`. The notice's is the same as the website's.
+
 ## Statuses
 
 `orders.payment_status`, null for cash on delivery:
@@ -125,7 +145,7 @@ The admin's order page lists the attempts with PayFast's references. `payment_ev
 - A paid online order is Approved at once.
 - It gets **no** WhatsApp Confirm / Cancel message, because cancelling a paid order needs a refund. The WhatsApp flow is unchanged for cash on delivery.
 - Meta's Purchase (Pixel and Conversions API) is sent when the payment is confirmed, not when the order is placed.
-- The mobile app pays cash on delivery only and its orders send Meta nothing. If it ever pays online, orders must first record that they came from the app: the payment's confirmation (PayFast's notify call, the customer's return) carries no app header (`lib/server/payments/http.ts` `whenPaid`).
+- The mobile app's orders send Meta nothing, paid online or not. The payment's confirmation (PayFast's notice, the customer's return) carries no app header, so an online order placed in the app is marked when it is placed: a `payment_events` row, source `start`, outcome `placed`, detail `app` (`recordAppOrder`; read by `lib/server/payments/paid.ts` `whenPaid`).
 - The rider message says "paid online", or "NOT PAID YET: do not deliver".
 
 **Failures, retries and the deadline:**
@@ -149,10 +169,10 @@ The admin's order page lists the attempts with PayFast's references. `payment_ev
 
 ## Testing
 
-| Where                                | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Automated (CI and local)             | `lib/server/__tests__/payfast.test.ts` (hash, config guards, form, status parsing); `supabase/tests/database/online_payments.test.sql` (idempotency, duplicates, late captures, release); `e2e/payments.spec.ts` against the PayFast mock (`scripts/parity/lib/mock-payfast.ts`). The e2e suite covers each method, decline, cancel, a closed tab and the deadline, retry, an already-paid order, forged, unsigned, tampered and replayed notices, another customer's order, return-URL-only, no key in the bundle, and the CSP. |
-| Your sandbox run (before going live) | With the sandbox keys on a preview or local build:                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Where                                | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Automated (CI and local)             | `lib/server/__tests__/payfast.test.ts` (hash, config guards, form, status parsing); `supabase/tests/database/online_payments.test.sql` (idempotency, duplicates, late captures, release); `e2e/payments.spec.ts` against the PayFast mock (`scripts/parity/lib/mock-payfast.ts`). The e2e suite covers each method, decline, cancel, a closed tab and the deadline, retry, an already-paid order, forged, unsigned, tampered and replayed notices, another customer's order, return-URL-only, no key in the bundle, the CSP, and the mobile app's link, its return page and its status check (also `payments-app.test.ts` and `payments-paid.test.ts`). |
+| Your sandbox run (before going live) | With the sandbox keys on a preview or local build:                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 1. Pay by card, by Easypaisa and by JazzCash with PayFast's test accounts.
 2. Decline once, and cancel once.

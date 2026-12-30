@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ACCOUNTS, adminToken, chooseCity, fitsWidth, flatRateCard, loginAdmin, loginCustomer, resetData } from './support';
 
 // Online payment through PayFast's hosted page (docs/PAYMENTS.md), against the test stack's PayFast
@@ -139,6 +139,8 @@ test('a logged-in customer pays, and paying the same order again is refused', as
   // The customer's list says so too.
   await page.goto('/orders');
   await expect(page.locator('main')).toContainText('Paid');
+  // The way it was paid, not a fixed "COD".
+  await expect(page.locator('main').getByText('Card / bank account (PayFast)').first()).toBeVisible();
 });
 
 test('a declined payment can be tried again, and then goes through', async ({ page }) => {
@@ -379,6 +381,197 @@ test('security: the return address alone never pays; with PayFast’s confirmati
   await expect(page.getByRole('heading', { name: 'Payment received' })).toBeVisible();
   expect((await payfastState()).notices.filter((notice) => notice.params.basket_id === form.fields.BASKET_ID)).toHaveLength(0);
   await payfastOptions({});
+});
+
+// --- The mobile app (docs/PAYMENTS.md, "The mobile app"): it opens PayFast's page from a link, and never
+// believes the browser: only POST /api/payments/status says whether an order is paid.
+const FROM_THE_APP = { 'X-App-Platform': 'android', 'X-App-Version': '1.0.0' };
+type AppPayment = { orderId: string; guestToken: string; reference: string; link: string };
+type AppStatus = {
+  paymentStatus: string;
+  processing: boolean;
+  canRetry: boolean;
+  expiresAt: string | null;
+  lastAttempt: { status: string } | null;
+  outcome?: string;
+};
+
+/** A guest's order from the app, and its first payment attempt: `link` is redirectUrl on the tests' own address. */
+async function appPayment(request: APIRequestContext, method = 'payfast_easypaisa'): Promise<AppPayment> {
+  phone += 1;
+  const placed = await request.post('/api/orders', {
+    headers: { ...FROM_THE_APP, 'Idempotency-Key': randomUUID() },
+    data: {
+      guest: true,
+      items: [{ id: 3, quantity: 1 }],
+      shippingAddress: { name: 'App Payer', phone: `0${phone}`, address: 'House 4, Street 9, Farid Town near the park', city: 'Sahiwal' },
+      paymentMethod: method,
+      deliveryType: 'delivery',
+    },
+  });
+  expect(placed.status(), await placed.text()).toBe(201);
+  const { orderId, guestToken } = (await placed.json()) as { orderId: string; guestToken: string };
+  const key = randomUUID();
+  const start = () => request.post('/api/payments/start', { headers: { ...FROM_THE_APP, 'Idempotency-Key': key }, data: { orderId, guestToken } });
+  const started = await start();
+  expect(started.status(), await started.text()).toBe(200);
+  const answer = (await started.json()) as { reference: string; redirectUrl: string };
+  // The app gets the link only: none of PayFast's fields, and nothing readable about the customer in it.
+  expect(Object.keys(answer).sort()).toEqual(['redirectUrl', 'reference']);
+  expect(answer.reference).toMatch(new RegExp(`^BDH-${orderId}-[0-9A-F]{10}$`));
+  expect(answer.redirectUrl).toMatch(/^http:\/\/localhost:3000\/payment\/open\?s=v1\.[\w.-]+$/);
+  // The same tap sent again: the same attempt.
+  const again = await start();
+  expect(again.headers()['idempotent-replayed']).toBe('true');
+  expect(await again.json()).toEqual(answer);
+  const { pathname, search } = new URL(answer.redirectUrl);
+  return { orderId, guestToken, reference: answer.reference, link: `${pathname}${search}` };
+}
+
+async function appStatus(request: APIRequestContext, payment: AppPayment, check = false): Promise<AppStatus> {
+  const { orderId, guestToken } = payment;
+  const response = await request.post('/api/payments/status', { headers: FROM_THE_APP, data: { orderId, guestToken, ...(check && { check: true }) } });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()) as AppStatus;
+}
+
+test('the app: its link opens PayFast’s page, and paying there leads back to the app', async ({ page, request }) => {
+  const payment = await appPayment(request);
+  const opened = await page.goto(payment.link);
+  expect(opened?.request().redirectedFrom()).toBeNull();
+  await expect(page.getByRole('heading', { name: 'PayFast sandbox (mock)' })).toBeVisible();
+  await expect(page.locator('#amount')).toHaveText('Amount: PKR 189');
+  await expect(page.locator('#basket')).toHaveText(`Basket: ${payment.reference}`);
+  await page.getByRole('button', { name: 'Pay' }).click();
+  // The page back to the app: PayFast's fields leave the address, and it says nothing about the payment.
+  await expect(page.getByRole('heading', { name: 'Back to the BDH app' })).toBeVisible();
+  await expect(page).toHaveURL('/payment/app/success');
+  await expect(page.getByRole('link', { name: 'Back to the BDH app' })).toHaveAttribute('href', `bdh://payment/${payment.orderId}`);
+  // Neither page loads anything else (no Meta Pixel).
+  await expect(page.locator('script[src], link, iframe, img')).toHaveCount(0);
+  expect(await appStatus(request, payment)).toMatchObject({ paymentStatus: 'paid', processing: false, canRetry: false, lastAttempt: { status: 'paid' } });
+  const admin = { Authorization: `Bearer ${await adminToken(request)}` };
+  const details = await (await request.get(`/api/admin/orders/${payment.orderId}`, { headers: admin })).json();
+  expect(details.status).toBe('approved');
+  expect(details.payment.attempts[0]).toMatchObject({ reference: payment.reference, status: 'paid' });
+});
+
+test('the app: PayFast’s notice lost, the customer’s return still pays the order', async ({ page, request }) => {
+  const payment = await appPayment(request, 'payfast_card');
+  await payfastOptions({ skipNotice: true });
+  await page.goto(payment.link);
+  await page.getByRole('button', { name: 'Pay' }).click();
+  await expect(page.getByRole('heading', { name: 'Back to the BDH app' })).toBeVisible();
+  await payfastOptions({});
+  expect((await payfastState()).notices.filter((notice) => notice.params.basket_id === payment.reference)).toHaveLength(0);
+  expect((await appStatus(request, payment)).paymentStatus).toBe('paid');
+});
+
+test('the app: declined or cancelled at PayFast, another attempt is offered, at most five', async ({ page, request }) => {
+  const payment = await appPayment(request);
+  await page.goto(payment.link);
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await expect(page).toHaveURL('/payment/app/failed');
+  await expect(page.getByRole('link', { name: 'Back to the BDH app' })).toHaveAttribute('href', `bdh://payment/${payment.orderId}`);
+  const declined = await appStatus(request, payment);
+  expect(declined).toMatchObject({ paymentStatus: 'pending_payment', processing: false, canRetry: true, lastAttempt: { status: 'failed' } });
+  expect(Date.parse(declined.expiresAt ?? '')).toBeGreaterThan(Date.now());
+  for (let attempt = 2; attempt <= 5; attempt += 1) {
+    const retry = await request.post('/api/payments/start', { headers: FROM_THE_APP, data: { orderId: payment.orderId, guestToken: payment.guestToken } });
+    expect(retry.status()).toBe(200);
+  }
+  expect((await appStatus(request, payment)).canRetry).toBe(false);
+  const sixth = await request.post('/api/payments/start', { headers: FROM_THE_APP, data: { orderId: payment.orderId, guestToken: payment.guestToken } });
+  expect(sixth.status()).toBe(409);
+  expect((await sixth.json()).code).toBe('too_many_attempts');
+  // The customer gives up: the order is cancelled, nothing was charged.
+  const cancelled = await request.post('/api/payments/cancel', { headers: FROM_THE_APP, data: { orderId: payment.orderId, guestToken: payment.guestToken } });
+  expect(await cancelled.json()).toMatchObject({ paymentStatus: 'cancelled', processing: false, canRetry: false, expiresAt: null });
+});
+
+test('the app: closed on PayFast’s page, a check with PayFast tells paid, unfinished and unpaid apart', async ({ page, request }) => {
+  await payfastOptions({ skipNotice: true });
+  const pay = async (payment: AppPayment, outcome: string) => {
+    await page.goto(payment.link);
+    await expect(page.getByRole('heading', { name: 'PayFast sandbox (mock)' })).toBeVisible();
+    // Decided on PayFast's page, and the browser closed before it came back: no notice, no return.
+    await request.post(`${PAYFAST}/mock/decide`, { form: { basket: payment.reference, outcome }, maxRedirects: 0 });
+  };
+
+  // Paid: PayFast's record says so.
+  const paid = await appPayment(request);
+  await pay(paid, 'paid');
+  expect(await appStatus(request, paid)).toMatchObject({ paymentStatus: 'pending_payment', processing: false });
+  expect(await appStatus(request, paid, true)).toMatchObject({ paymentStatus: 'paid', outcome: 'paid' });
+
+  // Not finished at the bank: remembered, so an app opened again offers no second payment.
+  const slow = await appPayment(request);
+  await pay(slow, 'pending');
+  expect(await appStatus(request, slow, true)).toMatchObject({ paymentStatus: 'pending_payment', processing: true, outcome: 'open' });
+  expect(await appStatus(request, slow)).toMatchObject({ paymentStatus: 'pending_payment', processing: true, lastAttempt: { status: 'initiated' } });
+  // Then the bank refuses it.
+  await fetch(`${PAYFAST}/mock/settle`, { method: 'POST', body: JSON.stringify({ basket: slow.reference, code: '97' }) });
+  expect(await appStatus(request, slow, true)).toMatchObject({ paymentStatus: 'pending_payment', processing: false, canRetry: true, outcome: 'unpaid' });
+
+  // Closed without paying: PayFast knows no such payment.
+  const left = await appPayment(request);
+  await page.goto(left.link);
+  await expect(page.getByRole('heading', { name: 'PayFast sandbox (mock)' })).toBeVisible();
+  expect(await appStatus(request, left, true)).toMatchObject({ paymentStatus: 'pending_payment', processing: false, canRetry: true, outcome: 'unpaid' });
+  await payfastOptions({});
+});
+
+test('the app: PayFast’s own notice of an unfinished payment is remembered too', async ({ page, request }) => {
+  const payment = await appPayment(request, 'payfast_jazzcash');
+  await page.goto(payment.link);
+  await page.getByRole('button', { name: 'Pending' }).click();
+  await expect(page.getByRole('heading', { name: 'Back to the BDH app' })).toBeVisible();
+  expect(await appStatus(request, payment)).toMatchObject({ paymentStatus: 'pending_payment', processing: true });
+  await fetch(`${PAYFAST}/mock/settle`, { method: 'POST', body: JSON.stringify({ basket: payment.reference }) });
+  expect(await appStatus(request, payment, true)).toMatchObject({ paymentStatus: 'paid', processing: false });
+});
+
+test('the app: an altered link, a forged return and an unknown page change nothing', async ({ page, request }) => {
+  const payment = await appPayment(request);
+  const altered = await page.goto(payment.link.replace('s=v1.', 's=v1.A'));
+  expect(altered?.status()).toBe(410);
+  await expect(page.getByRole('heading', { name: 'This payment link has expired' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to the BDH app' })).toHaveAttribute('href', 'bdh://payment');
+
+  const forged = new URLSearchParams({ basket_id: payment.reference, err_code: '000', transaction_id: 'FAKE', validation_hash: 'b'.repeat(64) });
+  for (const send of [() => request.get(`/payment/app/success?${forged}`), () => request.post('/payment/app/success', { form: Object.fromEntries(forged) })]) {
+    const response = await send();
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe('no-store');
+    expect(await response.text()).toContain(`bdh://payment/${payment.orderId}`);
+  }
+  // Signed as PayFast would, but PayFast has no such transaction.
+  const signed = new URLSearchParams({
+    basket_id: payment.reference,
+    err_code: '000',
+    transaction_id: 'NO-SUCH',
+    validation_hash: hash(payment.reference, '000'),
+  });
+  expect((await request.get(`/payment/app/success?${signed}`)).status()).toBe(200);
+  expect(await appStatus(request, payment)).toMatchObject({ paymentStatus: 'pending_payment', lastAttempt: { status: 'initiated' } });
+  // Nothing sent, or an unknown payment: the way back to the app, without an order.
+  for (const query of ['', '?basket_id=BDH-1-0000000000&err_code=000'])
+    expect(await (await request.get(`/payment/app/failed${query}`)).text()).toContain('"bdh://payment"');
+  expect((await request.get('/payment/app/other')).status()).toBe(404);
+});
+
+test('the app: Back from PayFast’s page shows a button instead of posting again', async ({ page, request }) => {
+  const payment = await appPayment(request);
+  await page.goto(payment.link);
+  await expect(page.getByRole('heading', { name: 'PayFast sandbox (mock)' })).toBeVisible();
+  // As a browser that kept the page in its history: it was opened once, so it waits for a tap.
+  await page.addInitScript(() => {
+    if (location.pathname === '/payment/open') history.replaceState('opened', '');
+  });
+  await page.goto(payment.link);
+  await expect(page.getByRole('heading', { name: 'Opening PayFast…' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue to PayFast' }).click();
+  await expect(page.getByRole('heading', { name: 'PayFast sandbox (mock)' })).toBeVisible();
 });
 
 test('no PayFast key or card field reaches the browser', async ({ page }) => {

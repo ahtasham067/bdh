@@ -58,6 +58,9 @@ export const CUSTOMER_IP_HEADER = 'x-bdh-customer-ip';
 /** The origin the customer is on, passed the same way (a Vercel Preview's PayFast return comes back to it). */
 export const SITE_ORIGIN_HEADER = 'x-bdh-site-origin';
 
+/** Set when the mobile app calls (`X-App-Platform`): an attempt it starts opens and returns through ./app.ts. */
+export const APP_PAYMENT_HEADER = 'x-bdh-app-payment';
+
 /** Who a status query is for: the customer's IP when a customer is behind it (PayFast asks for one). */
 export interface StatusContext {
   customerIp?: string | null;
@@ -72,6 +75,8 @@ export interface PaymentProvider {
   /** The origin the checkout's form posts to (the CSP's form-action allows only it). */
   readonly formOrigin: string;
   start(request: PaymentRequest): Promise<HostedPaymentForm>;
+  /** 32 bytes derived from the provider's secret (which they don't reveal), to seal the app's payment links (./app.ts). */
+  linkKey(): Buffer;
   /** Reads a notice's parameters; null when it isn't one (no reference). */
   readNotice(params: URLSearchParams): PaymentNotice | null;
   fetchTransaction(transactionId: string, context?: StatusContext): Promise<ProviderTransaction>;

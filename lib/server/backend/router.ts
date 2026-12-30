@@ -235,6 +235,7 @@ route('POST', '/push/receipts', push.receipts);
 route('POST', '/payments/start', payments.start);
 route('POST', '/payments/notify', payments.notify);
 route('POST', '/payments/return', payments.returned);
+route('POST', '/payments/app-return', payments.appReturned);
 route('POST', '/payments/status', payments.status);
 route('POST', '/payments/cancel', payments.cancel);
 route('POST', '/payments/expire', payments.expire);

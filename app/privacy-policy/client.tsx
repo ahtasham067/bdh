@@ -121,9 +121,10 @@ export default function PrivacyPolicyPage() {
 
         <Section title="Kept only on your device">
           <p>
-            Your cart, wishlist, login session, your details from your last guest order (so you don’t type them again, your city included), and your choices of
-            light or dark look and of card or list view are kept in your browser or the app on your phone. They don’t reach us until you place an order. Logging
-            out ends your session, “Clear saved details” at checkout forgets your guest details, and clearing the site’s data removes all of them.
+            Your cart, wishlist, login session, your details from your last guest order (so you don’t type them again, your city included), an order you are
+            paying for online (its number and items, until it is paid or cancelled), and your choices of light or dark look and of card or list view are kept in
+            your browser or the app on your phone. They don’t reach us until you place an order. Logging out ends your session, “Clear saved details” at
+            checkout forgets your guest details, and clearing the site’s data removes all of them.
           </p>
         </Section>
 
