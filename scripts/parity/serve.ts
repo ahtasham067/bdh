@@ -1,5 +1,7 @@
 // Runs the app on the seed data for manual checks and the end-to-end tests, until stopped.
-//   node scripts/parity/serve.ts [--no-build]
+//   node scripts/parity/serve.ts [--no-build] [--keep-data]
+// It starts from the seed data (every public table emptied and loaded again), as the tests need. With
+// --keep-data the local database stays as it is: what an admin set there, its products, orders and accounts.
 // Next (production build, rebuilt first unless --no-build) on the local Supabase stack, with the
 // Resend, Cloudinary and Google Routes / Places / WhatsApp mocks. A control server on CONTROL_PORT answers POST /reset
 // (back to the seed data), GET /emails (what the Resend mock received), GET /cloudinary (the images
@@ -23,18 +25,19 @@ import { networkInterfaces } from 'node:os';
 import { CLOUDINARY_PORT, CONTROL_PORT, NEXT_HOST, NEXT_PORT, NEXT_URL, PAYFAST_PORT, RESEND_PORT, ROUTES_PORT, supabaseStack } from './config.ts';
 import { startMockPayfast } from './lib/mock-payfast.ts';
 import { writeAssets } from './lib/assets.ts';
-import { clearTestCities, psql, queryJson, resetData, setTestCities, showBrands, showOnlyCategories, type TestCity } from './lib/db.ts';
+import { clearTestCities, linkSeededAccounts, psql, queryJson, resetData, setTestCities, showBrands, showOnlyCategories, type TestCity } from './lib/db.ts';
 import { startMockCloudinary } from './lib/mock-cloudinary.ts';
 import { startMockResend } from './lib/mock-resend.ts';
 import { startMockRoutes } from './lib/mock-routes.ts';
+import { parseServeOptions } from './lib/serve-options.ts';
 import { buildNext, nextBuildExists, startNext, stopProcess, type ManagedProcess } from './lib/stack.ts';
 import { CREDENTIALS } from './scenarios/fixtures.ts';
 
-const unknown = process.argv.slice(2).filter((arg) => arg !== '--no-build');
-if (unknown.length > 0) throw new Error(`Unknown argument ${unknown[0]}`);
+const options = parseServeOptions(process.argv.slice(2));
 
 writeAssets();
-await resetData();
+if (options.keepData) await linkSeededAccounts();
+else await resetData();
 const resend = await startMockResend(RESEND_PORT);
 const cloudinary = await startMockCloudinary(CLOUDINARY_PORT);
 const routes = await startMockRoutes(ROUTES_PORT);
@@ -262,7 +265,7 @@ process.once('SIGINT', () => void shutdown());
 process.once('SIGTERM', () => void shutdown());
 
 try {
-  if (!process.argv.includes('--no-build') || !nextBuildExists()) buildNext();
+  if (options.build || !nextBuildExists()) buildNext();
   processes.push(await startNext());
 } catch (error) {
   console.error(error);

@@ -75,6 +75,10 @@ npm run test:e2e               # in another terminal
 The system Chrome is used (`E2E_CHANNEL=` switches to Playwright's own Chromium, which needs
 `npx playwright install chromium`). `E2E_BASE_URL` / `E2E_CONTROL_URL` point the tests at another stack.
 
+To use the shop rather than test it, `npm run parity:serve -- --keep-data` leaves the local database as
+it is: the settings, products, orders and accounts made there stay (bdh-app's `npm run phone` starts the
+stack this way). Only seeded accounts without a login get theirs. `POST /reset` still resets when asked.
+
 ## Safety
 
 - Everything under `tmp/` is git-ignored; recordings contain only fixture data, and tokens are redacted.

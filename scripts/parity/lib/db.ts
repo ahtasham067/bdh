@@ -31,6 +31,15 @@ export async function resetData(): Promise<void> {
 }
 
 /**
+ * Gives the seeded accounts that have no Supabase Auth login one (after a first `supabase start`), and
+ * changes nothing else: `serve.ts --keep-data`, in place of resetData().
+ */
+export async function linkSeededAccounts(): Promise<void> {
+  const { API_URL, SECRET_KEY } = supabaseStack();
+  await seedAccounts({ url: API_URL, secretKey: SECRET_KEY });
+}
+
+/**
  * Makes `names` the shop's only live categories, listed in that order (the API lists the newest
  * first): the live ones are archived, as an admin's delete would, and these created. For the
  * end-to-end tests of how the storefront lays out any number of categories, which the server now
