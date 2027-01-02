@@ -18,7 +18,7 @@ runs:
     - name: Supabase's ports are below the ephemeral range
       shell: bash
       run: bash scripts/ci/supabase-ports-check.sh
-    - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+    - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
       with:
         version: ${{ inputs.supabase-cli-version }}
     - name: Start Supabase
