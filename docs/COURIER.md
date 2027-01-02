@@ -146,7 +146,7 @@ The admin (the order page's courier card, and Store → Delivery charges → **U
    - The 30-minute sync, once, in the Supabase dashboard → SQL Editor of the production project (the secret is the same value as Vercel's `CRON_SECRET`; type it there, never in a file):
 
      ```sql
-     select vault.create_secret('https://<your domain>', 'bdh_site_url');
+     select vault.create_secret('https://www.bharawandihatti.com', 'bdh_site_url');
      select vault.create_secret('<the CRON_SECRET from Vercel>', 'bdh_cron_secret');
      ```
 

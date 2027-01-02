@@ -135,7 +135,7 @@ rounded up.
 | Back up the production database    | Links the Supabase project. Writes the applied migrations ("version before") to the run summary. Dumps the schema and all data, including logins (`supabase db dump`). Encrypts the dump with AES-256 and `BACKUP_PASSPHRASE`, then uploads it as the artifact `db-backup-<run id>` (kept 14 days). | a secret is missing, or the dump fails                    |
 | Apply database migrations          | `supabase db push --dry-run`, with its list in the summary, then `supabase db push`. Deploys edge functions too once `supabase/functions/` has any (it has none today).                                                                                                                             | a migration fails (nothing is deployed)                   |
 | Deploy to Vercel production        | `vercel pull`, then `vercel build --prod`, then `vercel deploy --prebuilt --prod --skip-domain`, then `vercel promote`. The site switches only at the promote step.                                                                                                                                 | the build or the promote fails                            |
-| Smoke-test production              | `scripts/ci/smoke.ts $SITE_URL`: home page, `/api/health`, `/admin/login`, `robots.txt`, `sitemap.xml`, the first product, category and brand page, and the security headers. On failure it writes the rollback steps into the summary.                                                             | any check fails                                           |
+| Smoke-test production              | `scripts/ci/smoke.ts $SITE_URL`: home page (on that address itself, not one it redirects to), `/api/health`, `/admin/login`, `robots.txt`, `sitemap.xml`, the first product, category and brand page, and the security headers. On failure it writes the rollback steps into the summary.           | any check fails                                           |
 | Notify                             | Always runs. On failure it opens or updates the GitHub issue "Production deploy failed" and emails you. On success it emails you and closes that issue.                                                                                                                                             | it fails itself when the deploy failed, so the run is red |
 
 ---
@@ -144,14 +144,14 @@ rounded up.
 
 **Non-secret values.** You can tell these to Claude; they go into GitHub variables or the docs:
 
-| Value                               | Example                                                                                   | Used as                                                                |
-| ----------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| The shop's address                  | `https://www.<FILL: domain>` (or `https://<project>.vercel.app` until the domain is live) | GitHub variable `SITE_URL`; must equal Vercel's `NEXT_PUBLIC_SITE_URL` |
-| Your notification email             | `<FILL: you@…>`                                                                           | GitHub variable `NOTIFY_EMAIL_TO`                                      |
-| The sender for deploy emails        | `BDH Deploys <deploys@<FILL: domain verified in Resend>>`                                 | GitHub variable `NOTIFY_EMAIL_FROM`                                    |
-| Supabase project ref                | the 20 letters in `https://supabase.com/dashboard/project/<ref>`                          | GitHub secret `SUPABASE_PROJECT_ID`                                    |
-| Vercel team (org) ID and project ID | `team_…` / `prj_…`                                                                        | GitHub secrets `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`                    |
-| Cloudinary cloud name and folder    | `<FILL: cloud name>`, `bdh/production`                                                    | Vercel env `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_FOLDER`                |
+| Value                               | Example                                                          | Used as                                                                |
+| ----------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| The shop's address                  | `https://www.bharawandihatti.com`                                | GitHub variable `SITE_URL`; must equal Vercel's `NEXT_PUBLIC_SITE_URL` |
+| Your notification email             | `<FILL: you@…>`                                                  | GitHub variable `NOTIFY_EMAIL_TO`                                      |
+| The sender for deploy emails        | `BDH Deploys <deploys@<FILL: domain verified in Resend>>`        | GitHub variable `NOTIFY_EMAIL_FROM`                                    |
+| Supabase project ref                | the 20 letters in `https://supabase.com/dashboard/project/<ref>` | GitHub secret `SUPABASE_PROJECT_ID`                                    |
+| Vercel team (org) ID and project ID | `team_…` / `prj_…`                                               | GitHub secrets `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`                    |
+| Cloudinary cloud name and folder    | `<FILL: cloud name>`, `bdh/production`                           | Vercel env `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_FOLDER`                |
 
 **Secrets.** Create them yourself and type them only into GitHub or Vercel:
 
@@ -219,7 +219,7 @@ ticked. Previews get none of them, so pull-request code never holds production k
 
 | Variable                                                                                             | Public?            | Where its value comes from                                                     |
 | ---------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_SITE_URL`                                                                               | public             | the shop's address, the same value as GitHub's `SITE_URL`                      |
+| `NEXT_PUBLIC_SITE_URL`                                                                               | public             | `https://www.bharawandihatti.com`, the same value as GitHub's `SITE_URL`       |
 | `SUPABASE_URL`                                                                                       | server-only        | Supabase → Project Settings → Data API → Project URL                           |
 | `SUPABASE_PUBLISHABLE_KEY`                                                                           | server-only        | Supabase → Project Settings → API Keys → Publishable key                       |
 | `SUPABASE_SECRET_KEY`                                                                                | **secret**         | Supabase → Project Settings → API Keys → Secret keys                           |
@@ -289,12 +289,30 @@ days, because the backups made before the change still need it.
 Open **Settings → Secrets and variables → Actions → Variables** and add these **Repository variables**.
 They must be repository variables, because `ci.yml` and the smoke test read `SITE_URL` outside the environment.
 
-- `SITE_URL`: the shop's address, with no trailing slash.
+- `SITE_URL`: `https://www.bharawandihatti.com`, the shop's address, with no trailing slash.
 - `NOTIFY_EMAIL_FROM`: the sender for deploy emails.
 - `NOTIFY_EMAIL_TO`: your email. For several, separate them with commas.
 
 Delete the variables the old `production.yml` used, if they exist: `SUPABASE_PROJECT_REF`,
 `SUPABASE_POOLER_HOST`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. They are now secrets, or no longer needed.
+
+#### If the shop's address changes
+
+Nothing in the code holds the address, so change it in each of these places. Then run **Actions → Deploy →
+Run workflow**, because the address is built into the pages.
+
+| Where                                                           | What                                   | Used by                                                                                                                                                                    |
+| --------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub → Settings → Secrets and variables → Actions → Variables | `SITE_URL`                             | the smoke test and the deploy emails                                                                                                                                       |
+| Vercel → the project → Settings → Environment Variables         | `NEXT_PUBLIC_SITE_URL` (Production)    | canonical links, the sitemap, `robots.txt`, password-reset emails, PayFast's return and notification addresses                                                             |
+| Vercel → the project → Settings → Domains                       | the main domain                        | every other domain of the shop redirects to it                                                                                                                             |
+| Supabase → SQL Editor                                           | the Vault secret `bdh_site_url`        | the 30-minute courier sync and push receipts: `select vault.update_secret((select id from vault.secrets where name = 'bdh_site_url'), 'https://www.bharawandihatti.com');` |
+| Supabase → Authentication → URL Configuration                   | Site URL and Redirect URLs             | logins                                                                                                                                                                     |
+| Meta → the app → WhatsApp → Configuration                       | the callback URL                       | WhatsApp's Confirm button (`docs/WHATSAPP.md`)                                                                                                                             |
+| PayFast                                                         | the addresses registered there, if any | `docs/PAYFAST_REQUIREMENTS.md`, section d                                                                                                                                  |
+
+Use the address that answers itself, not one that redirects. Here that is `www`: the bare domain
+`bharawandihatti.com` only redirects to it, and the smoke test's "Site address" check fails on it.
 
 ### 3.12 Branch protection on `main` **[YOU]**
 
@@ -560,6 +578,7 @@ The next deploy from `main` goes live as usual: it promotes its own deployment, 
 | `vercel pull` says "Project not found"                                 | `VERCEL_ORG_ID` or `VERCEL_PROJECT_ID` is wrong, or the token isn't scoped to the BDH team.                                                                                                                     |
 | The build fails in "Deploy to Vercel production"                       | A Production variable is missing in Vercel (3.6), or the code fails `npm run build`. Production stays on the previous deployment.                                                                               |
 | The smoke test fails on `robots.txt` or the sitemap                    | Vercel's `NEXT_PUBLIC_SITE_URL` and GitHub's `SITE_URL` differ. Make them equal and redeploy.                                                                                                                   |
+| The smoke test fails on "Site address"                                 | `SITE_URL` only redirects, for example the bare domain to `www`. Use the address it ends on, in GitHub's `SITE_URL` and in Vercel's `NEXT_PUBLIC_SITE_URL`, and redeploy (3.11).                                |
 | The smoke test fails on a page                                         | Roll back (8.1), then look at Vercel → Logs.                                                                                                                                                                    |
 | "No deploy email sent"                                                 | `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` or `NOTIFY_EMAIL_TO` is missing, or the sender's domain isn't verified in Resend.                                                                                         |
 | The ruleset can't find the checks                                      | Run one pull request first (3.12).                                                                                                                                                                              |
