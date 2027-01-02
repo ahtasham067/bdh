@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { createServer, type RequestListener, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, describe, test } from 'node:test';
 import { emailContent, issueBody, outcome, readRunInfo } from './notify.ts';
-import { pickPages, sitemapUrls, summary } from './smoke.ts';
+import { pickPages, sitemapUrls, smokeTest, summary } from './smoke.ts';
 
 describe('smoke test', () => {
   const xml = `<?xml version="1.0"?><urlset>
@@ -34,6 +36,64 @@ describe('smoke test', () => {
     const failed = summary('https://x.pk', [{ name: 'API health', status: 'failed', detail: 'HTTP 500' }], 'https://github.com/o/r');
     assert.match(failed, /FAILED/);
     assert.match(failed, /Instant Rollback/);
+  });
+});
+
+describe('smoke test of a site', () => {
+  const servers: Server[] = [];
+  after(() => servers.forEach((server) => server.close()));
+  const listen = async (answer: (self: string) => RequestListener): Promise<string> => {
+    const server = createServer((request, response) => answer(self)(request, response));
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const self = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return self;
+  };
+
+  /** A shop whose robots.txt and sitemap name `siteUrl()` (its NEXT_PUBLIC_SITE_URL), by default its own address. */
+  const shop = (siteUrl?: () => string) =>
+    listen((self) => (request, response) => {
+      const site = siteUrl?.() ?? self;
+      const pages: Record<string, string> = {
+        '/': 'Bharawan Di Hatti',
+        '/api/health': '{"status":"ok"}',
+        '/admin/login': 'Log in',
+        '/robots.txt': `User-Agent: *\nSitemap: ${site}/sitemap.xml`,
+        '/sitemap.xml': `<urlset><url><loc>${site}/</loc></url><url><loc>${site}/products/pen</loc></url></urlset>`,
+        '/products/pen': 'Pen',
+      };
+      const body = pages[request.url ?? ''];
+      response.writeHead(body === undefined ? 404 : 200, {
+        connection: 'close',
+        'content-security-policy': "default-src 'self'",
+        'strict-transport-security': 'max-age=1',
+        'x-frame-options': 'DENY',
+      });
+      response.end(body);
+    });
+  const failures = async (site: string) =>
+    (await smokeTest(site, { attempts: 1 })).filter((result) => result.status === 'failed').map((result) => `${result.name}: ${result.detail}`);
+
+  test('passes when the address answers itself and the app names it', async () => {
+    assert.deepEqual(await failures(await shop()), []);
+  });
+
+  test('fails when the app was built with another address (NEXT_PUBLIC_SITE_URL)', async () => {
+    const site = await shop(() => 'https://old.example.com');
+    assert.deepEqual(await failures(site), [
+      `robots.txt: HTTP 200, no "Sitemap: ${site}/sitemap.xml" (check NEXT_PUBLIC_SITE_URL)`,
+      `Sitemap: HTTP 200, 2 addresses, without ${site}/`,
+    ]);
+  });
+
+  test('fails when the address only redirects to the real one, such as the bare domain to www', async () => {
+    let bare = '';
+    const www = await shop(() => bare);
+    bare = await listen(() => (request, response) => {
+      response.writeHead(308, { connection: 'close', location: `${www}${request.url}` });
+      response.end();
+    });
+    assert.deepEqual(await failures(bare), [`Site address: redirects to ${www}: use that in SITE_URL and NEXT_PUBLIC_SITE_URL`]);
   });
 });
 

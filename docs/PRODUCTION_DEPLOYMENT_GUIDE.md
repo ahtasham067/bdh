@@ -56,7 +56,7 @@ Seeded logins (local only): customers `ali@example.com` / `password123`, `sara@e
 
 | Variable                                                  | Scope                        | Production value                           | Where it comes from                                                                                                                                                                                                               |
 | --------------------------------------------------------- | ---------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SITE_URL`                                    | public                       | `https://www.example.com`                  | the domain                                                                                                                                                                                                                        |
+| `NEXT_PUBLIC_SITE_URL`                                    | public                       | `https://www.bharawandihatti.com`          | the domain                                                                                                                                                                                                                        |
 | `SUPABASE_URL`                                            | server                       | `https://<project-ref>.supabase.co`        | Supabase → Project Settings → Data API                                                                                                                                                                                            |
 | `SUPABASE_PUBLISHABLE_KEY`                                | server                       | `sb_publishable_…`                         | Supabase → Project Settings → API Keys                                                                                                                                                                                            |
 | `SUPABASE_SECRET_KEY`                                     | server, **secret**           | `sb_secret_…`                              | Supabase → Project Settings → API Keys (the eye icon shows the whole key; from the CLI, `supabase projects api-keys --reveal`, since without `--reveal` it prints a masked value that the API refuses)                            |
@@ -151,16 +151,16 @@ server-side (type by magic bytes, ≤ 4 MB) and named randomly.
 
 Supabase Auth, set through the Management API or Dashboard → Authentication:
 
-| Setting                     | Value                                    | Why                                                                                                   |
-| --------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Site URL                    | `https://www.example.com`                | links                                                                                                 |
-| Redirect URLs               | `https://www.example.com/reset-password` | the reset page                                                                                        |
-| Allow new users to sign up  | **off**                                  | the backend creates accounts with the admin API; nobody may sign up directly with the publishable key |
-| Minimum password length     | 8                                        | matches `lib/password-policy.ts`                                                                      |
-| Refresh token rotation      | on (reuse interval 10 s)                 | stolen refresh tokens stop working                                                                    |
-| Email OTP / recovery expiry | 7200 s                                   | the reset email says 2 hours                                                                          |
-| Access token (JWT) expiry   | 3600 s                                   | the browser refreshes before expiry                                                                   |
-| Email confirmation          | off                                      | accounts are created confirmed by the backend                                                         |
+| Setting                     | Value                                            | Why                                                                                                   |
+| --------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Site URL                    | `https://www.bharawandihatti.com`                | links                                                                                                 |
+| Redirect URLs               | `https://www.bharawandihatti.com/reset-password` | the reset page                                                                                        |
+| Allow new users to sign up  | **off**                                          | the backend creates accounts with the admin API; nobody may sign up directly with the publishable key |
+| Minimum password length     | 8                                                | matches `lib/password-policy.ts`                                                                      |
+| Refresh token rotation      | on (reuse interval 10 s)                         | stolen refresh tokens stop working                                                                    |
+| Email OTP / recovery expiry | 7200 s                                           | the reset email says 2 hours                                                                          |
+| Access token (JWT) expiry   | 3600 s                                           | the browser refreshes before expiry                                                                   |
+| Email confirmation          | off                                              | accounts are created confirmed by the backend                                                         |
 
 Supabase sends no email: reset links are generated with the admin API and sent through Resend, so no
 SMTP setup is needed in Supabase. Admins log in by username (their Auth email is synthetic,
@@ -235,11 +235,12 @@ covers behaviour. Previews are `noindex` (`lib/site.ts`) and behind Vercel Authe
 
 ## 14. Domain configuration
 
-TODO(BDH): the shop's domain is not chosen yet; `www.example.com` stands for it in this guide.
-In Vercel → Project → Settings → Domains, add `www.<domain>` (primary) and `<domain>` (redirecting
-permanently to `www`). Vercel issues and renews the HTTPS certificates. HTTP redirects to HTTPS
-automatically; HSTS is sent by the app. Then set `NEXT_PUBLIC_SITE_URL=https://www.<domain>` (Vercel
-and the GitHub variable `SITE_URL`) and `AUTH_INTERNAL_EMAIL_DOMAIN=accounts.<domain>`.
+The shop's address is `https://www.bharawandihatti.com`. In Vercel → Project → Settings → Domains,
+`www.bharawandihatti.com` is the main domain and `bharawandihatti.com` redirects permanently to it.
+Vercel issues and renews the HTTPS certificates. HTTP redirects to HTTPS automatically; HSTS is sent by
+the app. Then set `NEXT_PUBLIC_SITE_URL=https://www.bharawandihatti.com` in Vercel, the same value in the
+GitHub variable `SITE_URL`, and `AUTH_INTERNAL_EMAIL_DOMAIN=accounts.<domain>`. `docs/CICD.md` 3.11 lists
+every place to change if the address ever changes.
 
 ## 15. DNS requirements
 
@@ -249,6 +250,12 @@ At the domain's DNS host, add the records Vercel shows for the domain:
 | ---------- | ----- | ---------------------------------------- |
 | `www`      | CNAME | the project-specific target Vercel shows |
 | `@` (apex) | A     | the IP Vercel shows                      |
+
+These must be the only A, AAAA and CNAME records for the two names. The domain's DNS is at GoDaddy, whose
+parking or forwarding page adds A records of its own for `@` (`15.197.148.33` and `3.33.130.190`). While
+they are there, the bare domain shows GoDaddy's page to some visitors, and Vercel may not be able to issue
+its certificate, so the others get a security warning. Delete them, and turn off GoDaddy's forwarding if it
+is on.
 
 For email (Resend → Domains → Add domain → `<domain>`), add the records Resend lists: the SPF records
 on `send` (MX and TXT), the DKIM TXT on `resend._domainkey`, and optionally a DMARC TXT on `_dmarc`.
@@ -273,7 +280,7 @@ variable, the production domain Vercel reports is used over HTTPS.
 
 `app/sitemap.ts`, built per request from the live data: home, `/products`, every category page, every
 published product, `/contact`. Drafts, deleted items and private pages are never listed. URL:
-`https://www.example.com/sitemap.xml`; submit it in Google Search Console and Bing Webmaster
+`https://www.bharawandihatti.com/sitemap.xml`; submit it in Google Search Console and Bing Webmaster
 Tools.
 
 ## 19. Robots configuration
@@ -330,7 +337,7 @@ no product schema).
 
 After each production deployment (the smoke job does the first four):
 
-- [ ] `https://www.example.com/api/health` → `{"status":"ok"}`
+- [ ] `https://www.bharawandihatti.com/api/health` → `{"status":"ok"}`
 - [ ] `/robots.txt` names the production sitemap; `/sitemap.xml` lists live products
 - [ ] Response headers include CSP, HSTS, `X-Frame-Options: DENY`
 - [ ] Home, a category page and a product page load, with prices
@@ -433,7 +440,7 @@ gitleaks scan fails a PR that contains a secret.
 
 ## 32. How to verify SEO after deployment
 
-- `curl -s https://www.example.com/robots.txt` and `/sitemap.xml`
+- `curl -s https://www.bharawandihatti.com/robots.txt` and `/sitemap.xml`
 - View source of a product page: one `<link rel="canonical">` on its slug, `og:*` tags, and two
   `application/ld+json` scripts (Product and BreadcrumbList)
 - Google Rich Results Test (https://search.google.com/test/rich-results) on a product page and the home

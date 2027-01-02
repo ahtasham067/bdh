@@ -19,7 +19,7 @@ npm run dev             # http://localhost:3000 (admin at /admin/login)
 
 Env lives in `.env.local` (template and descriptions: `.env.example`). Only the `NEXT_PUBLIC_` variables reach the browser; everything else is server-side only:
 
-- `NEXT_PUBLIC_SITE_URL`: the site's address (canonical URLs, sitemap, robots, reset links), read through `lib/site.ts`.
+- `NEXT_PUBLIC_SITE_URL`: the site's address, `https://www.bharawandihatti.com` in production (canonical URLs, sitemap, robots, reset links), read through `lib/site.ts`.
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, from `supabase status -o env`.
 - `CLOUDINARY_CLOUD_NAME`, `_API_KEY`, `_API_SECRET`, and `CLOUDINARY_FOLDER` (`bdh/development` locally).
 - `RESEND_API_KEY`, `EMAIL_FROM` (sender on a verified domain), `CONTACT_EMAIL_TO`.

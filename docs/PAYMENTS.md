@@ -41,10 +41,10 @@ BDH never sees, collects, logs or stores a card number, a CVV or a wallet PIN: t
 
 1. Open the PayFast merchant account and pass KYC. Ask for UAT (sandbox) credentials.
 2. Give PayFast these URLs if they ask to register them. The code also sends them with every payment.
-   - Notice (IPN, server to server): `https://<your domain>/api/payments/payfast/notify`
-   - Success return: `https://<your domain>/payment/success`
-   - Failure return: `https://<your domain>/payment/failed`
-   - The mobile app's returns: `https://<your domain>/payment/app/success` and `https://<your domain>/payment/app/failed`
+   - Notice (IPN, server to server): `https://www.bharawandihatti.com/api/payments/payfast/notify`
+   - Success return: `https://www.bharawandihatti.com/payment/success`
+   - Failure return: `https://www.bharawandihatti.com/payment/failed`
+   - The mobile app's returns: `https://www.bharawandihatti.com/payment/app/success` and `https://www.bharawandihatti.com/payment/app/failed`
    - Whitelist IP / domain: your Vercel domain. Ask whether the status API needs an IP whitelist: Vercel has no fixed outgoing IP on standard plans. That is a question for PayFast.
 3. In Vercel → Settings → Environment Variables (never in Git):
    - **The switch:** online payment stays off, whatever keys are set, until `PAYFAST_ENABLED=true`. Set it per
@@ -119,7 +119,7 @@ App ──POST /api/payments/status { check: true }──▶ the order's payment
 - **The way back:** `/payment/app/<result>` checks PayFast's fields itself, then opens `bdh://payment/<order>` in the app, with a "Back to the BDH app" button for browsers that ask for a tap first. The app gets the order's number, never PayFast's fields and never a result.
 - **Nothing the browser says is believed**, as on the website: any app can open `bdh://`, and a customer can close the browser at any moment. The app asks `POST /api/payments/status`. With `check: true` the server first looks an open attempt up at PayFast by its basket, as it does at the deadline, so a lost notice and a closed browser don't keep a paid order waiting. `processing: true` in the answer means that the bank hasn't finished (PayFast's `001`, `002`, `79`): no second payment is offered.
 - Both pages load nothing else: no Meta Pixel, no script from elsewhere. They are never cached or indexed.
-- **For PayFast:** if they register return addresses, the app's are `https://<your domain>/payment/app/success` and `https://<your domain>/payment/app/failed`. The notice's is the same as the website's.
+- **For PayFast:** if they register return addresses, the app's are `https://www.bharawandihatti.com/payment/app/success` and `https://www.bharawandihatti.com/payment/app/failed`. The notice's is the same as the website's.
 
 ## Statuses
 

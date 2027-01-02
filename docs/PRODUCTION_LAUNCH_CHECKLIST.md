@@ -40,7 +40,7 @@ numbers in brackets).
 
 ## SEO
 
-- [ ] `/robots.txt` allows the shop, disallows admin/API/private pages, names `https://www.example.com/sitemap.xml` [19]
+- [ ] `/robots.txt` allows the shop, disallows admin/API/private pages, names `https://www.bharawandihatti.com/sitemap.xml` [19]
 - [ ] `/sitemap.xml` lists home, products, categories, contact; no private pages [18]
 - [ ] Product page: canonical on its slug, Product + BreadcrumbList JSON-LD valid in the Rich Results Test [32]
 - [ ] Home: Store + WebSite JSON-LD valid
@@ -69,7 +69,7 @@ numbers in brackets).
 
 ## Environment variables
 
-- [ ] `NEXT_PUBLIC_SITE_URL=https://www.example.com`
+- [ ] `NEXT_PUBLIC_SITE_URL=https://www.bharawandihatti.com`
 - [ ] Supabase URL, publishable key, secret key
 - [ ] Cloudinary cloud name, key, secret; `CLOUDINARY_FOLDER=bdh/production`
 - [ ] `RESEND_API_KEY`, `EMAIL_FROM` (verified domain), `CONTACT_EMAIL_TO`
@@ -77,7 +77,7 @@ numbers in brackets).
 
 ## Domain and HTTPS
 
-- [ ] `www.example.com` primary, apex redirects to `www` [14]
+- [ ] `www.bharawandihatti.com` primary, apex redirects to `www` [14]
 - [ ] DNS records point at Vercel; any `google-site-verification` TXT record kept [15]
 - [ ] HTTPS certificate issued; `http://` redirects to `https://`
 - [ ] Resend domain verified (SPF, DKIM, DMARC)

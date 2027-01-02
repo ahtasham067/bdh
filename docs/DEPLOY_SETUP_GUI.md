@@ -124,8 +124,8 @@ the BDH organization.
 1. **Authentication → Sign In / Providers**: Email on, **Allow new users to sign up: off** (the shop
    creates accounts itself), **Confirm email: off**.
 2. **Authentication → URL Configuration**:
-   - **Site URL:** `https://<FILL: shop domain>`.
-   - **Redirect URLs:** add `https://<FILL: shop domain>/reset-password`.
+   - **Site URL:** `https://www.bharawandihatti.com`.
+   - **Redirect URLs:** add `https://www.bharawandihatti.com/reset-password`.
 
 **Check:** both pages show your values after a reload.
 
@@ -193,19 +193,19 @@ the BDH organization.
 Open **Settings → Environment Variables**. For each row, tick **only Production**: untick Preview and
 Development. Previews must never hold production keys.
 
-| Key (exact)                | Value                                                          | Secret?                               |
-| -------------------------- | -------------------------------------------------------------- | ------------------------------------- |
-| `NEXT_PUBLIC_SITE_URL`     | `https://<FILL: shop domain>`, the same as GitHub's `SITE_URL` | no (public)                           |
-| `SUPABASE_URL`             | from 2.3                                                       | no                                    |
-| `SUPABASE_PUBLISHABLE_KEY` | from 2.3                                                       | no                                    |
-| `SUPABASE_SECRET_KEY`      | from 2.3                                                       | **SECRET: never paste into any chat** |
-| `CLOUDINARY_CLOUD_NAME`    | from section 1, step 3                                         | no                                    |
-| `CLOUDINARY_API_KEY`       | from section 1, step 4                                         | keep private                          |
-| `CLOUDINARY_API_SECRET`    | from section 1, step 4                                         | **SECRET: never paste into any chat** |
-| `CLOUDINARY_FOLDER`        | `bdh/production`                                               | no                                    |
-| `RESEND_API_KEY`           | the **app's** key from 3.2                                     | **SECRET: never paste into any chat** |
-| `EMAIL_FROM`               | `Bharawan Di Hatti <no-reply@<FILL: shop domain>>`             | no                                    |
-| `CONTACT_EMAIL_TO`         | the shop's inbox for the contact form                          | no                                    |
+| Key (exact)                | Value                                                              | Secret?                               |
+| -------------------------- | ------------------------------------------------------------------ | ------------------------------------- |
+| `NEXT_PUBLIC_SITE_URL`     | `https://www.bharawandihatti.com`, the same as GitHub's `SITE_URL` | no (public)                           |
+| `SUPABASE_URL`             | from 2.3                                                           | no                                    |
+| `SUPABASE_PUBLISHABLE_KEY` | from 2.3                                                           | no                                    |
+| `SUPABASE_SECRET_KEY`      | from 2.3                                                           | **SECRET: never paste into any chat** |
+| `CLOUDINARY_CLOUD_NAME`    | from section 1, step 3                                             | no                                    |
+| `CLOUDINARY_API_KEY`       | from section 1, step 4                                             | keep private                          |
+| `CLOUDINARY_API_SECRET`    | from section 1, step 4                                             | **SECRET: never paste into any chat** |
+| `CLOUDINARY_FOLDER`        | `bdh/production`                                                   | no                                    |
+| `RESEND_API_KEY`           | the **app's** key from 3.2                                         | **SECRET: never paste into any chat** |
+| `EMAIL_FROM`               | `Bharawan Di Hatti <no-reply@<FILL: shop domain>>`                 | no                                    |
+| `CONTACT_EMAIL_TO`         | the shop's inbox for the contact form                              | no                                    |
 
 Optional ones (WhatsApp, Meta Pixel, PayFast…) are described in
 `.env.example`; add them the same way when you use those features. Never put a secret in a variable
@@ -272,11 +272,11 @@ the same way.
 **Settings → Secrets and variables → Actions → Variables tab → New repository variable.** They must be
 **repository** variables, not environment ones.
 
-| Name (exact)        | Value                                                                                                                                                                         |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SITE_URL`          | `https://<FILL: shop domain>`, no trailing slash, the same as Vercel's `NEXT_PUBLIC_SITE_URL`. Before the domain works, the project's `https://<project>.vercel.app` address. |
-| `NOTIFY_EMAIL_FROM` | `BDH Deploys <deploys@<FILL: shop domain>>` (on the domain verified in 3.1)                                                                                                   |
-| `NOTIFY_EMAIL_TO`   | `<FILL: your email>` (several: comma-separated)                                                                                                                               |
+| Name (exact)        | Value                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `SITE_URL`          | `https://www.bharawandihatti.com`, no trailing slash, the same as Vercel's `NEXT_PUBLIC_SITE_URL`. |
+| `NOTIFY_EMAIL_FROM` | `BDH Deploys <deploys@<FILL: shop domain>>` (on the domain verified in 3.1)                        |
+| `NOTIFY_EMAIL_TO`   | `<FILL: your email>` (several: comma-separated)                                                    |
 
 If old variables named `SUPABASE_PROJECT_REF`, `SUPABASE_POOLER_HOST`, `VERCEL_ORG_ID` or
 `VERCEL_PROJECT_ID` exist under **Variables**, delete them: the pipeline no longer reads them.
@@ -365,7 +365,7 @@ opens an issue and changes nothing.
 4. Under **Artifacts**: `db-backup-<number>`.
 5. Your inbox: "BDH production deploy succeeded".
 
-**Check:** the run is green, and `https://<FILL: shop domain>/api/health` shows `ok`.
+**Check:** the run is green, and `https://www.bharawandihatti.com/api/health` shows `ok`.
 
 ---
 
@@ -388,7 +388,7 @@ Do this on your own computer, once, after the first deploy.
    ```
 3. Delete `.env.production.local` when you're done, or keep it only on an encrypted disk.
 
-**Check:** you can log in at `https://<FILL: shop domain>/admin/login` with that username.
+**Check:** you can log in at `https://www.bharawandihatti.com/admin/login` with that username.
 
 ---
 

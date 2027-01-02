@@ -38,14 +38,14 @@ Once Leopards books an order (docs/COURIER.md, "Tracking"), the customer gets it
 the same number. Utility templates go out outside the 24-hour window too. Create it in WhatsApp Manager
 → Message templates and submit it for approval:
 
-|               |                                                                                                                                                    |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name          | `order_tracking` (or set `WHATSAPP_TRACKING_TEMPLATE_NAME`)                                                                                        |
-| Category      | Utility                                                                                                                                            |
-| Language      | The same as the confirmation's (`WHATSAPP_TEMPLATE_LANG`, e.g. English `en`)                                                                       |
-| Body          | `Hi {{1}}, your Bharawan Di Hatti order #{{2}} is on its way with Leopards Courier. Tracking number: {{3}}. Tap below to follow your parcel.`      |
-| Sample values | `{{1}}` Ali, `{{2}}` 1024, `{{3}}` LE123456789                                                                                                     |
-| Button        | Call to action → **Visit website**, text **Track your parcel**, URL type **Dynamic**: `https://<your domain>/track?cn={{1}}`, sample `LE123456789` |
+|               |                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Name          | `order_tracking` (or set `WHATSAPP_TRACKING_TEMPLATE_NAME`)                                                                                                  |
+| Category      | Utility                                                                                                                                                      |
+| Language      | The same as the confirmation's (`WHATSAPP_TEMPLATE_LANG`, e.g. English `en`)                                                                                 |
+| Body          | `Hi {{1}}, your Bharawan Di Hatti order #{{2}} is on its way with Leopards Courier. Tracking number: {{3}}. Tap below to follow your parcel.`                |
+| Sample values | `{{1}}` Ali, `{{2}}` 1024, `{{3}}` LE123456789                                                                                                               |
+| Button        | Call to action → **Visit website**, text **Track your parcel**, URL type **Dynamic**: `https://www.bharawandihatti.com/track?cn={{1}}`, sample `LE123456789` |
 
 The shape may not change: three body variables in that order (name, order number, tracking number) and
 one website button whose address ends with the tracking number. Admin Settings → WhatsApp confirmations
@@ -64,7 +64,7 @@ delivered, read, or failed with Meta's reason); the order page's Courier card sh
 | `WHATSAPP_BUSINESS_ACCOUNT_ID`                     | optional; WhatsApp Manager → the account's ID. Lets admin Settings check the template                                                                                                                         |
 | `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANG` | the template above                                                                                                                                                                                            |
 
-Webhook (the app → WhatsApp → Configuration): callback `https://<your domain>/api/whatsapp/webhook`,
+Webhook (the app → WhatsApp → Configuration): callback `https://www.bharawandihatti.com/api/whatsapp/webhook`,
 the verify token above, and subscribe to **messages**.
 
 **Check it:** Admin → Store → Settings → **WhatsApp confirmations** (`GET /api/admin/whatsapp/health`)
