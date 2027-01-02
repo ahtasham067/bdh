@@ -6,9 +6,16 @@
 
 <!-- Commands run, pages checked (desktop 1440px, tablet 768px, phone 360px), test data used. -->
 
+## Full end-to-end suite
+
+**Does this touch checkout, payments, admin, migrations, Leopards or orders? Add the label `run-e2e`** and wait for the three "Full end-to-end tests" jobs before merging. The suite is label or manual only: no nightly run and no deploy will run it for you (docs/CICD.md, "When to run the full end-to-end suite").
+
+- [ ] It touches one of them: `run-e2e` is on, and all three jobs passed on the last commit.
+- [ ] It touches none of them.
+
 ## Checklist
 
-- [ ] CI is green: format, lint, typecheck, unit tests, build, database, end-to-end (smoke and full), API parity, security.
+- [ ] CI is green: format, lint, typecheck, unit tests, build, database, smoke tests, API parity, security.
 - [ ] Tests added or updated for the change (Jest, pgTAP, Playwright as it applies).
 - [ ] No secrets, keys, tokens or personal data in the code, the tests, the logs or this description. New settings are in `.env.example` with placeholders only.
 - [ ] Migrations reviewed: expand only (backward compatible with the code already live), pgTAP test added, applied cleanly on a fresh database (`npm run db:reset`).

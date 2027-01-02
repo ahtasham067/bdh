@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { ACCOUNTS, adminToken, chooseCategory, chooseCity, loginAdmin, resetData } from './support';
+import { ACCOUNTS, adminToken, chooseCategory, chooseCity, flatRateCard, loginAdmin, resetData } from './support';
 
-// Smoke tests (@smoke): the paths the shop can't live without, run first in CI (docs/CI.md) so a broken
-// one fails in minutes: browsing (home, category, brand, product), the cart, checkout with cash on
-// delivery and with PayFast (sandbox mock), and the admin's login and product add.
+// Smoke tests (@smoke): the paths the shop can't live without, run on every pull request and before every
+// deploy (docs/CI.md) so a broken one fails in minutes: browsing (home, products, category, brand,
+// product), the cart, checkout (its delivery step, cash on delivery, PayFast's sandbox mock), and the
+// admin's login and product add.
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(resetData);
 test.afterAll(resetData);
@@ -18,6 +19,9 @@ test('home, category, brand and product pages @smoke', async ({ page, request })
 
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.goto('/products');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.locator('main [data-view] article').first()).toBeVisible();
   await page.goto('/categories/stationery');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stationery');
   await expect(page.locator('main [data-view] article').first()).toBeVisible();
@@ -30,15 +34,28 @@ test('home, category, brand and product pages @smoke', async ({ page, request })
 });
 
 test('add to cart and check out with cash on delivery @smoke', async ({ page }) => {
+  await flatRateCard(89);
   await page.goto('/products/geometry-box');
   await page.locator('main').getByRole('button', { name: 'Add to Cart' }).first().click();
   await page.goto('/cart');
   await expect(page.locator('main')).toContainText('Geometry Box');
   await page.goto('/checkout');
+
+  // The delivery step: delivery is chosen at first, pickup is free, and a delivery is priced once its city is known.
+  const delivery = page.getByRole('radio', { name: /^Delivery/ });
+  const pickup = page.getByRole('radio', { name: /^Pickup from shop/ });
+  await expect(delivery).toBeChecked();
+  await pickup.check();
+  await expect(page.getByRole('radio', { name: /^Pickup from shop Free/ })).toBeChecked();
+  await expect(page.locator('#city')).toHaveCount(0);
+  await delivery.check();
+
   await page.getByLabel('Full name *').fill('Smoke Guest');
   await page.getByLabel('Phone number *').fill('03009990001');
   await page.getByLabel('Address *').fill('House 4, Street 9, Farid Town near the park');
   await chooseCity(page, 'Sahiwal');
+  await expect(page.getByRole('radio', { name: /^Delivery ₨89/ })).toBeChecked();
+  await expect(page.locator('aside')).toContainText('₨89');
   await page.getByRole('button', { name: 'Place order', exact: true }).click();
   await expect(page).toHaveURL(/\/order-confirmation\/\d+#t=/);
   await expect(page.locator('main')).toContainText('Order confirmed!');
