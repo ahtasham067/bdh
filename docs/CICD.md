@@ -90,10 +90,10 @@ check as passed, so it would prove nothing.
 > for you: there is no nightly run, and the deploy runs only the smoke tests. A bug the smoke tests don't
 > cover goes live with the merge.
 
-Add the label on the pull request's page (**Labels** → `run-e2e`), or with
-`gh pr edit <number> --add-label run-e2e`. When in doubt, add it: a run takes about 10 minutes. Leave it
-on while you keep pushing, so that the last commit is the one that was tested. A flaky test: **Re-run
-failed jobs**, which repeats only the shard that failed.
+Add the label on the pull request's page (**Labels** → `run-e2e`), or from a checkout with
+`gh api "repos/{owner}/{repo}/issues/<number>/labels" -f "labels[]=run-e2e"`. When in doubt, add it: a run
+takes about 10 minutes. Leave it on while you keep pushing, so that the last commit is the one that was
+tested. A flaky test: **Re-run failed jobs**, which repeats only the shard that failed.
 
 ### Checks that already passed
 
