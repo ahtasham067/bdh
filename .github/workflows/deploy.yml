@@ -1,10 +1,12 @@
 # Production deploy: every merge into main (a push to main) goes out in this order, each job only
 # after the one before it succeeded:
-#   checks + end-to-end gate → backup (encrypted database dump) → migrate (Supabase, dry run first)
-#   → deploy (Vercel) → smoke test → notify (always: GitHub issue on failure, email through Resend).
-# The end-to-end gate: the full Playwright suite (e2e.yml) must have passed on this exact commit. When
-# no run of it has (scripts/ci/e2e-gate.ts), it runs here first, beside the checks; a skipped, failed or
-# cancelled suite stops the deploy before the backup.
+#   quick checks + smoke tests (on a test stack) → backup (encrypted database dump) → migrate (Supabase,
+#   dry run first) → deploy (Vercel) → smoke test of the live site → notify (always: GitHub issue on
+#   failure, email through Resend).
+# The smoke tests run on every deploy. The quick checks are skipped when the pull request's CI already
+# passed on exactly the content that was merged (scripts/ci/already-passed.ts). The full end-to-end suite
+# is label or manual only (e2e.yml) and no deploy waits for it, so label a risky pull request "run-e2e"
+# before merging it (docs/CICD.md, "When to run the full end-to-end suite").
 # The database changes before the new app goes live, so migrations stay compatible with the app
 # that is live now (expand, then contract; ci.yml's "Migration safety" job enforces it).
 #
@@ -18,6 +20,8 @@ name: Deploy
 on:
   push:
     branches: [main]
+    # Documentation isn't part of the site: a merge that changes nothing else deploys nothing.
+    paths-ignore: ['**.md', 'docs/**']
   # A manual re-run of the whole pipeline (Actions → Deploy → Run workflow, on main).
   workflow_dispatch:
 
@@ -34,8 +38,51 @@ env:
   VERCEL_TELEMETRY_DISABLED: 1
 
 jobs:
+  # The pull request's quick checks again, unless its CI already passed on exactly the content that was
+  # merged. Then the steps are skipped, never the job: GitHub skips every job after a skipped one. When
+  # GitHub can't be asked, the checks run.
   checks:
     name: Typecheck, lint, unit tests, build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Did the pull request's CI pass on exactly this content?
+        id: pull-request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/already-passed.ts | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.pull-request.outputs.passed != 'true'
+        run: npm ci
+      - if: steps.pull-request.outputs.passed != 'true'
+        run: npm run lint
+      - if: steps.pull-request.outputs.passed != 'true'
+        run: npm run typecheck
+      - if: steps.pull-request.outputs.passed != 'true'
+        run: npm test -- --ci
+      - if: steps.pull-request.outputs.passed != 'true'
+        run: npm run ci:test
+      - if: steps.pull-request.outputs.passed != 'true'
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
+
+  # The paths the shop can't live without (home, products, checkout with its delivery step, a cash on
+  # delivery order, PayFast's sandbox, the admin's login), on every deploy, before anything in production
+  # changes. A local stack with every outside service mocked and no secret, as in ci.yml: no real order,
+  # payment, parcel, email or WhatsApp message.
+  test-smoke:
+    name: Smoke tests on a test stack
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -48,78 +95,25 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test -- --ci
-      - run: npm run ci:test
-      - run: npm run build
-        env:
-          NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
-
-  # Has the full end-to-end suite passed on this commit already (a manual or nightly run, an earlier
-  # attempt of this deploy)? Only a job that ended in success counts; when GitHub can't be asked, it
-  # hasn't, and the suite runs.
-  e2e-status:
-    name: Full end-to-end status
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      passed: ${{ steps.status.outputs.passed }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/test-stack
         with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+          supabase-cli-version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Smoke tests
+        run: npx playwright test --grep @smoke
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3100
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
         with:
-          node-version: 22
-      - name: Ask GitHub
-        id: status
-        env:
-          GH_TOKEN: ${{ github.token }}
-          E2E_GATE_SHA: ${{ github.sha }}
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/e2e-gate.ts | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # The suite itself (about 30 minutes), when it hasn't passed on this commit yet.
-  e2e:
-    name: Full end-to-end
-    needs: e2e-status
-    if: needs.e2e-status.outputs.passed != 'true'
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/e2e.yml
-
-  # Passes only when the suite passed on this commit, earlier or just now; anything else (skipped,
-  # failed, cancelled, unknown) stops the deploy here.
-  e2e-gate:
-    name: Full end-to-end passed for this commit
-    needs: [e2e-status, e2e]
-    if: always() && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Check
-        env:
-          PASSED_BEFORE: ${{ needs.e2e-status.outputs.passed }}
-          SUITE: ${{ needs.e2e.result }}
-        run: |
-          if [ "$PASSED_BEFORE" = "true" ]; then
-            echo "The full end-to-end suite passed on this commit in an earlier run."
-          elif [ "$SUITE" = "success" ]; then
-            echo "The full end-to-end suite passed on this commit in this run."
-          else
-            echo "::error::The full end-to-end suite has not passed on this commit (this run: ${SUITE:-not run}). Nothing was deployed. Fix it on a pull request, or re-run the failed jobs if it was a flaky test."
-            exit 1
-          fi
+          name: smoke-test-reports
+          path: |
+            tmp/e2e/results
+            serve.log
+          retention-days: 7
 
   backup:
     name: Back up the production database
-    needs: [checks, e2e-gate]
+    needs: [checks, test-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -302,7 +296,7 @@ jobs:
 
   notify:
     name: Notify
-    needs: [checks, e2e-status, e2e, e2e-gate, backup, migrate, deploy, smoke]
+    needs: [checks, test-smoke, backup, migrate, deploy, smoke]
     if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

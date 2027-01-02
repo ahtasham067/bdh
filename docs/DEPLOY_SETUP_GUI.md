@@ -311,8 +311,8 @@ If old variables named `SUPABASE_PROJECT_REF`, `SUPABASE_POOLER_HOST`, `VERCEL_O
      **Compare & pull request** → base `main` → **Create pull request**.
    - **Or terminal:** `gh pr create --base main --head ci/auto-deploy --title "ci: automatic deploys" --body "See docs/CICD.md"`
 3. Wait for the **5 checks**: "Typecheck, lint, unit tests, build", "Migration safety",
-   "Migrations and database tests", "End-to-end and API parity", "Dependency audit and secret scan".
-   The end-to-end one takes the longest (up to about 45 minutes).
+   "Migrations and database tests", "Smoke tests and API parity", "Dependency audit and secret scan".
+   They take about 5 minutes.
 
 Pushing alone runs nothing. Only the pull request starts the checks, and no secret is used by them.
 
@@ -349,7 +349,7 @@ opens an issue and changes nothing.
 
 1. On the pull request, click **Merge pull request → Confirm merge**.
 2. Open **Actions → Deploy** → the new run. The jobs go one after another:
-   1. checks
+   1. checks, and the smoke tests on a test stack
    2. Back up the production database
    3. Apply database migrations
    4. Deploy to Vercel production

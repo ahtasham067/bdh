@@ -98,7 +98,12 @@ none.
 
 ## In CI
 
-`.github/workflows/ci.yml` runs every layer above on each pull request (typecheck, ESLint, Jest,
-harness tests, build; migrations from scratch and pgTAP; the Playwright suite and the parity check on
-the local stack), plus `npm audit --omit=dev --audit-level=high` and a gitleaks scan of the history.
-See `docs/CICD.md`.
+`.github/workflows/ci.yml` runs these layers on each pull request (typecheck, ESLint, Jest, harness
+tests, build; migrations from scratch and pgTAP; the Playwright `@smoke` tests and the parity check on the
+local stack), and `security.yml` runs `npm audit --omit=dev --audit-level=high` and a gitleaks scan of the
+history. The `@smoke` tests run again before every deploy.
+
+The rest of the Playwright suite is **label or manual only** (`.github/workflows/e2e.yml`, 3 shards, about
+10 minutes): add the label `run-e2e` to every pull request that touches checkout, payments, admin,
+migrations, Leopards or orders, or start it by hand (Actions → Full end-to-end → Run workflow). Nothing
+else runs it. See `docs/CICD.md`.

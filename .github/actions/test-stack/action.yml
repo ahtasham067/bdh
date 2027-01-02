@@ -1,0 +1,38 @@
+# The stack the browser tests and the API parity check run on: a local Supabase, and the production build
+# on http://127.0.0.1:3100 with every outside service mocked (npm run parity:serve). Needs the checkout,
+# Node.js and `npm ci` first. Used by ci.yml, e2e.yml and deploy.yml, so the three start the same stack.
+# The server's log is serve.log; stop it with: pkill -TERM -f "[p]arity/serve.ts"
+name: Start the test stack
+description: Local Supabase plus the production build on port 3100, every outside service mocked
+
+inputs:
+  supabase-cli-version:
+    description: The Supabase CLI's version (the workflow's SUPABASE_CLI_VERSION)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The stack's ports stay below the runner's ephemeral range, or an outgoing connection can hold one
+    # when `supabase start` binds it (docs/CI.md, "Supabase's ports"; the script says how).
+    - name: Supabase's ports are below the ephemeral range
+      shell: bash
+      run: bash scripts/ci/supabase-ports-check.sh
+    - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+      with:
+        version: ${{ inputs.supabase-cli-version }}
+    - name: Start Supabase
+      shell: bash
+      run: supabase start
+    - name: Start the production build on port 3100
+      shell: bash
+      env:
+        PARITY_NEXT_PORT: 3100
+      run: |
+        nohup npm run parity:serve > serve.log 2>&1 &
+        for _ in $(seq 1 120); do
+          curl -sf -o /dev/null http://127.0.0.1:3100/api/health && exit 0
+          sleep 5
+        done
+        cat serve.log
+        exit 1

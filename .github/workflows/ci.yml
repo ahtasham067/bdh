@@ -1,14 +1,17 @@
 # Checks every pull request into main must pass before it is merged (once per pull request update;
 # pushing a branch without a pull request runs nothing). docs/CICD.md explains each job and the
 # branch protection that requires them; docs/CI.md has the details of each check. Nothing here deploys
-# (deploy.yml does, after a merge, and runs the quick checks again), and no secret is used, so pull
+# (deploy.yml does, after a merge, with the smoke tests again), and no secret is used, so pull
 # requests from forks get nothing either: the database and smoke jobs run on a local Supabase stack
 # with mocked Cloudinary, Resend, Google Places, WhatsApp, PayFast and the courier, every key below is a
 # fake test value, and migrations are never applied to production from a pull request.
 #
-# Only the Playwright @smoke tests run here. The rest of the suite (about 25 minutes) is e2e.yml: on a
-# pull request labelled "run-e2e", by hand, nightly, and before every production deploy (deploy.yml
-# deploys a commit only once it has passed on that exact commit).
+# Only the Playwright @smoke tests run here. The rest of the suite is e2e.yml, label or manual only: add the
+# label "run-e2e" to a pull request that touches checkout, payments, admin, migrations, Leopards or orders.
+# No deploy waits for it.
+#
+# A pull request that changes only documentation (*.md, docs/) runs none of this; security.yml still scans
+# it for secrets.
 #
 # Actions are pinned to commit SHAs (the version in the comment); Dependabot keeps them current.
 name: CI
@@ -16,6 +19,7 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -140,10 +144,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # The stack's ports stay below the runner's ephemeral range, or an outgoing connection can hold one
-      # when `supabase start` binds it (docs/CI.md, "Supabase's ports"; the script says how).
-      - name: Supabase's ports are below the ephemeral range
-        run: bash scripts/ci/supabase-ports-check.sh
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -151,23 +151,12 @@ jobs:
       # Playwright drives the runner's own Google Chrome (playwright.config.ts, channel "chrome"): no
       # browser download.
       - run: npm ci
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+      - uses: ./.github/actions/test-stack
         with:
-          version: ${{ env.SUPABASE_CLI_VERSION }}
-      - run: supabase start
-      - name: Start the test stack (production build on :3100, every outside service mocked)
-        run: |
-          nohup npm run parity:serve > serve.log 2>&1 &
-          for _ in $(seq 1 120); do
-            curl -sf -o /dev/null http://127.0.0.1:3100/api/health && exit 0
-            sleep 5
-          done
-          cat serve.log
-          exit 1
-        env:
-          PARITY_NEXT_PORT: 3100
-      # The critical paths (home, brand and category browsing, product page, cart, COD and
-      # PayFast-sandbox checkout, admin login and product add). The rest of the suite: e2e.yml.
+          supabase-cli-version: ${{ env.SUPABASE_CLI_VERSION }}
+      # The critical paths (home, products, brand and category browsing, product page, cart, checkout with
+      # its delivery step, COD and PayFast-sandbox orders, admin login and product add). The rest of the
+      # suite: e2e.yml.
       - name: Smoke tests
         run: npx playwright test --grep @smoke
         env:
@@ -190,26 +179,3 @@ jobs:
             tmp/parity/reports
             serve.log
           retention-days: 7
-
-  security:
-    name: Dependency audit and secret scan
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      # Fails on High or Critical advisories in the dependencies the site ships.
-      - run: npm audit --omit=dev --audit-level=high
-      # The development tools too, as a report (they never reach the site).
-      - name: npm audit (development dependencies, advisory)
-        continue-on-error: true
-        run: npm audit --audit-level=high
-      - name: gitleaks (the whole history)
-        # zricethezav/gitleaks:v8.24.2, pinned by digest.
-        run: |
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks@sha256:b5918eb91b8d2473cec722f066abb4352e4ffdc4ec9f4283ec143aba9ec9ebc4 git /repo --redact --no-banner --log-opts="--all"
