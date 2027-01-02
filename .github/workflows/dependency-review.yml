@@ -62,7 +62,7 @@ jobs:
           # The summary is in the job's log; no write access is needed to comment.
           comment-summary-in-pr: never
       - if: steps.graph.outputs.review != 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Dependency review (without GitHub's review)
