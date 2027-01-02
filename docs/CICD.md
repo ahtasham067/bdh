@@ -307,7 +307,7 @@ Run workflow**, because the address is built into the pages.
 | Vercel → the project → Settings → Environment Variables         | `NEXT_PUBLIC_SITE_URL` (Production)    | canonical links, the sitemap, `robots.txt`, password-reset emails, PayFast's return and notification addresses                                                             |
 | Vercel → the project → Settings → Domains                       | the main domain                        | every other domain of the shop redirects to it                                                                                                                             |
 | Supabase → SQL Editor                                           | the Vault secret `bdh_site_url`        | the 30-minute courier sync and push receipts: `select vault.update_secret((select id from vault.secrets where name = 'bdh_site_url'), 'https://www.bharawandihatti.com');` |
-| Supabase → Authentication → URL Configuration                   | Site URL and Redirect URLs             | logins                                                                                                                                                                     |
+| Supabase → Authentication → URL Configuration                   | Site URL and Redirect URLs             | links made by Supabase itself; the shop makes its own, so nothing waits for this one                                                                                       |
 | Meta → the app → WhatsApp → Configuration                       | the callback URL                       | WhatsApp's Confirm button (`docs/WHATSAPP.md`)                                                                                                                             |
 | PayFast                                                         | the addresses registered there, if any | `docs/PAYFAST_REQUIREMENTS.md`, section d                                                                                                                                  |
 
@@ -463,6 +463,9 @@ Use any one of these:
 - **CLI [YOU]:** `vercel rollback <deployment>` (logged in as BDH's Vercel account).
 
 The next deploy from `main` goes live as usual: it promotes its own deployment, which ends the rollback.
+
+A deployment built before the shop's address changed (3.11) still names the old address in its pages. After
+going back to it, the smoke test fails on `robots.txt` and the sitemap even when the shop works.
 
 ### 8.2 The database
 
