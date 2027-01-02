@@ -1,9 +1,10 @@
 // Post-deploy smoke test (deploy.yml and rollback.yml; docs/CICD.md, section 1):
 //   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/smoke.ts https://<the shop's domain>
 //
-// Read-only GET requests against the live site: the home page, the API health check, the admin login
-// page, robots.txt and the sitemap, the first product, category and brand page the sitemap lists
-// (a new shop with none yet is reported as skipped, not as a failure), and the security headers.
+// Read-only GET requests against the live site: the home page (on the address itself, not one it redirects
+// to), the API health check, the admin login page, robots.txt and the sitemap, the first product, category
+// and brand page the sitemap lists (a new shop with none yet is reported as skipped, not as a failure),
+// and the security headers.
 // Exits 1 on any failure, and writes the results (and, on failure, the rollback steps) to the job
 // summary when it runs on GitHub.
 import { appendFileSync } from 'node:fs';
@@ -34,9 +35,9 @@ export function pickPages(urls: string[]): { product?: string; category?: string
   return { product: first('/products/'), category: first('/categories/'), brand: first('/brands/') };
 }
 
-async function get(base: string, path: string): Promise<{ status: number; headers: Headers; body: string }> {
+async function get(base: string, path: string): Promise<{ status: number; origin: string; headers: Headers; body: string }> {
   const response = await fetch(new URL(path, base), { redirect: 'follow', headers: { 'user-agent': 'bdh-smoke-test' }, signal: AbortSignal.timeout(20_000) });
-  return { status: response.status, headers: response.headers, body: await response.text() };
+  return { status: response.status, origin: new URL(response.url).origin, headers: response.headers, body: await response.text() };
 }
 
 /** The first request waits for the new deployment to answer: up to `attempts` tries. */
@@ -76,6 +77,11 @@ export async function smokeTest(site: string, options: { attempts?: number; paus
     record('Home page', false, error instanceof Error ? error.message : String(error));
   }
   if (home) {
+    // Canonical links, reset emails and PayFast's return addresses are built from the same address, and Apple
+    // and Google read the app's link files from it without following a redirect. So of the bare domain and
+    // www, it must be the one that answers.
+    const direct = home.origin === new URL(base).origin;
+    record('Site address', direct, direct ? 'answers without a redirect' : `redirects to ${home.origin}: use that in SITE_URL and NEXT_PUBLIC_SITE_URL`);
     const headers = home.headers;
     record(
       'Security headers',
